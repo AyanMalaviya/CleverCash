@@ -1,0 +1,74 @@
+// src/database/db.ts
+import * as SQLite from 'expo-sqlite';
+
+const DB_NAME = 'finance_tracker.db';
+
+export const openDatabase = async () => {
+    return await SQLite.openDatabaseAsync(DB_NAME);
+};
+
+export const initializeDatabase = async () => {
+    try {
+        const db = await openDatabase();
+        
+        // Execute the schema draft queries
+        await db.execAsync(`
+            PRAGMA foreign_keys = ON;
+
+            CREATE TABLE IF NOT EXISTS accounts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                type TEXT CHECK(type IN ('CASH', 'BANK', 'CREDIT')) NOT NULL,
+                balance REAL DEFAULT 0.0,
+                currency TEXT DEFAULT 'USD'
+            );
+
+            CREATE TABLE IF NOT EXISTS categories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE,
+                icon TEXT,
+                color TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS transactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                amount REAL NOT NULL,
+                type TEXT CHECK(type IN ('INCOME', 'EXPENSE', 'TRANSFER')) NOT NULL,
+                account_id INTEGER NOT NULL,
+                to_account_id INTEGER,
+                category_id INTEGER,
+                title TEXT NOT NULL,
+                notes TEXT,
+                date DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(account_id) REFERENCES accounts(id),
+                FOREIGN KEY(to_account_id) REFERENCES accounts(id),
+                FOREIGN KEY(category_id) REFERENCES categories(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS merchant_rules (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                raw_keyword TEXT NOT NULL UNIQUE,
+                mapped_category_id INTEGER,
+                FOREIGN KEY(mapped_category_id) REFERENCES categories(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS recurring_transactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                amount REAL NOT NULL,
+                type TEXT CHECK(type IN ('INCOME', 'EXPENSE')) NOT NULL,
+                account_id INTEGER NOT NULL,
+                category_id INTEGER,
+                title TEXT NOT NULL,
+                frequency TEXT CHECK(frequency IN ('DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY')) NOT NULL,
+                next_due_date DATETIME NOT NULL,
+                is_active INTEGER DEFAULT 1,
+                FOREIGN KEY(account_id) REFERENCES accounts(id),
+                FOREIGN KEY(category_id) REFERENCES categories(id)
+            );
+        `);
+        console.log("Database initialized successfully.");
+    } catch (error) {
+        console.error("Error initializing database:", error);
+        throw error;
+    }
+};
