@@ -1,6 +1,7 @@
 // src/context/DatabaseContext.tsx
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { initializeDatabase } from '../database/db';
+import { processRecurringTransactions } from '../database/services';
 
 interface DatabaseContextProps {
     isDbReady: boolean;
@@ -17,17 +18,17 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const [error, setError] = useState<Error | null>(null);
 
     useEffect(() => {
-        const setupDatabase = async () => {
-            try {
-                await initializeDatabase();
-                setIsDbReady(true);
-            } catch (e) {
-                setError(e instanceof Error ? e : new Error('Failed to initialize local database'));
-            }
-        };
-
-        setupDatabase();
-    }, []);
+    const setupDatabase = async () => {
+        try {
+            await initializeDatabase();
+            await processRecurringTransactions();
+            setIsDbReady(true);
+        } catch (e) {
+            setError(e instanceof Error ? e : new Error('Failed to initialize local database'));
+        }
+    };
+    setupDatabase();
+}, []);
 
     return (
         <DatabaseContext.Provider value={{ isDbReady, error }}>

@@ -25,7 +25,8 @@
       "expo-sqlite",
       "expo-secure-store",
       "expo-sharing",
-      "@react-native-vector-icons/material-design-icons"
+      "@react-native-vector-icons/material-design-icons",
+      "@react-native-community/datetimepicker"
     ]
   }
 }

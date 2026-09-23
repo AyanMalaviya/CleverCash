@@ -4,34 +4,33 @@ import { View, StyleSheet, Alert } from 'react-native';
 import { List, Card, Text, Button, Divider } from 'react-native-paper';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import * as SQLite from 'expo-sqlite';
 
-export default function SettingsScreen() {
+export default function SettingsScreen({ navigation }: any) {
     const [isExporting, setIsExporting] = useState(false);
 
     const handleExportDatabase = async () => {
         setIsExporting(true);
         try {
-            // 1. Locate the internal SQLite database
             const dbName = 'finance_tracker.db';
-            const dbPath = `${FileSystem.documentDirectory}SQLite/${dbName}`;
+            
+            const dbDir = SQLite.defaultDatabaseDirectory || `${FileSystem.documentDirectory}SQLite`;
+            const dbPath = `${dbDir}/${dbName}`;
             
             const fileInfo = await FileSystem.getInfoAsync(dbPath);
             if (!fileInfo.exists) {
-                Alert.alert("Error", "Database file not found.");
+                Alert.alert("Error", "Database file not found. Have you created any transactions yet?");
                 setIsExporting(false);
                 return;
             }
 
-            // 2. Read raw SQLite file as Base64 (Placeholder for AES-256 encryption step)
             const dbBase64 = await FileSystem.readAsStringAsync(dbPath, { encoding: FileSystem.EncodingType.Base64 });
             
-            // 3. Write to a temporary .enc file for secure export
             const backupFileName = `FinanceBackup_${new Date().getTime()}.enc`;
             const backupUri = `${FileSystem.documentDirectory}${backupFileName}`;
             
             await FileSystem.writeAsStringAsync(backupUri, dbBase64, { encoding: FileSystem.EncodingType.UTF8 });
 
-            // 4. Open native share sheet (Google Drive, Email, Local Files)
             if (await Sharing.isAvailableAsync()) {
                 await Sharing.shareAsync(backupUri, {
                     mimeType: 'application/octet-stream',
@@ -79,6 +78,19 @@ export default function SettingsScreen() {
                         title="Privacy Status"
                         description="Zero-Server Mode Active. Your data never leaves this device unless manually exported."
                         left={props => <List.Icon {...props} icon="shield-check" color="#34c759" />}
+                    />
+                </Card.Content>
+            </Card>
+
+            <Text variant="titleLarge" style={[styles.header, { marginTop: 24 }]}>Automations</Text>
+            <Card style={styles.card}>
+                <Card.Content>
+                    <List.Item
+                        title="Manage Pocket Money & Bills"
+                        description="Set up automated recurring transactions."
+                        left={props => <List.Icon {...props} icon="calendar-clock" color="#ff9800" />}
+                        right={props => <List.Icon {...props} icon="chevron-right" />}
+                        onPress={() => navigation.navigate('ManageRecurring')}
                     />
                 </Card.Content>
             </Card>

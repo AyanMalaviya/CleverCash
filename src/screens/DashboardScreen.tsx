@@ -1,15 +1,7 @@
 // src/screens/DashboardScreen.tsx
 import React, { useState, useCallback, useMemo } from "react";
 import { View, StyleSheet, ScrollView, Alert } from "react-native";
-import {
-  Text,
-  Card,
-  FAB,
-  Button,
-  List,
-  Divider,
-  SegmentedButtons,
-} from "react-native-paper";
+import { Text, Card, FAB, Button, List, Divider, SegmentedButtons } from "react-native-paper";
 import { useFocusEffect } from "@react-navigation/native";
 import { PieChart } from "react-native-gifted-charts";
 import { useDatabase } from "../context/DatabaseContext";
@@ -25,7 +17,6 @@ export default function DashboardScreen({ navigation }: any) {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
 
-  // Filter States
   const [timeFilter, setTimeFilter] = useState<TimeFilter>("MONTH");
   const [accountFilter, setAccountFilter] = useState<AccountFilter>("ALL");
 
@@ -56,60 +47,38 @@ export default function DashboardScreen({ navigation }: any) {
     await loadDashboardData();
   };
 
-  // Calculate Static Balances for Header
-  const cashBalance = accounts
-    .filter((a) => a.type === "CASH")
-    .reduce((sum, a) => sum + a.balance, 0);
-  const bankBalance = accounts
-    .filter((a) => a.type === "BANK")
-    .reduce((sum, a) => sum + a.balance, 0);
+  const cashBalance = accounts.filter((a) => a.type === "CASH").reduce((sum, a) => sum + a.balance, 0);
+  const bankBalance = accounts.filter((a) => a.type === "BANK").reduce((sum, a) => sum + a.balance, 0);
 
-  // Apply Dynamic Filters for Analysis
-  const { filteredTransactions, incomeTotal, expenseTotal, dailyAverage } =
-    useMemo(() => {
+  const { filteredTransactions, incomeTotal, expenseTotal, dailyAverage } = useMemo(() => {
       const now = new Date();
 
       const filtered = transactions.filter((t) => {
         const tDate = new Date(t.date);
 
-        // 1. Account Filter
         if (accountFilter !== "ALL") {
           const account = accounts.find((a) => a.id === t.account_id);
           if (!account || account.type !== accountFilter) return false;
         }
 
-        // 2. Time Filter
         if (timeFilter === "DAY") {
           return tDate.toDateString() === now.toDateString();
         } else if (timeFilter === "WEEK") {
           const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
           return tDate >= oneWeekAgo;
         } else if (timeFilter === "MONTH") {
-          return (
-            tDate.getMonth() === now.getMonth() &&
-            tDate.getFullYear() === now.getFullYear()
-          );
+          return (tDate.getMonth() === now.getMonth() && tDate.getFullYear() === now.getFullYear());
         }
         return true;
       });
 
-      const income = filtered
-        .filter((t) => t.type === "INCOME")
-        .reduce((sum, t) => sum + t.amount, 0);
-      const expense = filtered
-        .filter((t) => t.type === "EXPENSE")
-        .reduce((sum, t) => sum + t.amount, 0);
+      const income = filtered.filter((t) => t.type === "INCOME").reduce((sum, t) => sum + t.amount, 0);
+      const expense = filtered.filter((t) => t.type === "EXPENSE").reduce((sum, t) => sum + t.amount, 0);
 
-      // Calculate Average
       let daysDivisor = 1;
       if (timeFilter === "WEEK") daysDivisor = 7;
       if (timeFilter === "MONTH") {
-        // Get total days in the current month
-        daysDivisor = new Date(
-          now.getFullYear(),
-          now.getMonth() + 1,
-          0,
-        ).getDate();
+        daysDivisor = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
       }
       const average = expense / daysDivisor;
 
@@ -122,16 +91,8 @@ export default function DashboardScreen({ navigation }: any) {
     }, [transactions, accounts, timeFilter, accountFilter]);
 
   const chartData = [
-    {
-      value: expenseTotal > 0 ? expenseTotal : 1,
-      color: "#ff3b30",
-      text: "Expense",
-    },
-    {
-      value: incomeTotal > 0 ? incomeTotal : 1,
-      color: "#34c759",
-      text: "Income",
-    },
+    { value: expenseTotal > 0 ? expenseTotal : 1, color: "#ff3b30", text: "Expense" },
+    { value: incomeTotal > 0 ? incomeTotal : 1, color: "#34c759", text: "Income" },
   ];
 
   const handleDeleteTransaction = (id: number) => {
@@ -142,62 +103,39 @@ export default function DashboardScreen({ navigation }: any) {
             await loadDashboardData();
         }}
     ]);
-};
+  };
 
   return (
     <View style={styles.container}>
       <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Side-by-Side Balance Header */}
         <View style={styles.balanceRow}>
           <Card style={[styles.balanceCard, { backgroundColor: "#6200ee" }]}>
             <Card.Content>
-              <Text variant="labelLarge" style={styles.balanceLabel}>
-                Main Bank
-              </Text>
-              <Text variant="headlineSmall" style={styles.balanceAmount}>
-                ₹{bankBalance.toFixed(2)}
-              </Text>
+              <Text variant="labelLarge" style={styles.balanceLabel}>Main Bank</Text>
+              <Text variant="headlineSmall" style={styles.balanceAmount}>₹{bankBalance.toFixed(2)}</Text>
             </Card.Content>
           </Card>
           <Card style={[styles.balanceCard, { backgroundColor: "#03dac6" }]}>
             <Card.Content>
-              <Text variant="labelLarge" style={styles.balanceLabelDark}>
-                Cash
-              </Text>
-              <Text variant="headlineSmall" style={styles.balanceAmountDark}>
-                ₹{cashBalance.toFixed(2)}
-              </Text>
+              <Text variant="labelLarge" style={styles.balanceLabelDark}>Cash</Text>
+              <Text variant="headlineSmall" style={styles.balanceAmountDark}>₹{cashBalance.toFixed(2)}</Text>
             </Card.Content>
           </Card>
         </View>
 
-        <Button 
-            mode="text" 
-            icon="plus" 
-            onPress={() => navigation.navigate('AddAccount')}
-            style={{ marginHorizontal: 16, marginBottom: 8 }}
-        >
+        <Button mode="text" icon="plus" onPress={() => navigation.navigate('AddAccount')} style={{ marginHorizontal: 16, marginBottom: 8 }}>
             Add New Account
         </Button>
 
         {accounts.length === 0 ? (
           <Card style={styles.emptyCard}>
             <Card.Content>
-              <Text variant="bodyLarge" style={styles.emptyText}>
-                No accounts found. Create one to start tracking.
-              </Text>
-              <Button
-                mode="contained"
-                onPress={handleCreateTestAccount}
-                style={styles.testBtn}
-              >
-                Generate Test Accounts
-              </Button>
+              <Text variant="bodyLarge" style={styles.emptyText}>No accounts found. Create one to start tracking.</Text>
+              <Button mode="contained" onPress={handleCreateTestAccount} style={styles.testBtn}>Generate Test Accounts</Button>
             </Card.Content>
           </Card>
         ) : (
           <>
-            {/* Analytical Filters */}
             <View style={styles.filterContainer}>
               <SegmentedButtons
                 value={accountFilter}
@@ -223,7 +161,6 @@ export default function DashboardScreen({ navigation }: any) {
               />
             </View>
 
-            {/* Chart & Averages */}
             <Card style={styles.chartCard}>
               <Card.Content style={styles.chartContainer}>
                 <View style={styles.chartHeader}>
@@ -234,53 +171,33 @@ export default function DashboardScreen({ navigation }: any) {
                 </View>
 
                 {incomeTotal > 0 || expenseTotal > 0 ? (
-                  <PieChart
-                    data={chartData}
-                    donut
-                    radius={70}
-                    innerRadius={45}
-                    showText
-                    textColor="black"
-                    textSize={10}
-                  />
+                  <PieChart data={chartData} donut radius={70} innerRadius={45} showText textColor="black" textSize={10} />
                 ) : (
-                  <Text variant="bodyMedium" style={styles.noDataText}>
-                    No activity in selected period.
-                  </Text>
+                  <Text variant="bodyMedium" style={styles.noDataText}>No activity in selected period.</Text>
                 )}
               </Card.Content>
             </Card>
 
-            {/* Filtered Activity List */}
-            <Text variant="titleMedium" style={styles.sectionTitle}>
-              Activity ({timeFilter})
-            </Text>
+            <Text variant="titleMedium" style={styles.sectionTitle}>Activity ({timeFilter})</Text>
             <Card style={styles.listCard}>
               {filteredTransactions.length === 0 ? (
                 <Card.Content>
-                  <Text variant="bodyMedium" style={styles.noDataText}>
-                    No transactions match filters.
-                  </Text>
+                  <Text variant="bodyMedium" style={styles.noDataText}>No transactions match filters.</Text>
                 </Card.Content>
               ) : (
                 filteredTransactions.map((t, index) => (
                   <View key={t.id}>
                     <List.Item
                       title={t.title}
-                      description={formatDate(t.date)} // Updated format
+                      description={formatDate(t.date)}
                       right={() => (
-                        <Text
-                          style={[
-                            styles.transactionAmount,
-                            {
-                              color:
-                                t.type === "EXPENSE" ? "#ff3b30" : "#34c759",
-                            },
-                          ]}
-                        >
-                          {t.type === "EXPENSE" ? "-" : "+"}₹
-                          {t.amount.toFixed(2)}
-                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                          <Text style={[styles.transactionAmount, { color: t.type === 'EXPENSE' ? '#ff3b30' : '#34c759' }]}>
+                              {t.type === 'EXPENSE' ? '-' : '+'}₹{t.amount.toFixed(2)}
+                          </Text>
+                          <IconButton icon="pencil-outline" iconColor="#6200ee" size={20} onPress={() => navigation.navigate('AddTransaction', { transactionToEdit: t })} />
+                          <IconButton icon="trash-can-outline" iconColor="#ff3b30" size={20} onPress={() => handleDeleteTransaction(t.id)} />
+                      </View>
                       )}
                     />
                     {index < filteredTransactions.length - 1 && <Divider />}
@@ -293,12 +210,7 @@ export default function DashboardScreen({ navigation }: any) {
         <View style={styles.bottomPadding} />
       </ScrollView>
 
-      <FAB
-        icon="plus"
-        style={styles.fab}
-        onPress={() => navigation.navigate("AddTransaction")}
-        label="Add"
-      />
+      <FAB icon="plus" style={styles.fab} onPress={() => navigation.navigate("AddTransaction")} label="Add" />
     </View>
   );
 }
@@ -316,42 +228,14 @@ const styles = StyleSheet.create({
   testBtn: { alignSelf: "center" },
   filterContainer: { paddingHorizontal: 16, marginBottom: 16, gap: 10 },
   segment: { flex: 1 },
-  chartCard: {
-    marginHorizontal: 16,
-    marginBottom: 16,
-    backgroundColor: "#fff",
-  },
+  chartCard: { marginHorizontal: 16, marginBottom: 16, backgroundColor: "#fff" },
   chartContainer: { alignItems: "center", paddingVertical: 10 },
-  chartHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    width: "100%",
-    marginBottom: 16,
-    gap: 10,
-  },
-  avgText: {
-    color: "#ff3b30",
-    fontWeight: "bold",
-    flexShrink: 1, // Allows text to wrap within its container safely
-    textAlign: "right",
-    lineHeight: 22, // Prevents bottom descenders (like 'y') from being cut
-  },
+  chartHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", width: "100%", marginBottom: 16, gap: 10 },
+  avgText: { color: "#ff3b30", fontWeight: "bold", flexShrink: 1, textAlign: "right", lineHeight: 22 },
   noDataText: { color: "#999", fontStyle: "italic", marginVertical: 20 },
   sectionTitle: { marginHorizontal: 16, marginBottom: 8, fontWeight: "bold" },
   listCard: { marginHorizontal: 16, marginBottom: 16, backgroundColor: "#fff" },
-  transactionAmount: {
-    alignSelf: "center",
-    fontWeight: "bold",
-    fontSize: 16,
-    marginRight: 10,
-  },
+  transactionAmount: { alignSelf: "center", fontWeight: "bold", fontSize: 16, marginRight: 10 },
   bottomPadding: { height: 80 },
-  fab: {
-    position: "absolute",
-    margin: 16,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "#6200ee",
-  },
+  fab: { position: "absolute", margin: 16, right: 0, bottom: 0, backgroundColor: "#6200ee" },
 });

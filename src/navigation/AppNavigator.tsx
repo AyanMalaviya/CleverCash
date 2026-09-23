@@ -6,6 +6,8 @@ import AddTransactionScreen from '../screens/AddTransactionScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import AddAccountScreen from '../screens/AddAccountScreen';
 import AddCategoryScreen from '../screens/AddCategoryScreen';
+import AddRecurringScreen from '../screens/AddRecurringScreen';
+import ManageRecurringScreen from '../screens/ManageRecurringScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -40,6 +42,16 @@ export default function AppNavigator() {
                     name="AddCategory" 
                     component={AddCategoryScreen} 
                     options={{ title: 'New Category', presentation: 'modal' }}
+                />
+                <Stack.Screen 
+                    name="AddRecurring" 
+                    component={AddRecurringScreen} 
+                    options={{ title: 'Automations', presentation: 'modal' }}
+                />
+                <Stack.Screen 
+                    name="ManageRecurring" 
+                    component={ManageRecurringScreen} 
+                    options={{ title: 'Manage Automations' }}
                 />
                 <Stack.Screen 
                     name="Settings" 
