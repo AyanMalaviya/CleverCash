@@ -9,21 +9,36 @@ export default function AddAccountScreen({ navigation }: any) {
     const [name, setName] = useState('');
     const [balance, setBalance] = useState('');
     const [type, setType] = useState<AccountType>('CASH');
+    
+    // Prevents DB spamming if the user double-taps the save button
+    const [isSaving, setIsSaving] = useState(false);
 
     const handleSave = async () => {
-        if (!name) {
+        if (!name.trim()) {
             Alert.alert('Error', 'Please enter an account name.');
             return;
         }
 
-        const initialBalance = parseFloat(balance) || 0;
+        const parsedBalance = parseFloat(balance);
+        const safeBalance = isNaN(parsedBalance) ? 0 : parsedBalance;
+
+        setIsSaving(true);
 
         try {
-            await addAccount(name, type, initialBalance, 'USD');
-            navigation.goBack();
+            // 1. Execute the database write
+            await addAccount(name.trim(), type, safeBalance);
+            
+            // 2. Add a tiny delay before going back. 
+            // This prevents the previous screen's useFocusEffect (READ) 
+            // from colliding with the end of this screen's INSERT (WRITE).
+            setTimeout(() => {
+                navigation.goBack();
+            }, 150);
+            
         } catch (error) {
-            Alert.alert('Error', 'Failed to create account.');
-            console.error(error);
+            console.error("Account Creation Error:", error);
+            Alert.alert('Error', 'Failed to create account. Please try again.');
+            setIsSaving(false);
         }
     };
 
@@ -41,11 +56,12 @@ export default function AddAccountScreen({ navigation }: any) {
             />
 
             <TextInput
-                label="Account Name (e.g., Pocket Cash)"
+                label="Account Name (e.g., Pocket Cash, HDFC Bank)"
                 value={name}
                 onChangeText={setName}
                 mode="outlined"
                 style={styles.input}
+                disabled={isSaving}
             />
 
             <TextInput
@@ -56,10 +72,17 @@ export default function AddAccountScreen({ navigation }: any) {
                 mode="outlined"
                 left={<TextInput.Affix text="₹" />}
                 style={styles.input}
+                disabled={isSaving}
             />
 
-            <Button mode="contained" onPress={handleSave} style={styles.button}>
-                Create Account
+            <Button 
+                mode="contained" 
+                onPress={handleSave} 
+                style={styles.button}
+                loading={isSaving}
+                disabled={isSaving}
+            >
+                {isSaving ? 'Saving...' : 'Create Account'}
             </Button>
         </View>
     );

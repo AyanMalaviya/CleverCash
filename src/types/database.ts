@@ -25,9 +25,9 @@ export interface Transaction {
     type: TransactionType;
     account_id: number;
     to_account_id?: number | null;
-    category_id?: number | null;
+    category_id?: number;
     title: string;
-    notes?: string | null;
+    notes?: string;
     date: string;
 }
 

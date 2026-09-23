@@ -21,9 +21,14 @@ export default function AddCategoryScreen({ navigation }: any) {
         try {
             await addCategory(name.trim(), selectedIcon, selectedColor);
             navigation.goBack();
-        } catch (error) {
-            Alert.alert('Database Error', 'Failed to create category. Ensure the name is unique.');
-            console.error(error);
+        } catch (error: any) {
+            console.error("Category Creation Error:", error);
+            
+            if (error.message && error.message.includes('UNIQUE')) {
+                Alert.alert('Duplicate', 'A category with this exact name already exists.');
+            } else {
+                Alert.alert('Database Error', 'Failed to create category. Please check the console.');
+            }
         }
     };
 
