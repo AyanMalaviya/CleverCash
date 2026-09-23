@@ -75,38 +75,22 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                 navigation.goBack();
             } catch (error) {
                 console.error("Save Error:", error);
-                Alert.alert('Error', 'Failed to save transaction.');
+                Alert.alert('Error', 'Failed to save transaction. Please check the console.');
                 setIsSaving(false);
             }
         };
 
         setIsSaving(true);
 
+        // 1. Manual Category Bypass
         if (selectedCategoryId) {
             await executeDatabaseSave(selectedCategoryId);
             return;
         }
 
-        try {
-            const aiGuessedId = await guessCategoryWithAI(title);
-            await executeDatabaseSave(aiGuessedId);
-        } catch (error) {
-            setIsSaving(false); 
-            Alert.alert(
-                "Network / AI Error",
-                "Could not reach the AI server to auto-categorize. Do you want to save this transaction without a category?",
-                [
-                    { text: "Add Later (Cancel)", style: "cancel" },
-                    { 
-                        text: "Save Without Category", 
-                        onPress: () => {
-                            setIsSaving(true);
-                            executeDatabaseSave(null);
-                        }
-                    }
-                ]
-            );
-        }
+        // 2. AI Categorization (Passing the categories directly from UI state!)
+        const aiGuessedId = await guessCategoryWithAI(title, categories);
+        await executeDatabaseSave(aiGuessedId); 
     };
 
     const navigateSafely = (screenName: string) => {
