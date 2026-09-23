@@ -24,7 +24,8 @@
     "plugins": [
       "expo-sqlite",
       "expo-secure-store",
-      "expo-sharing"
+      "expo-sharing",
+      "@react-native-vector-icons/material-design-icons"
     ]
   }
 }

@@ -36,8 +36,6 @@ export const addTransaction = async (
 ): Promise<number> => {
     const db = await openDatabase();
     
-    // We update the account balance simultaneously using a transaction block
-    // to ensure data consistency (e.g., if the app crashes mid-query)
     await db.execAsync('BEGIN TRANSACTION;');
     try {
         const result = await db.runAsync(
@@ -62,6 +60,34 @@ export const addTransaction = async (
     }
 };
 
+// Add to the bottom of src/database/services.ts
+
+export const deleteTransaction = async (id: number): Promise<void> => {
+    const db = await openDatabase();
+    await db.execAsync('BEGIN TRANSACTION;');
+    try {
+        // 1. Fetch the transaction to know how much to refund the account
+        const tx = await db.getFirstAsync<Transaction>('SELECT * FROM transactions WHERE id = ?', [id]);
+        
+        if (tx) {
+            // 2. Reverse the balance calculation
+            const balanceModifier = tx.type === 'EXPENSE' ? tx.amount : -tx.amount;
+            await db.runAsync(
+                'UPDATE accounts SET balance = balance + ? WHERE id = ?',
+                [balanceModifier, tx.account_id]
+            );
+            
+            // 3. Delete the record
+            await db.runAsync('DELETE FROM transactions WHERE id = ?', [id]);
+        }
+        await db.execAsync('COMMIT;');
+    } catch (error) {
+        await db.execAsync('ROLLBACK;');
+        console.error("Failed to delete transaction:", error);
+        throw error;
+    }
+};
+
 export const getTransactionsByAccount = async (accountId: number): Promise<Transaction[]> => {
     const db = await openDatabase();
     return await db.getAllAsync<Transaction>(
@@ -69,3 +95,18 @@ export const getTransactionsByAccount = async (accountId: number): Promise<Trans
         [accountId]
     );
 };
+
+
+export const getAllTransactions = async (): Promise<Transaction[]> => {
+    const db = await openDatabase();
+    return await db.getAllAsync<Transaction>('SELECT * FROM transactions ORDER BY date DESC LIMIT 500');
+};
+
+export const setupTestAccount = async (): Promise<void> => {
+    const accounts = await getAccounts();
+    if (accounts.length === 0) {
+        await addAccount('Main Bank', 'BANK', 2500.00, 'USD');
+        await addAccount('Pocket Cash', 'CASH', 300.00, 'USD');
+    }
+};
+
