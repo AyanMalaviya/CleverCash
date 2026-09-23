@@ -155,7 +155,7 @@ export default function DashboardScreen({ navigation }: any) {
                 Main Bank
               </Text>
               <Text variant="headlineSmall" style={styles.balanceAmount}>
-                ${bankBalance.toFixed(2)}
+                ₹{bankBalance.toFixed(2)}
               </Text>
             </Card.Content>
           </Card>
@@ -165,7 +165,7 @@ export default function DashboardScreen({ navigation }: any) {
                 Cash
               </Text>
               <Text variant="headlineSmall" style={styles.balanceAmountDark}>
-                ${cashBalance.toFixed(2)}
+                ₹{cashBalance.toFixed(2)}
               </Text>
             </Card.Content>
           </Card>
@@ -229,7 +229,7 @@ export default function DashboardScreen({ navigation }: any) {
                 <View style={styles.chartHeader}>
                   <Text variant="titleMedium">Analysis</Text>
                   <Text variant="bodySmall" style={styles.avgText}>
-                    Avg Expense: ${dailyAverage.toFixed(2)} / day
+                    Avg Expense: ₹{dailyAverage.toFixed(2)} / day
                   </Text>
                 </View>
 
@@ -278,7 +278,7 @@ export default function DashboardScreen({ navigation }: any) {
                             },
                           ]}
                         >
-                          {t.type === "EXPENSE" ? "-" : "+"}$
+                          {t.type === "EXPENSE" ? "-" : "+"}₹
                           {t.amount.toFixed(2)}
                         </Text>
                       )}

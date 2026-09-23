@@ -54,7 +54,7 @@ export default function AddAccountScreen({ navigation }: any) {
                 onChangeText={setBalance}
                 keyboardType="numeric"
                 mode="outlined"
-                left={<TextInput.Affix text="$" />}
+                left={<TextInput.Affix text="₹" />} // Updated to INR
                 style={styles.input}
             />
 

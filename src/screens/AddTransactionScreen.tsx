@@ -1,32 +1,41 @@
-// src/screens/AddTransactionScreen.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useCallback } from 'react'; // Replaced useEffect with useCallback
 import { View, StyleSheet, Alert, ScrollView } from 'react-native';
-// Added Chip to the import list
 import { TextInput, Button, SegmentedButtons, Text, HelperText, Chip } from 'react-native-paper';
-import { addTransaction, getAccounts } from '../database/services';
-import { Account, TransactionType } from '../types/database';
+import { useFocusEffect } from '@react-navigation/native'; // Added useFocusEffect
+import { addTransaction, getAccounts, getCategories } from '../database/services';
+import { Account, TransactionType, Category } from '../types/database';
 
 export default function AddTransactionScreen({ navigation }: any) {
     const [title, setTitle] = useState('');
     const [amount, setAmount] = useState('');
     const [type, setType] = useState<TransactionType>('EXPENSE');
+    
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
+    
+    // New Category States
+    const [categories, setCategories] = useState<Category[]>([]);
+    const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
+    
+    useFocusEffect(
+            useCallback(() => {
+                const loadFormData = async () => {
+                    const fetchedAccounts = await getAccounts();
+                    setAccounts(fetchedAccounts);
+                    if (fetchedAccounts.length > 0 && !selectedAccountId) {
+                        setSelectedAccountId(fetchedAccounts[0].id);
+                    }
 
-    useEffect(() => {
-        const loadAccounts = async () => {
-            const data = await getAccounts();
-            setAccounts(data);
-            if (data.length > 0) {
-                setSelectedAccountId(data[0].id);
-            }
-        };
-        loadAccounts();
-    }, []);
+                    const fetchedCategories = await getCategories();
+                    setCategories(fetchedCategories);
+                };
+                loadFormData();
+            }, [])
+        );
 
     const handleSave = async () => {
         if (!title || !amount || !selectedAccountId) {
-            Alert.alert('Error', 'Please fill in all fields.');
+            Alert.alert('Error', 'Please fill in all required fields.');
             return;
         }
 
@@ -37,7 +46,8 @@ export default function AddTransactionScreen({ navigation }: any) {
         }
 
         try {
-            await addTransaction(numericAmount, type, selectedAccountId, title);
+            // Updated to pass selectedCategoryId as the 5th argument
+            await addTransaction(numericAmount, type, selectedAccountId, title, selectedCategoryId || undefined);
             navigation.goBack();
         } catch (error) {
             Alert.alert('Database Error', 'Failed to save transaction.');
@@ -46,8 +56,7 @@ export default function AddTransactionScreen({ navigation }: any) {
     };
 
     return (
-        <View style={styles.container}>
-            {/* Kept SegmentedButtons here because Expense/Income fits perfectly */}
+        <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
             <SegmentedButtons
                 value={type}
                 onValueChange={(val) => setType(val as TransactionType)}
@@ -72,18 +81,14 @@ export default function AddTransactionScreen({ navigation }: any) {
                 onChangeText={setAmount}
                 keyboardType="numeric"
                 mode="outlined"
-                left={<TextInput.Affix text="$" />}
+                left={<TextInput.Affix text="₹" />} // Updated to INR
                 style={styles.input}
             />
 
+            {/* Account Selector */}
             <Text variant="titleMedium" style={styles.label}>Select Account:</Text>
-            
             <View style={styles.scrollWrapper}>
-                <ScrollView 
-                    horizontal 
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.chipContainer}
-                >
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipContainer}>
                     {accounts.map(acc => (
                         <Chip
                             key={acc.id}
@@ -97,10 +102,33 @@ export default function AddTransactionScreen({ navigation }: any) {
                     ))}
                 </ScrollView>
             </View>
+            {accounts.length === 0 && <HelperText type="error">No accounts found. Please create one first.</HelperText>}
 
-            {accounts.length === 0 && (
-                <HelperText type="error">No accounts found. Please create one first.</HelperText>
-            )}
+
+            {/* Category Selector */}
+            <View style={styles.headerRow}>
+                <Text variant="titleMedium" style={styles.label}>Category (Optional):</Text>
+                <Button mode="text" compact onPress={() => navigation.navigate('AddCategory')}>
+                    + Add New
+                </Button>
+            </View>
+            
+            <View style={styles.scrollWrapper}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipContainer}>
+                    {categories.map(cat => (
+                        <Chip
+                            key={cat.id}
+                            selected={selectedCategoryId === cat.id}
+                            onPress={() => setSelectedCategoryId(cat.id)}
+                            style={styles.chip}
+                            showSelectedOverlay
+                            icon={cat.icon || undefined}
+                        >
+                            {cat.name}
+                        </Chip>
+                    ))}
+                </ScrollView>
+            </View>
 
             <Button 
                 mode="contained" 
@@ -110,7 +138,7 @@ export default function AddTransactionScreen({ navigation }: any) {
             >
                 Save Transaction
             </Button>
-        </View>
+        </ScrollView>
     );
 }
 
@@ -121,6 +149,7 @@ const styles = StyleSheet.create({
     label: { marginBottom: 8, color: '#333' },
     scrollWrapper: { marginBottom: 16 },
     chipContainer: { gap: 8, paddingVertical: 4 },
-    chip: { marginRight: 8 }, 
-    button: { marginTop: 16, paddingVertical: 6 }
+    chip: { marginRight: 8 },
+    button: { marginTop: 16, marginBottom: 40, paddingVertical: 6 },
+    headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
 });

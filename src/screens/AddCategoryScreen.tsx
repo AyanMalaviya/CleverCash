@@ -1,0 +1,84 @@
+// src/screens/AddCategoryScreen.tsx
+import React, { useState } from 'react';
+import { View, StyleSheet, Alert, ScrollView, TouchableOpacity } from 'react-native';
+import { TextInput, Button, Text, IconButton } from 'react-native-paper';
+import { addCategory } from '../database/services';
+
+const ICONS = ['food', 'car', 'shopping', 'cash', 'home', 'medical-bag', 'gamepad-variant', 'plane', 'school', 'lightbulb', 'coffee', 'train'];
+const COLORS = ['#ff9800', '#2196f3', '#9c27b0', '#4caf50', '#f44336', '#009688', '#795548', '#607d8b', '#e91e63', '#3f51b5'];
+
+export default function AddCategoryScreen({ navigation }: any) {
+    const [name, setName] = useState('');
+    const [selectedIcon, setSelectedIcon] = useState(ICONS[0]);
+    const [selectedColor, setSelectedColor] = useState(COLORS[0]);
+
+    const handleSave = async () => {
+        if (!name.trim()) {
+            Alert.alert('Error', 'Please enter a category name.');
+            return;
+        }
+
+        try {
+            await addCategory(name.trim(), selectedIcon, selectedColor);
+            navigation.goBack();
+        } catch (error) {
+            Alert.alert('Database Error', 'Failed to create category. Ensure the name is unique.');
+            console.error(error);
+        }
+    };
+
+    return (
+        <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
+            <TextInput
+                label="Category Name (e.g., Entertainment)"
+                value={name}
+                onChangeText={setName}
+                mode="outlined"
+                style={styles.input}
+            />
+
+            <Text variant="titleMedium" style={styles.sectionTitle}>Select Icon:</Text>
+            <View style={styles.grid}>
+                {ICONS.map(icon => (
+                    <IconButton
+                        key={icon}
+                        icon={icon}
+                        iconColor={selectedIcon === icon ? '#fff' : '#666'}
+                        containerColor={selectedIcon === icon ? selectedColor : '#e0e0e0'}
+                        size={24}
+                        onPress={() => setSelectedIcon(icon)}
+                    />
+                ))}
+            </View>
+
+            <Text variant="titleMedium" style={styles.sectionTitle}>Select Color:</Text>
+            <View style={styles.grid}>
+                {COLORS.map(color => (
+                    <TouchableOpacity
+                        key={color}
+                        style={[
+                            styles.colorSwatch,
+                            { backgroundColor: color },
+                            selectedColor === color && styles.selectedSwatch
+                        ]}
+                        onPress={() => setSelectedColor(color)}
+                    />
+                ))}
+            </View>
+
+            <Button mode="contained" onPress={handleSave} style={styles.button}>
+                Save Category
+            </Button>
+        </ScrollView>
+    );
+}
+
+const styles = StyleSheet.create({
+    container: { flex: 1, padding: 16, backgroundColor: '#f5f5f5' },
+    input: { marginBottom: 20, backgroundColor: '#fff' },
+    sectionTitle: { marginBottom: 12, color: '#333', fontWeight: 'bold' },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 24 },
+    colorSwatch: { width: 40, height: 40, borderRadius: 20, margin: 4 },
+    selectedSwatch: { borderWidth: 3, borderColor: '#333' },
+    button: { marginTop: 10, marginBottom: 40, paddingVertical: 6 }
+});

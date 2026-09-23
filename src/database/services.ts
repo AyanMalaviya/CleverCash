@@ -1,6 +1,7 @@
 // src/database/services.ts
 import { openDatabase } from './db';
-import { Account, Transaction, AccountType, TransactionType } from '../types/database';
+import { Account, Transaction, AccountType, TransactionType, Category } from '../types/database';
+
 
 // --- ACCOUNT OPERATIONS ---
 
@@ -108,5 +109,29 @@ export const setupTestAccount = async (): Promise<void> => {
         await addAccount('Main Bank', 'BANK', 2500.00, 'USD');
         await addAccount('Pocket Cash', 'CASH', 300.00, 'USD');
     }
+    await setupDefaultCategories();
 };
 
+export const getCategories = async (): Promise<Category[]> => {
+    const db = await openDatabase();
+    return await db.getAllAsync<Category>('SELECT * FROM categories ORDER BY name ASC');
+};
+
+export const addCategory = async (name: string, icon?: string, color?: string): Promise<number> => {
+    const db = await openDatabase();
+    const result = await db.runAsync(
+        'INSERT INTO categories (name, icon, color) VALUES (?, ?, ?)',
+        [name, icon || null, color || null]
+    );
+    return result.lastInsertRowId;
+};
+
+export const setupDefaultCategories = async (): Promise<void> => {
+    const categories = await getCategories();
+    if (categories.length === 0) {
+        await addCategory('Food & Dining', 'food', '#ff9800');
+        await addCategory('Transport', 'car', '#2196f3');
+        await addCategory('Shopping', 'shopping', '#9c27b0');
+        await addCategory('Allowance / Income', 'cash', '#4caf50');
+    }
+};

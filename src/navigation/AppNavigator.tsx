@@ -5,6 +5,7 @@ import DashboardScreen from '../screens/DashboardScreen';
 import AddTransactionScreen from '../screens/AddTransactionScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import AddAccountScreen from '../screens/AddAccountScreen';
+import AddCategoryScreen from '../screens/AddCategoryScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -34,6 +35,11 @@ export default function AppNavigator() {
                     name="AddAccount" 
                     component={AddAccountScreen} 
                     options={{ title: 'New Account', presentation: 'modal' }}
+                />
+                <Stack.Screen 
+                    name="AddCategory" 
+                    component={AddCategoryScreen} 
+                    options={{ title: 'New Category', presentation: 'modal' }}
                 />
                 <Stack.Screen 
                     name="Settings" 
