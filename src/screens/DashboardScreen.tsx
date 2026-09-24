@@ -203,7 +203,7 @@ export default function DashboardScreen({ navigation }: any) {
                 <MaterialCommunityIcons name="bank" size={28} color="rgba(255,255,255,0.85)" />
               </View>
               <View style={styles.balanceTextContainer}>
-                <Text variant="bodySmall" style={styles.balanceLabel}>Main Bank</Text>
+                <Text variant="bodySmall" style={styles.balanceLabel}>Bank</Text>
                 <Text variant="titleLarge" style={styles.balanceAmount} numberOfLines={1} adjustsFontSizeToFit>₹{bankBalance.toFixed(0)}</Text>
               </View>
             </View>

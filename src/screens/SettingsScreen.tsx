@@ -13,6 +13,7 @@ import { initializeDatabase } from '../database/db';
 export default function SettingsScreen({ navigation }: any) {
     const [isExporting, setIsExporting] = useState(false);
     const [isRestoring, setIsRestoring] = useState(false);
+    const [isResetting, setIsResetting] = useState(false);
     
     // Export States
     const [showExportDialog, setShowExportDialog] = useState(false);
@@ -22,6 +23,10 @@ export default function SettingsScreen({ navigation }: any) {
     const [showRestoreDialog, setShowRestoreDialog] = useState(false);
     const [restorePassword, setRestorePassword] = useState('');
     const [selectedBackupUri, setSelectedBackupUri] = useState<string | null>(null);
+
+    // Reset States
+    const [showResetDialog, setShowResetDialog] = useState(false);
+    const [resetConfirmText, setResetConfirmText] = useState('');
 
     // --- EXPORT LOGIC ---
     const handleExportDatabase = async () => {
@@ -119,44 +124,44 @@ export default function SettingsScreen({ navigation }: any) {
         }
     };
 
-    const hardResetApp = async () => {
-        Alert.alert(
-            "FACTORY RESET",
-            "Are you absolutely sure? This will wipe all accounts, categories, and transactions permanently.",
-            [
-                { text: "Cancel", style: "cancel" },
-                {
-                    text: "Wipe Everything",
-                    style: "destructive",
-                    onPress: async () => {
-                        try {
-                            await factoryResetDatabase();
-                            await initializeDatabase();
-                            await setupDefaultCategories();
-                            
-                            Alert.alert("Success", "Your database has been wiped clean!");
-                        } catch (e) {
-                            console.error("Failed to factory reset", e);
-                            Alert.alert("Error", "Failed to reset database.");
-                        }
-                    }
-                }
-            ]
-        );
+    // --- SECURE RESET LOGIC ---
+    const executeHardReset = async () => {
+        if (resetConfirmText.trim().toLowerCase() !== 'confirm') {
+            Alert.alert("Action Cancelled", "You did not type 'confirm' correctly.");
+            return;
+        }
+
+        setIsResetting(true);
+        try {
+            await factoryResetDatabase();
+            await initializeDatabase();
+            await setupDefaultCategories();
+            
+            setShowResetDialog(false);
+            setResetConfirmText('');
+            Alert.alert("Success", "Your database has been wiped clean!");
+        } catch (e) {
+            console.error("Failed to factory reset", e);
+            Alert.alert("Error", "Failed to reset database.");
+        } finally {
+            setIsResetting(false);
+        }
     };
 
     return (
         <ScrollView style={styles.container}>
             <Text variant="titleLarge" style={styles.header}>Data Management</Text>
+            
             <Button 
                 mode="contained" 
                 buttonColor="#ff3b30"
                 icon="delete-alert" 
-                onPress={hardResetApp}
+                onPress={() => setShowResetDialog(true)}
                 style={{ marginBottom: 16 }}
             >
                 Hard Reset Database
             </Button>
+
             <Card style={styles.card}>
                 <Card.Content>
                     <List.Item
@@ -205,7 +210,7 @@ export default function SettingsScreen({ navigation }: any) {
                         description="Set up automated recurring transactions."
                         left={props => <List.Icon {...props} icon="calendar-clock" color="#ff9800" />}
                         right={props => <List.Icon {...props} icon="chevron-right" />}
-                        onPress={() => navigation.navigate('ManageSchedules')} // FIXED NAVIGATION ROUTE
+                        onPress={() => navigation.navigate('ManageSchedules')}
                     />
                 </Card.Content>
             </Card>
@@ -220,6 +225,7 @@ export default function SettingsScreen({ navigation }: any) {
             </Card>
 
             <Portal>
+                {/* Export Password Dialog */}
                 <Dialog visible={showExportDialog} onDismiss={() => setShowExportDialog(false)}>
                     <Dialog.Title>Secure Your Backup</Dialog.Title>
                     <Dialog.Content>
@@ -240,6 +246,7 @@ export default function SettingsScreen({ navigation }: any) {
                     </Dialog.Actions>
                 </Dialog>
 
+                {/* Restore Password Dialog */}
                 <Dialog visible={showRestoreDialog} onDismiss={() => setShowRestoreDialog(false)}>
                     <Dialog.Title>Restore Database</Dialog.Title>
                     <Dialog.Content>
@@ -257,6 +264,38 @@ export default function SettingsScreen({ navigation }: any) {
                     <Dialog.Actions>
                         <Button onPress={() => { setShowRestoreDialog(false); setSelectedBackupUri(null); }}>Cancel</Button>
                         <Button mode="contained" onPress={handleRestoreDatabase} loading={isRestoring}>Decrypt & Restore</Button>
+                    </Dialog.Actions>
+                </Dialog>
+
+                {/* NEW: Secure Wipe Dialog */}
+                <Dialog visible={showResetDialog} onDismiss={() => { setShowResetDialog(false); setResetConfirmText(''); }}>
+                    <Dialog.Title style={{ color: '#ff3b30' }}>FACTORY RESET</Dialog.Title>
+                    <Dialog.Content>
+                        <Text variant="bodyMedium" style={{ marginBottom: 12, fontWeight: 'bold' }}>
+                            Are you absolutely sure? This will wipe all accounts, categories, and transactions permanently.
+                        </Text>
+                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>
+                            To proceed, please type the word <Text style={{fontWeight: 'bold', color: '#ff3b30'}}>confirm</Text> below.
+                        </Text>
+                        <PaperInput
+                            label="Type 'confirm'"
+                            value={resetConfirmText}
+                            onChangeText={setResetConfirmText}
+                            mode="outlined"
+                            autoCapitalize="none"
+                        />
+                    </Dialog.Content>
+                    <Dialog.Actions>
+                        <Button onPress={() => { setShowResetDialog(false); setResetConfirmText(''); }}>Cancel</Button>
+                        <Button 
+                            mode="contained" 
+                            buttonColor="#ff3b30" 
+                            onPress={executeHardReset} 
+                            loading={isResetting}
+                            disabled={resetConfirmText.trim().toLowerCase() !== 'confirm'}
+                        >
+                            Wipe Everything
+                        </Button>
                     </Dialog.Actions>
                 </Dialog>
             </Portal>
