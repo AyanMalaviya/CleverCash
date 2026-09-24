@@ -1,29 +1,37 @@
 // src/screens/ManageCategoriesScreen.tsx
 import React, { useState, useCallback } from 'react';
-import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { List, Card, Text, FAB, Divider, IconButton, Dialog, Portal, TextInput as PaperInput, Button } from 'react-native-paper';
+import { View, StyleSheet, ScrollView, Alert, Keyboard } from 'react-native';
+import { List, Card, Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { getCategories, updateCategory, deleteCategory } from '../database/services';
 import { Category } from '../types/database';
 
 export default function ManageCategoriesScreen({ navigation }: any) {
     const [categories, setCategories] = useState<Category[]>([]);
-
-    // Edit Dialog States
+    
+    // UI State
     const [isDialogVisible, setIsDialogVisible] = useState(false);
     const [editingCategory, setEditingCategory] = useState<Category | null>(null);
     const [editName, setEditName] = useState('');
+    const [isProcessing, setIsProcessing] = useState(false);
 
-    const loadData = async () => {
+    // Fetches exactly ONCE when the screen comes into focus
+    useFocusEffect(
+        useCallback(() => {
+            let isActive = true;
+            const loadData = async () => {
+                const fetched = await getCategories();
+                if (isActive) setCategories(fetched);
+            };
+            loadData();
+            return () => { isActive = false; };
+        }, []) // <-- Empty array guarantees no random DB spam!
+    );
+
+    const refreshData = async () => {
         const fetched = await getCategories();
         setCategories(fetched);
     };
-
-    useFocusEffect(
-        useCallback(() => {
-            loadData();
-        }, [])
-    );
 
     const openEditDialog = (category: Category) => {
         setEditingCategory(category);
@@ -32,25 +40,29 @@ export default function ManageCategoriesScreen({ navigation }: any) {
     };
 
     const handleSaveEdit = async () => {
+        Keyboard.dismiss();
         if (!editingCategory) return;
         if (!editName.trim()) {
             Alert.alert("Error", "Category name cannot be empty");
             return;
         }
 
+        setIsProcessing(true);
         try {
-            await updateCategory(editingCategory.id, editName);
+            await updateCategory(editingCategory.id, editName.trim());
             setIsDialogVisible(false);
-            loadData();
-        } catch (e) {
-            Alert.alert("Error", "Failed to update category. The name might already exist.");
+            await refreshData();
+        } catch (e: any) {
+            Alert.alert("Error", e.message || "Failed to update category");
+        } finally {
+            setIsProcessing(false);
         }
     };
 
     const handleDelete = (id: number) => {
         Alert.alert(
             "Delete Category",
-            "Are you sure? Any past transactions using this category will be marked as 'Uncategorized'.",
+            "Are you sure? Transactions using this category will be un-categorized.",
             [
                 { text: "Cancel", style: "cancel" },
                 { 
@@ -59,9 +71,9 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                     onPress: async () => {
                         try {
                             await deleteCategory(id);
-                            loadData();
-                        } catch (e) {
-                            Alert.alert("Error", "Failed to delete category.");
+                            await refreshData();
+                        } catch (e: any) {
+                            Alert.alert("Error", e.message || "Failed to delete category.");
                         }
                     }
                 }
@@ -82,14 +94,11 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                             <View key={cat.id}>
                                 <List.Item
                                     title={cat.name}
-                                    titleNumberOfLines={2}
-                                    left={props => (
-                                        <List.Icon {...props} icon={cat.icon || 'folder'} color={cat.color || '#666'} />
-                                    )}
+                                    left={props => <List.Icon {...props} icon={cat.icon || 'folder'} color={cat.color || "#6200ee"} />}
                                     right={() => (
                                         <View style={styles.actionRow}>
-                                            <IconButton icon="pencil-outline" iconColor="#6200ee" size={20} onPress={() => openEditDialog(cat)} />
-                                            <IconButton icon="trash-can-outline" iconColor="#ff3b30" size={20} onPress={() => handleDelete(cat.id)} />
+                                            <IconButton icon="pencil-outline" iconColor="#6200ee" size={20} onPress={() => openEditDialog(cat)} disabled={isProcessing} />
+                                            <IconButton icon="trash-can-outline" iconColor="#ff3b30" size={20} onPress={() => handleDelete(cat.id)} disabled={isProcessing} />
                                         </View>
                                     )}
                                 />
@@ -100,16 +109,10 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                 </Card>
             </ScrollView>
 
-            <FAB
-                icon="plus"
-                style={styles.fab}
-                onPress={() => navigation.navigate('AddCategory')}
-                label="Add Category"
-            />
+            <FAB icon="plus" style={styles.fab} onPress={() => navigation.navigate('AddCategory')} label="Add Category" />
 
-            {/* Edit Category Form Modal */}
             <Portal>
-                <Dialog visible={isDialogVisible} onDismiss={() => setIsDialogVisible(false)}>
+                <Dialog visible={isDialogVisible} onDismiss={() => !isProcessing && setIsDialogVisible(false)}>
                     <Dialog.Title>Edit Category</Dialog.Title>
                     <Dialog.Content>
                         <PaperInput 
@@ -117,11 +120,12 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                             value={editName} 
                             onChangeText={setEditName} 
                             mode="outlined" 
+                            disabled={isProcessing}
                         />
                     </Dialog.Content>
                     <Dialog.Actions>
-                        <Button onPress={() => setIsDialogVisible(false)}>Cancel</Button>
-                        <Button mode="contained" onPress={handleSaveEdit}>Save</Button>
+                        <Button onPress={() => setIsDialogVisible(false)} disabled={isProcessing}>Cancel</Button>
+                        <Button mode="contained" onPress={handleSaveEdit} loading={isProcessing} disabled={isProcessing}>Save</Button>
                     </Dialog.Actions>
                 </Dialog>
             </Portal>

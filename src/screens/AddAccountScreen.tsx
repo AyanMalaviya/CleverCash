@@ -1,6 +1,6 @@
 // src/screens/AddAccountScreen.tsx
 import React, { useState } from 'react';
-import { View, StyleSheet, Alert } from 'react-native';
+import { View, StyleSheet, Alert, Keyboard } from 'react-native';
 import { TextInput, Button, SegmentedButtons } from 'react-native-paper';
 import { addAccount } from '../database/services';
 import { AccountType } from '../types/database';
@@ -9,13 +9,13 @@ export default function AddAccountScreen({ navigation }: any) {
     const [name, setName] = useState('');
     const [balance, setBalance] = useState('');
     const [type, setType] = useState<AccountType>('CASH');
-    
-    // Prevents DB spamming if the user double-taps the save button
     const [isSaving, setIsSaving] = useState(false);
 
     const handleSave = async () => {
+        Keyboard.dismiss();
+
         if (!name.trim()) {
-            Alert.alert('Error', 'Please enter an account name.');
+            Alert.alert('Missing Info', 'Please enter an account name.');
             return;
         }
 
@@ -24,22 +24,27 @@ export default function AddAccountScreen({ navigation }: any) {
 
         setIsSaving(true);
 
-        try {
-            // 1. Execute the database write
-            await addAccount(name.trim(), type, safeBalance);
-            
-            // 2. Add a tiny delay before going back. 
-            // This prevents the previous screen's useFocusEffect (READ) 
-            // from colliding with the end of this screen's INSERT (WRITE).
-            setTimeout(() => {
-                navigation.goBack();
-            }, 150);
-            
-        } catch (error) {
-            console.error("Account Creation Error:", error);
-            Alert.alert('Error', 'Failed to create account. Please try again.');
-            setIsSaving(false);
-        }
+        // HACK TO BYPASS EXPO-SQLITE ANDROID BUG:
+        // We wait 300ms to allow the previous screen's native database statements to finalize. 
+        // This prevents the java.lang.NullPointerException crash.
+        setTimeout(async () => {
+            try {
+                await addAccount(name.trim(), type, safeBalance);
+                
+                // Success! Give it 100ms before navigating back to avoid further locks
+                setTimeout(() => {
+                    navigation.goBack();
+                }, 100);
+                
+            } catch (error: any) {
+                // If it STILL crashes, we catch it here and show a gentle warning alert instead of crashing the app!
+                setIsSaving(false);
+                Alert.alert(
+                    'Database Busy', 
+                    error.message || 'The database is currently busy. Please wait a second and press Save again.'
+                );
+            }
+        }, 300); 
     };
 
     return (
@@ -82,7 +87,7 @@ export default function AddAccountScreen({ navigation }: any) {
                 loading={isSaving}
                 disabled={isSaving}
             >
-                {isSaving ? 'Saving...' : 'Create Account'}
+                {isSaving ? 'Processing...' : 'Create Account'}
             </Button>
         </View>
     );

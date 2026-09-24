@@ -1,6 +1,6 @@
 // src/screens/AddCategoryScreen.tsx
 import React, { useState } from 'react';
-import { View, StyleSheet, Alert, ScrollView, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, Alert, ScrollView, TouchableOpacity, Keyboard } from 'react-native';
 import { TextInput, Button, Text, IconButton } from 'react-native-paper';
 import { addCategory } from '../database/services';
 
@@ -11,19 +11,24 @@ export default function AddCategoryScreen({ navigation }: any) {
     const [name, setName] = useState('');
     const [selectedIcon, setSelectedIcon] = useState(ICONS[0]);
     const [selectedColor, setSelectedColor] = useState(COLORS[0]);
+    const [isSaving, setIsSaving] = useState(false);
 
     const handleSave = async () => {
+        Keyboard.dismiss();
         if (!name.trim()) {
             Alert.alert('Error', 'Please enter a category name.');
             return;
         }
 
+        setIsSaving(true);
         try {
             await addCategory(name.trim(), selectedIcon, selectedColor);
-            navigation.goBack();
+            setTimeout(() => {
+                navigation.goBack();
+            }, 100);
         } catch (error: any) {
             console.error("Category Creation Error:", error);
-            
+            setIsSaving(false);
             if (error.message && error.message.includes('UNIQUE')) {
                 Alert.alert('Duplicate', 'A category with this exact name already exists.');
             } else {
@@ -40,6 +45,7 @@ export default function AddCategoryScreen({ navigation }: any) {
                 onChangeText={setName}
                 mode="outlined"
                 style={styles.input}
+                disabled={isSaving}
             />
 
             <Text variant="titleMedium" style={styles.sectionTitle}>Select Icon:</Text>
@@ -52,6 +58,7 @@ export default function AddCategoryScreen({ navigation }: any) {
                         containerColor={selectedIcon === icon ? selectedColor : '#e0e0e0'}
                         size={24}
                         onPress={() => setSelectedIcon(icon)}
+                        disabled={isSaving}
                     />
                 ))}
             </View>
@@ -66,13 +73,14 @@ export default function AddCategoryScreen({ navigation }: any) {
                             { backgroundColor: color },
                             selectedColor === color && styles.selectedSwatch
                         ]}
-                        onPress={() => setSelectedColor(color)}
+                        onPress={() => !isSaving && setSelectedColor(color)}
+                        disabled={isSaving}
                     />
                 ))}
             </View>
 
-            <Button mode="contained" onPress={handleSave} style={styles.button}>
-                Save Category
+            <Button mode="contained" onPress={handleSave} style={styles.button} loading={isSaving} disabled={isSaving}>
+                {isSaving ? 'Saving...' : 'Save Category'}
             </Button>
         </ScrollView>
     );

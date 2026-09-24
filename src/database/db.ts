@@ -2,16 +2,28 @@
 import * as SQLite from 'expo-sqlite';
 
 const DB_NAME = 'finance_tracker.db';
+let dbInstance: SQLite.SQLiteDatabase | null = null;
 
 export const openDatabase = async () => {
-    return await SQLite.openDatabaseAsync(DB_NAME);
+    try {
+        if (!dbInstance) {
+            dbInstance = await SQLite.openDatabaseAsync(DB_NAME);
+        }
+        return dbInstance;
+    } catch (error) {
+        console.warn("Database locked on reload, retrying in 500ms...");
+        await new Promise(resolve => setTimeout(resolve, 500));
+        
+        // Try one more time
+        dbInstance = await SQLite.openDatabaseAsync(DB_NAME);
+        return dbInstance;
+    }
 };
 
 export const initializeDatabase = async () => {
     try {
         const db = await openDatabase();
         
-        // Execute the schema draft queries
         await db.execAsync(`
             PRAGMA foreign_keys = ON;
 
@@ -67,8 +79,7 @@ export const initializeDatabase = async () => {
             );
         `);
         console.log("Database initialized successfully.");
-    } catch (error) {
-        console.error("Error initializing database:", error);
-        throw error;
+    } catch (error: any) {
+        console.error("Safe catch - DB Init Error:", error.message);
     }
 };
