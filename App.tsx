@@ -1,8 +1,20 @@
-import { StatusBar } from 'expo-status-bar';
+// App.tsx
+import React from 'react';
+import { StatusBar } from 'react-native'; // Changed from expo-status-bar to react-native for better color control
 import { DatabaseProvider, useDatabase } from './src/context/DatabaseContext';
 import AppNavigator from './src/navigation/AppNavigator';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { PaperProvider, Text, MD3LightTheme } from 'react-native-paper';
+
+// Create a custom theme based on MD3 but using CleverCash brand colors
+const brandTheme = {
+    ...MD3LightTheme,
+    colors: {
+        ...MD3LightTheme.colors,
+        primary: '#6200ee',
+        secondary: '#03dac6',
+    },
+};
 
 const RootHarness = () => {
     const { isDbReady, error } = useDatabase();
@@ -27,7 +39,8 @@ const RootHarness = () => {
     return (
         <>
             <AppNavigator />
-            <StatusBar style="auto" />
+            {/* Matches the top system clock/battery area to your brand purple */}
+            <StatusBar barStyle="light-content" backgroundColor="#6200ee" />
         </>
     );
 };
@@ -35,7 +48,7 @@ const RootHarness = () => {
 export default function App() {
     return (
         <DatabaseProvider>
-            <PaperProvider theme={MD3LightTheme}>
+            <PaperProvider theme={brandTheme}>
                 <RootHarness />
             </PaperProvider>
         </DatabaseProvider>
