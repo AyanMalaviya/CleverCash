@@ -6,9 +6,12 @@ import { useFocusEffect } from "@react-navigation/native";
 import { PieChart } from "react-native-gifted-charts";
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useDatabase } from "../context/DatabaseContext";
-import { getAccounts, getAllTransactions, setupTestAccount, deleteTransaction, getCategories } from '../database/services';
-import { Account, Transaction, Category } from "../types/database";
-import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import { 
+    getAccounts, getAllTransactions, deleteTransaction, getCategories,
+    processScheduledPayments, getPendingApprovals, approvePendingPayment, rejectPendingPayment
+} from '../database/services';
+import { Account, Transaction, Category, PendingApproval } from "../types/database";
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 type TimeFilter = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 type AccountFilter = "ALL" | "CASH" | "BANK";
@@ -18,6 +21,7 @@ export default function DashboardScreen({ navigation }: any) {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [pendingApprovals, setPendingApprovals] = useState<PendingApproval[]>([]);
 
   const [timeFilter, setTimeFilter] = useState<TimeFilter>("MONTH");
   const [accountFilter, setAccountFilter] = useState<AccountFilter>("ALL");
@@ -35,30 +39,57 @@ export default function DashboardScreen({ navigation }: any) {
     return `${dd}/${mm}/${yyyy}`;
   };
 
+  const loadDashboardData = async () => {
+    if (!isDbReady) return;
+    try {
+        // 1. Scan for any schedules that are due TODAY (or earlier) and move them to the Inbox
+        await processScheduledPayments();
+        
+        // 2. Fetch the fresh Inbox and Ledger data
+        const fetchedPending = await getPendingApprovals();
+        const fetchedAccounts = await getAccounts();
+        const fetchedTransactions = await getAllTransactions();
+        const fetchedCategories = await getCategories();
+        
+        setPendingApprovals(fetchedPending);
+        setAccounts(fetchedAccounts);
+        setTransactions(fetchedTransactions);
+        setCategories(fetchedCategories);
+    } catch (error) {
+        console.error("Dashboard Load Error:", error);
+    }
+  };
+
   useFocusEffect(
     useCallback(() => {
       let isActive = true;
-      const loadDashboardData = async () => {
-        if (!isDbReady) return;
-        try {
-            const fetchedAccounts = await getAccounts();
-            const fetchedTransactions = await getAllTransactions();
-            const fetchedCategories = await getCategories();
-            
-            if (isActive) {
-                setAccounts(fetchedAccounts);
-                setTransactions(fetchedTransactions);
-                setCategories(fetchedCategories);
-            }
-        } catch (error) {
-            console.error("Dashboard Load Error:", error);
-        }
-      };
-
-      loadDashboardData();
+      if (isActive) loadDashboardData();
       return () => { isActive = false; };
     }, [isDbReady])
   );
+
+  const handleApprove = async (id: number) => {
+      try {
+          await approvePendingPayment(id);
+          await loadDashboardData();
+      } catch (error) {
+          Alert.alert("Error", "Could not approve payment.");
+      }
+  };
+
+  const handleReject = async (id: number) => {
+      Alert.alert("Skip Payment", "Are you sure you want to skip this scheduled payment? It will not affect your balance.", [
+          { text: "Cancel", style: "cancel" },
+          { text: "Skip", style: "destructive", onPress: async () => {
+              try {
+                  await rejectPendingPayment(id);
+                  await loadDashboardData();
+              } catch (error) {
+                  Alert.alert("Error", "Could not reject payment.");
+              }
+          }}
+      ]);
+  };
 
   const cashBalance = accounts.filter((a) => a.type === "CASH").reduce((sum, a) => sum + a.balance, 0);
   const bankBalance = accounts.filter((a) => a.type === "BANK").reduce((sum, a) => sum + a.balance, 0);
@@ -120,10 +151,7 @@ export default function DashboardScreen({ navigation }: any) {
       { text: "Delete", style: "destructive", onPress: async () => {
           try {
               await deleteTransaction(id);
-              const fetchedTransactions = await getAllTransactions();
-              const fetchedAccounts = await getAccounts();
-              setTransactions(fetchedTransactions);
-              setAccounts(fetchedAccounts);
+              await loadDashboardData();
           } catch (error) {
               Alert.alert('Error', 'Failed to delete transaction.');
           }
@@ -135,7 +163,39 @@ export default function DashboardScreen({ navigation }: any) {
     <View style={styles.container}>
       <ScrollView showsVerticalScrollIndicator={false}>
         
-        {/* COMPACT BALANCE ROW WITH LOGOS */}
+        {/* PENDING APPROVALS INBOX UI */}
+        {pendingApprovals.length > 0 && (
+            <Card style={styles.inboxCard}>
+                <View style={styles.inboxHeaderRow}>
+                    <MaterialCommunityIcons name="bell-alert" size={20} color="#ff3b30" />
+                    <Text variant="titleMedium" style={styles.inboxTitle}>
+                        {pendingApprovals.length} Scheduled Payment{pendingApprovals.length > 1 ? 's' : ''} Due
+                    </Text>
+                </View>
+                <Divider style={{ marginVertical: 8 }} />
+                {pendingApprovals.map((pending, index) => (
+                    <View key={pending.id}>
+                        <View style={styles.pendingItemRow}>
+                            <View style={{ flex: 1 }}>
+                                <Text style={styles.pendingItemTitle}>{pending.title}</Text>
+                                <Text style={styles.pendingItemDesc}>{formatDate(pending.due_date)}</Text>
+                            </View>
+                            <Text style={[styles.pendingItemAmount, { color: pending.type === 'EXPENSE' ? '#ff3b30' : '#34c759' }]}>
+                                ₹{pending.amount.toFixed(0)}
+                            </Text>
+                        </View>
+                        <View style={styles.pendingActionRow}>
+                            <Button mode="text" compact textColor="#999" onPress={() => handleReject(pending.id)}>Skip</Button>
+                            <Button mode="contained" compact buttonColor="#6200ee" onPress={() => handleApprove(pending.id)}>Approve</Button>
+                        </View>
+                        {index < pendingApprovals.length - 1 && <Divider style={{ marginVertical: 12 }} />}
+                    </View>
+                ))}
+            </Card>
+        )}
+        {/* END INBOX UI */}
+
+        {/* COMPACT BALANCE ROW */}
         <View style={styles.balanceRow}>
           <Card style={[styles.balanceCard, { backgroundColor: "#6200ee" }]}>
             <View style={styles.balanceCardInner}>
@@ -175,13 +235,13 @@ export default function DashboardScreen({ navigation }: any) {
         {accounts.length === 0 ? (
           <Card style={styles.emptyCard}>
             <View style={styles.tightCardContent}>
-              <Text variant="bodyMedium" style={styles.emptyText}>No accounts found.</Text>
-              <Button mode="contained" compact onPress={async () => { await setupTestAccount(); const fAccs = await getAccounts(); setAccounts(fAccs); }} style={styles.testBtn}>Generate Test Accounts</Button>
+              <Text variant="bodyMedium" style={styles.emptyText}>No accounts found. Add one to get started!</Text>
+              <Button mode="contained" compact onPress={() => navigation.navigate('AddAccount')} style={styles.testBtn}>Add First Account</Button>
             </View>
           </Card>
         ) : (
           <>
-            {/* ICON-ONLY FILTERS FOR MAXIMUM COMPACTNESS */}
+            {/* ICON-ONLY FILTERS */}
             <View style={styles.filterContainer}>
               <SegmentedButtons
                 value={accountFilter}
@@ -225,7 +285,7 @@ export default function DashboardScreen({ navigation }: any) {
                 <DateTimePicker value={customEnd} mode="date" display="default" onValueChange={(e, date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} />
             )}
 
-            {/* COMPACT CHART & LEGEND */}
+            {/* COMPACT CHART */}
             <Card style={styles.chartCard}>
               <View style={styles.tightChartContent}>
                 {categoryChartData.length > 0 ? (
@@ -255,7 +315,7 @@ export default function DashboardScreen({ navigation }: any) {
               </View>
             </Card>
             
-            {/* ENHANCED VISUAL LIST */}
+            {/* LEDGER LIST */}
             <Card style={styles.listCard}>
               {filteredTransactions.length === 0 ? (
                 <View style={styles.tightCardContent}>
@@ -263,7 +323,6 @@ export default function DashboardScreen({ navigation }: any) {
                 </View>
               ) : (
                 filteredTransactions.map((t, index) => {
-                  
                   let catName = 'Uncategorized';
                   let iconName = 'help-circle-outline';
                   let iconColor = '#999999';
@@ -318,12 +377,7 @@ export default function DashboardScreen({ navigation }: any) {
         <View style={styles.bottomPadding} />
       </ScrollView>
       
-      <FAB 
-          icon="plus" 
-          color="#ffffff" 
-          style={styles.fab} 
-          onPress={() => navigation.navigate("AddTransaction")} 
-      />    
+      <FAB icon="plus" color="#ffffff" style={styles.fab} onPress={() => navigation.navigate("AddTransaction")} />    
     </View>
   );
 }
@@ -331,6 +385,15 @@ export default function DashboardScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f5f5f5" },
   
+  inboxCard: { marginHorizontal: 12, marginTop: 12, padding: 12, backgroundColor: '#fff3f2', borderWidth: 1, borderColor: '#ffcdc9' },
+  inboxHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  inboxTitle: { color: '#ff3b30', fontWeight: 'bold' },
+  pendingItemRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  pendingItemTitle: { fontSize: 16, fontWeight: '600', color: '#333' },
+  pendingItemDesc: { fontSize: 12, color: '#666' },
+  pendingItemAmount: { fontSize: 18, fontWeight: 'bold' },
+  pendingActionRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 12 },
+
   tightCardContent: { padding: 10 },
   tightChartContent: { padding: 12 },
 

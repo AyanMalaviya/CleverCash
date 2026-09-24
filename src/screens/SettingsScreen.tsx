@@ -1,12 +1,14 @@
+// src/screens/SettingsScreen.tsx
 import React, { useState } from 'react';
 import { StyleSheet, Alert, ScrollView } from 'react-native';
 import { List, Card, Text, Button, Divider, Dialog, Portal, TextInput as PaperInput } from 'react-native-paper';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
+import * as SQLite from 'expo-sqlite';
 import { encryptBackup, decryptBackup } from '../database/security';
 import { factoryResetDatabase, setupDefaultCategories } from '../database/services';
-import { initializeDatabase } from '../database/db'; // Import this to rebuild the tables
+import { initializeDatabase } from '../database/db'; 
 
 export default function SettingsScreen({ navigation }: any) {
     const [isExporting, setIsExporting] = useState(false);
@@ -72,7 +74,7 @@ export default function SettingsScreen({ navigation }: any) {
         try {
             const result = await DocumentPicker.getDocumentAsync({
                 copyToCacheDirectory: true,
-                type: '*/*' // Allows selecting .enc files
+                type: '*/*' 
             });
 
             if (!result.canceled && result.assets && result.assets.length > 0) {
@@ -94,13 +96,9 @@ export default function SettingsScreen({ navigation }: any) {
         setIsRestoring(true);
 
         try {
-            // 1. Read the encrypted JSON string from the selected file
             const encryptedData = await FileSystem.readAsStringAsync(selectedBackupUri, { encoding: FileSystem.EncodingType.UTF8 });
-            
-            // 2. Decrypt it back to SQLite Base64 using the user's password
             const decryptedBase64 = await decryptBackup(encryptedData, restorePassword);
 
-            // 3. Overwrite the active SQLite database
             const dbName = 'finance_tracker.db';
             const dbDir = SQLite.defaultDatabaseDirectory || `${FileSystem.documentDirectory}SQLite`;
             const dbPath = `${dbDir}/${dbName}`;
@@ -132,13 +130,8 @@ export default function SettingsScreen({ navigation }: any) {
                     style: "destructive",
                     onPress: async () => {
                         try {
-                            // 1. Destroy all data internally
                             await factoryResetDatabase();
-                            
-                            // 2. Instantly rebuild the empty tables
                             await initializeDatabase();
-                            
-                            // 3. Inject the clean default categories
                             await setupDefaultCategories();
                             
                             Alert.alert("Success", "Your database has been wiped clean!");
@@ -208,11 +201,11 @@ export default function SettingsScreen({ navigation }: any) {
             <Card style={styles.card}>
                 <Card.Content>
                     <List.Item
-                        title="Manage Auto Transactions"
+                        title="Scheduled Payments"
                         description="Set up automated recurring transactions."
                         left={props => <List.Icon {...props} icon="calendar-clock" color="#ff9800" />}
                         right={props => <List.Icon {...props} icon="chevron-right" />}
-                        onPress={() => navigation.navigate('ManageRecurring')}
+                        onPress={() => navigation.navigate('ManageSchedules')} // FIXED NAVIGATION ROUTE
                     />
                 </Card.Content>
             </Card>
@@ -226,7 +219,6 @@ export default function SettingsScreen({ navigation }: any) {
                 </Card.Content>
             </Card>
 
-            {/* Export Password Dialog */}
             <Portal>
                 <Dialog visible={showExportDialog} onDismiss={() => setShowExportDialog(false)}>
                     <Dialog.Title>Secure Your Backup</Dialog.Title>
@@ -248,7 +240,6 @@ export default function SettingsScreen({ navigation }: any) {
                     </Dialog.Actions>
                 </Dialog>
 
-                {/* Restore Password Dialog */}
                 <Dialog visible={showRestoreDialog} onDismiss={() => setShowRestoreDialog(false)}>
                     <Dialog.Title>Restore Database</Dialog.Title>
                     <Dialog.Content>

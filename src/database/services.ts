@@ -1,25 +1,20 @@
 // src/database/services.ts
 import { openDatabase } from './db';
-import { Account, Transaction, AccountType, TransactionType, Category, RecurringTransaction } from '../types/database';
+import { Account, Transaction, AccountType, TransactionType, Category, ScheduledPayment, PendingApproval } from '../types/database';
 
+// ==========================================
 // --- ACCOUNT OPERATIONS ---
+// ==========================================
 
 export const addAccount = async (name: string, type: AccountType, balance: number = 0.0): Promise<number> => {
     try {
         const db = await openDatabase();
-        
-        const safeName = name?.trim() || 'Unnamed Account';
-        const safeType = type ?? 'CASH';
-        const safeBalance = isNaN(balance) ? 0 : Number(balance);
-        const safeCurrency = 'INR';
-
         const result = await db.runAsync(
             'INSERT INTO accounts (name, type, balance, currency) VALUES (?, ?, ?, ?)',
-            [safeName, safeType, safeBalance, safeCurrency]
+            [name?.trim() || 'Unnamed Account', type ?? 'CASH', isNaN(balance) ? 0 : Number(balance), 'INR']
         );
         return result.lastInsertRowId;
     } catch (error: any) {
-        console.error("Native SQLite Driver Error Intercepted:", error);
         throw new Error("The database is currently busy. Please wait a second and try again.");
     }
 };
@@ -28,84 +23,61 @@ export const getAccounts = async (): Promise<Account[]> => {
     try {
         const db = await openDatabase();
         return await db.getAllAsync<Account>('SELECT * FROM accounts');
-    } catch (error: any) {
-        console.error("Safe catch - getAccounts:", error.message);
-        return []; 
-    }
+    } catch (error: any) { return []; }
 };
 
 export const updateAccount = async (id: number, name: string, type: AccountType, balance: number): Promise<void> => {
-    if (!id || isNaN(id)) throw new Error("Update Account: Invalid account ID.");
-    
+    if (!id || isNaN(id)) throw new Error("Invalid account ID.");
     const db = await openDatabase();
-    const safeName = name?.trim() || 'Unnamed Account';
-    const safeType = type ?? 'CASH';
-    const safeBalance = isNaN(balance) ? 0 : Number(balance);
-
     await db.runAsync(
         'UPDATE accounts SET name = ?, type = ?, balance = ? WHERE id = ?',
-        [safeName, safeType, safeBalance, id]
+        [name?.trim() || 'Unnamed Account', type ?? 'CASH', isNaN(balance) ? 0 : Number(balance), id]
     );
 };
 
 export const deleteAccount = async (id: number): Promise<void> => {
-    if (!id || isNaN(id)) throw new Error("Delete Account: Invalid account ID.");
-    
+    if (!id || isNaN(id)) throw new Error("Invalid account ID.");
     const db = await openDatabase();
     await db.execAsync('BEGIN TRANSACTION;');
     try {
         await db.runAsync('DELETE FROM transactions WHERE account_id = ? OR to_account_id = ?', [id, id]);
-        await db.runAsync('DELETE FROM recurring_transactions WHERE account_id = ?', [id]);
+        await db.runAsync('DELETE FROM scheduled_payments WHERE account_id = ?', [id]);
+        await db.runAsync('DELETE FROM pending_approvals WHERE account_id = ?', [id]);
         await db.runAsync('DELETE FROM accounts WHERE id = ?', [id]);
         await db.execAsync('COMMIT;');
     } catch (error) {
         await db.execAsync('ROLLBACK;');
-        console.error("Failed to delete account:", error);
         throw error;
     }
 };
 
+// ==========================================
 // --- TRANSACTION OPERATIONS ---
+// ==========================================
 
-export const addTransaction = async (
-    amount: number, type: TransactionType, accountId: number, title: string, categoryId?: number | null, notes?: string | null
-): Promise<number> => {
-    if (!accountId || isNaN(accountId)) throw new Error("Add Transaction: No valid account selected.");
-
+export const addTransaction = async (amount: number, type: TransactionType, accountId: number, title: string, categoryId?: number | null, notes?: string | null): Promise<number> => {
+    if (!accountId || isNaN(accountId)) throw new Error("No valid account selected.");
     const db = await openDatabase();
     const safeAmount = isNaN(amount) ? 0 : Number(amount);
-    const safeType = type ?? 'EXPENSE';
-    const safeAccountId = Number(accountId);
-    const safeCategoryId = categoryId ? Number(categoryId) : null; 
-    const safeTitle = title?.trim() || 'Untitled';
-    const safeNotes = notes?.trim() || null;
-
+    
     await db.execAsync('BEGIN TRANSACTION;');
     try {
         const result = await db.runAsync(
             `INSERT INTO transactions (amount, type, account_id, category_id, title, notes) VALUES (?, ?, ?, ?, ?, ?)`,
-            [safeAmount, safeType, safeAccountId, safeCategoryId, safeTitle, safeNotes]
+            [safeAmount, type ?? 'EXPENSE', Number(accountId), categoryId ? Number(categoryId) : null, title?.trim() || 'Untitled', notes?.trim() || null]
         );
-
-        const balanceModifier = safeType === 'EXPENSE' ? -safeAmount : safeAmount;
-        await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [balanceModifier, safeAccountId]);
-
+        const balanceModifier = type === 'EXPENSE' ? -safeAmount : safeAmount;
+        await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [balanceModifier, Number(accountId)]);
         await db.execAsync('COMMIT;');
         return result.lastInsertRowId;
     } catch (error) {
         await db.execAsync('ROLLBACK;');
-        console.error("Failed to add transaction:", error);
         throw error;
     }
 };
 
-export const addTransfer = async (
-    amount: number, fromAccountId: number, toAccountId: number, title: string, notes?: string | null
-): Promise<number> => {
-    if (!fromAccountId || isNaN(fromAccountId)) throw new Error("Transfer: Invalid source account.");
-    if (!toAccountId || isNaN(toAccountId)) throw new Error("Transfer: Invalid destination account.");
-    if (fromAccountId === toAccountId) throw new Error("Transfer: Source and destination cannot be the same.");
-
+export const addTransfer = async (amount: number, fromAccountId: number, toAccountId: number, title: string, notes?: string | null): Promise<number> => {
+    if (!fromAccountId || !toAccountId || fromAccountId === toAccountId) throw new Error("Invalid accounts.");
     const db = await openDatabase();
     const safeAmount = isNaN(amount) ? 0 : Number(amount);
     
@@ -115,25 +87,18 @@ export const addTransfer = async (
             `INSERT INTO transactions (amount, type, account_id, to_account_id, title, notes) VALUES (?, 'TRANSFER', ?, ?, ?, ?)`,
             [safeAmount, fromAccountId, toAccountId, title?.trim() || 'Transfer', notes?.trim() || null]
         );
-
         await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [safeAmount, fromAccountId]);
         await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [safeAmount, toAccountId]);
-
         await db.execAsync('COMMIT;');
         return result.lastInsertRowId;
     } catch (error) {
         await db.execAsync('ROLLBACK;');
-        console.error("Failed to execute transfer:", error);
         throw error;
     }
 };
 
-export const updateTransaction = async (
-    id: number, newAmount: number, newType: TransactionType, newAccountId: number, title: string, date: string, newCategoryId?: number | null
-): Promise<void> => {
-    if (!id || isNaN(id)) throw new Error("Update Transaction: Invalid transaction ID.");
-    if (!newAccountId || isNaN(newAccountId)) throw new Error("Update Transaction: Invalid account ID.");
-
+export const updateTransaction = async (id: number, newAmount: number, newType: TransactionType, newAccountId: number, title: string, date: string, newCategoryId?: number | null): Promise<void> => {
+    if (!id || !newAccountId) throw new Error("Invalid ID.");
     const db = await openDatabase();
     const safeAmount = isNaN(newAmount) ? 0 : Number(newAmount);
     
@@ -150,7 +115,7 @@ export const updateTransaction = async (
             await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [oldModifier, oldTx.account_id]);
         }
 
-        if (newType === 'TRANSFER') throw new Error("Transfers cannot be updated directly. Please delete and recreate.");
+        if (newType === 'TRANSFER') throw new Error("Transfers cannot be updated directly.");
 
         const newModifier = newType === 'EXPENSE' ? -safeAmount : safeAmount;
         await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [newModifier, newAccountId]);
@@ -159,18 +124,15 @@ export const updateTransaction = async (
             'UPDATE transactions SET amount = ?, type = ?, account_id = ?, category_id = ?, title = ?, date = ? WHERE id = ?',
             [safeAmount, newType, newAccountId, newCategoryId ? Number(newCategoryId) : null, title?.trim() || 'Untitled', date || new Date().toISOString(), id]
         );
-
         await db.execAsync('COMMIT;');
     } catch (error) {
         await db.execAsync('ROLLBACK;');
-        console.error("Failed to update transaction:", error);
         throw error;
     }
 };
 
 export const deleteTransaction = async (id: number): Promise<void> => {
-    if (!id || isNaN(id)) throw new Error("Delete Transaction: Invalid transaction ID.");
-
+    if (!id || isNaN(id)) throw new Error("Invalid ID.");
     const db = await openDatabase();
     await db.execAsync('BEGIN TRANSACTION;');
     try {
@@ -188,44 +150,36 @@ export const deleteTransaction = async (id: number): Promise<void> => {
         await db.execAsync('COMMIT;');
     } catch (error) {
         await db.execAsync('ROLLBACK;');
-        console.error("Failed to delete transaction:", error);
         throw error;
     }
 };
 
 export const getTransactionsByAccount = async (accountId: number): Promise<Transaction[]> => {
-    if (!accountId || isNaN(accountId)) return [];
+    if (!accountId) return [];
     try {
         const db = await openDatabase();
         return await db.getAllAsync<Transaction>(
             'SELECT * FROM transactions WHERE account_id = ? OR to_account_id = ? ORDER BY date DESC', [accountId, accountId]
         );
-    } catch (error: any) {
-        console.error("Safe catch - getTransactionsByAccount:", error.message);
-        return [];
-    }
+    } catch (error) { return []; }
 };
 
 export const getAllTransactions = async (): Promise<Transaction[]> => {
     try {
         const db = await openDatabase();
         return await db.getAllAsync<Transaction>('SELECT * FROM transactions ORDER BY date DESC LIMIT 500');
-    } catch (error: any) {
-        console.error("Safe catch - getAllTransactions:", error.message);
-        return [];
-    }
+    } catch (error) { return []; }
 };
 
+// ==========================================
 // --- CATEGORY OPERATIONS ---
+// ==========================================
 
 export const getCategories = async (): Promise<Category[]> => {
     try {
         const db = await openDatabase();
         return await db.getAllAsync<Category>('SELECT * FROM categories ORDER BY name ASC');
-    } catch (error: any) {
-        console.error("Safe catch - getCategories:", error.message);
-        return [];
-    }
+    } catch (error) { return []; }
 };
 
 export const addCategory = async (name: string, icon?: string, color?: string): Promise<number> => {
@@ -238,25 +192,160 @@ export const addCategory = async (name: string, icon?: string, color?: string): 
 };
 
 export const updateCategory = async (id: number, name: string): Promise<void> => {
-    if (!id || isNaN(id)) throw new Error("Update Category: Invalid category ID.");
+    if (!id || isNaN(id)) throw new Error("Invalid ID.");
     const db = await openDatabase();
     await db.runAsync('UPDATE categories SET name = ? WHERE id = ?', [name?.trim() || 'Updated Category', id]);
 };
 
 export const deleteCategory = async (id: number): Promise<void> => {
-    if (!id || isNaN(id)) throw new Error("Delete Category: Invalid category ID.");
-    
+    if (!id || isNaN(id)) throw new Error("Invalid ID.");
     const db = await openDatabase();
     await db.execAsync('BEGIN TRANSACTION;');
     try {
         await db.runAsync('UPDATE transactions SET category_id = NULL WHERE category_id = ?', [id]);
-        await db.runAsync('UPDATE recurring_transactions SET category_id = NULL WHERE category_id = ?', [id]);
+        await db.runAsync('UPDATE scheduled_payments SET category_id = NULL WHERE category_id = ?', [id]);
+        await db.runAsync('UPDATE pending_approvals SET category_id = NULL WHERE category_id = ?', [id]);
         await db.runAsync('DELETE FROM categories WHERE id = ?', [id]);
         await db.execAsync('COMMIT;');
     } catch (error) {
         await db.execAsync('ROLLBACK;');
-        console.error("Failed to delete category:", error);
         throw error;
+    }
+};
+
+// ==========================================
+// --- SCHEDULED PAYMENTS & APPROVALS ---
+// ==========================================
+
+export const addScheduledPayment = async (
+    amount: number, type: 'INCOME' | 'EXPENSE', accountId: number, title: string, frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'ONCE', nextDueDate: string, categoryId?: number | null
+): Promise<number> => {
+    if (!accountId || isNaN(accountId)) throw new Error("Invalid account ID.");
+    const db = await openDatabase();
+    const result = await db.runAsync(
+        `INSERT INTO scheduled_payments (amount, type, account_id, category_id, title, frequency, next_due_date) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [isNaN(amount) ? 0 : Number(amount), type ?? 'EXPENSE', accountId, categoryId ? Number(categoryId) : null, title?.trim() || 'Scheduled', frequency, nextDueDate]
+    );
+    return result.lastInsertRowId;
+};
+
+export const getScheduledPayments = async (): Promise<ScheduledPayment[]> => {
+    try {
+        const db = await openDatabase();
+        return await db.getAllAsync<ScheduledPayment>('SELECT * FROM scheduled_payments ORDER BY next_due_date ASC');
+    } catch (error) { return []; }
+};
+
+export const updateScheduledPayment = async (
+    id: number, amount: number, type: 'INCOME' | 'EXPENSE', accountId: number, title: string, frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'ONCE', nextDueDate: string, categoryId?: number | null, isActive: number = 1
+): Promise<void> => {
+    if (!id || isNaN(id)) throw new Error("Invalid ID.");
+    const db = await openDatabase();
+    await db.runAsync(
+        `UPDATE scheduled_payments SET amount = ?, type = ?, account_id = ?, category_id = ?, title = ?, frequency = ?, next_due_date = ?, is_active = ? WHERE id = ?`,
+        [isNaN(amount) ? 0 : Number(amount), type ?? 'EXPENSE', accountId, categoryId ? Number(categoryId) : null, title?.trim() || 'Scheduled', frequency, nextDueDate, isActive, id]
+    );
+};
+
+export const deleteScheduledPayment = async (id: number): Promise<void> => {
+    if (!id || isNaN(id)) throw new Error("Invalid ID.");
+    const db = await openDatabase();
+    await db.execAsync('BEGIN TRANSACTION;');
+    try {
+        await db.runAsync('DELETE FROM pending_approvals WHERE schedule_id = ?', [id]);
+        await db.runAsync('DELETE FROM scheduled_payments WHERE id = ?', [id]);
+        await db.execAsync('COMMIT;');
+    } catch (error) {
+        await db.execAsync('ROLLBACK;');
+        throw error;
+    }
+};
+
+export const processScheduledPayments = async (): Promise<void> => {
+    const db = await openDatabase();
+    const now = new Date();
+    const dueSchedules = await db.getAllAsync<ScheduledPayment>(
+        'SELECT * FROM scheduled_payments WHERE is_active = 1 AND next_due_date <= ?', [now.toISOString()]
+    );
+
+    for (const schedule of dueSchedules) {
+        await db.execAsync('BEGIN TRANSACTION;');
+        try {
+            await db.runAsync(
+                `INSERT INTO pending_approvals (schedule_id, title, amount, type, due_date, account_id, category_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                [schedule.id, schedule.title, schedule.amount, schedule.type, schedule.next_due_date, schedule.account_id, schedule.category_id]
+            );
+
+            if (schedule.frequency === 'ONCE') {
+                await db.runAsync('UPDATE scheduled_payments SET is_active = 0 WHERE id = ?', [schedule.id]);
+            } else {
+                const nextDate = new Date(schedule.next_due_date);
+                if (schedule.frequency === 'DAILY') nextDate.setDate(nextDate.getDate() + 1);
+                else if (schedule.frequency === 'WEEKLY') nextDate.setDate(nextDate.getDate() + 7);
+                else if (schedule.frequency === 'MONTHLY') nextDate.setMonth(nextDate.getMonth() + 1);
+                else if (schedule.frequency === 'YEARLY') nextDate.setFullYear(nextDate.getFullYear() + 1);
+                await db.runAsync('UPDATE scheduled_payments SET next_due_date = ? WHERE id = ?', [nextDate.toISOString(), schedule.id]);
+            }
+            await db.execAsync('COMMIT;');
+        } catch (error) {
+            await db.execAsync('ROLLBACK;');
+            console.error("Failed to push schedule to inbox:", schedule.id, error);
+        }
+    }
+};
+
+export const getPendingApprovals = async (): Promise<PendingApproval[]> => {
+    try {
+        const db = await openDatabase();
+        return await db.getAllAsync<PendingApproval>('SELECT * FROM pending_approvals ORDER BY due_date ASC');
+    } catch (error) { return []; }
+};
+
+export const approvePendingPayment = async (pendingId: number): Promise<void> => {
+    const db = await openDatabase();
+    await db.execAsync('BEGIN TRANSACTION;');
+    try {
+        const pending = await db.getFirstAsync<PendingApproval>('SELECT * FROM pending_approvals WHERE id = ?', [pendingId]);
+        if (!pending) throw new Error("Pending payment not found");
+
+        await db.runAsync(
+            `INSERT INTO transactions (amount, type, account_id, category_id, title, notes, date) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [pending.amount, pending.type, pending.account_id, pending.category_id, pending.title, 'Approved Scheduled Payment', new Date().toISOString()]
+        );
+
+        const balanceModifier = pending.type === 'EXPENSE' ? -pending.amount : pending.amount;
+        await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [balanceModifier, pending.account_id]);
+
+        await db.runAsync('DELETE FROM pending_approvals WHERE id = ?', [pendingId]);
+        await db.execAsync('COMMIT;');
+    } catch (error) {
+        await db.execAsync('ROLLBACK;');
+        throw error;
+    }
+};
+
+export const rejectPendingPayment = async (pendingId: number): Promise<void> => {
+    const db = await openDatabase();
+    await db.runAsync('DELETE FROM pending_approvals WHERE id = ?', [pendingId]);
+};
+
+// ==========================================
+// --- UTILITY ---
+// ==========================================
+
+export const factoryResetDatabase = async (): Promise<void> => {
+    try {
+        const db = await openDatabase();
+        await db.execAsync('PRAGMA foreign_keys = OFF;');
+        await db.runAsync('DROP TABLE IF EXISTS transactions;');
+        await db.runAsync('DROP TABLE IF EXISTS pending_approvals;'); 
+        await db.runAsync('DROP TABLE IF EXISTS scheduled_payments;'); 
+        await db.runAsync('DROP TABLE IF EXISTS accounts;');
+        await db.runAsync('DROP TABLE IF EXISTS categories;');
+        await db.runAsync('DROP TABLE IF EXISTS merchant_rules;');
+        await db.execAsync('PRAGMA foreign_keys = ON;');
+    } catch (error: any) {
+        console.error("Factory Reset failed gracefully:", error);
     }
 };
 
@@ -278,86 +367,5 @@ export const setupDefaultCategories = async (): Promise<void> => {
         for (const cat of defaults) {
             await addCategory(cat.name, cat.icon, cat.color);
         }
-    }
-};
-
-// --- RECURRING TRANSACTIONS ---
-
-export const addRecurringTransaction = async (
-    amount: number, type: 'INCOME' | 'EXPENSE', accountId: number, title: string, frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY', nextDueDate: string, categoryId?: number | null
-): Promise<number> => {
-    if (!accountId || isNaN(accountId)) throw new Error("Recurring: Invalid account ID.");
-    
-    const db = await openDatabase();
-    const result = await db.runAsync(
-        `INSERT INTO recurring_transactions (amount, type, account_id, category_id, title, frequency, next_due_date) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [isNaN(amount) ? 0 : Number(amount), type ?? 'EXPENSE', accountId, categoryId ? Number(categoryId) : null, title?.trim() || 'Recurring', frequency, nextDueDate]
-    );
-    return result.lastInsertRowId;
-};
-
-export const processRecurringTransactions = async (): Promise<void> => {
-    const db = await openDatabase();
-    const now = new Date();
-    
-    const dueRecurring = await db.getAllAsync<RecurringTransaction>(
-        'SELECT * FROM recurring_transactions WHERE is_active = 1 AND next_due_date <= ?', [now.toISOString()]
-    );
-
-    for (const rt of dueRecurring) {
-        await db.execAsync('BEGIN TRANSACTION;');
-        try {
-            await db.runAsync(
-                `INSERT INTO transactions (amount, type, account_id, category_id, title, notes, date) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-                [rt.amount, rt.type, rt.account_id, rt.category_id, rt.title, 'Automated recurring log', rt.next_due_date]
-            );
-
-            const balanceModifier = rt.type === 'EXPENSE' ? -rt.amount : rt.amount;
-            await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [balanceModifier, rt.account_id]);
-
-            const currentDue = new Date(rt.next_due_date);
-            if (rt.frequency === 'DAILY') currentDue.setDate(currentDue.getDate() + 1);
-            else if (rt.frequency === 'WEEKLY') currentDue.setDate(currentDue.getDate() + 7);
-            else if (rt.frequency === 'MONTHLY') currentDue.setMonth(currentDue.getMonth() + 1);
-            else if (rt.frequency === 'YEARLY') currentDue.setFullYear(currentDue.getFullYear() + 1);
-
-            await db.runAsync('UPDATE recurring_transactions SET next_due_date = ? WHERE id = ?', [currentDue.toISOString(), rt.id]);
-            await db.execAsync('COMMIT;');
-        } catch (error) {
-            await db.execAsync('ROLLBACK;');
-            console.error("Failed to process recurring transaction:", rt.id, error);
-        }
-    }
-};
-
-export const getRecurringTransactions = async (): Promise<RecurringTransaction[]> => {
-    try {
-        const db = await openDatabase();
-        return await db.getAllAsync<RecurringTransaction>('SELECT * FROM recurring_transactions ORDER BY next_due_date ASC');
-    } catch (error: any) {
-        console.error("Safe catch - getRecurringTransactions:", error.message);
-        return [];
-    }
-};
-
-export const deleteRecurringTransaction = async (id: number): Promise<void> => {
-    if (!id || isNaN(id)) throw new Error("Delete Recurring: Invalid ID.");
-    const db = await openDatabase();
-    await db.runAsync('DELETE FROM recurring_transactions WHERE id = ?', [id]);
-};
-
-// --- UTILITY ---
-export const factoryResetDatabase = async (): Promise<void> => {
-    try {
-        const db = await openDatabase();
-        await db.execAsync('PRAGMA foreign_keys = OFF;');
-        await db.runAsync('DROP TABLE IF EXISTS transactions;');
-        await db.runAsync('DROP TABLE IF EXISTS recurring_transactions;');
-        await db.runAsync('DROP TABLE IF EXISTS accounts;');
-        await db.runAsync('DROP TABLE IF EXISTS categories;');
-        await db.runAsync('DROP TABLE IF EXISTS merchant_rules;');
-        await db.execAsync('PRAGMA foreign_keys = ON;');
-    } catch (error: any) {
-        console.error("Factory Reset failed gracefully:", error);
     }
 };

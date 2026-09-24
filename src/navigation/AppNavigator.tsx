@@ -8,8 +8,8 @@ import AddTransactionScreen from '../screens/AddTransactionScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import AddAccountScreen from '../screens/AddAccountScreen';
 import AddCategoryScreen from '../screens/AddCategoryScreen';
-import AddRecurringScreen from '../screens/AddRecurringScreen';
-import ManageRecurringScreen from '../screens/ManageRecurringScreen';
+import AddScheduleScreen from '../screens/AddScheduleScreen'; // NEW
+import ManageSchedulesScreen from '../screens/ManageSchedulesScreen'; // NEW
 import AnalyticsScreen from '../screens/AnalyticsScreen';
 import ManageCategoriesScreen from '../screens/ManageCategoriesScreen';
 import ManageAccountsScreen from '../screens/ManageAccountsScreen';
@@ -21,7 +21,6 @@ export default function AppNavigator() {
     return (
         <NavigationContainer>
             <Stack.Navigator
-                // 🚀 Global Brand Styling for ALL screens
                 screenOptions={{
                     headerStyle: {
                         backgroundColor: '#6200ee',
@@ -41,14 +40,12 @@ export default function AppNavigator() {
                     name="Dashboard" 
                     component={DashboardScreen} 
                     options={({ navigation }) => ({
-                        // Override title specifically for the Dashboard
                         title: 'CleverCash', 
                         headerTitleStyle: {
-                            fontWeight: '900',      // Extra bold specifically for the logo text
+                            fontWeight: '900',      
                             fontSize: 22,
                             letterSpacing: 0.5,
                         },
-                        // Dashboard-specific Icons
                         headerRight: () => (
                             <View style={{ flexDirection: 'row', marginRight: 4 }}>
                                 <IconButton
@@ -68,15 +65,14 @@ export default function AppNavigator() {
                     })}
                 />
                 
-                {/* 
-                  Because of screenOptions above, all these screens automatically 
-                  get the beautiful purple header with white text! 
-                */}
                 <Stack.Screen name="AddTransaction" component={AddTransactionScreen} options={{ title: 'Transaction', presentation: 'modal' }} />
                 <Stack.Screen name="AddAccount" component={AddAccountScreen} options={{ title: 'New Account', presentation: 'modal' }} />
                 <Stack.Screen name="AddCategory" component={AddCategoryScreen} options={{ title: 'New Category', presentation: 'modal' }} />
-                <Stack.Screen name="AddRecurring" component={AddRecurringScreen} options={{ title: 'Automation Form', presentation: 'modal' }} />
-                <Stack.Screen name="ManageRecurring" component={ManageRecurringScreen} options={{ title: 'Manage Automations' }} />
+                
+                {/* UPDATED ROUTES */}
+                <Stack.Screen name="AddSchedule" component={AddScheduleScreen} options={{ title: 'Schedule Payment', presentation: 'modal' }} />
+                <Stack.Screen name="ManageSchedules" component={ManageSchedulesScreen} options={{ title: 'Scheduled Payments' }} />
+                
                 <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: 'Settings' }} />
                 <Stack.Screen name="ManageCategories" component={ManageCategoriesScreen} options={{ title: 'Manage Categories' }} />
                 <Stack.Screen name="Analytics" component={AnalyticsScreen} options={{ title: 'Insights' }} />

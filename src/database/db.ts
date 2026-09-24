@@ -13,8 +13,6 @@ export const openDatabase = async () => {
     } catch (error) {
         console.warn("Database locked on reload, retrying in 500ms...");
         await new Promise(resolve => setTimeout(resolve, 500));
-        
-        // Try one more time
         dbInstance = await SQLite.openDatabaseAsync(DB_NAME);
         return dbInstance;
     }
@@ -64,18 +62,32 @@ export const initializeDatabase = async () => {
                 FOREIGN KEY(mapped_category_id) REFERENCES categories(id)
             );
 
-            CREATE TABLE IF NOT EXISTS recurring_transactions (
+            -- NEW: The Scheduled Payments Table
+            CREATE TABLE IF NOT EXISTS scheduled_payments (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 amount REAL NOT NULL,
                 type TEXT CHECK(type IN ('INCOME', 'EXPENSE')) NOT NULL,
                 account_id INTEGER NOT NULL,
                 category_id INTEGER,
                 title TEXT NOT NULL,
-                frequency TEXT CHECK(frequency IN ('DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY')) NOT NULL,
+                frequency TEXT CHECK(frequency IN ('DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY', 'ONCE')) NOT NULL,
                 next_due_date DATETIME NOT NULL,
                 is_active INTEGER DEFAULT 1,
                 FOREIGN KEY(account_id) REFERENCES accounts(id),
                 FOREIGN KEY(category_id) REFERENCES categories(id)
+            );
+
+            -- NEW: The Dashboard Inbox Table
+            CREATE TABLE IF NOT EXISTS pending_approvals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                schedule_id INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                amount REAL NOT NULL,
+                type TEXT NOT NULL,
+                due_date TEXT NOT NULL,
+                account_id INTEGER NOT NULL,
+                category_id INTEGER,
+                FOREIGN KEY(schedule_id) REFERENCES scheduled_payments(id)
             );
         `);
         console.log("Database initialized successfully.");
