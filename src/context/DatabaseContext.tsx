@@ -1,7 +1,7 @@
 // src/context/DatabaseContext.tsx
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { initializeDatabase } from '../database/db';
-import { processRecurringTransactions, setupDefaultCategories } from '../database/services';
+import { processScheduledPayments, setupDefaultCategories } from '../database/services'; // FIXED IMPORT
 
 interface DatabaseContextProps {
     isDbReady: boolean;
@@ -21,8 +21,8 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const setupDatabase = async () => {
             try {
                 await initializeDatabase();
-                await setupDefaultCategories(); // Forces the default categories to inject if table is empty
-                await processRecurringTransactions();
+                await setupDefaultCategories(); 
+                await processScheduledPayments(); // FIXED FUNCTION CALL
                 setIsDbReady(true);
             } catch (e) {
                 setError(e instanceof Error ? e : new Error('Failed to initialize local database'));

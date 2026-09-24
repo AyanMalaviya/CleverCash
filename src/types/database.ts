@@ -2,7 +2,7 @@
 
 export type AccountType = 'CASH' | 'BANK' | 'CREDIT';
 export type TransactionType = 'INCOME' | 'EXPENSE' | 'TRANSFER';
-export type FrequencyType = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
+export type FrequencyType = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'ONCE';
 
 export interface Account {
     id: number;
@@ -37,7 +37,8 @@ export interface MerchantRule {
     mapped_category_id: number;
 }
 
-export interface RecurringTransaction {
+// NEW: Replaces RecurringTransaction
+export interface ScheduledPayment {
     id: number;
     amount: number;
     type: 'INCOME' | 'EXPENSE';
@@ -46,5 +47,17 @@ export interface RecurringTransaction {
     title: string;
     frequency: FrequencyType;
     next_due_date: string;
-    is_active: number; // 0 for false, 1 for true
+    is_active: number; 
+}
+
+// NEW: Holds payments waiting for user action on the Dashboard
+export interface PendingApproval {
+    id: number;
+    schedule_id: number;
+    title: string;
+    amount: number;
+    type: 'INCOME' | 'EXPENSE';
+    due_date: string;
+    account_id: number;
+    category_id?: number;
 }
