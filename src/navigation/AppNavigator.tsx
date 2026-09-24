@@ -20,28 +20,58 @@ const Stack = createNativeStackNavigator();
 export default function AppNavigator() {
     return (
         <NavigationContainer>
-            <Stack.Navigator>
+            <Stack.Navigator
+                // 🚀 Global Brand Styling for ALL screens
+                screenOptions={{
+                    headerStyle: {
+                        backgroundColor: '#6200ee',
+                        elevation: 0,
+                        shadowOpacity: 0,
+                    },
+                    headerTintColor: '#ffffff', 
+                    headerTitleStyle: {
+                        fontWeight: '700', 
+                        fontSize: 18,
+                    },
+                    headerBackTitleVisible: false,
+                    animation: 'slide_from_right'
+                }}
+            >
                 <Stack.Screen 
                     name="Dashboard" 
                     component={DashboardScreen} 
                     options={({ navigation }) => ({
-                        title: 'Overview',
+                        // Override title specifically for the Dashboard
+                        title: 'CleverCash', 
+                        headerTitleStyle: {
+                            fontWeight: '900',      // Extra bold specifically for the logo text
+                            fontSize: 22,
+                            letterSpacing: 0.5,
+                        },
+                        // Dashboard-specific Icons
                         headerRight: () => (
-                            <View style={{ flexDirection: 'row' }}>
-                                {/* Analytics Icon */}
+                            <View style={{ flexDirection: 'row', marginRight: 4 }}>
                                 <IconButton
                                     icon="chart-bar"
+                                    iconColor="#ffffff" 
+                                    size={24}
                                     onPress={() => navigation.navigate('Analytics')}
                                 />
-                                {/* Settings Icon */}
                                 <IconButton
                                     icon="cog"
+                                    iconColor="#ffffff"
+                                    size={24}
                                     onPress={() => navigation.navigate('Settings')}
                                 />
                             </View>
                         )
                     })}
                 />
+                
+                {/* 
+                  Because of screenOptions above, all these screens automatically 
+                  get the beautiful purple header with white text! 
+                */}
                 <Stack.Screen name="AddTransaction" component={AddTransactionScreen} options={{ title: 'Transaction', presentation: 'modal' }} />
                 <Stack.Screen name="AddAccount" component={AddAccountScreen} options={{ title: 'New Account', presentation: 'modal' }} />
                 <Stack.Screen name="AddCategory" component={AddCategoryScreen} options={{ title: 'New Category', presentation: 'modal' }} />

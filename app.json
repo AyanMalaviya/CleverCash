@@ -1,22 +1,26 @@
 {
   "expo": {
-    "name": "FinanceAppClean",
-    "slug": "FinanceAppClean",
+    "name": "CleverCash",
+    "slug": "clevercash",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#6200ee"
+    },
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#6200ee",
+        "foregroundImage": "./assets/adaptive-icon.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.ayanmalaviya.CleverCash"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -27,6 +31,11 @@
       "expo-sharing",
       "@react-native-vector-icons/material-design-icons",
       "@react-native-community/datetimepicker"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "0c7cb463-8419-44d3-bf4c-79df88ff1b65"
+      }
+    }
   }
 }
