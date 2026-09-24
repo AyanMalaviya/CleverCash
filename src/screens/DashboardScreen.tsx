@@ -8,6 +8,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { useDatabase } from "../context/DatabaseContext";
 import { getAccounts, getAllTransactions, setupTestAccount, deleteTransaction, getCategories } from '../database/services';
 import { Account, Transaction, Category } from "../types/database";
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
 type TimeFilter = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 type AccountFilter = "ALL" | "CASH" | "BANK";
@@ -18,11 +19,9 @@ export default function DashboardScreen({ navigation }: any) {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
 
-  // Filters
   const [timeFilter, setTimeFilter] = useState<TimeFilter>("MONTH");
   const [accountFilter, setAccountFilter] = useState<AccountFilter>("ALL");
   
-  // Custom Date States
   const [customStart, setCustomStart] = useState(new Date());
   const [customEnd, setCustomEnd] = useState(new Date());
   const [showStartPicker, setShowStartPicker] = useState(false);
@@ -36,30 +35,36 @@ export default function DashboardScreen({ navigation }: any) {
     return `${dd}/${mm}/${yyyy}`;
   };
 
-  const loadDashboardData = async () => {
-    if (!isDbReady) return;
-    const fetchedAccounts = await getAccounts();
-    const fetchedTransactions = await getAllTransactions();
-    const fetchedCategories = await getCategories();
-    
-    setAccounts(fetchedAccounts);
-    setTransactions(fetchedTransactions);
-    setCategories(fetchedCategories);
-  };
-
   useFocusEffect(
     useCallback(() => {
+      let isActive = true;
+      const loadDashboardData = async () => {
+        if (!isDbReady) return;
+        try {
+            const fetchedAccounts = await getAccounts();
+            const fetchedTransactions = await getAllTransactions();
+            const fetchedCategories = await getCategories();
+            
+            if (isActive) {
+                setAccounts(fetchedAccounts);
+                setTransactions(fetchedTransactions);
+                setCategories(fetchedCategories);
+            }
+        } catch (error) {
+            console.error("Dashboard Load Error:", error);
+        }
+      };
+
       loadDashboardData();
+      return () => { isActive = false; };
     }, [isDbReady])
   );
 
   const cashBalance = accounts.filter((a) => a.type === "CASH").reduce((sum, a) => sum + a.balance, 0);
   const bankBalance = accounts.filter((a) => a.type === "BANK").reduce((sum, a) => sum + a.balance, 0);
 
-  // Apply Dynamic Filters for Analysis
   const filteredTransactions = useMemo(() => {
     const now = new Date();
-
     return transactions.filter((t) => {
       const tDate = new Date(t.date);
 
@@ -86,7 +91,6 @@ export default function DashboardScreen({ navigation }: any) {
     });
   }, [transactions, accounts, timeFilter, accountFilter, customStart, customEnd]);
 
-  // Generate Category Pie Chart Data dynamically
   const categoryChartData = useMemo(() => {
     const expenseTxs = filteredTransactions.filter((t) => t.type === "EXPENSE");
     const totals: Record<string, number> = {};
@@ -97,24 +101,32 @@ export default function DashboardScreen({ navigation }: any) {
     });
 
     const data = Object.keys(totals).map(catId => {
-      if (catId === 'uncategorized') return { value: totals[catId], color: '#999', text: 'Other' };
+      if (catId === 'uncategorized') return { value: totals[catId], color: '#999', text: 'Other', icon: 'help-circle-outline' };
       const cat = categories.find(c => c.id.toString() === catId);
       return {
         value: totals[catId],
         color: cat?.color || '#999',
-        text: cat?.name || 'Other'
+        text: cat?.name || 'Other',
+        icon: cat?.icon || 'folder'
       };
     });
 
-    return data.sort((a, b) => b.value - a.value); // Sort largest expenses first
+    return data.sort((a, b) => b.value - a.value);
   }, [filteredTransactions, categories]);
 
   const handleDeleteTransaction = (id: number) => {
-    Alert.alert("Delete Transaction", "Are you sure? This will adjust your balance.", [
+    Alert.alert("Delete", "Are you sure?", [
       { text: "Cancel", style: "cancel" },
       { text: "Delete", style: "destructive", onPress: async () => {
-          await deleteTransaction(id);
-          await loadDashboardData();
+          try {
+              await deleteTransaction(id);
+              const fetchedTransactions = await getAllTransactions();
+              const fetchedAccounts = await getAccounts();
+              setTransactions(fetchedTransactions);
+              setAccounts(fetchedAccounts);
+          } catch (error) {
+              Alert.alert('Error', 'Failed to delete transaction.');
+          }
       }}
     ]);
   };
@@ -122,142 +134,243 @@ export default function DashboardScreen({ navigation }: any) {
   return (
     <View style={styles.container}>
       <ScrollView showsVerticalScrollIndicator={false}>
+        
+        {/* COMPACT BALANCE ROW WITH LOGOS */}
         <View style={styles.balanceRow}>
           <Card style={[styles.balanceCard, { backgroundColor: "#6200ee" }]}>
-            <Card.Content>
-              <Text variant="labelLarge" style={styles.balanceLabel}>Main Bank</Text>
-              <Text variant="headlineSmall" style={styles.balanceAmount}>₹{bankBalance.toFixed(2)}</Text>
-            </Card.Content>
+            <View style={styles.balanceCardInner}>
+              <View style={styles.balanceIconContainer}>
+                <MaterialCommunityIcons name="bank" size={28} color="rgba(255,255,255,0.85)" />
+              </View>
+              <View style={styles.balanceTextContainer}>
+                <Text variant="bodySmall" style={styles.balanceLabel}>Main Bank</Text>
+                <Text variant="titleLarge" style={styles.balanceAmount} numberOfLines={1} adjustsFontSizeToFit>₹{bankBalance.toFixed(0)}</Text>
+              </View>
+            </View>
           </Card>
+          
           <Card style={[styles.balanceCard, { backgroundColor: "#03dac6" }]}>
-            <Card.Content>
-              <Text variant="labelLarge" style={styles.balanceLabelDark}>Cash</Text>
-              <Text variant="headlineSmall" style={styles.balanceAmountDark}>₹{cashBalance.toFixed(2)}</Text>
-            </Card.Content>
+            <View style={styles.balanceCardInner}>
+              <View style={styles.balanceIconContainer}>
+                <MaterialCommunityIcons name="cash-multiple" size={28} color="rgba(0,0,0,0.6)" />
+              </View>
+              <View style={styles.balanceTextContainer}>
+                <Text variant="bodySmall" style={styles.balanceLabelDark}>Cash</Text>
+                <Text variant="titleLarge" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>₹{cashBalance.toFixed(0)}</Text>
+              </View>
+            </View>
           </Card>
         </View>
-        <Button 
-            mode="outlined" 
-            icon="swap-horizontal" 
-            onPress={() => navigation.navigate('AddTransfer')}
-            style={{ marginHorizontal: 16, marginBottom: 16 }}
-        >
-            Transfer Money
-        </Button>
-        <Button mode="text" icon="plus" onPress={() => navigation.navigate('AddAccount')} style={{ marginHorizontal: 16, marginBottom: 8 }}>
-            Add New Account
-        </Button>
-        
+
+        {/* SIDE-BY-SIDE ACTION BUTTONS */}
+        <View style={styles.actionButtonsRow}>
+            <Button mode="outlined" compact icon="swap-horizontal" onPress={() => navigation.navigate('AddTransfer')} style={styles.actionBtn}>
+                Transfer
+            </Button>
+            <Button mode="text" compact icon="plus" onPress={() => navigation.navigate('AddAccount')} style={styles.actionBtn}>
+                Add Account
+            </Button>
+        </View>
 
         {accounts.length === 0 ? (
           <Card style={styles.emptyCard}>
-            <Card.Content>
-              <Text variant="bodyLarge" style={styles.emptyText}>No accounts found. Create one to start tracking.</Text>
-              <Button mode="contained" onPress={async () => { await setupTestAccount(); await loadDashboardData(); }} style={styles.testBtn}>Generate Test Accounts</Button>
-            </Card.Content>
+            <View style={styles.tightCardContent}>
+              <Text variant="bodyMedium" style={styles.emptyText}>No accounts found.</Text>
+              <Button mode="contained" compact onPress={async () => { await setupTestAccount(); const fAccs = await getAccounts(); setAccounts(fAccs); }} style={styles.testBtn}>Generate Test Accounts</Button>
+            </View>
           </Card>
         ) : (
           <>
+            {/* ICON-ONLY FILTERS FOR MAXIMUM COMPACTNESS */}
             <View style={styles.filterContainer}>
               <SegmentedButtons
                 value={accountFilter}
                 onValueChange={(val) => setAccountFilter(val as AccountFilter)}
-                buttons={[ { value: "ALL", label: "All" }, { value: "BANK", label: "Bank" }, { value: "CASH", label: "Cash" } ]}
+                buttons={[ 
+                    { value: "ALL", icon: "wallet-outline" }, 
+                    { value: "BANK", icon: "bank" }, 
+                    { value: "CASH", icon: "cash-multiple" } 
+                ]}
                 style={styles.segment} density="small"
               />
               <SegmentedButtons
                 value={timeFilter}
                 onValueChange={(val) => setTimeFilter(val as TimeFilter)}
-                buttons={[ { value: "DAY", label: "Day" }, { value: "WEEK", label: "Week" }, { value: "MONTH", label: "Month" }, { value: "CUSTOM", label: "Dates" } ]}
+                buttons={[ 
+                    { value: "DAY", icon: "calendar-today" }, 
+                    { value: "WEEK", icon: "calendar-week" }, 
+                    { value: "MONTH", icon: "calendar-month" }, 
+                    { value: "CUSTOM", icon: "calendar-range" } 
+                ]}
                 style={styles.segment} density="small"
               />
             </View>
 
-            {/* Custom Date Pickers rendering */}
             {timeFilter === 'CUSTOM' && (
               <View style={styles.customDateRow}>
-                <Button mode="outlined" onPress={() => setShowStartPicker(true)} style={{flex: 1}}>
+                <Button mode="outlined" compact onPress={() => setShowStartPicker(true)} style={{flex: 1}}>
                   {formatDate(customStart.toISOString())}
                 </Button>
-                <Text style={{alignSelf: 'center', marginHorizontal: 8}}>to</Text>
-                <Button mode="outlined" onPress={() => setShowEndPicker(true)} style={{flex: 1}}>
+                <Text style={{alignSelf: 'center', marginHorizontal: 8, fontSize: 12}}>to</Text>
+                <Button mode="outlined" compact onPress={() => setShowEndPicker(true)} style={{flex: 1}}>
                   {formatDate(customEnd.toISOString())}
                 </Button>
               </View>
             )}
 
             {showStartPicker && (
-                <DateTimePicker value={customStart} mode="date" display="default" onValueChange={(e, date) => { setShowStartPicker(false); if (date) setCustomStart(date); }} onDismiss={() => setShowStartPicker(false)} />
+                <DateTimePicker value={customStart} mode="date" display="default" onValueChange={(e, date) => { setShowStartPicker(false); if (date) setCustomStart(date); }} />
             )}
             {showEndPicker && (
-                <DateTimePicker value={customEnd} mode="date" display="default" onValueChange={(e, date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} onDismiss={() => setShowEndPicker(false)} />
+                <DateTimePicker value={customEnd} mode="date" display="default" onValueChange={(e, date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} />
             )}
 
+            {/* COMPACT CHART & LEGEND */}
             <Card style={styles.chartCard}>
-              <Card.Content style={styles.chartContainer}>
-                <Text variant="titleMedium" style={{ marginBottom: 16, alignSelf: 'flex-start' }}>Category Breakdown</Text>
+              <View style={styles.tightChartContent}>
                 {categoryChartData.length > 0 ? (
-                  <PieChart data={categoryChartData} donut radius={70} innerRadius={45} showText textColor="white" textSize={10} textBackgroundColor="rgba(0,0,0,0.5)" textBackgroundRadius={12} />
+                  <View style={styles.chartRow}>
+                    <View style={styles.chartLeft}>
+                        <PieChart data={categoryChartData} donut radius={55} innerRadius={35} showText={false} />
+                    </View>
+                    
+                    <View style={styles.legendRight}>
+                        {categoryChartData.map((item, index) => (
+                            <View key={index} style={styles.legendRow}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                                    <View style={[styles.legendColorBox, { backgroundColor: item.color }]} />
+                                    <MaterialCommunityIcons name={item.icon} size={14} color="#666" style={{ marginHorizontal: 4 }} />
+                                    <Text variant="bodySmall" numberOfLines={1} style={{ flexShrink: 1 }}>{item.text}</Text>
+                                </View>
+                                <Text variant="labelMedium" style={{ fontWeight: 'bold' }}>
+                                    ₹{item.value.toFixed(0)}
+                                </Text>
+                            </View>
+                        ))}
+                    </View>
+                  </View>
                 ) : (
-                  <Text variant="bodyMedium" style={styles.noDataText}>No expenses to chart in this period.</Text>
+                  <Text variant="bodySmall" style={styles.noDataText}>No expenses to chart in this period.</Text>
                 )}
-              </Card.Content>
+              </View>
             </Card>
-
-            <Text variant="titleMedium" style={styles.sectionTitle}>Filtered Activity</Text>
+            
+            {/* ENHANCED VISUAL LIST */}
             <Card style={styles.listCard}>
               {filteredTransactions.length === 0 ? (
-                <Card.Content><Text variant="bodyMedium" style={styles.noDataText}>No transactions match filters.</Text></Card.Content>
+                <View style={styles.tightCardContent}>
+                    <Text variant="bodySmall" style={styles.noDataText}>No transactions match filters.</Text>
+                </View>
               ) : (
-                filteredTransactions.map((t, index) => (
-                  <View key={t.id}>
-                    <List.Item
-                      title={t.title}
-                      description={formatDate(t.date)}
-                      right={() => (
-                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                          <Text style={[styles.transactionAmount, { color: t.type === 'EXPENSE' ? '#ff3b30' : '#34c759' }]}>
-                              {t.type === 'EXPENSE' ? '-' : '+'}₹{t.amount.toFixed(2)}
-                          </Text>
-                          <IconButton icon="pencil-outline" iconColor="#6200ee" size={20} onPress={() => navigation.navigate('AddTransaction', { transactionToEdit: t })} />
-                          <IconButton icon="trash-can-outline" iconColor="#ff3b30" size={20} onPress={() => handleDeleteTransaction(t.id)} />
-                      </View>
-                      )}
-                    />
-                    {index < filteredTransactions.length - 1 && <Divider />}
-                  </View>
-                ))
+                filteredTransactions.map((t, index) => {
+                  
+                  let catName = 'Uncategorized';
+                  let iconName = 'help-circle-outline';
+                  let iconColor = '#999999';
+                  let bgColor = '#f0f0f0';
+
+                  if (t.type === 'TRANSFER') {
+                      catName = 'Transfer';
+                      iconName = 'swap-horizontal';
+                      iconColor = '#6200ee';
+                      bgColor = '#e0d4fc';
+                  } else if (t.category_id) {
+                      const cat = categories.find(c => c.id === t.category_id);
+                      if (cat) {
+                          catName = cat.name;
+                          iconName = cat.icon || 'folder';
+                          iconColor = cat.color || '#6200ee';
+                          bgColor = cat.color ? cat.color + '20' : '#f0f0f0'; 
+                      }
+                  }
+
+                  return (
+                    <View key={t.id}>
+                      <List.Item
+                        title={t.title}
+                        titleStyle={{ fontSize: 14, fontWeight: '600', color: '#333' }}
+                        description={`${formatDate(t.date)} • ${catName}`}
+                        descriptionStyle={{ fontSize: 11, color: '#888' }}
+                        style={{ paddingVertical: 6, paddingHorizontal: 12 }}
+                        left={() => (
+                          <View style={[styles.transactionIconBox, { backgroundColor: bgColor }]}>
+                              <MaterialCommunityIcons name={iconName} size={18} color={iconColor} />
+                          </View>
+                        )}
+                        right={() => (
+                          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <Text style={[styles.transactionAmount, { color: t.type === 'EXPENSE' ? '#ff3b30' : '#34c759' }]}>
+                                {t.type === 'EXPENSE' ? '-' : '+'}₹{t.amount.toFixed(0)}
+                            </Text>
+                            <IconButton icon="pencil-outline" iconColor="#aaa" size={16} style={styles.denseIcon} onPress={() => navigation.navigate('AddTransaction', { transactionToEdit: t })} />
+                            <IconButton icon="trash-can-outline" iconColor="#ff3b30" size={16} style={styles.denseIcon} onPress={() => handleDeleteTransaction(t.id)} />
+                        </View>
+                        )}
+                      />
+                      {index < filteredTransactions.length - 1 && <Divider />}
+                    </View>
+                  );
+                })
               )}
             </Card>
           </>
         )}
         <View style={styles.bottomPadding} />
       </ScrollView>
-      <FAB icon="plus" style={styles.fab} onPress={() => navigation.navigate("AddTransaction")} label="Add" />
+      
+      <FAB 
+          icon="plus" 
+          color="#ffffff" 
+          style={styles.fab} 
+          onPress={() => navigation.navigate("AddTransaction")} 
+      />    
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f5f5f5" },
-  balanceRow: { flexDirection: "row", padding: 16, gap: 12 },
+  
+  tightCardContent: { padding: 10 },
+  tightChartContent: { padding: 12 },
+
+  balanceRow: { flexDirection: "row", padding: 12, paddingBottom: 8, gap: 8 },
   balanceCard: { flex: 1 },
-  balanceLabel: { color: "#e0e0e0", marginBottom: 4 },
+  balanceCardInner: { flexDirection: 'row', alignItems: 'center', padding: 10, paddingVertical: 12 },
+  balanceIconContainer: { flex: 0.3, alignItems: 'center', justifyContent: 'center' },
+  balanceTextContainer: { flex: 0.7, paddingLeft: 8 },
+  
+  balanceLabel: { color: "#e0e0e0", marginBottom: 0 },
   balanceAmount: { color: "#ffffff", fontWeight: "bold" },
-  balanceLabelDark: { color: "#333", marginBottom: 4 },
+  balanceLabelDark: { color: "#333", marginBottom: 0 },
   balanceAmountDark: { color: "#000", fontWeight: "bold" },
-  emptyCard: { marginHorizontal: 16, marginTop: 10 },
-  emptyText: { textAlign: "center", marginBottom: 16, color: "#666" },
+  
+  actionButtonsRow: { flexDirection: 'row', paddingHorizontal: 12, marginBottom: 12, gap: 8 },
+  actionBtn: { flex: 1 },
+
+  emptyCard: { marginHorizontal: 12, marginTop: 4 },
+  emptyText: { textAlign: "center", marginBottom: 12, color: "#666" },
   testBtn: { alignSelf: "center" },
-  filterContainer: { paddingHorizontal: 16, marginBottom: 16, gap: 10 },
+  
+  filterContainer: { paddingHorizontal: 12, marginBottom: 10, gap: 6 },
   segment: { flex: 1 },
-  customDateRow: { flexDirection: 'row', paddingHorizontal: 16, marginBottom: 16, justifyContent: 'center' },
-  chartCard: { marginHorizontal: 16, marginBottom: 16, backgroundColor: "#fff" },
-  chartContainer: { alignItems: "center", paddingVertical: 10 },
-  noDataText: { color: "#999", fontStyle: "italic", marginVertical: 20 },
-  sectionTitle: { marginHorizontal: 16, marginBottom: 8, fontWeight: "bold" },
-  listCard: { marginHorizontal: 16, marginBottom: 16, backgroundColor: "#fff" },
-  transactionAmount: { alignSelf: "center", fontWeight: "bold", fontSize: 16, marginRight: 10 },
-  bottomPadding: { height: 80 },
-  fab: { position: "absolute", margin: 16, right: 0, bottom: 0, backgroundColor: "#6200ee" },
+  customDateRow: { flexDirection: 'row', paddingHorizontal: 12, marginBottom: 10, justifyContent: 'center' },
+  
+  chartCard: { marginHorizontal: 12, marginBottom: 12, backgroundColor: "#fff" },
+  chartRow: { flexDirection: 'row', alignItems: 'center' },
+  chartLeft: { flex: 0.45, alignItems: 'center', justifyContent: 'center' },
+  
+  legendRight: { flex: 0.55, paddingLeft: 8 },
+  legendRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#f0f0f0' },
+  legendColorBox: { width: 10, height: 10, borderRadius: 5 },
+  
+  noDataText: { color: "#999", fontStyle: "italic", textAlign: 'center', marginVertical: 10 },
+  
+  listCard: { marginHorizontal: 12, marginBottom: 12, backgroundColor: "#fff", overflow: 'hidden' },
+  transactionIconBox: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', marginRight: 10, alignSelf: 'center' },
+  transactionAmount: { alignSelf: "center", fontWeight: "bold", fontSize: 13, marginRight: 2 },
+  denseIcon: { margin: 0 }, 
+  
+  bottomPadding: { height: 70 },
+  fab: {color: "#fff", position: "absolute", margin: 16, right: 0, bottom: 0, backgroundColor: "#6200ee" },
 });
