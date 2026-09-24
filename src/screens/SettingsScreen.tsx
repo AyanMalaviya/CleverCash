@@ -183,16 +183,6 @@ export default function SettingsScreen({ navigation }: any) {
                 </Card.Content>
             </Card>
 
-            <Card style={styles.card}>
-                <Card.Content>
-                    <List.Item
-                        title="Privacy Status"
-                        description="Zero-Server Mode Active. Your data never leaves this device unless manually exported."
-                        left={props => <List.Icon {...props} icon="shield-check" color="#34c759" />}
-                    />
-                </Card.Content>
-            </Card>
-
             <Text variant="titleLarge" style={[styles.header, { marginTop: 24 }]}>Customization</Text>
             <Card style={styles.card}>
                 <Card.Content>
@@ -218,11 +208,20 @@ export default function SettingsScreen({ navigation }: any) {
             <Card style={styles.card}>
                 <Card.Content>
                     <List.Item
-                        title="Manage Pocket Money & Bills"
+                        title="Manage Auto Transactions"
                         description="Set up automated recurring transactions."
                         left={props => <List.Icon {...props} icon="calendar-clock" color="#ff9800" />}
                         right={props => <List.Icon {...props} icon="chevron-right" />}
                         onPress={() => navigation.navigate('ManageRecurring')}
+                    />
+                </Card.Content>
+            </Card>
+            <Card style={styles.card}>
+                <Card.Content>
+                    <List.Item
+                        title="Privacy Status"
+                        description="Zero-Server Mode Active. Your data never leaves this device unless manually exported."
+                        left={props => <List.Icon {...props} icon="shield-check" color="#34c759" />}
                     />
                 </Card.Content>
             </Card>
