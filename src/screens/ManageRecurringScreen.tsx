@@ -8,17 +8,24 @@ import { RecurringTransaction } from '../types/database';
 
 export default function ManageRecurringScreen({ navigation }: any) {
     const [recurringItems, setRecurringItems] = useState<RecurringTransaction[]>([]);
-
-    const loadRecurringData = async () => {
-        const data = await getRecurringTransactions();
-        setRecurringItems(data);
-    };
+    const [isProcessing, setIsProcessing] = useState(false);
 
     useFocusEffect(
         useCallback(() => {
+            let isActive = true;
+            const loadRecurringData = async () => {
+                const data = await getRecurringTransactions();
+                if (isActive) setRecurringItems(data);
+            };
             loadRecurringData();
+            return () => { isActive = false; };
         }, [])
     );
+
+    const refreshData = async () => {
+        const data = await getRecurringTransactions();
+        setRecurringItems(data);
+    };
 
     const handleDelete = (id: number) => {
         Alert.alert("Delete Automation", "Are you sure? This will stop future transactions from logging automatically.", [
@@ -27,8 +34,15 @@ export default function ManageRecurringScreen({ navigation }: any) {
                 text: "Delete", 
                 style: "destructive", 
                 onPress: async () => {
-                    await deleteRecurringTransaction(id);
-                    await loadRecurringData();
+                    setIsProcessing(true);
+                    try {
+                        await deleteRecurringTransaction(id);
+                        await refreshData();
+                    } catch (error: any) {
+                        Alert.alert('Error', error.message || 'Failed to delete automation.');
+                    } finally {
+                        setIsProcessing(false);
+                    }
                 }
             }
         ]);
@@ -68,6 +82,7 @@ export default function ManageRecurringScreen({ navigation }: any) {
                                                 iconColor="#6200ee" 
                                                 size={20} 
                                                 onPress={() => navigation.navigate('AddRecurring', { recurringToEdit: item })} 
+                                                disabled={isProcessing}
                                             />
                                             
                                             <IconButton 
@@ -75,6 +90,7 @@ export default function ManageRecurringScreen({ navigation }: any) {
                                                 iconColor="#ff3b30" 
                                                 size={20} 
                                                 onPress={() => handleDelete(item.id)} 
+                                                disabled={isProcessing}
                                             />
                                         </View>
                                     )}

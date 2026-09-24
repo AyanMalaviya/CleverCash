@@ -22,79 +22,84 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     const [categories, setCategories] = useState<Category[]>([]);
     const [showDatePicker, setShowDatePicker] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
+    const [isLoadingData, setIsLoadingData] = useState(true);
 
     useFocusEffect(
         useCallback(() => {
             let isActive = true;
-
-            const handle = requestIdleCallback(async () => {
-                if (!isActive) return;
-                
+            
+            const loadDataOnce = async () => {
+                setIsLoadingData(true);
                 try {
                     const fetchedAccounts = await getAccounts();
-                    if (!isActive) return;
-                    setAccounts(fetchedAccounts);
-                    
-                    setSelectedAccountId(prevId => {
-                        if (prevId) return prevId;
-                        return fetchedAccounts.length > 0 ? fetchedAccounts[0].id : null;
-                    });
-
                     const fetchedCategories = await getCategories();
-                    if (!isActive) return;
-                    setCategories(fetchedCategories);
+                    
+                    if (isActive) {
+                        setAccounts(fetchedAccounts);
+                        setCategories(fetchedCategories);
+                        if (fetchedAccounts.length > 0 && !selectedAccountId) {
+                            setSelectedAccountId(fetchedAccounts[0].id);
+                        }
+                    }
                 } catch (error) {
-                    console.error("Failed to load form data:", error);
+                    console.error("Failed to load screen data:", error);
+                } finally {
+                    if (isActive) setIsLoadingData(false);
                 }
-            });
-
-            return () => {
-                isActive = false;
-                if (handle) cancelIdleCallback(handle);
             };
-        }, [])
+            
+            loadDataOnce();
+            return () => { isActive = false; };
+        }, []) 
     );
 
     const handleSave = async () => {
         Keyboard.dismiss(); 
 
-        if (!title || !amount || !selectedAccountId) {
-            Alert.alert('Error', 'Please fill in all required fields. Make sure you have created an account first.');
+        if (!title.trim() || !amount || !selectedAccountId) {
+            Alert.alert('Missing Info', 'Please fill in a title, amount, and select an account.');
             return;
         }
-        const numericAmount = parseFloat(amount);
-        if (isNaN(numericAmount) || numericAmount <= 0) return;
 
-        const executeDatabaseSave = async (finalCategoryId: number | null) => {
+        const numericAmount = parseFloat(amount);
+        if (isNaN(numericAmount) || numericAmount <= 0) {
+            Alert.alert('Invalid Amount', 'Please enter a valid number greater than zero.');
+            return;
+        }
+
+        setIsSaving(true);
+
+        const executeDatabaseWrite = async (finalCategoryId: number | null) => {
             try {
                 if (editingTx) {
-                    await updateTransaction(editingTx.id, numericAmount, type, selectedAccountId, title, date.toISOString(), finalCategoryId);
+                    await updateTransaction(
+                        editingTx.id, numericAmount, type, selectedAccountId, title.trim(), date.toISOString(), finalCategoryId
+                    );
                 } else {
-                    await addTransaction(numericAmount, type, selectedAccountId, title, finalCategoryId);
+                    await addTransaction(
+                        numericAmount, type, selectedAccountId, title.trim(), finalCategoryId
+                    );
                 }
                 navigation.goBack();
-            } catch (error) {
+            } catch (error: any) {
                 console.error("Save Error:", error);
-                Alert.alert('Error', 'Failed to save transaction. Please check the console.');
+                Alert.alert('Database Error', 'Failed to save transaction. Please try again.');
                 setIsSaving(false);
             }
         };
 
-        setIsSaving(true);
-
-        // 1. Manual Category Bypass
         if (selectedCategoryId) {
-            await executeDatabaseSave(selectedCategoryId);
+            await executeDatabaseWrite(selectedCategoryId);
             return;
         }
 
-        // 2. AI Categorization (Passing the categories directly from UI state!)
         const aiGuessedId = await guessCategoryWithAI(title, categories);
-        await executeDatabaseSave(aiGuessedId); 
+        await executeDatabaseWrite(aiGuessedId); 
     };
 
     const navigateSafely = (screenName: string) => {
         Keyboard.dismiss();
+        // Give the UI thread 50ms to finish closing the keyboard to prevent native lockups
         setTimeout(() => {
             navigation.navigate(screenName);
         }, 50);
@@ -107,15 +112,40 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                 onValueChange={(val) => setType(val as TransactionType)}
                 buttons={[{ value: 'EXPENSE', label: 'Expense' }, { value: 'INCOME', label: 'Income' }]}
                 style={styles.segmented}
+                disabled={isSaving || isLoadingData}
             />
 
-            <TextInput label="Transaction Title (e.g. Dominos, Uber)" value={title} onChangeText={setTitle} mode="outlined" style={styles.input} />
-            <TextInput label="Amount" value={amount} onChangeText={setAmount} keyboardType="numeric" mode="outlined" left={<TextInput.Affix text="₹" />} style={styles.input} />
+            <TextInput 
+                label="Transaction Title (e.g. Dominos, Uber)" 
+                value={title} 
+                onChangeText={setTitle} 
+                mode="outlined" 
+                style={styles.input} 
+                disabled={isSaving || isLoadingData}
+            />
+            
+            <TextInput 
+                label="Amount" 
+                value={amount} 
+                onChangeText={setAmount} 
+                keyboardType="numeric" 
+                mode="outlined" 
+                left={<TextInput.Affix text="₹" />} 
+                style={styles.input} 
+                disabled={isSaving || isLoadingData}
+            />
 
             <Text variant="titleMedium" style={styles.label}>Transaction Date:</Text>
-            <Button mode="outlined" icon="calendar" onPress={() => { Keyboard.dismiss(); setShowDatePicker(true); }} style={styles.dateBtn}>
+            <Button 
+                mode="outlined" 
+                icon="calendar" 
+                onPress={() => { Keyboard.dismiss(); setShowDatePicker(true); }} 
+                style={styles.dateBtn}
+                disabled={isSaving || isLoadingData}
+            >
                 {date.toLocaleDateString()}
             </Button>
+            
             {showDatePicker && (
                 <DateTimePicker 
                     value={date} 
@@ -128,14 +158,19 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                 />
             )}
 
-            {/* ACCOUNT GRID */}
             <View style={styles.headerRow}>
                 <Text variant="titleMedium" style={styles.label}>Select Account:</Text>
-                {/* Always show the Add Account button */}
-                <Button mode="text" compact onPress={() => navigateSafely('AddAccount')}>+ Add Account</Button>
+                <Button 
+                    mode="text" 
+                    compact 
+                    onPress={() => navigateSafely('AddAccount')}
+                    disabled={isSaving}
+                >
+                    + Add Account
+                </Button>
             </View>
             
-            {accounts.length === 0 ? (
+            {accounts.length === 0 && !isLoadingData ? (
                 <HelperText type="error" visible={true} style={{ marginBottom: 8 }}>
                     You have no accounts. Please add an account to log a transaction.
                 </HelperText>
@@ -151,6 +186,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                 style={[styles.gridChip, isSelected && styles.selectedChip]} 
                                 showSelectedOverlay
                                 textStyle={[styles.chipText, isSelected && { color: '#fff', fontWeight: 'bold' }]}
+                                disabled={isSaving}
                             >
                                 {acc.name}
                             </Chip>
@@ -159,18 +195,23 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                 </View>
             )}
 
-            {/* CATEGORY GRID */}
             <View style={styles.headerRow}>
                 <Text variant="titleMedium" style={styles.label}>Category (Optional):</Text>
-                {/* Always show the Add Category button */}
-                <Button mode="text" compact onPress={() => navigateSafely('AddCategory')}>+ Add Category</Button>
+                <Button 
+                    mode="text" 
+                    compact 
+                    onPress={() => navigateSafely('AddCategory')}
+                    disabled={isSaving}
+                >
+                    + Add Category
+                </Button>
             </View>
             
             <Text variant="bodySmall" style={styles.aiWarning}>
                 Note: If left empty, AI will attempt to auto-categorize this transaction upon saving.
             </Text>
             
-            {categories.length === 0 ? (
+            {categories.length === 0 && !isLoadingData ? (
                 <HelperText type="info" visible={true} style={{ marginBottom: 8 }}>
                     No categories found. Create one to organize your spending.
                 </HelperText>
@@ -188,6 +229,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                 icon={cat.icon || undefined}
                                 textStyle={[styles.chipText, isSelected && { color: '#fff', fontWeight: 'bold' }]}
                                 ellipsizeMode="tail"
+                                disabled={isSaving}
                             >
                                 {cat.name}
                             </Chip>
@@ -200,10 +242,10 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                 mode="contained" 
                 onPress={handleSave} 
                 style={styles.button}
-                loading={isSaving}
-                disabled={isSaving || accounts.length === 0} 
+                loading={isSaving || isLoadingData}
+                disabled={isSaving || isLoadingData || accounts.length === 0} 
             >
-                {isSaving ? 'Processing...' : editingTx ? 'Update Transaction' : 'Save Transaction'}
+                {isSaving ? 'Saving...' : editingTx ? 'Update Transaction' : 'Save Transaction'}
             </Button>
             <View style={styles.bottomPadding} />
         </ScrollView>
@@ -216,12 +258,10 @@ const styles = StyleSheet.create({
     input: { marginBottom: 16, backgroundColor: '#fff' },
     label: { marginBottom: 8, color: '#333' },
     dateBtn: { marginBottom: 16, backgroundColor: '#fff' },
-    
     gridContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 },
     gridChip: { backgroundColor: '#e0e0e0', maxWidth: '48%' },
     selectedChip: { backgroundColor: '#6200ee' },
     chipText: { fontSize: 12, maxWidth: 100 },
-    
     headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 },
     aiWarning: { color: '#666', fontStyle: 'italic', marginBottom: 12 },
     button: { marginTop: 20, paddingVertical: 6 },

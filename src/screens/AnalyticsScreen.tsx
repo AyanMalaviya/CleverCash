@@ -12,11 +12,13 @@ export default function AnalyticsScreen() {
 
     useFocusEffect(
         useCallback(() => {
+            let isActive = true;
             const loadData = async () => {
                 const fetched = await getAllTransactions();
-                setTransactions(fetched);
+                if (isActive) setTransactions(fetched);
             };
             loadData();
+            return () => { isActive = false; };
         }, [])
     );
 

@@ -1,6 +1,6 @@
 // src/screens/ManageAccountsScreen.tsx
 import React, { useState, useCallback } from 'react';
-import { View, StyleSheet, ScrollView, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView, Alert, Keyboard } from 'react-native';
 import { List, Card, Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, SegmentedButtons } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { getAccounts, updateAccount, deleteAccount } from '../database/services';
@@ -9,50 +9,60 @@ import { Account, AccountType } from '../types/database';
 export default function ManageAccountsScreen({ navigation }: any) {
     const [accounts, setAccounts] = useState<Account[]>([]);
     
-    // Edit Dialog States
+    // UI State - Detached from Database
     const [isDialogVisible, setIsDialogVisible] = useState(false);
     const [editingAccount, setEditingAccount] = useState<Account | null>(null);
     const [editName, setEditName] = useState('');
     const [editBalance, setEditBalance] = useState('');
-    const [editType, setEditType] = useState<AccountType>('CASH'); // New state for account type
+    const [editType, setEditType] = useState<AccountType>('CASH');
+    const [isProcessing, setIsProcessing] = useState(false);
 
-    const loadData = async () => {
+    // Fetches exactly ONCE when the screen comes into focus
+    useFocusEffect(
+        useCallback(() => {
+            let isActive = true;
+            const loadData = async () => {
+                const fetched = await getAccounts();
+                if (isActive) setAccounts(fetched);
+            };
+            loadData();
+            return () => { isActive = false; };
+        }, []) // <-- Empty array guarantees no random DB spam!
+    );
+
+    // Refresh helper after an action
+    const refreshData = async () => {
         const fetched = await getAccounts();
         setAccounts(fetched);
     };
 
-    useFocusEffect(
-        useCallback(() => {
-            loadData();
-        }, [])
-    );
-
     const openEditDialog = (account: Account) => {
         setEditingAccount(account);
         setEditName(account.name);
-        setEditType(account.type); // Load existing type
+        setEditType(account.type);
         setEditBalance(account.balance.toString());
         setIsDialogVisible(true);
     };
 
     const handleSaveEdit = async () => {
+        Keyboard.dismiss();
         if (!editingAccount) return;
         if (!editName.trim()) {
             Alert.alert("Error", "Account name cannot be empty");
             return;
         }
 
-        const numBalance = parseFloat(editBalance);
-        const safeBalance = isNaN(numBalance) ? 0 : numBalance;
+        setIsProcessing(true);
+        const safeBalance = isNaN(parseFloat(editBalance)) ? 0 : parseFloat(editBalance);
 
         try {
-            // Pass the new editType to the database
-            await updateAccount(editingAccount.id, editName, editType, safeBalance);
+            await updateAccount(editingAccount.id, editName.trim(), editType, safeBalance);
             setIsDialogVisible(false);
-            loadData();
-        } catch (e) {
-            console.error("Update Error:", e);
-            Alert.alert("Error", "Failed to update account");
+            await refreshData();
+        } catch (e: any) {
+            Alert.alert("Error", e.message || "Failed to update account");
+        } finally {
+            setIsProcessing(false);
         }
     };
 
@@ -68,9 +78,9 @@ export default function ManageAccountsScreen({ navigation }: any) {
                     onPress: async () => {
                         try {
                             await deleteAccount(id);
-                            loadData();
-                        } catch (e) {
-                            Alert.alert("Error", "Failed to delete account.");
+                            await refreshData();
+                        } catch (e: any) {
+                            Alert.alert("Error", e.message || "Failed to delete account.");
                         }
                     }
                 }
@@ -97,8 +107,8 @@ export default function ManageAccountsScreen({ navigation }: any) {
                                     )}
                                     right={() => (
                                         <View style={styles.actionRow}>
-                                            <IconButton icon="pencil-outline" iconColor="#6200ee" size={20} onPress={() => openEditDialog(acc)} />
-                                            <IconButton icon="trash-can-outline" iconColor="#ff3b30" size={20} onPress={() => handleDelete(acc.id)} />
+                                            <IconButton icon="pencil-outline" iconColor="#6200ee" size={20} onPress={() => openEditDialog(acc)} disabled={isProcessing} />
+                                            <IconButton icon="trash-can-outline" iconColor="#ff3b30" size={20} onPress={() => handleDelete(acc.id)} disabled={isProcessing} />
                                         </View>
                                     )}
                                 />
@@ -111,12 +121,10 @@ export default function ManageAccountsScreen({ navigation }: any) {
 
             <FAB icon="plus" style={styles.fab} onPress={() => navigation.navigate('AddAccount')} label="Add Account" />
 
-            {/* Edit Account Form Modal */}
             <Portal>
-                <Dialog visible={isDialogVisible} onDismiss={() => setIsDialogVisible(false)}>
+                <Dialog visible={isDialogVisible} onDismiss={() => !isProcessing && setIsDialogVisible(false)}>
                     <Dialog.Title>Edit Account</Dialog.Title>
                     <Dialog.Content>
-                        {/* Account Type Selector added to Dialog */}
                         <SegmentedButtons
                             value={editType}
                             onValueChange={(val) => setEditType(val as AccountType)}
@@ -126,6 +134,7 @@ export default function ManageAccountsScreen({ navigation }: any) {
                                 { value: 'CREDIT', label: 'Credit' }
                             ]}
                             style={styles.dialogInput}
+                            disabled={isProcessing}
                         />
                         <PaperInput 
                             label="Account Name" 
@@ -133,6 +142,7 @@ export default function ManageAccountsScreen({ navigation }: any) {
                             onChangeText={setEditName} 
                             mode="outlined" 
                             style={styles.dialogInput} 
+                            disabled={isProcessing}
                         />
                         <PaperInput 
                             label="Current Balance" 
@@ -141,11 +151,12 @@ export default function ManageAccountsScreen({ navigation }: any) {
                             keyboardType="numeric" 
                             mode="outlined" 
                             left={<PaperInput.Affix text="₹" />} 
+                            disabled={isProcessing}
                         />
                     </Dialog.Content>
                     <Dialog.Actions>
-                        <Button onPress={() => setIsDialogVisible(false)}>Cancel</Button>
-                        <Button mode="contained" onPress={handleSaveEdit}>Save</Button>
+                        <Button onPress={() => setIsDialogVisible(false)} disabled={isProcessing}>Cancel</Button>
+                        <Button mode="contained" onPress={handleSaveEdit} loading={isProcessing} disabled={isProcessing}>Save</Button>
                     </Dialog.Actions>
                 </Dialog>
             </Portal>

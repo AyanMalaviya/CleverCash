@@ -1,8 +1,9 @@
 // src/screens/AddRecurringScreen.tsx
-import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, Alert, ScrollView } from 'react-native';
+import React, { useState, useCallback } from 'react';
+import { View, StyleSheet, Alert, ScrollView, Keyboard } from 'react-native';
 import { TextInput, Button, SegmentedButtons, Text, Chip } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import { useFocusEffect } from '@react-navigation/native';
 import { addRecurringTransaction, updateRecurringTransaction, getAccounts } from '../database/services';
 import { Account } from '../types/database';
 
@@ -18,57 +19,56 @@ export default function AddRecurringScreen({ route, navigation }: any) {
     
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [selectedAccountId, setSelectedAccountId] = useState<number | null>(editingItem ? editingItem.account_id : null);
+    const [isSaving, setIsSaving] = useState(false);
 
-    // DateTime Picker States
     const [startDate, setStartDate] = useState(editingItem ? new Date(editingItem.next_due_date) : new Date());
     const [showDatePicker, setShowDatePicker] = useState(false);
     const [showTimePicker, setShowTimePicker] = useState(false);
 
-    useEffect(() => {
-        const loadFormData = async () => {
-            const fetchedAccounts = await getAccounts();
-            setAccounts(fetchedAccounts);
-            if (fetchedAccounts.length > 0 && !selectedAccountId) setSelectedAccountId(fetchedAccounts[0].id);
-        };
-        loadFormData();
-    }, []);
+    useFocusEffect(
+        useCallback(() => {
+            let isActive = true;
+            const loadFormData = async () => {
+                const fetchedAccounts = await getAccounts();
+                if (isActive) {
+                    setAccounts(fetchedAccounts);
+                    if (fetchedAccounts.length > 0 && !selectedAccountId) setSelectedAccountId(fetchedAccounts[0].id);
+                }
+            };
+            loadFormData();
+            return () => { isActive = false; };
+        }, [])
+    );
 
     const handleSave = async () => {
-        if (!title || !amount || !selectedAccountId) {
+        Keyboard.dismiss();
+        if (!title.trim() || !amount || !selectedAccountId) {
             Alert.alert('Error', 'Please fill in all fields.');
             return;
         }
 
         const numericAmount = parseFloat(amount);
-        if (isNaN(numericAmount) || numericAmount <= 0) return;
+        if (isNaN(numericAmount) || numericAmount <= 0) {
+            Alert.alert('Error', 'Please enter a valid amount.');
+            return;
+        }
 
+        setIsSaving(true);
         try {
             if (editingItem) {
                 await updateRecurringTransaction(
-                    editingItem.id,
-                    numericAmount,
-                    type,
-                    selectedAccountId,
-                    title,
-                    frequency,
-                    startDate.toISOString()
+                    editingItem.id, numericAmount, type, selectedAccountId, title.trim(), frequency, startDate.toISOString()
                 );
-                Alert.alert('Success', 'Recurring schedule updated.');
             } else {
                 await addRecurringTransaction(
-                    numericAmount, 
-                    type, 
-                    selectedAccountId, 
-                    title, 
-                    frequency, 
-                    startDate.toISOString()
+                    numericAmount, type, selectedAccountId, title.trim(), frequency, startDate.toISOString()
                 );
-                Alert.alert('Success', 'Recurring schedule created.');
             }
-            navigation.goBack();
-        } catch (error) {
+            setTimeout(() => { navigation.goBack(); }, 100);
+        } catch (error: any) {
             console.error(error);
-            Alert.alert('Error', 'Failed to save automation.');
+            setIsSaving(false);
+            Alert.alert('Error', error.message || 'Failed to save automation.');
         }
     };
 
@@ -82,6 +82,7 @@ export default function AddRecurringScreen({ route, navigation }: any) {
                 onValueChange={(val) => setType(val as 'INCOME' | 'EXPENSE')}
                 buttons={[{ value: 'INCOME', label: 'Allowance/Income' }, { value: 'EXPENSE', label: 'Bill/Expense' }]}
                 style={styles.segmented}
+                disabled={isSaving}
             />
 
             <TextInput
@@ -90,6 +91,7 @@ export default function AddRecurringScreen({ route, navigation }: any) {
                 onChangeText={setTitle}
                 mode="outlined"
                 style={styles.input}
+                disabled={isSaving}
             />
 
             <TextInput
@@ -100,25 +102,24 @@ export default function AddRecurringScreen({ route, navigation }: any) {
                 mode="outlined"
                 left={<TextInput.Affix text="₹" />}
                 style={styles.input}
+                disabled={isSaving}
             />
 
             <Text variant="titleMedium" style={styles.label}>Frequency:</Text>
             <SegmentedButtons
                 value={frequency}
                 onValueChange={(val) => setFrequency(val as FrequencyType)}
-                buttons={[
-                    { value: 'WEEKLY', label: 'Weekly' },
-                    { value: 'MONTHLY', label: 'Monthly' }
-                ]}
+                buttons={[{ value: 'WEEKLY', label: 'Weekly' }, { value: 'MONTHLY', label: 'Monthly' }]}
                 style={styles.segmented}
+                disabled={isSaving}
             />
 
             <Text variant="titleMedium" style={[styles.label, { marginTop: 12 }]}>First Payment Date & Time:</Text>
             <View style={styles.dateTimeRow}>
-                <Button mode="outlined" icon="calendar" onPress={() => setShowDatePicker(true)} style={styles.dateTimeBtn}>
+                <Button mode="outlined" icon="calendar" onPress={() => !isSaving && setShowDatePicker(true)} style={styles.dateTimeBtn} disabled={isSaving}>
                     {formattedDate}
                 </Button>
-                <Button mode="outlined" icon="clock-outline" onPress={() => setShowTimePicker(true)} style={styles.dateTimeBtn}>
+                <Button mode="outlined" icon="clock-outline" onPress={() => !isSaving && setShowTimePicker(true)} style={styles.dateTimeBtn} disabled={isSaving}>
                     {formattedTime}
                 </Button>
             </View>
@@ -167,6 +168,7 @@ export default function AddRecurringScreen({ route, navigation }: any) {
                             onPress={() => setSelectedAccountId(acc.id)}
                             style={styles.chip}
                             showSelectedOverlay
+                            disabled={isSaving}
                         >
                             {acc.name}
                         </Chip>
@@ -174,8 +176,8 @@ export default function AddRecurringScreen({ route, navigation }: any) {
                 </ScrollView>
             </View>
 
-            <Button mode="contained" onPress={handleSave} style={styles.button}>
-                {editingItem ? 'Update Automation' : 'Activate Automation'}
+            <Button mode="contained" onPress={handleSave} style={styles.button} loading={isSaving} disabled={isSaving}>
+                {isSaving ? 'Processing...' : editingItem ? 'Update Automation' : 'Activate Automation'}
             </Button>
             <View style={styles.bottomPadding} />
         </ScrollView>
