@@ -7,18 +7,13 @@ export const schedulePaymentNotification = async (
     date: Date, 
     frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'ONCE'
 ) => {
-    
-    // Determine the trigger based on frequency
-    let trigger: Notifications.NotificationTriggerInput = { 
-        date: date 
-    };
+    let trigger: Notifications.NotificationTriggerInput = { date: date };
 
     if (frequency === 'DAILY') {
         trigger = { seconds: 60 * 60 * 24, repeats: true };
     } else if (frequency === 'WEEKLY') {
         trigger = { seconds: 60 * 60 * 24 * 7, repeats: true };
     } else if (frequency === 'MONTHLY') {
-        // Schedule it exactly one month out
         const nextMonth = new Date(date);
         nextMonth.setMonth(nextMonth.getMonth() + 1);
         trigger = { date: nextMonth }; 
@@ -41,6 +36,6 @@ export const schedulePaymentNotification = async (
     return identifier;
 };
 
-export const cancelNotification = async (identifier: string) => {
-    await Notifications.cancelScheduledNotificationAsync(identifier);
+export const cancelAllNotifications = async () => {
+    await Notifications.cancelAllScheduledNotificationsAsync();
 };
