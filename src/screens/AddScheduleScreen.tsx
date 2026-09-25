@@ -1,11 +1,15 @@
 // src/screens/AddScheduleScreen.tsx
 import React, { useState, useCallback } from 'react';
-import { View, StyleSheet, Alert, ScrollView, Keyboard } from 'react-native';
-import { TextInput, Button, SegmentedButtons, Text, Chip } from 'react-native-paper';
+import { View, StyleSheet, Alert, ScrollView, Keyboard, Linking } from 'react-native';
+import { TextInput as PaperInput, Button, SegmentedButtons, Text, Chip } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
-import { addScheduledPayment, updateScheduledPayment, getAccounts } from '../database/services';
-import { Account } from '../types/database';
+import * as Notifications from 'expo-notifications';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+
+// --- NEW: Imported getCategories ---
+import { addScheduledPayment, updateScheduledPayment, getAccounts, getCategories } from '../database/services';
+import { Account, Category } from '../types/database';
 
 type FrequencyType = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'ONCE';
 
@@ -19,12 +23,14 @@ export default function AddScheduleScreen({ route, navigation }: any) {
     
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [selectedAccountId, setSelectedAccountId] = useState<number | null>(editingItem ? editingItem.account_id : null);
+    
+    // --- NEW: Category State ---
+    const [categories, setCategories] = useState<Category[]>([]);
+    const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(editingItem ? editingItem.category_id : null);
+    
     const [isSaving, setIsSaving] = useState(false);
-
     const [startDate, setStartDate] = useState(editingItem ? new Date(editingItem.next_due_date) : new Date());
     const [showDatePicker, setShowDatePicker] = useState(false);
-    
-    // --- NEW: Time picker state ---
     const [showTimePicker, setShowTimePicker] = useState(false);
 
     useFocusEffect(
@@ -32,8 +38,11 @@ export default function AddScheduleScreen({ route, navigation }: any) {
             let isActive = true;
             const loadFormData = async () => {
                 const fetchedAccounts = await getAccounts();
+                const fetchedCategories = await getCategories(); // Fetch Categories!
+                
                 if (isActive) {
                     setAccounts(fetchedAccounts);
+                    setCategories(fetchedCategories);
                     if (fetchedAccounts.length > 0 && !selectedAccountId) setSelectedAccountId(fetchedAccounts[0].id);
                 }
             };
@@ -45,7 +54,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
     const handleSave = async () => {
         Keyboard.dismiss();
         if (!title.trim() || !amount || !selectedAccountId) {
-            Alert.alert('Error', 'Please fill in all fields.');
+            Alert.alert('Error', 'Please fill in Title, Amount, and Account.');
             return;
         }
 
@@ -57,17 +66,42 @@ export default function AddScheduleScreen({ route, navigation }: any) {
 
         setIsSaving(true);
         try {
-            // startDate already contains both Date AND Time combined!
             if (editingItem) {
+                // FIXED: Moved selectedCategoryId to the very end!
                 await updateScheduledPayment(
-                    editingItem.id, numericAmount, type, selectedAccountId, title.trim(), frequency, startDate.toISOString(), null, editingItem.is_active
+                    editingItem.id, numericAmount, type, selectedAccountId, title.trim(), frequency, startDate.toISOString(), null, editingItem.is_active, selectedCategoryId
                 );
             } else {
+                // FIXED: Moved selectedCategoryId to the very end!
                 await addScheduledPayment(
-                    numericAmount, type, selectedAccountId, title.trim(), frequency, startDate.toISOString()
+                    numericAmount, type, selectedAccountId, title.trim(), frequency, startDate.toISOString(), selectedCategoryId
                 );
             }
-            setTimeout(() => { navigation.goBack(); }, 100);
+            
+            // Check native notifications
+            const { status: existingStatus } = await Notifications.getPermissionsAsync();
+            let finalStatus = existingStatus;
+            if (existingStatus !== 'granted') {
+                const { status } = await Notifications.requestPermissionsAsync();
+                finalStatus = status;
+            }
+
+            if (finalStatus !== 'granted') {
+                setIsSaving(false);
+                Alert.alert(
+                    "Schedule Saved!",
+                    "Your notifications are disabled. You will NOT receive an alarm for this payment unless you enable them.",
+                    [
+                        { text: "Skip", onPress: () => navigation.goBack() },
+                        { text: "Fix in Settings", onPress: () => {
+                            Linking.openSettings();
+                            navigation.goBack();
+                        }}
+                    ]
+                );
+            } else {
+                setTimeout(() => { navigation.goBack(); }, 100);
+            }
         } catch (error: any) {
             console.error(error);
             setIsSaving(false);
@@ -78,11 +112,17 @@ export default function AddScheduleScreen({ route, navigation }: any) {
     const formattedDate = startDate.toLocaleDateString();
     const formattedTime = startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
+    // --- NEW: Filter categories based on Income/Expense toggle ---
+    const filteredCategories = categories.filter(c => c.type === type);
+
     return (
         <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
             <SegmentedButtons
                 value={type}
-                onValueChange={(val) => setType(val as 'INCOME' | 'EXPENSE')}
+                onValueChange={(val) => {
+                    setType(val as 'INCOME' | 'EXPENSE');
+                    setSelectedCategoryId(null); // Reset category when type changes
+                }}
                 buttons={[
                     { value: 'INCOME', label: 'Income', disabled: isSaving }, 
                     { value: 'EXPENSE', label: 'Expense', disabled: isSaving }
@@ -90,8 +130,8 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                 style={styles.segmented}
             />
 
-            <TextInput
-                label="Title (e.g., Rent, Grocery Fund)"
+            <PaperInput
+                label="Title (e.g., Rent, Salary)"
                 value={title}
                 onChangeText={setTitle}
                 mode="outlined"
@@ -99,7 +139,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                 disabled={isSaving}
             />
 
-            <TextInput
+            <PaperInput
                 label="Amount per cycle (₹)"
                 value={amount}
                 onChangeText={setAmount}
@@ -122,8 +162,6 @@ export default function AddScheduleScreen({ route, navigation }: any) {
             />
 
             <Text variant="titleMedium" style={[styles.label, { marginTop: 12 }]}>First Alert Date & Time:</Text>
-            
-            {/* --- NEW: Row containing both Date and Time Buttons --- */}
             <View style={styles.dateTimeRow}>
                 <Button mode="outlined" icon="calendar" onPress={() => !isSaving && setShowDatePicker(true)} style={styles.dateTimeBtn} disabled={isSaving}>
                     {formattedDate}
@@ -133,7 +171,6 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                 </Button>
             </View>
 
-            {/* Date Picker Modal */}
             {showDatePicker && (
                 <DateTimePicker
                     value={startDate}
@@ -150,7 +187,6 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                 />
             )}
 
-            {/* --- NEW: Time Picker Modal --- */}
             {showTimePicker && (
                 <DateTimePicker
                     value={startDate}
@@ -178,8 +214,38 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                             style={styles.chip}
                             showSelectedOverlay
                             disabled={isSaving}
+                            icon={acc.type === 'BANK' ? 'bank' : 'cash'}
                         >
                             {acc.name}
+                        </Chip>
+                    ))}
+                </ScrollView>
+            </View>
+
+            {/* --- NEW: Category Selection UI --- */}
+            <Text variant="titleMedium" style={styles.label}>Category (Optional):</Text>
+            <View style={styles.scrollWrapper}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipContainer}>
+                    <Chip
+                        selected={selectedCategoryId === null}
+                        onPress={() => setSelectedCategoryId(null)}
+                        style={styles.chip}
+                        showSelectedOverlay
+                        disabled={isSaving}
+                    >
+                        None
+                    </Chip>
+                    {filteredCategories.map(cat => (
+                        <Chip
+                            key={cat.id}
+                            selected={selectedCategoryId === cat.id}
+                            onPress={() => setSelectedCategoryId(cat.id)}
+                            style={styles.chip}
+                            showSelectedOverlay
+                            disabled={isSaving}
+                            icon={() => <MaterialCommunityIcons name={cat.icon as any} size={16} color={selectedCategoryId === cat.id ? '#6200ee' : '#666'} />}
+                        >
+                            {cat.name}
                         </Chip>
                     ))}
                 </ScrollView>
@@ -202,7 +268,7 @@ const styles = StyleSheet.create({
     dateTimeBtn: { flex: 1, backgroundColor: '#fff' },
     scrollWrapper: { marginBottom: 16 },
     chipContainer: { gap: 8, paddingVertical: 4 },
-    chip: { marginRight: 8 },
+    chip: { marginRight: 8, backgroundColor: '#e0e0e0' },
     button: { marginTop: 10, paddingVertical: 6 },
     bottomPadding: { height: 40 }
 });

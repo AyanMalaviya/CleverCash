@@ -218,13 +218,22 @@ export const deleteCategory = async (id: number): Promise<void> => {
 // ==========================================
 
 export const addScheduledPayment = async (
-    amount: number, type: 'INCOME' | 'EXPENSE', accountId: number, title: string, frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'ONCE', nextDueDate: string, categoryId?: number | null
+    amount: number,
+    type: 'INCOME' | 'EXPENSE',
+    account_id: number,
+    title: string,
+    frequency: string,
+    next_due_date: string,
+    category_id: number | null = null 
 ): Promise<number> => {
-    if (!accountId || isNaN(accountId)) throw new Error("Invalid account ID.");
+    // 1. Fetch the database instance locally to fix "Cannot find name 'db'"
     const db = await openDatabase();
+    
+    // 2. Use the modern runAsync method to match the rest of your file
     const result = await db.runAsync(
-        `INSERT INTO scheduled_payments (amount, type, account_id, category_id, title, frequency, next_due_date) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [isNaN(amount) ? 0 : Number(amount), type ?? 'EXPENSE', accountId, categoryId ? Number(categoryId) : null, title?.trim() || 'Scheduled', frequency, nextDueDate]
+        `INSERT INTO scheduled_payments (amount, type, account_id, title, frequency, next_due_date, category_id) 
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [amount, type, account_id, title, frequency, next_due_date, category_id]
     );
     return result.lastInsertRowId;
 };
@@ -237,13 +246,26 @@ export const getScheduledPayments = async (): Promise<ScheduledPayment[]> => {
 };
 
 export const updateScheduledPayment = async (
-    id: number, amount: number, type: 'INCOME' | 'EXPENSE', accountId: number, title: string, frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'ONCE', nextDueDate: string, categoryId?: number | null, isActive: number = 1
+    id: number,
+    amount: number,
+    type: 'INCOME' | 'EXPENSE',
+    account_id: number,
+    title: string,
+    frequency: string,
+    next_due_date: string,
+    end_date: string | null,
+    is_active: number,
+    category_id: number | null = null 
 ): Promise<void> => {
-    if (!id || isNaN(id)) throw new Error("Invalid ID.");
+    // 1. Fetch the database instance locally
     const db = await openDatabase();
+    
+    // 2. Use the modern runAsync method
     await db.runAsync(
-        `UPDATE scheduled_payments SET amount = ?, type = ?, account_id = ?, category_id = ?, title = ?, frequency = ?, next_due_date = ?, is_active = ? WHERE id = ?`,
-        [isNaN(amount) ? 0 : Number(amount), type ?? 'EXPENSE', accountId, categoryId ? Number(categoryId) : null, title?.trim() || 'Scheduled', frequency, nextDueDate, isActive, id]
+        `UPDATE scheduled_payments 
+         SET amount = ?, type = ?, account_id = ?, title = ?, frequency = ?, next_due_date = ?, end_date = ?, is_active = ?, category_id = ?
+         WHERE id = ?`,
+        [amount, type, account_id, title, frequency, next_due_date, end_date, is_active, category_id, id]
     );
 };
 
@@ -273,7 +295,7 @@ export const processScheduledPayments = async (): Promise<void> => {
         try {
             await db.runAsync(
                 `INSERT INTO pending_approvals (schedule_id, title, amount, type, due_date, account_id, category_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-                [schedule.id, schedule.title, schedule.amount, schedule.type, schedule.next_due_date, schedule.account_id, schedule.category_id]
+                [schedule.id, schedule.title, schedule.amount, schedule.type, schedule.next_due_date, schedule.account_id, schedule.category_id ?? null]
             );
 
             if (schedule.frequency === 'ONCE') {
@@ -310,7 +332,7 @@ export const approvePendingPayment = async (pendingId: number): Promise<void> =>
 
         await db.runAsync(
             `INSERT INTO transactions (amount, type, account_id, category_id, title, notes, date) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-            [pending.amount, pending.type, pending.account_id, pending.category_id, pending.title, 'Approved Scheduled Payment', new Date().toISOString()]
+            [pending.amount, pending.type, pending.account_id, pending.category_id ?? null, pending.title, 'Approved Scheduled Payment', new Date().toISOString()]
         );
 
         const balanceModifier = pending.type === 'EXPENSE' ? -pending.amount : pending.amount;
