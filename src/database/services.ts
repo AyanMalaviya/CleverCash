@@ -257,15 +257,14 @@ export const updateScheduledPayment = async (
     is_active: number,
     category_id: number | null = null 
 ): Promise<void> => {
-    // 1. Fetch the database instance locally
     const db = await openDatabase();
     
-    // 2. Use the modern runAsync method
     await db.runAsync(
         `UPDATE scheduled_payments 
-         SET amount = ?, type = ?, account_id = ?, title = ?, frequency = ?, next_due_date = ?, end_date = ?, is_active = ?, category_id = ?
+         SET amount = ?, type = ?, account_id = ?, title = ?, frequency = ?, next_due_date = ?, is_active = ?, category_id = ?
          WHERE id = ?`,
-        [amount, type, account_id, title, frequency, next_due_date, end_date, is_active, category_id, id]
+         
+        [amount, type, account_id, title, frequency, next_due_date, is_active, category_id ?? null, id]
     );
 };
 

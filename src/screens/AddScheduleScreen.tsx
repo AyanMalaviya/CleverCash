@@ -112,16 +112,13 @@ export default function AddScheduleScreen({ route, navigation }: any) {
     const formattedDate = startDate.toLocaleDateString();
     const formattedTime = startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-    // --- NEW: Filter categories based on Income/Expense toggle ---
-    const filteredCategories = categories.filter(c => c.type === type);
-
     return (
         <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
             <SegmentedButtons
                 value={type}
                 onValueChange={(val) => {
                     setType(val as 'INCOME' | 'EXPENSE');
-                    setSelectedCategoryId(null); // Reset category when type changes
+                    setSelectedCategoryId(null);
                 }}
                 buttons={[
                     { value: 'INCOME', label: 'Income', disabled: isSaving }, 
@@ -203,53 +200,74 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                 />
             )}
 
+            {/* --- FIXED: Account Selection UI (Grid Layout) --- */}
             <Text variant="titleMedium" style={[styles.label, { marginTop: 12 }]}>Destination Account:</Text>
-            <View style={styles.scrollWrapper}>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipContainer}>
-                    {accounts.map(acc => (
-                        <Chip
-                            key={acc.id}
-                            selected={selectedAccountId === acc.id}
-                            onPress={() => setSelectedAccountId(acc.id)}
-                            style={styles.chip}
-                            showSelectedOverlay
-                            disabled={isSaving}
-                            icon={acc.type === 'BANK' ? 'bank' : 'cash'}
-                        >
-                            {acc.name}
-                        </Chip>
-                    ))}
-                </ScrollView>
-            </View>
+            
+            {accounts.length === 0 ? (
+                <Text style={{ fontStyle: 'italic', color: '#666', marginBottom: 16 }}>
+                    No accounts found. Please add an account first.
+                </Text>
+            ) : (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+                    {accounts.map(acc => {
+                        const isSelected = selectedAccountId === acc.id;
+                        return (
+                            <Chip
+                                key={acc.id}
+                                selected={isSelected}
+                                onPress={() => { Keyboard.dismiss(); setSelectedAccountId(acc.id); }}
+                                style={[{ backgroundColor: '#e0e0e0' }, isSelected && { backgroundColor: '#6200ee' }]}
+                                showSelectedOverlay
+                                disabled={isSaving}
+                                icon={() => <MaterialCommunityIcons name={acc.type === 'BANK' ? 'bank' : 'cash'} size={16} color={isSelected ? '#fff' : '#666'} />}
+                                textStyle={isSelected ? { color: '#fff', fontWeight: 'bold' } : {}}
+                            >
+                                {acc.name}
+                            </Chip>
+                        );
+                    })}
+                </View>
+            )}
 
-            {/* --- NEW: Category Selection UI --- */}
+            {/* --- FIXED: Category Selection UI (Grid Layout) --- */}
             <Text variant="titleMedium" style={styles.label}>Category (Optional):</Text>
-            <View style={styles.scrollWrapper}>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipContainer}>
+            
+            {categories.length === 0 ? (
+                <Text style={{ fontStyle: 'italic', color: '#666', marginBottom: 16 }}>
+                    No categories found. Create one to organize your spending.
+                </Text>
+            ) : (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 }}>
                     <Chip
                         selected={selectedCategoryId === null}
-                        onPress={() => setSelectedCategoryId(null)}
-                        style={styles.chip}
+                        onPress={() => { Keyboard.dismiss(); setSelectedCategoryId(null); }}
+                        style={[{ backgroundColor: '#e0e0e0' }, selectedCategoryId === null && { backgroundColor: '#6200ee' }]}
                         showSelectedOverlay
                         disabled={isSaving}
+                        textStyle={selectedCategoryId === null ? { color: '#fff', fontWeight: 'bold' } : {}}
                     >
                         None
                     </Chip>
-                    {filteredCategories.map(cat => (
-                        <Chip
-                            key={cat.id}
-                            selected={selectedCategoryId === cat.id}
-                            onPress={() => setSelectedCategoryId(cat.id)}
-                            style={styles.chip}
-                            showSelectedOverlay
-                            disabled={isSaving}
-                            icon={() => <MaterialCommunityIcons name={cat.icon as any} size={16} color={selectedCategoryId === cat.id ? '#6200ee' : '#666'} />}
-                        >
-                            {cat.name}
-                        </Chip>
-                    ))}
-                </ScrollView>
-            </View>
+                    
+                    {categories.map(cat => {
+                        const isSelected = selectedCategoryId === cat.id;
+                        return (
+                            <Chip
+                                key={cat.id}
+                                selected={isSelected}
+                                onPress={() => { Keyboard.dismiss(); setSelectedCategoryId(isSelected ? null : cat.id); }}
+                                style={[{ backgroundColor: '#e0e0e0' }, isSelected && { backgroundColor: '#6200ee' }]}
+                                showSelectedOverlay
+                                disabled={isSaving}
+                                icon={() => <MaterialCommunityIcons name={cat.icon as any} size={16} color={isSelected ? '#fff' : '#666'} />}
+                                textStyle={isSelected ? { color: '#fff', fontWeight: 'bold' } : {}}
+                            >
+                                {cat.name}
+                            </Chip>
+                        );
+                    })}
+                </View>
+            )}
 
             <Button mode="contained" onPress={handleSave} style={styles.button} loading={isSaving} disabled={isSaving}>
                 {isSaving ? 'Processing...' : editingItem ? 'Update Schedule' : 'Save Schedule'}
