@@ -23,6 +23,9 @@ export default function AddScheduleScreen({ route, navigation }: any) {
 
     const [startDate, setStartDate] = useState(editingItem ? new Date(editingItem.next_due_date) : new Date());
     const [showDatePicker, setShowDatePicker] = useState(false);
+    
+    // --- NEW: Time picker state ---
+    const [showTimePicker, setShowTimePicker] = useState(false);
 
     useFocusEffect(
         useCallback(() => {
@@ -54,6 +57,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
 
         setIsSaving(true);
         try {
+            // startDate already contains both Date AND Time combined!
             if (editingItem) {
                 await updateScheduledPayment(
                     editingItem.id, numericAmount, type, selectedAccountId, title.trim(), frequency, startDate.toISOString(), null, editingItem.is_active
@@ -72,15 +76,18 @@ export default function AddScheduleScreen({ route, navigation }: any) {
     };
 
     const formattedDate = startDate.toLocaleDateString();
+    const formattedTime = startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
     return (
         <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
             <SegmentedButtons
                 value={type}
                 onValueChange={(val) => setType(val as 'INCOME' | 'EXPENSE')}
-                buttons={[{ value: 'INCOME', label: 'Income' }, { value: 'EXPENSE', label: 'Expense' }]}
+                buttons={[
+                    { value: 'INCOME', label: 'Income', disabled: isSaving }, 
+                    { value: 'EXPENSE', label: 'Expense', disabled: isSaving }
+                ]}
                 style={styles.segmented}
-                disabled={isSaving}
             />
 
             <TextInput
@@ -93,12 +100,11 @@ export default function AddScheduleScreen({ route, navigation }: any) {
             />
 
             <TextInput
-                label="Amount per cycle"
+                label="Amount per cycle (₹)"
                 value={amount}
                 onChangeText={setAmount}
                 keyboardType="numeric"
                 mode="outlined"
-                left={<TextInput.Affix text="₹" />}
                 style={styles.input}
                 disabled={isSaving}
             />
@@ -108,21 +114,26 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                 value={frequency}
                 onValueChange={(val) => setFrequency(val as FrequencyType)}
                 buttons={[
-                    { value: 'ONCE', label: 'One-Time' }, 
-                    { value: 'WEEKLY', label: 'Weekly' }, 
-                    { value: 'MONTHLY', label: 'Monthly' }
+                    { value: 'ONCE', label: 'One-Time', disabled: isSaving }, 
+                    { value: 'WEEKLY', label: 'Weekly', disabled: isSaving }, 
+                    { value: 'MONTHLY', label: 'Monthly', disabled: isSaving }
                 ]}
                 style={styles.segmented}
-                disabled={isSaving}
             />
 
-            <Text variant="titleMedium" style={[styles.label, { marginTop: 12 }]}>First Alert Date:</Text>
+            <Text variant="titleMedium" style={[styles.label, { marginTop: 12 }]}>First Alert Date & Time:</Text>
+            
+            {/* --- NEW: Row containing both Date and Time Buttons --- */}
             <View style={styles.dateTimeRow}>
                 <Button mode="outlined" icon="calendar" onPress={() => !isSaving && setShowDatePicker(true)} style={styles.dateTimeBtn} disabled={isSaving}>
                     {formattedDate}
                 </Button>
+                <Button mode="outlined" icon="clock-outline" onPress={() => !isSaving && setShowTimePicker(true)} style={styles.dateTimeBtn} disabled={isSaving}>
+                    {formattedTime}
+                </Button>
             </View>
 
+            {/* Date Picker Modal */}
             {showDatePicker && (
                 <DateTimePicker
                     value={startDate}
@@ -133,6 +144,23 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                         if (selectedDate) {
                             const newDate = new Date(startDate);
                             newDate.setFullYear(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate());
+                            setStartDate(newDate);
+                        }
+                    }}
+                />
+            )}
+
+            {/* --- NEW: Time Picker Modal --- */}
+            {showTimePicker && (
+                <DateTimePicker
+                    value={startDate}
+                    mode="time"
+                    display="default"
+                    onValueChange={(event, selectedDate) => {
+                        setShowTimePicker(false);
+                        if (selectedDate) {
+                            const newDate = new Date(startDate);
+                            newDate.setHours(selectedDate.getHours(), selectedDate.getMinutes(), 0, 0);
                             setStartDate(newDate);
                         }
                     }}

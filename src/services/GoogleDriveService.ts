@@ -1,9 +1,17 @@
 // src/services/GoogleDriveService.ts
-import * as FileSystem from 'expo-file-system';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+
+// --- NEW HYBRID FILE SYSTEM IMPORTS ---
+import { readAsStringAsync, writeAsStringAsync, documentDirectory, EncodingType } from 'expo-file-system/legacy';
 
 const DRIVE_UPLOAD_URL = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
 const DRIVE_API_URL = 'https://www.googleapis.com/drive/v3/files';
+
+// Helper to ensure absolute URI for File System compatibility
+const ensureAbsoluteUri = (path: string) => {
+    if (!path) return '';
+    return path.startsWith('file://') || path.startsWith('content://') ? path : `file://${path}`;
+};
 
 // Checks if the user is logged in
 export const getAccessToken = async (): Promise<string | null> => {
@@ -28,7 +36,10 @@ export const findExistingBackup = async (accessToken: string, fileName: string =
 // 2. CREATE / UPLOAD (Export to Drive)
 export const uploadBackupToDrive = async (accessToken: string, fileUri: string, existingFileId?: string | null): Promise<boolean> => {
     try {
-        const fileContentBase64 = await FileSystem.readAsStringAsync(fileUri, { encoding: FileSystem.EncodingType.Base64 });
+        const absoluteUri = ensureAbsoluteUri(fileUri);
+
+        // FIX: Using legacy API to safely read base64/UTF8 for upload
+        const fileContentBase64 = await readAsStringAsync(absoluteUri, { encoding: EncodingType.Base64 });
         
         // Metadata for Google Drive
         const metadata = {
@@ -74,7 +85,7 @@ export const uploadBackupToDrive = async (accessToken: string, fileUri: string, 
 export const downloadBackupFromDrive = async (accessToken: string, fileId: string): Promise<string | null> => {
     try {
         const downloadUrl = `${DRIVE_API_URL}/${fileId}?alt=media`;
-        const localUri = `${FileSystem.documentDirectory}Downloaded_Backup.enc`;
+        const localUri = ensureAbsoluteUri(`${documentDirectory}Downloaded_Backup.enc`);
 
         const response = await fetch(downloadUrl, {
             method: 'GET',
@@ -85,7 +96,9 @@ export const downloadBackupFromDrive = async (accessToken: string, fileId: strin
 
         // Drive returns raw binary string, we need to save it locally to decrypt it
         const textData = await response.text(); 
-        await FileSystem.writeAsStringAsync(localUri, textData, { encoding: FileSystem.EncodingType.UTF8 });
+        
+        // FIX: Using legacy API to save the downloaded text
+        await writeAsStringAsync(localUri, textData, { encoding: EncodingType.UTF8 });
         
         return localUri;
     } catch (error) {

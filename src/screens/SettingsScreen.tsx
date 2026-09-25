@@ -2,39 +2,58 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, Alert, ScrollView } from 'react-native';
 import { List, Card, Text, Button, Divider, Dialog, Portal, TextInput as PaperInput } from 'react-native-paper';
+
+// --- HYBRID FILE SYSTEM IMPORTS ---
+// We use the new File() API for fast existence checks/deletions,
+// and the legacy API exclusively for reading/writing binary data (Base64).
 import * as FileSystem from 'expo-file-system';
+import { documentDirectory, readAsStringAsync, writeAsStringAsync, EncodingType } from 'expo-file-system/legacy';
+
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import * as SQLite from 'expo-sqlite';
-import * as WebBrowser from 'expo-web-browser';
-import * as Google from 'expo-auth-session/providers/google';
+import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 
 import { encryptBackup, decryptBackup } from '../database/security';
 import { factoryResetDatabase, setupDefaultCategories } from '../database/services';
 import { initializeDatabase } from '../database/db'; 
 import { uploadBackupToDrive, downloadBackupFromDrive, findExistingBackup, deleteBackupFromDrive } from '../services/GoogleDriveService';
 
-WebBrowser.maybeCompleteAuthSession();
+// Helper to force absolute URIs for the strict new File System API
+const ensureAbsoluteUri = (path: string) => {
+    if (!path) return '';
+    return path.startsWith('file://') || path.startsWith('content://') ? path : `file://${path}`;
+};
 
 export default function SettingsScreen({ navigation }: any) {
     // ==========================================
-    // 1. GOOGLE AUTHENTICATION SETUP
+    // 1. NATIVE GOOGLE AUTHENTICATION SETUP
     // ==========================================
-    const [request, response, promptAsync] = Google.useAuthRequest({
-        webClientId: '153752179759-dor3t2q4mt9tpsh4pp75g1ndp5racmn1.apps.googleusercontent.com', // <-- PASTE YOUR ID HERE
-        scopes: ['https://www.googleapis.com/auth/drive.file'], 
-    });
-
     const [accessToken, setAccessToken] = useState<string | null>(null);
 
     useEffect(() => {
-        if (response?.type === 'success') {
-            setAccessToken(response.authentication?.accessToken || null);
-            Alert.alert("Connected", "Successfully linked to Google Drive!");
-        } else if (response?.type === 'error') {
-            Alert.alert("Auth Error", "Failed to connect to Google.");
+        GoogleSignin.configure({
+            scopes: ['https://www.googleapis.com/auth/drive.file'], 
+            webClientId: '153752179759-dor3t2q4mt9tpsh4pp75g1ndp5racmn1.apps.googleusercontent.com', 
+        });
+    }, []);
+
+    const promptAsync = async () => {
+        try {
+            await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+            await GoogleSignin.signIn();
+            const tokens = await GoogleSignin.getTokens(); 
+            
+            if (tokens.accessToken) {
+                setAccessToken(tokens.accessToken);
+                Alert.alert("Connected", "Successfully linked to Google Drive!");
+            }
+        } catch (error: any) {
+            if (error.code === statusCodes.SIGN_IN_CANCELLED) return;
+            Alert.alert("Auth Error", "Failed to connect to Google. Are you added as a Test User?");
+            console.error("Google Auth Error:", error);
         }
-    }, [response]);
+    };
 
 
     // ==========================================
@@ -44,16 +63,12 @@ export default function SettingsScreen({ navigation }: any) {
     const [isRestoring, setIsRestoring] = useState(false);
     const [isResetting, setIsResetting] = useState(false);
     
-    // Cloud Sync States
     const [showCloudExportDialog, setShowCloudExportDialog] = useState(false);
     const [showCloudRestoreDialog, setShowCloudRestoreDialog] = useState(false);
-
-    // Manual Sync States
     const [showManualExportDialog, setShowManualExportDialog] = useState(false);
     const [showManualRestoreDialog, setShowManualRestoreDialog] = useState(false);
     const [selectedBackupUri, setSelectedBackupUri] = useState<string | null>(null);
 
-    // Shared Passwords & Reset
     const [exportPassword, setExportPassword] = useState('');
     const [restorePassword, setRestorePassword] = useState('');
     const [showResetDialog, setShowResetDialog] = useState(false);
@@ -61,7 +76,7 @@ export default function SettingsScreen({ navigation }: any) {
 
 
     // ==========================================
-    // 3. MANUAL FILE SYNC LOGIC (Fixed Paths & WAL)
+    // 3. MANUAL FILE SYNC LOGIC
     // ==========================================
     const executeManualExport = async () => {
         if (!exportPassword || exportPassword.length < 4) {
@@ -73,24 +88,26 @@ export default function SettingsScreen({ navigation }: any) {
         setIsExporting(true);
         try {
             const dbName = 'finance_tracker.db';
-            const dbDir = SQLite.defaultDatabaseDirectory || `${FileSystem.documentDirectory}SQLite/`;
+            const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
             const cleanDbDir = dbDir.endsWith('/') ? dbDir : `${dbDir}/`;
-            const dbPath = `${cleanDbDir}${dbName}`;
+            const absoluteDbPath = ensureAbsoluteUri(`${cleanDbDir}${dbName}`);
             
-            const fileInfo = await FileSystem.getInfoAsync(dbPath);
-            if (!fileInfo.exists) {
-                Alert.alert("Error", "Database file not found at " + dbPath);
+            const dbFile = new FileSystem.File(absoluteDbPath);
+            if (!dbFile.exists) {
+                Alert.alert("Error", "Database file not found at " + absoluteDbPath);
                 setIsExporting(false);
                 return;
             }
 
-            const dbBase64 = await FileSystem.readAsStringAsync(dbPath, { encoding: FileSystem.EncodingType.Base64 });
+            // SAFE BINARY READ
+            const dbBase64 = await readAsStringAsync(absoluteDbPath, { encoding: EncodingType.Base64 });
             const encryptedData = await encryptBackup(dbBase64, exportPassword);
             
             const backupFileName = `FinanceBackup_${new Date().getTime()}.enc`;
-            const backupUri = `${FileSystem.documentDirectory}${backupFileName}`;
+            const backupUri = ensureAbsoluteUri(`${documentDirectory}${backupFileName}`);
             
-            await FileSystem.writeAsStringAsync(backupUri, encryptedData, { encoding: FileSystem.EncodingType.UTF8 });
+            const backupFile = new FileSystem.File(backupUri);
+            await backupFile.write(encryptedData);
 
             if (await Sharing.isAvailableAsync()) {
                 await Sharing.shareAsync(backupUri, {
@@ -135,22 +152,25 @@ export default function SettingsScreen({ navigation }: any) {
         setIsRestoring(true);
 
         try {
-            const encryptedData = await FileSystem.readAsStringAsync(selectedBackupUri, { encoding: FileSystem.EncodingType.UTF8 });
+            const absoluteBackupUri = ensureAbsoluteUri(selectedBackupUri);
+            const backupFile = new FileSystem.File(absoluteBackupUri);
+            const encryptedData = await backupFile.text();
+            
             const decryptedBase64 = await decryptBackup(encryptedData, restorePassword);
 
             const dbName = 'finance_tracker.db';
-            const dbDir = SQLite.defaultDatabaseDirectory || `${FileSystem.documentDirectory}SQLite/`;
+            const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
             const cleanDbDir = dbDir.endsWith('/') ? dbDir : `${dbDir}/`;
-            const dbPath = `${cleanDbDir}${dbName}`;
+            const absoluteDbPath = ensureAbsoluteUri(`${cleanDbDir}${dbName}`);
 
-            await FileSystem.writeAsStringAsync(dbPath, decryptedBase64, { encoding: FileSystem.EncodingType.Base64 });
+            // SAFE BINARY WRITE
+            await writeAsStringAsync(absoluteDbPath, decryptedBase64, { encoding: EncodingType.Base64 });
             
-            // Delete WAL & SHM to force SQLite to read the newly restored file
-            const walPath = `${dbPath}-wal`;
-            const shmPath = `${dbPath}-shm`;
+            const walFile = new FileSystem.File(`${absoluteDbPath}-wal`);
+            if (walFile.exists) await walFile.delete();
             
-            if ((await FileSystem.getInfoAsync(walPath)).exists) await FileSystem.deleteAsync(walPath);
-            if ((await CLoudFileSystem.getInfoAsync(shmPath)).exists) await FileSystem.deleteAsync(shmPath);
+            const shmFile = new FileSystem.File(`${absoluteDbPath}-shm`);
+            if (shmFile.exists) await shmFile.delete();
 
             Alert.alert(
                 "Restore Successful", 
@@ -178,18 +198,27 @@ export default function SettingsScreen({ navigation }: any) {
 
         setShowCloudExportDialog(false);
         setIsExporting(true);
+        const tempLocalPath = ensureAbsoluteUri(`${documentDirectory}Temp_Export.enc`);
 
         try {
             const dbName = 'finance_tracker.db';
-            const dbDir = SQLite.defaultDatabaseDirectory || `${FileSystem.documentDirectory}SQLite/`;
+            const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
             const cleanDbDir = dbDir.endsWith('/') ? dbDir : `${dbDir}/`;
-            const dbPath = `${cleanDbDir}${dbName}`;
+            const absoluteDbPath = ensureAbsoluteUri(`${cleanDbDir}${dbName}`);
             
-            const dbBase64 = await FileSystem.readAsStringAsync(dbPath, { encoding: FileSystem.EncodingType.Base64 });
+            const dbFile = new FileSystem.File(absoluteDbPath);
+            if (!dbFile.exists) {
+                Alert.alert("Error", "Database file not found at " + absoluteDbPath);
+                setIsExporting(false);
+                return;
+            }
+
+            // SAFE BINARY READ
+            const dbBase64 = await readAsStringAsync(absoluteDbPath, { encoding: EncodingType.Base64 });
             const encryptedData = await encryptBackup(dbBase64, exportPassword);
             
-            const tempLocalPath = `${FileSystem.documentDirectory}Temp_Export.enc`;
-            await FileSystem.writeAsStringAsync(tempLocalPath, encryptedData, { encoding: FileSystem.EncodingType.UTF8 });
+            const tempFile = new FileSystem.File(tempLocalPath);
+            await tempFile.write(encryptedData);
 
             const existingFileId = await findExistingBackup(accessToken!);
             const success = await uploadBackupToDrive(accessToken!, tempLocalPath, existingFileId);
@@ -199,11 +228,13 @@ export default function SettingsScreen({ navigation }: any) {
             } else {
                 Alert.alert("Upload Failed", "Could not upload to Google Drive.");
             }
-            await FileSystem.deleteAsync(tempLocalPath, { idempotent: true });
         } catch (error) {
             console.error(error);
             Alert.alert("Backup Failed", "An error occurred during encryption.");
         } finally {
+            const tempFile = new FileSystem.File(tempLocalPath);
+            if (tempFile.exists) await tempFile.delete();
+            
             setIsExporting(false);
             setExportPassword('');
         }
@@ -217,35 +248,38 @@ export default function SettingsScreen({ navigation }: any) {
 
         setShowCloudRestoreDialog(false);
         setIsRestoring(true);
+        let absoluteDownloadUri: string | null = null;
 
         try {
             const fileId = await findExistingBackup(accessToken!);
             if (!fileId) {
                 Alert.alert("Not Found", "No backup file found in your Google Drive.");
-                setIsRestoring(false);
                 return;
             }
 
-            const downloadedUri = await downloadBackupFromDrive(accessToken!, fileId);
-            if (!downloadedUri) throw new Error("Download failed");
+            const rawDownloadedUri = await downloadBackupFromDrive(accessToken!, fileId);
+            if (!rawDownloadedUri) throw new Error("Download failed");
+            
+            absoluteDownloadUri = ensureAbsoluteUri(rawDownloadedUri);
 
-            const encryptedData = await FileSystem.readAsStringAsync(downloadedUri, { encoding: FileSystem.EncodingType.UTF8 });
+            const downloadFile = new FileSystem.File(absoluteDownloadUri);
+            const encryptedData = await downloadFile.text();
+            
             const decryptedBase64 = await decryptBackup(encryptedData, restorePassword);
 
             const dbName = 'finance_tracker.db';
-            const dbDir = SQLite.defaultDatabaseDirectory || `${FileSystem.documentDirectory}SQLite/`;
+            const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
             const cleanDbDir = dbDir.endsWith('/') ? dbDir : `${dbDir}/`;
-            const dbPath = `${cleanDbDir}${dbName}`;
+            const absoluteDbPath = ensureAbsoluteUri(`${cleanDbDir}${dbName}`);
 
-            await FileSystem.writeAsStringAsync(dbPath, decryptedBase64, { encoding: FileSystem.EncodingType.Base64 });
+            // SAFE BINARY WRITE
+            await writeAsStringAsync(absoluteDbPath, decryptedBase64, { encoding: EncodingType.Base64 });
 
-            // Delete WAL & SHM
-            const walPath = `${dbPath}-wal`;
-            const shmPath = `${dbPath}-shm`;
-            if ((await FileSystem.getInfoAsync(walPath)).exists) await FileSystem.deleteAsync(walPath);
-            if ((await FileSystem.getInfoAsync(shmPath)).exists) await FileSystem.deleteAsync(shmPath);
-
-            await FileSystem.deleteAsync(downloadedUri, { idempotent: true });
+            const walFile = new FileSystem.File(`${absoluteDbPath}-wal`);
+            if (walFile.exists) await walFile.delete();
+            
+            const shmFile = new FileSystem.File(`${absoluteDbPath}-shm`);
+            if (shmFile.exists) await shmFile.delete();
 
             Alert.alert(
                 "Restore Successful", 
@@ -255,6 +289,10 @@ export default function SettingsScreen({ navigation }: any) {
             console.error(error);
             Alert.alert("Restore Failed", "Incorrect password or corrupted backup file.");
         } finally {
+            if (absoluteDownloadUri) {
+                const tempFile = new FileSystem.File(absoluteDownloadUri);
+                if (tempFile.exists) await tempFile.delete();
+            }
             setIsRestoring(false);
             setRestorePassword('');
         }
@@ -268,9 +306,9 @@ export default function SettingsScreen({ navigation }: any) {
         Alert.alert("Delete Backup", "Are you sure you want to delete your cloud backup from Google Drive?", [
             { text: "Cancel", style: "cancel" },
             { text: "Delete", style: "destructive", onPress: async () => {
-                const fileId = await findExistingBackup(accessToken);
+                const fileId = await findExistingBackup(accessToken!); 
                 if (fileId) {
-                    const success = await deleteBackupFromDrive(accessToken, fileId);
+                    const success = await deleteBackupFromDrive(accessToken!, fileId);
                     if (success) Alert.alert("Deleted", "Cloud backup removed successfully.");
                 } else {
                     Alert.alert("Not Found", "No backup exists on your Drive.");
@@ -315,9 +353,8 @@ export default function SettingsScreen({ navigation }: any) {
                     mode="contained" 
                     icon="google" 
                     buttonColor="#4285F4" 
-                    onPress={() => promptAsync()} 
+                    onPress={promptAsync} 
                     style={{ marginBottom: 16 }}
-                    disabled={!request}
                 >
                     Link Google Drive
                 </Button>

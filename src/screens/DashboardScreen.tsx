@@ -1,7 +1,8 @@
 // src/screens/DashboardScreen.tsx
 import React, { useState, useCallback, useMemo } from "react";
-import { View, StyleSheet, ScrollView, Alert } from "react-native";
-import { Text, Card, FAB, Button, List, Divider, SegmentedButtons, IconButton } from "react-native-paper";
+// --- NEW: Imported RefreshControl ---
+import { View, StyleSheet, ScrollView, Alert, RefreshControl } from "react-native";
+import { Text, Card, FAB, Button, List, Divider, SegmentedButtons, IconButton, Portal, Dialog } from "react-native-paper";
 import { useFocusEffect } from "@react-navigation/native";
 import { PieChart } from "react-native-gifted-charts";
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -31,6 +32,10 @@ export default function DashboardScreen({ navigation }: any) {
   const [showStartPicker, setShowStartPicker] = useState(false);
   const [showEndPicker, setShowEndPicker] = useState(false);
 
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [balanceBreakdownType, setBalanceBreakdownType] = useState<'BANK' | 'CASH' | null>(null);
+
   const formatDate = (dateString: string) => {
     const d = new Date(dateString);
     const dd = String(d.getDate()).padStart(2, "0");
@@ -42,10 +47,8 @@ export default function DashboardScreen({ navigation }: any) {
   const loadDashboardData = async () => {
     if (!isDbReady) return;
     try {
-        // 1. Scan for any schedules that are due TODAY (or earlier) and move them to the Inbox
         await processScheduledPayments();
         
-        // 2. Fetch the fresh Inbox and Ledger data
         const fetchedPending = await getPendingApprovals();
         const fetchedAccounts = await getAccounts();
         const fetchedTransactions = await getAllTransactions();
@@ -59,6 +62,12 @@ export default function DashboardScreen({ navigation }: any) {
         console.error("Dashboard Load Error:", error);
     }
   };
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await loadDashboardData();
+    setRefreshing(false);
+  }, [isDbReady]);
 
   useFocusEffect(
     useCallback(() => {
@@ -161,7 +170,12 @@ export default function DashboardScreen({ navigation }: any) {
 
   return (
     <View style={styles.container}>
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView 
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#6200ee']} />
+        }
+      >
         
         {/* PENDING APPROVALS INBOX UI */}
         {pendingApprovals.length > 0 && (
@@ -197,7 +211,11 @@ export default function DashboardScreen({ navigation }: any) {
 
         {/* COMPACT BALANCE ROW */}
         <View style={styles.balanceRow}>
-          <Card style={[styles.balanceCard, { backgroundColor: "#6200ee" }]}>
+          {/* --- NEW: Added onPress to Bank Card --- */}
+          <Card 
+            style={[styles.balanceCard, { backgroundColor: "#6200ee" }]} 
+            onPress={() => setBalanceBreakdownType('BANK')}
+          >
             <View style={styles.balanceCardInner}>
               <View style={styles.balanceIconContainer}>
                 <MaterialCommunityIcons name="bank" size={28} color="rgba(255,255,255,0.85)" />
@@ -209,7 +227,11 @@ export default function DashboardScreen({ navigation }: any) {
             </View>
           </Card>
           
-          <Card style={[styles.balanceCard, { backgroundColor: "#03dac6" }]}>
+          {/* --- NEW: Added onPress to Cash Card --- */}
+          <Card 
+            style={[styles.balanceCard, { backgroundColor: "#03dac6" }]} 
+            onPress={() => setBalanceBreakdownType('CASH')}
+          >
             <View style={styles.balanceCardInner}>
               <View style={styles.balanceIconContainer}>
                 <MaterialCommunityIcons name="cash-multiple" size={28} color="rgba(0,0,0,0.6)" />
@@ -299,7 +321,7 @@ export default function DashboardScreen({ navigation }: any) {
                             <View key={index} style={styles.legendRow}>
                                 <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                                     <View style={[styles.legendColorBox, { backgroundColor: item.color }]} />
-                                    <MaterialCommunityIcons name={item.icon} size={14} color="#666" style={{ marginHorizontal: 4 }} />
+                                    <MaterialCommunityIcons name={item.icon as any} size={14} color="#666" style={{ marginHorizontal: 4 }} />
                                     <Text variant="bodySmall" numberOfLines={1} style={{ flexShrink: 1 }}>{item.text}</Text>
                                 </View>
                                 <Text variant="labelMedium" style={{ fontWeight: 'bold' }}>
@@ -353,7 +375,7 @@ export default function DashboardScreen({ navigation }: any) {
                         style={{ paddingVertical: 6, paddingHorizontal: 12 }}
                         left={() => (
                           <View style={[styles.transactionIconBox, { backgroundColor: bgColor }]}>
-                              <MaterialCommunityIcons name={iconName} size={18} color={iconColor} />
+                              <MaterialCommunityIcons name={iconName as any} size={18} color={iconColor} />
                           </View>
                         )}
                         right={() => (
@@ -378,6 +400,55 @@ export default function DashboardScreen({ navigation }: any) {
       </ScrollView>
       
       <FAB icon="plus" color="#ffffff" style={styles.fab} onPress={() => navigation.navigate("AddTransaction")} />    
+        {/* --- NEW: Pop-up Breakdown Modal --- */}
+      <Portal>
+        <Dialog 
+          visible={balanceBreakdownType !== null} 
+          onDismiss={() => setBalanceBreakdownType(null)}
+          style={{ backgroundColor: '#fff' }}
+        >
+          <Dialog.Title style={{ color: '#333' }}>
+            {balanceBreakdownType === 'BANK' ? 'Bank Accounts' : 'Cash Accounts'}
+          </Dialog.Title>
+          <Dialog.Content>
+            <ScrollView style={{ maxHeight: 300 }} showsVerticalScrollIndicator={false}>
+              {accounts
+                .filter((a) => a.type === balanceBreakdownType)
+                .map((acc) => (
+                  <View key={acc.id}>
+                    <List.Item
+                      title={acc.name}
+                      titleStyle={{ fontSize: 16, color: '#333' }}
+                      left={(props) => (
+                        <List.Icon 
+                            {...props} 
+                            icon={balanceBreakdownType === 'BANK' ? 'bank-outline' : 'wallet-outline'} 
+                            color={balanceBreakdownType === 'BANK' ? '#6200ee' : '#03dac6'} 
+                        />
+                      )}
+                      right={() => (
+                        <Text style={{ fontWeight: 'bold', alignSelf: 'center', fontSize: 16 }}>
+                          ₹{acc.balance.toFixed(0)}
+                        </Text>
+                      )}
+                    />
+                    <Divider />
+                  </View>
+                ))}
+                
+                {/* Fallback if they click a card but have zero accounts of that type */}
+                {accounts.filter((a) => a.type === balanceBreakdownType).length === 0 && (
+                    <Text style={{ textAlign: 'center', color: '#999', marginTop: 20 }}>
+                        No accounts found.
+                    </Text>
+                )}
+            </ScrollView>
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setBalanceBreakdownType(null)} textColor="#6200ee">Close</Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
     </View>
   );
 }

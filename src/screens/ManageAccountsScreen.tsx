@@ -129,12 +129,11 @@ export default function ManageAccountsScreen({ navigation }: any) {
                             value={editType}
                             onValueChange={(val) => setEditType(val as AccountType)}
                             buttons={[
-                                { value: 'CASH', label: 'Cash' },
-                                { value: 'BANK', label: 'Bank' },
-                                { value: 'CREDIT', label: 'Credit' }
+                                { value: 'CASH', label: 'Cash',disabled: isProcessing },
+                                { value: 'BANK', label: 'Bank', disabled: isProcessing },
+                                { value: 'CREDIT', label: 'Credit', disabled: isProcessing }
                             ]}
                             style={styles.dialogInput}
-                            disabled={isProcessing}
                         />
                         <PaperInput 
                             label="Account Name" 
@@ -145,12 +144,11 @@ export default function ManageAccountsScreen({ navigation }: any) {
                             disabled={isProcessing}
                         />
                         <PaperInput 
-                            label="Current Balance" 
+                            label="Current Balance (₹)" 
                             value={editBalance} 
                             onChangeText={setEditBalance} 
                             keyboardType="numeric" 
                             mode="outlined" 
-                            left={<PaperInput.Affix text="₹" />} 
                             disabled={isProcessing}
                         />
                     </Dialog.Content>
