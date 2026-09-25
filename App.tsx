@@ -1,7 +1,7 @@
 // App.tsx
 import React, { useEffect } from 'react';
 import { StatusBar, View, ActivityIndicator, StyleSheet, Alert, Linking } from 'react-native'; 
-import { getScheduledPayments } from './src/database/services';
+import { getScheduledPayments, setupDefaultCategories } from './src/database/services';
 import * as Notifications from 'expo-notifications';
 import { DatabaseProvider, useDatabase } from './src/context/DatabaseContext';
 import AppNavigator from './src/navigation/AppNavigator';
@@ -30,6 +30,8 @@ const RootHarness = () => {
     useEffect(() => {
         // --- NEW: Wait for the database to be ready before checking schedules ---
         if (!isDbReady) return;
+
+        setupDefaultCategories();
 
         const setupNotifications = async () => {
             try {

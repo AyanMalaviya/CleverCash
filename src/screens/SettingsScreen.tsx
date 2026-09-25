@@ -1,14 +1,11 @@
 // src/screens/SettingsScreen.tsx
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, Alert, ScrollView } from 'react-native';
-import { List, Card, Text, Button, Divider, Dialog, Portal, TextInput as PaperInput } from 'react-native-paper';
+import { StyleSheet, Alert, ScrollView, View } from 'react-native';
+import { List, Card, Text, Button, Divider, Dialog, Portal, TextInput as PaperInput, ActivityIndicator } from 'react-native-paper';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 
-// --- HYBRID FILE SYSTEM IMPORTS ---
-// We use the new File() API for fast existence checks/deletions,
-// and the legacy API exclusively for reading/writing binary data (Base64).
 import * as FileSystem from 'expo-file-system';
 import { documentDirectory, readAsStringAsync, writeAsStringAsync, EncodingType } from 'expo-file-system/legacy';
-
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import * as SQLite from 'expo-sqlite';
@@ -19,16 +16,12 @@ import { factoryResetDatabase, setupDefaultCategories } from '../database/servic
 import { initializeDatabase } from '../database/db'; 
 import { uploadBackupToDrive, downloadBackupFromDrive, findExistingBackup, deleteBackupFromDrive } from '../services/GoogleDriveService';
 
-// Helper to force absolute URIs for the strict new File System API
 const ensureAbsoluteUri = (path: string) => {
     if (!path) return '';
     return path.startsWith('file://') || path.startsWith('content://') ? path : `file://${path}`;
 };
 
 export default function SettingsScreen({ navigation }: any) {
-    // ==========================================
-    // 1. NATIVE GOOGLE AUTHENTICATION SETUP
-    // ==========================================
     const [accessToken, setAccessToken] = useState<string | null>(null);
 
     useEffect(() => {
@@ -38,101 +31,91 @@ export default function SettingsScreen({ navigation }: any) {
         });
     }, []);
 
+    // ==========================================
+    // --- NEW: CUSTOM MODAL STATES ---
+    // ==========================================
+    const [loadingMessage, setLoadingMessage] = useState<string | null>(null);
+    const [feedback, setFeedback] = useState<{ visible: boolean; title: string; message: string; type: 'SUCCESS' | 'ERROR' | 'INFO' }>({ 
+        visible: false, title: '', message: '', type: 'INFO' 
+    });
+
+    const showFeedback = (title: string, message: string, type: 'SUCCESS' | 'ERROR' | 'INFO') => {
+        setLoadingMessage(null); // Ensure loading hides
+        setFeedback({ visible: true, title, message, type });
+    };
+
+    // ==========================================
+    // UI STATES
+    // ==========================================
+    const [showCloudExportDialog, setShowCloudExportDialog] = useState(false);
+    const [showCloudRestoreDialog, setShowCloudRestoreDialog] = useState(false);
+    const [showManualExportDialog, setShowManualExportDialog] = useState(false);
+    const [showManualRestoreDialog, setShowManualRestoreDialog] = useState(false);
+    const [showResetDialog, setShowResetDialog] = useState(false);
+
+    const [selectedBackupUri, setSelectedBackupUri] = useState<string | null>(null);
+    const [exportPassword, setExportPassword] = useState('');
+    const [restorePassword, setRestorePassword] = useState('');
+    const [resetConfirmText, setResetConfirmText] = useState('');
+
+
+    // ==========================================
+    // ACTIONS
+    // ==========================================
     const promptAsync = async () => {
         try {
             await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
             await GoogleSignin.signIn();
             const tokens = await GoogleSignin.getTokens(); 
-            
             if (tokens.accessToken) {
                 setAccessToken(tokens.accessToken);
-                Alert.alert("Connected", "Successfully linked to Google Drive!");
+                showFeedback("Connected", "Successfully linked to Google Drive!", "SUCCESS");
             }
         } catch (error: any) {
             if (error.code === statusCodes.SIGN_IN_CANCELLED) return;
-            Alert.alert("Auth Error", "Failed to connect to Google. Are you added as a Test User?");
-            console.error("Google Auth Error:", error);
+            showFeedback("Auth Error", "Failed to connect to Google.", "ERROR");
         }
     };
 
-
-    // ==========================================
-    // 2. UI STATE
-    // ==========================================
-    const [isExporting, setIsExporting] = useState(false);
-    const [isRestoring, setIsRestoring] = useState(false);
-    const [isResetting, setIsResetting] = useState(false);
-    
-    const [showCloudExportDialog, setShowCloudExportDialog] = useState(false);
-    const [showCloudRestoreDialog, setShowCloudRestoreDialog] = useState(false);
-    const [showManualExportDialog, setShowManualExportDialog] = useState(false);
-    const [showManualRestoreDialog, setShowManualRestoreDialog] = useState(false);
-    const [selectedBackupUri, setSelectedBackupUri] = useState<string | null>(null);
-
-    const [exportPassword, setExportPassword] = useState('');
-    const [restorePassword, setRestorePassword] = useState('');
-    const [showResetDialog, setShowResetDialog] = useState(false);
-    const [resetConfirmText, setResetConfirmText] = useState('');
-
-
-    // ==========================================
-    // 3. MANUAL FILE SYNC LOGIC
-    // ==========================================
     const executeManualExport = async () => {
         if (!exportPassword || exportPassword.length < 4) {
-            Alert.alert("Error", "Please enter a password of at least 4 characters.");
+            showFeedback("Error", "Please enter a password of at least 4 characters.", "ERROR");
             return;
         }
 
         setShowManualExportDialog(false);
-        setIsExporting(true);
+        setLoadingMessage("Encrypting & Preparing Local Backup...");
+        
         try {
             const dbName = 'finance_tracker.db';
             const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
-            const cleanDbDir = dbDir.endsWith('/') ? dbDir : `${dbDir}/`;
-            const absoluteDbPath = ensureAbsoluteUri(`${cleanDbDir}${dbName}`);
+            const absoluteDbPath = ensureAbsoluteUri(`${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`);
             
-            const dbFile = new FileSystem.File(absoluteDbPath);
-            if (!dbFile.exists) {
-                Alert.alert("Error", "Database file not found at " + absoluteDbPath);
-                setIsExporting(false);
-                return;
-            }
+            if (!(new FileSystem.File(absoluteDbPath).exists)) throw new Error("Database file not found.");
 
-            // SAFE BINARY READ
             const dbBase64 = await readAsStringAsync(absoluteDbPath, { encoding: EncodingType.Base64 });
             const encryptedData = await encryptBackup(dbBase64, exportPassword);
             
-            const backupFileName = `FinanceBackup_${new Date().getTime()}.enc`;
-            const backupUri = ensureAbsoluteUri(`${documentDirectory}${backupFileName}`);
-            
-            const backupFile = new FileSystem.File(backupUri);
-            await backupFile.write(encryptedData);
+            const backupUri = ensureAbsoluteUri(`${documentDirectory}FinanceBackup_${new Date().getTime()}.enc`);
+            await new FileSystem.File(backupUri).write(encryptedData);
 
+            setLoadingMessage(null);
             if (await Sharing.isAvailableAsync()) {
-                await Sharing.shareAsync(backupUri, {
-                    mimeType: 'application/octet-stream',
-                    dialogTitle: 'Export Secure Finance Backup'
-                });
+                await Sharing.shareAsync(backupUri, { mimeType: 'application/octet-stream', dialogTitle: 'Export Backup' });
             } else {
-                Alert.alert("Error", "Sharing is not available on this device.");
+                showFeedback("Error", "Sharing is not available on this device.", "ERROR");
             }
         } catch (error: any) {
-            console.error("Export Error: ", error);
-            Alert.alert("Backup Failed", error.message || "Could not export database.");
+            showFeedback("Backup Failed", error.message || "Could not export database.", "ERROR");
         } finally {
-            setIsExporting(false);
+            setLoadingMessage(null);
             setExportPassword('');
         }
     };
 
     const handleSelectManualBackupFile = async () => {
         try {
-            const result = await DocumentPicker.getDocumentAsync({
-                copyToCacheDirectory: true,
-                type: '*/*' 
-            });
-
+            const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, type: '*/*' });
             if (!result.canceled && result.assets && result.assets.length > 0) {
                 setSelectedBackupUri(result.assets[0].uri);
                 setShowManualRestoreDialog(true);
@@ -144,116 +127,93 @@ export default function SettingsScreen({ navigation }: any) {
 
     const executeManualRestore = async () => {
         if (!restorePassword || !selectedBackupUri) {
-            Alert.alert("Error", "Password is required to restore.");
+            showFeedback("Error", "Password is required to restore.", "ERROR");
             return;
         }
 
         setShowManualRestoreDialog(false);
-        setIsRestoring(true);
+        setLoadingMessage("Decrypting & Restoring Local Data...");
 
         try {
-            const absoluteBackupUri = ensureAbsoluteUri(selectedBackupUri);
-            const backupFile = new FileSystem.File(absoluteBackupUri);
+            const backupFile = new FileSystem.File(ensureAbsoluteUri(selectedBackupUri));
             const encryptedData = await backupFile.text();
-            
             const decryptedBase64 = await decryptBackup(encryptedData, restorePassword);
 
             const dbName = 'finance_tracker.db';
             const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
-            const cleanDbDir = dbDir.endsWith('/') ? dbDir : `${dbDir}/`;
-            const absoluteDbPath = ensureAbsoluteUri(`${cleanDbDir}${dbName}`);
+            const absoluteDbPath = ensureAbsoluteUri(`${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`);
 
-            // SAFE BINARY WRITE
             await writeAsStringAsync(absoluteDbPath, decryptedBase64, { encoding: EncodingType.Base64 });
             
             const walFile = new FileSystem.File(`${absoluteDbPath}-wal`);
             if (walFile.exists) await walFile.delete();
-            
             const shmFile = new FileSystem.File(`${absoluteDbPath}-shm`);
             if (shmFile.exists) await shmFile.delete();
 
-            Alert.alert(
-                "Restore Successful", 
-                "Data has been restored! Please force-close the app completely and reopen it."
-            );
+            showFeedback("Restore Successful", "Data has been restored! Please force-close the app completely and reopen it.", "SUCCESS");
         } catch (error: any) {
-            console.error("Restore Error: ", error);
-            Alert.alert("Restore Failed", "Incorrect password or corrupted backup file.");
+            showFeedback("Restore Failed", "Incorrect password or corrupted backup file.", "ERROR");
         } finally {
-            setIsRestoring(false);
+            setLoadingMessage(null);
             setRestorePassword('');
             setSelectedBackupUri(null);
         }
     };
 
-
-    // ==========================================
-    // 4. CLOUD SYNC LOGIC (Google Drive)
-    // ==========================================
     const executeCloudExport = async () => {
         if (!exportPassword || exportPassword.length < 4) {
-            Alert.alert("Error", "Please enter a password of at least 4 characters.");
+            showFeedback("Error", "Please enter a password of at least 4 characters.", "ERROR");
             return;
         }
 
         setShowCloudExportDialog(false);
-        setIsExporting(true);
+        setLoadingMessage("Encrypting & Uploading to Google Drive...");
         const tempLocalPath = ensureAbsoluteUri(`${documentDirectory}Temp_Export.enc`);
 
         try {
             const dbName = 'finance_tracker.db';
             const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
-            const cleanDbDir = dbDir.endsWith('/') ? dbDir : `${dbDir}/`;
-            const absoluteDbPath = ensureAbsoluteUri(`${cleanDbDir}${dbName}`);
+            const absoluteDbPath = ensureAbsoluteUri(`${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`);
             
-            const dbFile = new FileSystem.File(absoluteDbPath);
-            if (!dbFile.exists) {
-                Alert.alert("Error", "Database file not found at " + absoluteDbPath);
-                setIsExporting(false);
-                return;
-            }
+            if (!(new FileSystem.File(absoluteDbPath).exists)) throw new Error("Database file not found.");
 
-            // SAFE BINARY READ
             const dbBase64 = await readAsStringAsync(absoluteDbPath, { encoding: EncodingType.Base64 });
             const encryptedData = await encryptBackup(dbBase64, exportPassword);
             
-            const tempFile = new FileSystem.File(tempLocalPath);
-            await tempFile.write(encryptedData);
+            await new FileSystem.File(tempLocalPath).write(encryptedData);
 
             const existingFileId = await findExistingBackup(accessToken!);
             const success = await uploadBackupToDrive(accessToken!, tempLocalPath, existingFileId);
 
             if (success) {
-                Alert.alert("Backup Successful", "Your encrypted data is securely saved in Google Drive.");
+                showFeedback("Backup Successful", "Your encrypted data is securely saved in Google Drive.", "SUCCESS");
             } else {
-                Alert.alert("Upload Failed", "Could not upload to Google Drive.");
+                showFeedback("Upload Failed", "Could not upload to Google Drive.", "ERROR");
             }
         } catch (error) {
-            console.error(error);
-            Alert.alert("Backup Failed", "An error occurred during encryption.");
+            showFeedback("Backup Failed", "An error occurred during encryption.", "ERROR");
         } finally {
             const tempFile = new FileSystem.File(tempLocalPath);
             if (tempFile.exists) await tempFile.delete();
-            
-            setIsExporting(false);
+            setLoadingMessage(null);
             setExportPassword('');
         }
     };
 
     const executeCloudRestore = async () => {
         if (!restorePassword) {
-            Alert.alert("Error", "Password is required to decrypt your backup.");
+            showFeedback("Error", "Password is required to decrypt your backup.", "ERROR");
             return;
         }
 
         setShowCloudRestoreDialog(false);
-        setIsRestoring(true);
+        setLoadingMessage("Downloading & Decrypting from Google Drive...");
         let absoluteDownloadUri: string | null = null;
 
         try {
             const fileId = await findExistingBackup(accessToken!);
             if (!fileId) {
-                Alert.alert("Not Found", "No backup file found in your Google Drive.");
+                showFeedback("Not Found", "No backup file found in your Google Drive.", "ERROR");
                 return;
             }
 
@@ -261,7 +221,6 @@ export default function SettingsScreen({ navigation }: any) {
             if (!rawDownloadedUri) throw new Error("Download failed");
             
             absoluteDownloadUri = ensureAbsoluteUri(rawDownloadedUri);
-
             const downloadFile = new FileSystem.File(absoluteDownloadUri);
             const encryptedData = await downloadFile.text();
             
@@ -269,77 +228,66 @@ export default function SettingsScreen({ navigation }: any) {
 
             const dbName = 'finance_tracker.db';
             const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
-            const cleanDbDir = dbDir.endsWith('/') ? dbDir : `${dbDir}/`;
-            const absoluteDbPath = ensureAbsoluteUri(`${cleanDbDir}${dbName}`);
+            const absoluteDbPath = ensureAbsoluteUri(`${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`);
 
-            // SAFE BINARY WRITE
             await writeAsStringAsync(absoluteDbPath, decryptedBase64, { encoding: EncodingType.Base64 });
 
             const walFile = new FileSystem.File(`${absoluteDbPath}-wal`);
             if (walFile.exists) await walFile.delete();
-            
             const shmFile = new FileSystem.File(`${absoluteDbPath}-shm`);
             if (shmFile.exists) await shmFile.delete();
 
-            Alert.alert(
-                "Restore Successful", 
-                "Data has been restored! Please force-close the app completely and reopen it."
-            );
+            showFeedback("Restore Successful", "Data has been restored! Please force-close the app completely and reopen it.", "SUCCESS");
         } catch (error) {
-            console.error(error);
-            Alert.alert("Restore Failed", "Incorrect password or corrupted backup file.");
+            showFeedback("Restore Failed", "Incorrect password or corrupted backup file.", "ERROR");
         } finally {
             if (absoluteDownloadUri) {
                 const tempFile = new FileSystem.File(absoluteDownloadUri);
                 if (tempFile.exists) await tempFile.delete();
             }
-            setIsRestoring(false);
+            setLoadingMessage(null);
             setRestorePassword('');
         }
     };
 
     const handleCloudDelete = async () => {
-        if (!accessToken) {
-            promptAsync();
-            return;
-        }
+        if (!accessToken) return promptAsync();
+        
+        // Use native alert ONLY for destructive two-button confirmations
         Alert.alert("Delete Backup", "Are you sure you want to delete your cloud backup from Google Drive?", [
             { text: "Cancel", style: "cancel" },
             { text: "Delete", style: "destructive", onPress: async () => {
+                setLoadingMessage("Deleting Backup...");
                 const fileId = await findExistingBackup(accessToken!); 
                 if (fileId) {
                     const success = await deleteBackupFromDrive(accessToken!, fileId);
-                    if (success) Alert.alert("Deleted", "Cloud backup removed successfully.");
+                    if (success) showFeedback("Deleted", "Cloud backup removed successfully.", "SUCCESS");
+                    else showFeedback("Error", "Failed to delete backup.", "ERROR");
                 } else {
-                    Alert.alert("Not Found", "No backup exists on your Drive.");
+                    showFeedback("Not Found", "No backup exists on your Drive.", "INFO");
                 }
             }}
         ]);
     };
 
-
-    // ==========================================
-    // 5. SECURE RESET LOGIC
-    // ==========================================
     const executeHardReset = async () => {
         if (resetConfirmText.trim().toLowerCase() !== 'confirm') {
-            Alert.alert("Action Cancelled", "You did not type 'confirm' correctly.");
+            showFeedback("Action Cancelled", "You did not type 'confirm' correctly.", "INFO");
             return;
         }
 
-        setIsResetting(true);
+        setShowResetDialog(false);
+        setLoadingMessage("Wiping Database...");
         try {
             await factoryResetDatabase();
             await initializeDatabase();
             await setupDefaultCategories();
-            
-            setShowResetDialog(false);
-            setResetConfirmText('');
-            Alert.alert("Success", "Your database has been wiped clean!");
+            showFeedback("Success", "Your database has been wiped clean!", "SUCCESS");
         } catch (e) {
-            Alert.alert("Error", "Failed to reset database.");
+            showFeedback("Error", "Failed to reset database.", "ERROR");
         } finally {
-            setIsResetting(false);
+            setLoadingMessage(null);
+            setResetConfirmText('');
         }
     };
 
@@ -349,13 +297,7 @@ export default function SettingsScreen({ navigation }: any) {
             {/* CLOUD SYNC SECTION */}
             <Text variant="titleLarge" style={styles.header}>Cloud Sync (Google Drive)</Text>
             {!accessToken && (
-                <Button 
-                    mode="contained" 
-                    icon="google" 
-                    buttonColor="#4285F4" 
-                    onPress={promptAsync} 
-                    style={{ marginBottom: 16 }}
-                >
+                <Button mode="contained" icon="google" buttonColor="#4285F4" onPress={promptAsync} style={{ marginBottom: 16 }}>
                     Link Google Drive
                 </Button>
             )}
@@ -367,7 +309,6 @@ export default function SettingsScreen({ navigation }: any) {
                         description="Save or update your encrypted data in the cloud."
                         left={props => <List.Icon {...props} icon="cloud-upload" color="#6200ee" />}
                         onPress={() => accessToken ? setShowCloudExportDialog(true) : promptAsync()}
-                        disabled={isExporting}
                     />
                     <Divider style={styles.divider} />
                     <List.Item
@@ -375,7 +316,6 @@ export default function SettingsScreen({ navigation }: any) {
                         description="Load your data from Google Drive."
                         left={props => <List.Icon {...props} icon="cloud-download" color="#ff9800" />}
                         onPress={() => accessToken ? setShowCloudRestoreDialog(true) : promptAsync()}
-                        disabled={isRestoring}
                     />
                      <Divider style={styles.divider} />
                     <List.Item
@@ -396,7 +336,6 @@ export default function SettingsScreen({ navigation }: any) {
                         description="Save an encrypted .enc file locally."
                         left={props => <List.Icon {...props} icon="database-export" color="#6200ee" />}
                         onPress={() => setShowManualExportDialog(true)}
-                        disabled={isExporting}
                     />
                     <Divider style={styles.divider} />
                     <List.Item
@@ -404,7 +343,6 @@ export default function SettingsScreen({ navigation }: any) {
                         description="Load data from a local .enc backup file."
                         left={props => <List.Icon {...props} icon="database-import" color="#ff9800" />}
                         onPress={handleSelectManualBackupFile}
-                        disabled={isRestoring}
                     />
                 </Card.Content>
             </Card>
@@ -445,93 +383,97 @@ export default function SettingsScreen({ navigation }: any) {
 
             <Text variant="titleLarge" style={[styles.header, { marginTop: 24, color: '#ff3b30' }]}>Danger Zone</Text>
             <Button 
-                mode="contained" 
-                buttonColor="#ff3b30"
-                icon="delete-alert" 
-                onPress={() => setShowResetDialog(true)}
-                style={{ marginBottom: 40 }}
+                mode="contained" buttonColor="#ff3b30" icon="delete-alert" 
+                onPress={() => setShowResetDialog(true)} style={{ marginBottom: 40 }}
             >
                 Hard Reset Database
             </Button>
 
             <Portal>
-                {/* CLOUD EXPORT DIALOG */}
+                {/* --- NEW: GLOBAL LOADING MODAL --- */}
+                <Dialog visible={!!loadingMessage} dismissable={false} style={styles.loadingDialog}>
+                    <Dialog.Content style={styles.loadingContent}>
+                        <ActivityIndicator size="large" color="#6200ee" style={{ marginRight: 20 }} />
+                        <Text variant="bodyLarge" style={{ flexShrink: 1, color: '#333' }}>{loadingMessage}</Text>
+                    </Dialog.Content>
+                </Dialog>
+
+                {/* --- NEW: GLOBAL FEEDBACK MODAL --- */}
+                <Dialog visible={feedback.visible} onDismiss={() => setFeedback({ ...feedback, visible: false })} style={{ backgroundColor: '#fff' }}>
+                    <Dialog.Content style={styles.feedbackContent}>
+                        <MaterialCommunityIcons 
+                            name={feedback.type === 'SUCCESS' ? 'check-circle' : feedback.type === 'ERROR' ? 'alert-circle' : 'information'} 
+                            size={48} 
+                            color={feedback.type === 'SUCCESS' ? '#4caf50' : feedback.type === 'ERROR' ? '#f44336' : '#2196f3'} 
+                            style={{ marginBottom: 12 }}
+                        />
+                        <Text variant="titleLarge" style={styles.feedbackTitle}>{feedback.title}</Text>
+                        <Text variant="bodyMedium" style={styles.feedbackMessage}>{feedback.message}</Text>
+                    </Dialog.Content>
+                    <Dialog.Actions>
+                        <Button onPress={() => setFeedback({ ...feedback, visible: false })} textColor="#6200ee">Okay</Button>
+                    </Dialog.Actions>
+                </Dialog>
+
+                {/* EXISTING INPUT DIALOGS */}
                 <Dialog visible={showCloudExportDialog} onDismiss={() => setShowCloudExportDialog(false)}>
                     <Dialog.Title>Secure Cloud Upload</Dialog.Title>
                     <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>
-                            Enter an encryption password. You will need this exact password to restore from Google Drive later!
-                        </Text>
+                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>Enter an encryption password. You will need this exact password to restore from Google Drive later!</Text>
                         <PaperInput label="Encryption Password" value={exportPassword} onChangeText={setExportPassword} secureTextEntry mode="outlined" />
                     </Dialog.Content>
                     <Dialog.Actions>
                         <Button onPress={() => setShowCloudExportDialog(false)}>Cancel</Button>
-                        <Button mode="contained" onPress={executeCloudExport} loading={isExporting}>Encrypt & Sync</Button>
+                        <Button mode="contained" onPress={executeCloudExport}>Encrypt & Sync</Button>
                     </Dialog.Actions>
                 </Dialog>
 
-                {/* CLOUD RESTORE DIALOG */}
                 <Dialog visible={showCloudRestoreDialog} onDismiss={() => setShowCloudRestoreDialog(false)}>
                     <Dialog.Title>Restore from Cloud</Dialog.Title>
                     <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>
-                            Enter the password you used to encrypt your Google Drive backup.
-                        </Text>
+                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>Enter the password you used to encrypt your Google Drive backup.</Text>
                         <PaperInput label="Decryption Password" value={restorePassword} onChangeText={setRestorePassword} secureTextEntry mode="outlined" />
                     </Dialog.Content>
                     <Dialog.Actions>
                         <Button onPress={() => setShowCloudRestoreDialog(false)}>Cancel</Button>
-                        <Button mode="contained" onPress={executeCloudRestore} loading={isRestoring}>Decrypt</Button>
+                        <Button mode="contained" onPress={executeCloudRestore}>Decrypt</Button>
                     </Dialog.Actions>
                 </Dialog>
 
-                {/* MANUAL EXPORT DIALOG */}
                 <Dialog visible={showManualExportDialog} onDismiss={() => setShowManualExportDialog(false)}>
                     <Dialog.Title>Manual Export</Dialog.Title>
                     <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>
-                            Enter a password to encrypt this local file.
-                        </Text>
+                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>Enter a password to encrypt this local file.</Text>
                         <PaperInput label="Encryption Password" value={exportPassword} onChangeText={setExportPassword} secureTextEntry mode="outlined" />
                     </Dialog.Content>
                     <Dialog.Actions>
                         <Button onPress={() => setShowManualExportDialog(false)}>Cancel</Button>
-                        <Button mode="contained" onPress={executeManualExport} loading={isExporting}>Encrypt & Save</Button>
+                        <Button mode="contained" onPress={executeManualExport}>Encrypt & Save</Button>
                     </Dialog.Actions>
                 </Dialog>
 
-                {/* MANUAL RESTORE DIALOG */}
                 <Dialog visible={showManualRestoreDialog} onDismiss={() => { setShowManualRestoreDialog(false); setSelectedBackupUri(null); }}>
                     <Dialog.Title>Manual Restore</Dialog.Title>
                     <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>
-                            Enter the password you used to encrypt this backup file.
-                        </Text>
+                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>Enter the password you used to encrypt this backup file.</Text>
                         <PaperInput label="Decryption Password" value={restorePassword} onChangeText={setRestorePassword} secureTextEntry mode="outlined" />
                     </Dialog.Content>
                     <Dialog.Actions>
                         <Button onPress={() => { setShowManualRestoreDialog(false); setSelectedBackupUri(null); }}>Cancel</Button>
-                        <Button mode="contained" onPress={executeManualRestore} loading={isRestoring}>Decrypt & Restore</Button>
+                        <Button mode="contained" onPress={executeManualRestore}>Decrypt & Restore</Button>
                     </Dialog.Actions>
                 </Dialog>
 
-                {/* SECURE WIPE DIALOG */}
                 <Dialog visible={showResetDialog} onDismiss={() => { setShowResetDialog(false); setResetConfirmText(''); }}>
                     <Dialog.Title style={{ color: '#ff3b30' }}>FACTORY RESET</Dialog.Title>
                     <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 12, fontWeight: 'bold' }}>
-                            Are you absolutely sure? This will wipe all data permanently from this device.
-                        </Text>
-                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>
-                            To proceed, please type the word <Text style={{fontWeight: 'bold', color: '#ff3b30'}}>confirm</Text> below.
-                        </Text>
+                        <Text variant="bodyMedium" style={{ marginBottom: 12, fontWeight: 'bold' }}>Are you absolutely sure? This will wipe all data permanently from this device.</Text>
+                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>To proceed, please type the word <Text style={{fontWeight: 'bold', color: '#ff3b30'}}>confirm</Text> below.</Text>
                         <PaperInput label="Type 'confirm'" value={resetConfirmText} onChangeText={setResetConfirmText} mode="outlined" autoCapitalize="none" />
                     </Dialog.Content>
                     <Dialog.Actions>
                         <Button onPress={() => { setShowResetDialog(false); setResetConfirmText(''); }}>Cancel</Button>
-                        <Button mode="contained" buttonColor="#ff3b30" onPress={executeHardReset} loading={isResetting} disabled={resetConfirmText.trim().toLowerCase() !== 'confirm'}>
-                            Wipe Everything
-                        </Button>
+                        <Button mode="contained" buttonColor="#ff3b30" onPress={executeHardReset} disabled={resetConfirmText.trim().toLowerCase() !== 'confirm'}>Wipe Everything</Button>
                     </Dialog.Actions>
                 </Dialog>
             </Portal>
@@ -543,5 +485,12 @@ const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: '#f5f5f5', padding: 16 },
     header: { marginBottom: 16, fontWeight: 'bold' },
     card: { marginBottom: 16, backgroundColor: '#fff' },
-    divider: { marginVertical: 0 }
+    divider: { marginVertical: 0 },
+    
+    // --- NEW STYLES ---
+    loadingDialog: { backgroundColor: '#fff', borderRadius: 8 },
+    loadingContent: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
+    feedbackContent: { alignItems: 'center', paddingVertical: 10 },
+    feedbackTitle: { fontWeight: 'bold', marginBottom: 8, textAlign: 'center', color: '#333' },
+    feedbackMessage: { textAlign: 'center', color: '#666' }
 });
