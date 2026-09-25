@@ -5,7 +5,6 @@ import { List, Card, Text, FAB, IconButton, Divider } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { getScheduledPayments, deleteScheduledPayment } from '../database/services';
 import { ScheduledPayment } from '../types/database';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 export default function ManageSchedulesScreen({ navigation }: any) {
     const [scheduledItems, setScheduledItems] = useState<ScheduledPayment[]>([]);
@@ -64,7 +63,10 @@ export default function ManageSchedulesScreen({ navigation }: any) {
                             <View key={item.id}>
                                 <List.Item
                                     title={item.title}
-                                    description={item.is_active === 0 ? `Completed (${item.frequency})` : `Next Alert: ${new Date(item.next_due_date).toLocaleDateString()} (${item.frequency})`}
+                                    // --- NEW: Format date AND time to show clearly on the screen ---
+                                    description={item.is_active === 0 
+                                        ? `Completed (${item.frequency})` 
+                                        : `Next Alert: ${new Date(item.next_due_date).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })} (${item.frequency})`}
                                     left={props => (
                                         <List.Icon 
                                             {...props} 

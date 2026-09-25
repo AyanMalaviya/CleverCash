@@ -1,16 +1,19 @@
 // App.tsx
 import React, { useEffect } from 'react';
-import { StatusBar } from 'react-native'; 
+import { StatusBar, View, ActivityIndicator, StyleSheet } from 'react-native'; 
 import * as Notifications from 'expo-notifications';
 import { DatabaseProvider, useDatabase } from './src/context/DatabaseContext';
 import AppNavigator from './src/navigation/AppNavigator';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { PaperProvider, Text, MD3LightTheme } from 'react-native-paper';
+
+// --- NEW IMPORT FOR NOTIFICATION ACTIONS ---
+import { setupNotificationCategories, scheduleDelayNotification } from './src/services/NotificationService';
 
 // Force OS to show banners & play sounds even when app is open in foreground
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowAlert: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
     shouldPlaySound: true,
     shouldSetBadge: true,
   }),
@@ -24,9 +27,9 @@ const brandTheme = {
 const RootHarness = () => {
     const { isDbReady, error } = useDatabase();
 
-    // Safely request local notification permissions on boot
+    // Safely request local notification permissions on boot and setup action listeners
     useEffect(() => {
-        const requestPermissions = async () => {
+        const setupNotifications = async () => {
             try {
                 const { status: existingStatus } = await Notifications.getPermissionsAsync();
                 let finalStatus = existingStatus;
@@ -38,12 +41,44 @@ const RootHarness = () => {
                 
                 if (finalStatus !== 'granted') {
                     console.log('User denied notification permissions. Local alerts will not work.');
+                } else {
+                    // --- NEW: Register the custom buttons (Accept/Delay) once permissions are granted ---
+                    await setupNotificationCategories();
                 }
             } catch (err) {
                 console.warn('Notification permission request failed. Make sure you are using a Dev Build:', err);
             }
         };
-        requestPermissions();
+        
+        setupNotifications();
+
+        // --- NEW: Listen for when a user clicks a button in the notification bar ---
+        const responseListener = Notifications.addNotificationResponseReceivedListener(async (response) => {
+            const action = response.actionIdentifier;
+            
+            // This grabs the custom data object we attached in NotificationService
+            const data = response.notification.request.content.data as { 
+                type?: string; 
+                title: string; 
+                amount: number 
+            };
+
+            if (!data) return;
+
+            if (action === 'ACCEPT') {
+                // The user clicked "Pay Now ✅"
+                console.log(`Accepted payment for ${data.title} of ₹${data.amount}`);
+                                
+            } else if (action === 'DELAY_1H') {
+                // The user clicked "Remind in 1 Hour ⏰"
+                console.log(`Delaying ${data.title} for 1 hour.`);
+                await scheduleDelayNotification(data.title, data.amount);
+            }
+        });
+
+        return () => {
+            responseListener.remove(); 
+        };
     }, []);
 
     if (error) {
