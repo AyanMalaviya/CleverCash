@@ -1,12 +1,12 @@
 // App.tsx
 import React, { useEffect } from 'react';
-import { StatusBar, View, ActivityIndicator, StyleSheet } from 'react-native'; 
+import { StatusBar, View, ActivityIndicator, StyleSheet, Alert, Linking } from 'react-native'; 
+import { getScheduledPayments } from './src/database/services';
 import * as Notifications from 'expo-notifications';
 import { DatabaseProvider, useDatabase } from './src/context/DatabaseContext';
 import AppNavigator from './src/navigation/AppNavigator';
 import { PaperProvider, Text, MD3LightTheme } from 'react-native-paper';
 
-// --- NEW IMPORT FOR NOTIFICATION ACTIONS ---
 import { setupNotificationCategories, scheduleDelayNotification } from './src/services/NotificationService';
 
 // Force OS to show banners & play sounds even when app is open in foreground
@@ -27,8 +27,10 @@ const brandTheme = {
 const RootHarness = () => {
     const { isDbReady, error } = useDatabase();
 
-    // Safely request local notification permissions on boot and setup action listeners
     useEffect(() => {
+        // --- NEW: Wait for the database to be ready before checking schedules ---
+        if (!isDbReady) return;
+
         const setupNotifications = async () => {
             try {
                 const { status: existingStatus } = await Notifications.getPermissionsAsync();
@@ -40,46 +42,48 @@ const RootHarness = () => {
                 }
                 
                 if (finalStatus !== 'granted') {
-                    console.log('User denied notification permissions. Local alerts will not work.');
+                    // --- NEW: They denied permissions. Let's check if they have schedules. ---
+                    const schedules = await getScheduledPayments();
+                    const hasActiveSchedules = schedules.some(s => s.is_active === 1);
+                    
+                    if (hasActiveSchedules) {
+                        Alert.alert(
+                            "Notifications Disabled ⚠️",
+                            "You have scheduled payments, but your app notifications are turned off. You must enable them in Settings to receive your payment reminders!",
+                            [
+                                { text: "Ignore", style: "cancel" },
+                                { text: "Open Settings", onPress: () => Linking.openSettings() }
+                            ]
+                        );
+                    }
                 } else {
-                    // --- NEW: Register the custom buttons (Accept/Delay) once permissions are granted ---
                     await setupNotificationCategories();
                 }
             } catch (err) {
-                console.warn('Notification permission request failed. Make sure you are using a Dev Build:', err);
+                console.warn('Notification permission request failed:', err);
             }
         };
         
         setupNotifications();
 
-        // --- NEW: Listen for when a user clicks a button in the notification bar ---
+        // Listen for when a user clicks a button in the notification bar
         const responseListener = Notifications.addNotificationResponseReceivedListener(async (response) => {
             const action = response.actionIdentifier;
-            
-            // This grabs the custom data object we attached in NotificationService
-            const data = response.notification.request.content.data as { 
-                type?: string; 
-                title: string; 
-                amount: number 
-            };
+            const data = response.notification.request.content.data as { type?: string; title: string; amount: number };
 
-            if (!data) return;
+            if (!data || !data.title) return;
 
             if (action === 'ACCEPT') {
-                // The user clicked "Pay Now ✅"
                 console.log(`Accepted payment for ${data.title} of ₹${data.amount}`);
-                                
             } else if (action === 'DELAY_1H') {
-                // The user clicked "Remind in 1 Hour ⏰"
-                console.log(`Delaying ${data.title} for 1 hour.`);
                 await scheduleDelayNotification(data.title, data.amount);
             }
         });
 
         return () => {
-            responseListener.remove(); 
+            responseListener.remove();
         };
-    }, []);
+    }, [isDbReady])
 
     if (error) {
         return (
