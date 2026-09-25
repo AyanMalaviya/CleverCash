@@ -67,8 +67,18 @@ export const schedulePaymentNotification = async (
     date: Date, 
     frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'ONCE'
 ) => {
-    const trigger = getTrigger(date, frequency);
+    // 1. Get exact raw milliseconds so Android can't mess up the timezone!
+    let triggerTimestamp = date.getTime();
+    const now = Date.now();
 
+    // 2. Safety Check: If it's even 1 millisecond in the past, Android will fire it instantly.
+    // Let's force it to fire in exactly 60 seconds if it's accidentally in the past.
+    if (triggerTimestamp <= now) {
+        triggerTimestamp = now + 60000; 
+    }
+
+    // 3. We ALWAYS schedule it as a one-time exact date alarm. 
+    // Your SQLite database will handle calculating the *next* cycle when you approve this one!
     const identifier = await Notifications.scheduleNotificationAsync({
         content: {
             title: "Payment Due! 💸",
@@ -77,8 +87,13 @@ export const schedulePaymentNotification = async (
             categoryIdentifier: 'PAYMENT_ACTION', 
             data: { type: 'SCHEDULED_PAYMENT', title, amount },
         },
-        trigger: trigger,
+        trigger: { 
+            type: 'date',
+            date: triggerTimestamp, // Use raw timestamp
+            channelId: 'payment-alarms' 
+        } as Notifications.NotificationTriggerInput,
     });
+    
     return identifier;
 };
 

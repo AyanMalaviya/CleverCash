@@ -6,6 +6,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
 import * as Notifications from 'expo-notifications';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { schedulePaymentNotification } from '../services/NotificationService';
 
 // --- NEW: Imported getCategories ---
 import { addScheduledPayment, updateScheduledPayment, getAccounts, getCategories } from '../database/services';
@@ -38,7 +39,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
             let isActive = true;
             const loadFormData = async () => {
                 const fetchedAccounts = await getAccounts();
-                const fetchedCategories = await getCategories(); // Fetch Categories!
+                const fetchedCategories = await getCategories();
                 
                 if (isActive) {
                     setAccounts(fetchedAccounts);
@@ -100,6 +101,8 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                     ]
                 );
             } else {
+                await schedulePaymentNotification(title.trim(), numericAmount, startDate, frequency);
+                
                 setTimeout(() => { navigation.goBack(); }, 100);
             }
         } catch (error: any) {
