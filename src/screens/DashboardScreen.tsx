@@ -35,6 +35,15 @@ export default function DashboardScreen({ navigation }: any) {
   const [refreshing, setRefreshing] = useState(false);
 
   const [balanceBreakdownType, setBalanceBreakdownType] = useState<'BANK' | 'CASH' | null>(null);
+  
+  const [selectedMonthDate, setSelectedMonthDate] = useState(new Date()); 
+  const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  
+  const shiftMonth = (direction: number) => {
+      const newDate = new Date(selectedMonthDate);
+      newDate.setMonth(newDate.getMonth() + direction);
+      setSelectedMonthDate(newDate);
+  };
 
   const formatDate = (dateString: string) => {
     const d = new Date(dateString);
@@ -119,7 +128,8 @@ export default function DashboardScreen({ navigation }: any) {
         const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
         return tDate >= oneWeekAgo;
       } else if (timeFilter === "MONTH") {
-        return tDate.getMonth() === now.getMonth() && tDate.getFullYear() === now.getFullYear();
+        return tDate.getMonth() === selectedMonthDate.getMonth() && 
+               tDate.getFullYear() === selectedMonthDate.getFullYear();
       } else if (timeFilter === "CUSTOM") {
         const start = new Date(customStart);
         start.setHours(0, 0, 0, 0);
@@ -129,7 +139,7 @@ export default function DashboardScreen({ navigation }: any) {
       }
       return true;
     });
-  }, [transactions, accounts, timeFilter, accountFilter, customStart, customEnd]);
+}, [transactions, accounts, timeFilter, accountFilter, customStart, customEnd, selectedMonthDate]);
 
   const categoryChartData = useMemo(() => {
     const expenseTxs = filteredTransactions.filter((t) => t.type === "EXPENSE");
@@ -275,17 +285,45 @@ export default function DashboardScreen({ navigation }: any) {
                 style={styles.segment} density="small"
               />
               <SegmentedButtons
-                value={timeFilter}
-                onValueChange={(val) => setTimeFilter(val as TimeFilter)}
-                buttons={[ 
-                    { value: "DAY", icon: "calendar-today" }, 
-                    { value: "WEEK", icon: "calendar-week" }, 
-                    { value: "MONTH", icon: "calendar-month" }, 
-                    { value: "CUSTOM", icon: "calendar-range" } 
-                ]}
-                style={styles.segment} density="small"
+                  value={timeFilter}
+                  onValueChange={(val) => setTimeFilter(val)}
+                  buttons={[
+                      { value: 'DAY', label: 'Today' },
+                      { value: 'WEEK', label: 'Week' },
+                      { value: 'MONTH', label: 'Month' },
+                      { value: 'CUSTOM', label: 'Custom' }
+                  ]}
+                  style={ styles.segment }
+                  density="small"
               />
             </View>
+
+            {/* --- FIXED: Month & Year Selector UI --- */}
+            {timeFilter === 'MONTH' && (() => {
+                const isCurrentMonth = 
+                    selectedMonthDate.getMonth() === new Date().getMonth() && 
+                    selectedMonthDate.getFullYear() === new Date().getFullYear();
+
+                return (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
+                        {/* Left Arrow (Always allowed) */}
+                        <IconButton icon="chevron-left" size={26} iconColor="#6200ee" onPress={() => shiftMonth(-1)} />
+                        
+                        <Text variant="titleMedium" style={{ minWidth: 140, textAlign: 'center', fontWeight: 'bold', color: '#333' }}>
+                            {monthNames[selectedMonthDate.getMonth()]} {selectedMonthDate.getFullYear()}
+                        </Text>
+                        
+                        {/* Right Arrow (Blocked if in the current month) */}
+                        <IconButton 
+                            icon="chevron-right" 
+                            size={26} 
+                            iconColor={isCurrentMonth ? "#ccc" : "#6200ee"}
+                            disabled={isCurrentMonth}
+                            onPress={() => shiftMonth(1)} 
+                        />
+                    </View>
+                );
+            })()}
 
             {timeFilter === 'CUSTOM' && (
               <View style={styles.customDateRow}>
@@ -312,7 +350,23 @@ export default function DashboardScreen({ navigation }: any) {
                 {categoryChartData.length > 0 ? (
                   <View style={styles.chartRow}>
                     <View style={styles.chartLeft}>
-                        <PieChart data={categoryChartData} donut radius={55} innerRadius={35} showText={false} />
+                        <PieChart data={categoryChartData} 
+                        donut 
+                        radius={55} 
+                        innerRadius={35} 
+                        showText={false} 
+                        centerLabelComponent={() => {
+                        const total = categoryChartData.reduce((sum, item) => sum + item.value, 0);
+                            return (
+                                <View style={{justifyContent: 'center', alignItems: 'center'}}>
+                                    <Text style={{fontSize: 10, color: '#999'}}>Total</Text>
+                                    <Text style={{fontSize: 12, fontWeight: 'bold', color: '#333'}}>
+                                        ₹{total >= 1000 ? (total/1000).toFixed(1) + 'k' : total.toFixed(0)}
+                                    </Text>
+                                </View>
+                            );
+                        }}
+                        />
                     </View>
                     
                     <View style={styles.legendRight}>
