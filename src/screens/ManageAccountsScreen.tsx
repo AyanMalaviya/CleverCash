@@ -6,10 +6,85 @@ import { useFocusEffect } from '@react-navigation/native';
 import { getAccounts, updateAccount, deleteAccount } from '../database/services';
 import { Account, AccountType } from '../types/database';
 
+// --- NEW: Isolated component to prevent typing lag and cursor jumping ---
+const EditAccountDialog = ({ 
+    visible, account, onDismiss, onSave 
+}: { 
+    visible: boolean, account: Account | null, onDismiss: () => void, onSave: (name: string, type: AccountType, balance: number) => Promise<void> 
+}) => {
+    // Local state isolated from the main screen!
+    const [name, setName] = useState('');
+    const [type, setType] = useState<AccountType>('CASH');
+    const [balance, setBalance] = useState('');
+    const [isProcessing, setIsProcessing] = useState(false);
+
+    // When the dialog opens, load the account data
+    React.useEffect(() => {
+        if (account && visible) {
+            setName(account.name);
+            setType(account.type);
+            setBalance(account.balance.toString());
+            setIsProcessing(false);
+        }
+    }, [account, visible]);
+
+    const handleSave = async () => {
+        Keyboard.dismiss();
+        if (!name.trim()) {
+            Alert.alert("Error", "Account name cannot be empty");
+            return;
+        }
+        setIsProcessing(true);
+        const safeBalance = isNaN(parseFloat(balance)) ? 0 : parseFloat(balance);
+        await onSave(name.trim(), type, safeBalance);
+        setIsProcessing(false);
+    };
+
+    return (
+        <Portal>
+            <Dialog visible={visible} onDismiss={() => !isProcessing && onDismiss()}>
+                <Dialog.Title>Edit Account</Dialog.Title>
+                <Dialog.Content>
+                    <SegmentedButtons
+                        value={type}
+                        onValueChange={(val) => setType(val as AccountType)}
+                        buttons={[
+                            { value: 'CASH', label: 'Cash', disabled: isProcessing },
+                            { value: 'BANK', label: 'Bank', disabled: isProcessing },
+                            { value: 'CREDIT', label: 'Credit', disabled: isProcessing }
+                        ]}
+                        style={styles.dialogInput}
+                    />
+                    <PaperInput 
+                        label="Account Name" 
+                        value={name} 
+                        onChangeText={setName} 
+                        mode="outlined" 
+                        style={styles.dialogInput} 
+                        disabled={isProcessing}
+                        autoCorrect={false}
+                    />
+                    <PaperInput 
+                        label="Current Balance (₹)" 
+                        value={balance} 
+                        onChangeText={setBalance} 
+                        keyboardType="numeric" 
+                        mode="outlined" 
+                        disabled={isProcessing}
+                    />
+                </Dialog.Content>
+                <Dialog.Actions>
+                    <Button onPress={onDismiss} disabled={isProcessing}>Cancel</Button>
+                    <Button mode="contained" onPress={handleSave} loading={isProcessing} disabled={isProcessing}>Save</Button>
+                </Dialog.Actions>
+            </Dialog>
+        </Portal>
+    );
+};
+
 export default function ManageAccountsScreen({ navigation }: any) {
     const [accounts, setAccounts] = useState<Account[]>([]);
     
-    // UI State - Detached from Database
     const [isDialogVisible, setIsDialogVisible] = useState(false);
     const [editingAccount, setEditingAccount] = useState<Account | null>(null);
     const [editName, setEditName] = useState('');
@@ -17,7 +92,6 @@ export default function ManageAccountsScreen({ navigation }: any) {
     const [editType, setEditType] = useState<AccountType>('CASH');
     const [isProcessing, setIsProcessing] = useState(false);
 
-    // Fetches exactly ONCE when the screen comes into focus
     useFocusEffect(
         useCallback(() => {
             let isActive = true;
@@ -30,7 +104,6 @@ export default function ManageAccountsScreen({ navigation }: any) {
         }, []) // <-- Empty array guarantees no random DB spam!
     );
 
-    // Refresh helper after an action
     const refreshData = async () => {
         const fetched = await getAccounts();
         setAccounts(fetched);
@@ -44,27 +117,16 @@ export default function ManageAccountsScreen({ navigation }: any) {
         setIsDialogVisible(true);
     };
 
-    const handleSaveEdit = async () => {
-        Keyboard.dismiss();
+    const handleSaveEdit = async (name: string, type: AccountType, balance: number) => {
         if (!editingAccount) return;
-        if (!editName.trim()) {
-            Alert.alert("Error", "Account name cannot be empty");
-            return;
-        }
-
-        setIsProcessing(true);
-        const safeBalance = isNaN(parseFloat(editBalance)) ? 0 : parseFloat(editBalance);
-
         try {
-            await updateAccount(editingAccount.id, editName.trim(), editType, safeBalance);
+            await updateAccount(editingAccount.id, name, type, balance);
             setIsDialogVisible(false);
             await refreshData();
         } catch (e: any) {
             Alert.alert("Error", e.message || "Failed to update account");
-        } finally {
-            setIsProcessing(false);
         }
-    };
+        };
 
     const handleDelete = (id: number) => {
         Alert.alert(
@@ -121,43 +183,12 @@ export default function ManageAccountsScreen({ navigation }: any) {
 
             <FAB icon="plus" style={styles.fab} onPress={() => navigation.navigate('AddAccount')} label="Add Account" />
 
-            <Portal>
-                <Dialog visible={isDialogVisible} onDismiss={() => !isProcessing && setIsDialogVisible(false)}>
-                    <Dialog.Title>Edit Account</Dialog.Title>
-                    <Dialog.Content>
-                        <SegmentedButtons
-                            value={editType}
-                            onValueChange={(val) => setEditType(val as AccountType)}
-                            buttons={[
-                                { value: 'CASH', label: 'Cash',disabled: isProcessing },
-                                { value: 'BANK', label: 'Bank', disabled: isProcessing },
-                                { value: 'CREDIT', label: 'Credit', disabled: isProcessing }
-                            ]}
-                            style={styles.dialogInput}
-                        />
-                        <PaperInput 
-                            label="Account Name" 
-                            value={editName} 
-                            onChangeText={setEditName} 
-                            mode="outlined" 
-                            style={styles.dialogInput} 
-                            disabled={isProcessing}
-                        />
-                        <PaperInput 
-                            label="Current Balance (₹)" 
-                            value={editBalance} 
-                            onChangeText={setEditBalance} 
-                            keyboardType="numeric" 
-                            mode="outlined" 
-                            disabled={isProcessing}
-                        />
-                    </Dialog.Content>
-                    <Dialog.Actions>
-                        <Button onPress={() => setIsDialogVisible(false)} disabled={isProcessing}>Cancel</Button>
-                        <Button mode="contained" onPress={handleSaveEdit} loading={isProcessing} disabled={isProcessing}>Save</Button>
-                    </Dialog.Actions>
-                </Dialog>
-            </Portal>
+            <EditAccountDialog 
+                visible={isDialogVisible}
+                account={editingAccount}
+                onDismiss={() => setIsDialogVisible(false)}
+                onSave={handleSaveEdit}
+            />
         </View>
     );
 }
