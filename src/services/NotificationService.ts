@@ -99,6 +99,9 @@ export const schedulePaymentNotification = async (
 
 // 3. SCHEDULE A 1-HOUR DELAY
 export const scheduleDelayNotification = async (title: string, amount: number) => {
+    // 1. Calculate exactly 1 hour (3,600,000 milliseconds) into the future
+    const oneHourFromNow = Date.now() + (60 * 60 * 1000);
+
     await Notifications.scheduleNotificationAsync({
         content: {
             title: "Reminder! 💸",
@@ -107,9 +110,10 @@ export const scheduleDelayNotification = async (title: string, amount: number) =
             categoryIdentifier: 'PAYMENT_ACTION', 
             data: { type: 'SCHEDULED_PAYMENT', title, amount },
         },
+        // 2. Use the exact date trigger instead of the flaky seconds trigger
         trigger: {
-            seconds: 60 * 60, 
-            repeats: false,
+            type: 'date',
+            date: oneHourFromNow,
             channelId: 'payment-alarms'
         } as Notifications.NotificationTriggerInput,
     });

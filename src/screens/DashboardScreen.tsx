@@ -211,7 +211,6 @@ export default function DashboardScreen({ navigation }: any) {
 
         {/* COMPACT BALANCE ROW */}
         <View style={styles.balanceRow}>
-          {/* --- NEW: Added onPress to Bank Card --- */}
           <Card 
             style={[styles.balanceCard, { backgroundColor: "#6200ee" }]} 
             onPress={() => setBalanceBreakdownType('BANK')}
@@ -383,7 +382,19 @@ export default function DashboardScreen({ navigation }: any) {
                             <Text style={[styles.transactionAmount, { color: t.type === 'EXPENSE' ? '#ff3b30' : '#34c759' }]}>
                                 {t.type === 'EXPENSE' ? '-' : '+'}₹{t.amount.toFixed(0)}
                             </Text>
-                            <IconButton icon="pencil-outline" iconColor="#aaa" size={16} style={styles.denseIcon} onPress={() => navigation.navigate('AddTransaction', { transactionToEdit: t })} />
+                            <IconButton 
+                              icon="pencil-outline" 
+                              iconColor="#aaa" 
+                              size={16} 
+                              style={styles.denseIcon} 
+                              onPress={() => {
+                                  if (t.type === 'TRANSFER') {
+                                      navigation.navigate('AddTransfer', { transferToEdit: t });
+                                  } else {
+                                      navigation.navigate('AddTransaction', { transactionToEdit: t });
+                                  }
+                              }} 
+                            />                            
                             <IconButton icon="trash-can-outline" iconColor="#ff3b30" size={16} style={styles.denseIcon} onPress={() => handleDeleteTransaction(t.id)} />
                         </View>
                         )}
@@ -400,7 +411,6 @@ export default function DashboardScreen({ navigation }: any) {
       </ScrollView>
       
       <FAB icon="plus" color="#ffffff" style={styles.fab} onPress={() => navigation.navigate("AddTransaction")} />    
-        {/* --- NEW: Pop-up Breakdown Modal --- */}
       <Portal>
         <Dialog 
           visible={balanceBreakdownType !== null} 

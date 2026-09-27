@@ -4,16 +4,18 @@ import { View, StyleSheet, Alert, ScrollView, Keyboard } from 'react-native';
 import { TextInput, Button, Text, Chip, HelperText } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
-import { getAccounts, addTransfer } from '../database/services';
+import { getAccounts, addTransfer, updateTransfer } from '../database/services';
 import { Account } from '../types/database';
 
-export default function AddTransferScreen({ navigation }: any) {
-    const [title, setTitle] = useState('Account Transfer');
-    const [amount, setAmount] = useState('');
-    const [date, setDate] = useState(new Date());
+export default function AddTransferScreen({ route, navigation }: any) {
+    const editingTransfer = route.params?.transferToEdit;
+
+    const [title, setTitle] = useState(editingTransfer ? editingTransfer.title : 'Account Transfer');
+    const [amount, setAmount] = useState(editingTransfer ? editingTransfer.amount.toString() : '');
+    const [date, setDate] = useState(editingTransfer && editingTransfer.date ? new Date(editingTransfer.date) : new Date());
     
-    const [fromAccountId, setFromAccountId] = useState<number | null>(null);
-    const [toAccountId, setToAccountId] = useState<number | null>(null);
+    const [fromAccountId, setFromAccountId] = useState<number | null>(editingTransfer ? editingTransfer.account_id : null);
+    const [toAccountId, setToAccountId] = useState<number | null>(editingTransfer ? editingTransfer.to_account_id : null);
     
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [showDatePicker, setShowDatePicker] = useState(false);
@@ -26,7 +28,8 @@ export default function AddTransferScreen({ navigation }: any) {
                 const fetchedAccounts = await getAccounts();
                 if (isActive) {
                     setAccounts(fetchedAccounts);
-                    if (fetchedAccounts.length >= 2) {
+                    
+                    if (fetchedAccounts.length >= 2 && !editingTransfer) {
                         if (!fromAccountId) setFromAccountId(fetchedAccounts[0].id);
                         if (!toAccountId) setToAccountId(fetchedAccounts[1].id);
                     }
@@ -56,26 +59,29 @@ export default function AddTransferScreen({ navigation }: any) {
         }
 
         const sourceAccount = accounts.find(a => a.id === fromAccountId);
-        if (sourceAccount && numericAmount > sourceAccount.balance) {
+        if (sourceAccount && numericAmount > sourceAccount.balance && !editingTransfer) {
             Alert.alert(
                 'Low Balance', 
                 `This transfer exceeds the current balance of ${sourceAccount.name}. Do you want to proceed anyway?`,
                 [
                     { text: 'Cancel', style: 'cancel' },
-                    { text: 'Proceed', onPress: executeTransfer }
+                    { text: 'Proceed', onPress: () => executeTransfer(numericAmount) }
                 ]
             );
             return;
         }
 
-        executeTransfer();
+        executeTransfer(numericAmount);
     };
 
-    const executeTransfer = async () => {
+    const executeTransfer = async (numericAmount: number) => {
         setIsSaving(true);
         try {
-            const numericAmount = parseFloat(amount);
-            await addTransfer(numericAmount, fromAccountId!, toAccountId!, title.trim());
+            if (editingTransfer) {
+                await updateTransfer(editingTransfer.id, numericAmount, fromAccountId!, toAccountId!, title.trim(), date.toISOString());
+            } else {
+                await addTransfer(numericAmount, fromAccountId!, toAccountId!, title.trim());
+            }
             setTimeout(() => { navigation.goBack(); }, 100);
         } catch (error: any) {
             console.error("Transfer Error:", error);
@@ -168,7 +174,7 @@ export default function AddTransferScreen({ navigation }: any) {
                 loading={isSaving}
                 disabled={isSaving} 
             >
-                {isSaving ? 'Processing Transfer...' : 'Complete Transfer'}
+                {isSaving ? 'Processing Transfer...' : (editingTransfer ? 'Update Transfer' : 'Complete Transfer')}
             </Button>
             <View style={styles.bottomPadding} />
         </ScrollView>

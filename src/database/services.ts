@@ -390,3 +390,20 @@ export const setupDefaultCategories = async (): Promise<void> => {
         }
     }
 };
+
+export const updateTransfer = async (
+    id: number,
+    amount: number,
+    from_account_id: number,
+    to_account_id: number,
+    title: string,
+    date: string
+): Promise<void> => {
+    const db = await openDatabase();
+    await db.runAsync(
+        `UPDATE transactions 
+         SET amount = ?, account_id = ?, to_account_id = ?, title = ?, date = ? 
+         WHERE id = ?`,
+        [amount, from_account_id, to_account_id, title, date, id]
+    );
+};

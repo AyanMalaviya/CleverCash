@@ -68,16 +68,21 @@ const RootHarness = () => {
         
         setupNotifications();
 
-        // Listen for when a user clicks a button in the notification bar
         const responseListener = Notifications.addNotificationResponseReceivedListener(async (response) => {
             const action = response.actionIdentifier;
             const data = response.notification.request.content.data as { type?: string; title: string; amount: number };
+            
+            const notificationId = response.notification.request.identifier;
 
             if (!data || !data.title) return;
 
             if (action === 'ACCEPT') {
                 console.log(`Accepted payment for ${data.title} of ₹${data.amount}`);
+                
+                await Notifications.dismissNotificationAsync(notificationId);
+                
             } else if (action === 'DELAY_1H') {
+                await Notifications.dismissNotificationAsync(notificationId);
                 await scheduleDelayNotification(data.title, data.amount);
             }
         });
