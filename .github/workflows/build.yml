@@ -2,6 +2,15 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      build_profile:
+        description: 'Which version do you want to build?'
+        required: true
+        default: 'preview'
+        type: choice
+        options:
+          - preview      # Standalone APK (For Friends & Direct Download)
+          - development  # Dev Client APK (For You / Local Coding)
 
 jobs:
   build:
@@ -15,7 +24,7 @@ jobs:
         with:
           node-version: 18
 
-      - name: Setup Java (Required for Android)
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
@@ -26,16 +35,16 @@ jobs:
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
+          packager: npm
 
       - name: Install Dependencies
         run: npm install
 
-      - name: Build Android APK (Bypasses EAS Limits)
-        # --local forces it to build entirely on GitHub's CPU for free
-        run: eas build --platform android --profile development --local --non-interactive --output CleverCash.apk
+      - name: Build Android APK
+        run: eas build --platform android --profile ${{ github.event.inputs.build_profile }} --local --non-interactive --output CleverCash.apk
 
       - name: Upload APK File
         uses: actions/upload-artifact@v4
         with:
-          name: CleverCash-APK
+          name: CleverCash-${{ github.event.inputs.build_profile }}-APK
           path: CleverCash.apk
