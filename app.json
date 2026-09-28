@@ -2,7 +2,7 @@
   "expo": {
     "name": "CleverCash",
     "slug": "clevercash",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -20,7 +20,7 @@
         "foregroundImage": "./assets/adaptive-icon.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.ayanmalaviya.CleverCash.prod",
+      "package": "com.ayanmalaviya.CleverCash",
       "permissions": [
         "SCHEDULE_EXACT_ALARM",
         "USE_EXACT_ALARM",
