@@ -1,8 +1,7 @@
 // src/screens/DashboardScreen.tsx
 import React, { useState, useCallback, useMemo } from "react";
-// --- NEW: Imported RefreshControl ---
 import { View, StyleSheet, ScrollView, Alert, RefreshControl, Image } from "react-native";
-import { Text, Card, FAB, Button, List, Divider, SegmentedButtons, IconButton, Portal, Dialog } from "react-native-paper";
+import { Text, Card, FAB, Button, List, Divider, SegmentedButtons, IconButton, Portal, Dialog, Modal } from "react-native-paper";
 import { useFocusEffect } from "@react-navigation/native";
 import { PieChart } from "react-native-gifted-charts";
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -34,37 +33,38 @@ export default function DashboardScreen({ navigation }: any) {
   const [showEndPicker, setShowEndPicker] = useState(false);
 
   const [refreshing, setRefreshing] = useState(false);
-
   const [balanceBreakdownType, setBalanceBreakdownType] = useState<'BANK' | 'CASH' | null>(null);
 
   const [selectedTxDetails, setSelectedTxDetails] = useState<Transaction | null>(null);
+  const [isTxDialogVisible, setIsTxDialogVisible] = useState(false);
+  const [animatingTx, setAnimatingTx] = useState<Transaction | null>(null); 
   
   const [selectedMonthDate, setSelectedMonthDate] = useState(new Date()); 
   const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   
-  const shiftMonth = (direction: number) => {
-      const newDate = new Date(selectedMonthDate);
-      newDate.setMonth(newDate.getMonth() + direction);
-      setSelectedMonthDate(newDate);
-  };
+  const shiftMonth = useCallback((direction: number) => {
+      setSelectedMonthDate(prev => {
+          const newDate = new Date(prev);
+          newDate.setMonth(newDate.getMonth() + direction);
+          return newDate;
+      });
+  }, []);
 
-  const formatDate = (dateString: string) => {
+  const formatDate = useCallback((dateString: string) => {
     const d = new Date(dateString);
     const dd = String(d.getDate()).padStart(2, "0");
     const mm = String(d.getMonth() + 1).padStart(2, "0");
     const yyyy = d.getFullYear();
     return `${dd}/${mm}/${yyyy}`;
-  };
+  }, []);
 
-  const loadDashboardData = async () => {
+  const loadDashboardData = useCallback(async () => {
     if (!isDbReady) return;
     try {
         await processScheduledPayments();
-        
-        const fetchedPending = await getPendingApprovals();
-        const fetchedAccounts = await getAccounts();
-        const fetchedTransactions = await getAllTransactions();
-        const fetchedCategories = await getCategories();
+        const [fetchedPending, fetchedAccounts, fetchedTransactions, fetchedCategories] = await Promise.all([
+            getPendingApprovals(), getAccounts(), getAllTransactions(), getCategories()
+        ]);
         
         setPendingApprovals(fetchedPending);
         setAccounts(fetchedAccounts);
@@ -73,20 +73,20 @@ export default function DashboardScreen({ navigation }: any) {
     } catch (error) {
         console.error("Dashboard Load Error:", error);
     }
-  };
+  }, [isDbReady]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await loadDashboardData();
     setRefreshing(false);
-  }, [isDbReady]);
+  }, [loadDashboardData]);
 
   useFocusEffect(
     useCallback(() => {
       let isActive = true;
       if (isActive) loadDashboardData();
       return () => { isActive = false; };
-    }, [isDbReady])
+    }, [loadDashboardData])
   );
 
   const handleApprove = async (id: number) => {
@@ -114,9 +114,23 @@ export default function DashboardScreen({ navigation }: any) {
       ]);
   };
 
-  const cashBalance = accounts.filter((a) => a.type === "CASH").reduce((sum, a) => sum + a.balance, 0);
-  const bankBalance = accounts.filter((a) => a.type === "BANK").reduce((sum, a) => sum + a.balance, 0);
-  const iouAccounts = accounts.filter(a => a.type === 'IOU' && a.balance !== 0);
+  // --- CORE BALANCES ---
+  const { cashBalance, bankBalance, iouAccounts, creditBalance, totalYouOwe, totalTheyOwe } = useMemo(() => {
+      let cash = 0, bank = 0, credit = 0, youOwe = 0, theyOwe = 0;
+      const ious: Account[] = [];
+      
+      accounts.forEach(a => {
+          if (a.type === 'CASH') cash += a.balance;
+          else if (a.type === 'BANK') bank += a.balance;
+          else if (a.type === 'CREDIT') credit += a.balance;
+          else if (a.type === 'IOU') {
+              if (a.balance !== 0) ious.push(a);
+              if (a.balance < 0) youOwe += Math.abs(a.balance);
+              if (a.balance > 0) theyOwe += a.balance;
+          }
+      });
+      return { cashBalance: cash, bankBalance: bank, iouAccounts: ious, creditBalance: credit, totalYouOwe: youOwe, totalTheyOwe: theyOwe };
+  }, [accounts]);
 
   const filteredTransactions = useMemo(() => {
     const now = new Date();
@@ -145,7 +159,17 @@ export default function DashboardScreen({ navigation }: any) {
       }
       return true;
     });
-}, [transactions, accounts, timeFilter, accountFilter, customStart, customEnd, selectedMonthDate]);
+  }, [transactions, accounts, timeFilter, accountFilter, customStart, customEnd, selectedMonthDate]);
+
+  const { periodIncome, periodExpense } = useMemo(() => {
+      let income = 0;
+      let expense = 0;
+      filteredTransactions.forEach(t => {
+          if (t.type === 'INCOME') income += t.amount;
+          if (t.type === 'EXPENSE') expense += t.amount;
+      });
+      return { periodIncome: income, periodExpense: expense };
+  }, [filteredTransactions]);
 
   const categoryChartData = useMemo(() => {
     const expenseTxs = filteredTransactions.filter((t) => t.type === "EXPENSE");
@@ -185,13 +209,25 @@ export default function DashboardScreen({ navigation }: any) {
     ]);
   };
 
+  // --- MEMOIZED MODAL DATA (Prevents data loss during close animation) ---
+  const modalData = useMemo(() => {
+      if (!animatingTx) return null;
+      const activeCategory = animatingTx.category_id ? categories.find(c => c.id === animatingTx.category_id) : null;
+      return {
+          headerBgColor: animatingTx.type === 'TRANSFER' ? '#ede7f6' : (activeCategory?.color ? activeCategory.color + '15' : '#ffebee'),
+          iconName: animatingTx.type === 'TRANSFER' ? 'swap-horizontal' : (activeCategory?.icon || 'receipt'),
+          primaryColor: animatingTx.type === 'TRANSFER' ? '#6200ee' : (activeCategory?.color || (animatingTx.type === 'EXPENSE' ? '#d32f2f' : '#2e7d32')),
+          activeCategoryName: activeCategory?.name || 'Uncategorized',
+          fromAccount: accounts.find(a => a.id === animatingTx.account_id)?.name || 'Unknown Account',
+          toAccount: accounts.find(a => a.id === animatingTx.to_account_id)?.name || 'Unknown Account'
+      };
+  }, [animatingTx, categories, accounts]);
+
   return (
     <View style={styles.container}>
       <ScrollView 
         showsVerticalScrollIndicator={false}
-        refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#6200ee']} />
-        }
+        refreshControl={ <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#6200ee']} /> }
       >
         
         {/* PENDING APPROVALS INBOX UI */}
@@ -224,14 +260,10 @@ export default function DashboardScreen({ navigation }: any) {
                 ))}
             </Card>
         )}
-        {/* END INBOX UI */}
 
         {/* COMPACT BALANCE ROW */}
         <View style={styles.balanceRow}>
-          <Card 
-            style={[styles.balanceCard, { backgroundColor: "#6200ee" }]} 
-            onPress={() => setBalanceBreakdownType('BANK')}
-          >
+          <Card style={[styles.balanceCard, { backgroundColor: "#6200ee" }]} onPress={() => setBalanceBreakdownType('BANK')}>
             <View style={styles.balanceCardInner}>
               <View style={styles.balanceIconContainer}>
                 <MaterialCommunityIcons name="bank" size={28} color="rgba(255,255,255,0.85)" />
@@ -243,11 +275,7 @@ export default function DashboardScreen({ navigation }: any) {
             </View>
           </Card>
           
-          {/* --- NEW: Added onPress to Cash Card --- */}
-          <Card 
-            style={[styles.balanceCard, { backgroundColor: "#03dac6" }]} 
-            onPress={() => setBalanceBreakdownType('CASH')}
-          >
+          <Card style={[styles.balanceCard, { backgroundColor: "#03dac6" }]} onPress={() => setBalanceBreakdownType('CASH')}>
             <View style={styles.balanceCardInner}>
               <View style={styles.balanceIconContainer}>
                 <MaterialCommunityIcons name="cash-multiple" size={28} color="rgba(0,0,0,0.6)" />
@@ -260,7 +288,7 @@ export default function DashboardScreen({ navigation }: any) {
           </Card>
         </View>
 
-        {/* --- NEW: DISCREET IOU / DEBT TRACKER --- */}
+        {/* DISCREET IOU / DEBT TRACKER */}
         {iouAccounts.length > 0 && (
             <View style={{ marginHorizontal: 12, marginBottom: 12 }}>
                 <Text variant="labelSmall" style={{ color: '#888', marginBottom: 4, marginLeft: 4, textTransform: 'uppercase' }}>
@@ -313,103 +341,65 @@ export default function DashboardScreen({ navigation }: any) {
           </Card>
         ) : (
           <>
-            {/* ICON-ONLY FILTERS */}
+            {/* FILTERS */}
             <View style={styles.filterContainer}>
               <SegmentedButtons
                 value={accountFilter}
                 onValueChange={(val) => setAccountFilter(val as AccountFilter)}
-                buttons={[ 
-                    { value: "ALL", icon: "wallet-outline" }, 
-                    { value: "BANK", icon: "bank" }, 
-                    { value: "CASH", icon: "cash-multiple" } 
-                ]}
+                buttons={[ { value: "ALL", icon: "wallet-outline" }, { value: "BANK", icon: "bank" }, { value: "CASH", icon: "cash-multiple" } ]}
                 style={styles.segment} density="small"
               />
               <SegmentedButtons
                   value={timeFilter}
                   onValueChange={(val) => setTimeFilter(val)}
-                  buttons={[
-                      { value: 'DAY', label: 'Today' },
-                      { value: 'WEEK', label: 'Week' },
-                      { value: 'MONTH', label: 'Month' },
-                      { value: 'CUSTOM', label: 'Custom' }
-                  ]}
-                  style={ styles.segment }
-                  density="small"
+                  buttons={[ { value: 'DAY', label: 'Today' }, { value: 'WEEK', label: 'Week' }, { value: 'MONTH', label: 'Month' }, { value: 'CUSTOM', label: 'Custom' } ]}
+                  style={ styles.segment } density="small"
               />
             </View>
 
-            {/* --- FIXED: Month & Year Selector UI --- */}
+            {/* MONTH SELECTOR UI */}
             {timeFilter === 'MONTH' && (() => {
-                const isCurrentMonth = 
-                    selectedMonthDate.getMonth() === new Date().getMonth() && 
-                    selectedMonthDate.getFullYear() === new Date().getFullYear();
-
+                const isCurrentMonth = selectedMonthDate.getMonth() === new Date().getMonth() && selectedMonthDate.getFullYear() === new Date().getFullYear();
                 return (
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
-                        {/* Left Arrow (Always allowed) */}
                         <IconButton icon="chevron-left" size={26} iconColor="#6200ee" onPress={() => shiftMonth(-1)} />
-                        
                         <Text variant="titleMedium" style={{ minWidth: 140, textAlign: 'center', fontWeight: 'bold', color: '#333' }}>
                             {monthNames[selectedMonthDate.getMonth()]} {selectedMonthDate.getFullYear()}
                         </Text>
-                        
-                        {/* Right Arrow (Blocked if in the current month) */}
-                        <IconButton 
-                            icon="chevron-right" 
-                            size={26} 
-                            iconColor={isCurrentMonth ? "#ccc" : "#6200ee"}
-                            disabled={isCurrentMonth}
-                            onPress={() => shiftMonth(1)} 
-                        />
+                        <IconButton icon="chevron-right" size={26} iconColor={isCurrentMonth ? "#ccc" : "#6200ee"} disabled={isCurrentMonth} onPress={() => shiftMonth(1)} />
                     </View>
                 );
             })()}
 
             {timeFilter === 'CUSTOM' && (
               <View style={styles.customDateRow}>
-                <Button mode="outlined" compact onPress={() => setShowStartPicker(true)} style={{flex: 1}}>
-                  {formatDate(customStart.toISOString())}
-                </Button>
+                <Button mode="outlined" compact onPress={() => setShowStartPicker(true)} style={{flex: 1}}>{formatDate(customStart.toISOString())}</Button>
                 <Text style={{alignSelf: 'center', marginHorizontal: 8, fontSize: 12}}>to</Text>
-                <Button mode="outlined" compact onPress={() => setShowEndPicker(true)} style={{flex: 1}}>
-                  {formatDate(customEnd.toISOString())}
-                </Button>
+                <Button mode="outlined" compact onPress={() => setShowEndPicker(true)} style={{flex: 1}}>{formatDate(customEnd.toISOString())}</Button>
               </View>
             )}
 
-            {showStartPicker && (
-                <DateTimePicker value={customStart} mode="date" display="default" onValueChange={(e, date) => { setShowStartPicker(false); if (date) setCustomStart(date); }} />
-            )}
-            {showEndPicker && (
-                <DateTimePicker value={customEnd} mode="date" display="default" onValueChange={(e, date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} />
-            )}
+            {showStartPicker && ( <DateTimePicker value={customStart} mode="date" display="default" onValueChange={(e, date) => { setShowStartPicker(false); if (date) setCustomStart(date); }} /> )}
+            {showEndPicker && ( <DateTimePicker value={customEnd} mode="date" display="default" onValueChange={(e, date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} /> )}
 
-            {/* COMPACT CHART */}
+            {/* COMPACT CHART & SUMMARY STATS */}
             <Card style={styles.chartCard}>
               <View style={styles.tightChartContent}>
                 {categoryChartData.length > 0 ? (
                   <View style={styles.chartRow}>
                     <View style={styles.chartLeft}>
-                        <PieChart data={categoryChartData} 
-                        donut 
-                        radius={55} 
-                        innerRadius={35} 
-                        showText={false} 
+                        <PieChart data={categoryChartData} donut radius={55} innerRadius={35} showText={false} 
                         centerLabelComponent={() => {
                         const total = categoryChartData.reduce((sum, item) => sum + item.value, 0);
                             return (
                                 <View style={{justifyContent: 'center', alignItems: 'center'}}>
                                     <Text style={{fontSize: 10, color: '#999'}}>Total</Text>
-                                    <Text style={{fontSize: 12, fontWeight: 'bold', color: '#333'}}>
-                                        ₹{total >= 1000 ? (total/1000).toFixed(1) + 'k' : total.toFixed(0)}
-                                    </Text>
+                                    <Text style={{fontSize: 12, fontWeight: 'bold', color: '#333'}}>₹{total >= 1000 ? (total/1000).toFixed(1) + 'k' : total.toFixed(0)}</Text>
                                 </View>
                             );
                         }}
                         />
                     </View>
-                    
                     <View style={styles.legendRight}>
                         {categoryChartData.map((item, index) => (
                             <View key={index} style={styles.legendRow}>
@@ -418,9 +408,7 @@ export default function DashboardScreen({ navigation }: any) {
                                     <MaterialCommunityIcons name={item.icon as any} size={14} color="#666" style={{ marginHorizontal: 4 }} />
                                     <Text variant="bodySmall" numberOfLines={1} style={{ flexShrink: 1 }}>{item.text}</Text>
                                 </View>
-                                <Text variant="labelMedium" style={{ fontWeight: 'bold' }}>
-                                    ₹{item.value.toFixed(0)}
-                                </Text>
+                                <Text variant="labelMedium" style={{ fontWeight: 'bold' }}>₹{item.value.toFixed(0)}</Text>
                             </View>
                         ))}
                     </View>
@@ -428,6 +416,29 @@ export default function DashboardScreen({ navigation }: any) {
                 ) : (
                   <Text variant="bodySmall" style={styles.noDataText}>No expenses to chart in this period.</Text>
                 )}
+
+                {/* --- DYNAMIC SUMMARY GRID --- */}
+                <Divider style={{ marginVertical: 12, backgroundColor: '#f0f0f0' }} />
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', paddingHorizontal: 4 }}>
+                    <View style={{ width: '48%', marginBottom: 12 }}>
+                        <Text variant="labelSmall" style={{ color: '#888', textTransform: 'uppercase' }}>Period Income</Text>
+                        <Text variant="titleMedium" style={{ color: '#34c759', fontWeight: 'bold' }}>+₹{periodIncome.toFixed(0)}</Text>
+                    </View>
+                    <View style={{ width: '48%', marginBottom: 12 }}>
+                        <Text variant="labelSmall" style={{ color: '#888', textTransform: 'uppercase' }}>Period Expense</Text>
+                        <Text variant="titleMedium" style={{ color: '#ff3b30', fontWeight: 'bold' }}>-₹{periodExpense.toFixed(0)}</Text>
+                    </View>
+                    <View style={{ width: '48%' }}>
+                        <Text variant="labelSmall" style={{ color: '#888', textTransform: 'uppercase' }}>Credit Used</Text>
+                        <Text variant="titleMedium" style={{ color: '#6200ee', fontWeight: 'bold' }}>₹{Math.abs(creditBalance).toFixed(0)}</Text>
+                    </View>
+                    <View style={{ width: '48%' }}>
+                        <Text variant="labelSmall" style={{ color: '#888', textTransform: 'uppercase' }}>Net IOU</Text>
+                        <Text variant="titleMedium" style={{ color: (totalTheyOwe - totalYouOwe) >= 0 ? '#34c759' : '#ff3b30', fontWeight: 'bold' }}>
+                            {(totalTheyOwe - totalYouOwe) >= 0 ? '+' : ''}₹{(totalTheyOwe - totalYouOwe).toFixed(0)}
+                        </Text>
+                    </View>
+                </View>
               </View>
             </Card>
             
@@ -463,7 +474,7 @@ export default function DashboardScreen({ navigation }: any) {
                     <View key={t.id}>
                       <List.Item
                         title={t.title}
-                        onPress={() => setSelectedTxDetails(t)}
+                        onPress={() => { setSelectedTxDetails(t); setAnimatingTx(t); setIsTxDialogVisible(true); }}
                         titleStyle={{ fontSize: 14, fontWeight: '600', color: '#333' }}
                         description={`${formatDate(t.date)} • ${catName}`}
                         descriptionStyle={{ fontSize: 11, color: '#888' }}
@@ -478,17 +489,10 @@ export default function DashboardScreen({ navigation }: any) {
                             <Text style={[styles.transactionAmount, { color: t.type === 'EXPENSE' ? '#ff3b30' : '#34c759' }]}>
                                 {t.type === 'EXPENSE' ? '-' : '+'}₹{t.amount.toFixed(0)}
                             </Text>
-                            <IconButton 
-                              icon="pencil-outline" 
-                              iconColor="#aaa" 
-                              size={16} 
-                              style={styles.denseIcon} 
+                            <IconButton icon="pencil-outline" iconColor="#aaa" size={16} style={styles.denseIcon} 
                               onPress={() => {
-                                  if (t.type === 'TRANSFER') {
-                                      navigation.navigate('AddTransfer', { transferToEdit: t });
-                                  } else {
-                                      navigation.navigate('AddTransaction', { transactionToEdit: t });
-                                  }
+                                  if (t.type === 'TRANSFER') navigation.navigate('AddTransfer', { transferToEdit: t });
+                                  else navigation.navigate('AddTransaction', { transactionToEdit: t });
                               }} 
                             />                            
                             <IconButton icon="trash-can-outline" iconColor="#ff3b30" size={16} style={styles.denseIcon} onPress={() => handleDeleteTransaction(t.id)} />
@@ -507,46 +511,28 @@ export default function DashboardScreen({ navigation }: any) {
       </ScrollView>
       
       <FAB icon="plus" color="#ffffff" style={styles.fab} onPress={() => navigation.navigate("AddTransaction")} />    
+      
       <Portal>
-        <Dialog 
-          visible={balanceBreakdownType !== null} 
-          onDismiss={() => setBalanceBreakdownType(null)}
-          style={{ backgroundColor: '#fff' }}
-        >
+        {/* BANK / CASH BREAKDOWN MODAL */}
+        <Dialog visible={balanceBreakdownType !== null} onDismiss={() => setBalanceBreakdownType(null)} style={{ backgroundColor: '#fff' }}>
           <Dialog.Title style={{ color: '#333' }}>
             {balanceBreakdownType === 'BANK' ? 'Bank Accounts' : 'Cash Accounts'}
           </Dialog.Title>
           <Dialog.Content>
             <ScrollView style={{ maxHeight: 300 }} showsVerticalScrollIndicator={false}>
-              {accounts
-                .filter((a) => a.type === balanceBreakdownType)
-                .map((acc) => (
+              {accounts.filter((a) => a.type === balanceBreakdownType).map((acc) => (
                   <View key={acc.id}>
                     <List.Item
                       title={acc.name}
                       titleStyle={{ fontSize: 16, color: '#333' }}
-                      left={(props) => (
-                        <List.Icon 
-                            {...props} 
-                            icon={balanceBreakdownType === 'BANK' ? 'bank-outline' : 'wallet-outline'} 
-                            color={balanceBreakdownType === 'BANK' ? '#6200ee' : '#03dac6'} 
-                        />
-                      )}
-                      right={() => (
-                        <Text style={{ fontWeight: 'bold', alignSelf: 'center', fontSize: 16 }}>
-                          ₹{acc.balance.toFixed(0)}
-                        </Text>
-                      )}
+                      left={(props) => <List.Icon {...props} icon={balanceBreakdownType === 'BANK' ? 'bank-outline' : 'wallet-outline'} color={balanceBreakdownType === 'BANK' ? '#6200ee' : '#03dac6'} />}
+                      right={() => <Text style={{ fontWeight: 'bold', alignSelf: 'center', fontSize: 16 }}>₹{acc.balance.toFixed(0)}</Text>}
                     />
                     <Divider />
                   </View>
                 ))}
-                
-                {/* Fallback if they click a card but have zero accounts of that type */}
                 {accounts.filter((a) => a.type === balanceBreakdownType).length === 0 && (
-                    <Text style={{ textAlign: 'center', color: '#999', marginTop: 20 }}>
-                        No accounts found.
-                    </Text>
+                    <Text style={{ textAlign: 'center', color: '#999', marginTop: 20 }}>No accounts found.</Text>
                 )}
             </ScrollView>
           </Dialog.Content>
@@ -554,121 +540,118 @@ export default function DashboardScreen({ navigation }: any) {
             <Button onPress={() => setBalanceBreakdownType(null)} textColor="#6200ee">Close</Button>
           </Dialog.Actions>
         </Dialog>
-        {/* --- UPGRADED: Transaction Details Dialog --- */}
-        <Dialog visible={!!selectedTxDetails} onDismiss={() => setSelectedTxDetails(null)} style={{ backgroundColor: '#fff', borderRadius: 12 }}>
-            <Dialog.Title style={{ fontWeight: 'bold', color: '#333' }}>Transaction Details</Dialog.Title>
-            <Dialog.Content>
-                <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 450 }}>
-                    
-                    {/* Amount & Title Header */}
-                    <View style={{ alignItems: 'center', marginBottom: 16 }}>
-                        <Text variant="titleLarge" style={{ fontWeight: 'bold', color: '#555', textAlign: 'center' }}>
-                            {selectedTxDetails?.title}
-                        </Text>
-                        <Text variant="displaySmall" style={{ 
-                            color: selectedTxDetails?.type === 'EXPENSE' ? '#ff3b30' : 
-                                   selectedTxDetails?.type === 'TRANSFER' ? '#6200ee' : '#34c759', 
-                            fontWeight: 'bold', 
-                            marginTop: 4 
-                        }}>
-                            {selectedTxDetails?.type === 'EXPENSE' ? '-' : 
-                             selectedTxDetails?.type === 'INCOME' ? '+' : ''}
-                            ₹{selectedTxDetails?.amount.toFixed(2)}
-                        </Text>
-                        <View style={{ backgroundColor: '#f0f0f0', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, marginTop: 8 }}>
-                            <Text variant="labelSmall" style={{ color: '#666', fontWeight: 'bold' }}>
-                                {selectedTxDetails?.type}
+
+        {/* --- PREMIUM TRANSACTION DETAILS MODAL --- */}
+        <Modal 
+            visible={isTxDialogVisible} 
+            onDismiss={() => setIsTxDialogVisible(false)} 
+            contentContainerStyle={{ 
+                backgroundColor: '#f8f9fa', 
+                borderRadius: 24, 
+                marginHorizontal: 20, 
+                overflow: 'hidden'
+            }}
+        >
+            <View style={{ backgroundColor: modalData?.headerBgColor, padding: 24, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: 'rgba(0,0,0,0.05)' }}>
+                {/* --- REMOVED ELEVATION FROM CIRCLE --- */}
+                <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center', marginBottom: 12, borderWidth: 1, borderColor: '#eee' }}>
+                    <MaterialCommunityIcons name={modalData?.iconName as any} size={28} color={modalData?.primaryColor} />
+                </View>
+                <Text variant="titleMedium" style={{ color: '#555', marginBottom: 4, textAlign: 'center' }}>
+                    {animatingTx?.title}
+                </Text>
+                <Text variant="displaySmall" style={{ color: modalData?.primaryColor, fontWeight: '900' }}>
+                    {animatingTx?.type === 'EXPENSE' ? '-' : animatingTx?.type === 'INCOME' ? '+' : ''}₹{animatingTx?.amount?.toFixed(2) || '0.00'}
+                </Text>
+            </View>
+
+            <View style={{ paddingHorizontal: 20, paddingTop: 16 }}>
+                <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 350 }}>
+                    {/* --- REMOVED ELEVATION FROM INNER CARD --- */}
+                    <View style={{ backgroundColor: '#fff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#eee', gap: 12 }}>
+                        
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <Text variant="labelMedium" style={{ color: '#888' }}>Date & Time</Text>
+                            <Text variant="bodyMedium" style={{ fontWeight: '600', color: '#333' }}>
+                                {animatingTx ? formatDate(animatingTx.date) : ''}
                             </Text>
                         </View>
-                    </View>
-                    
-                    <Divider style={{ marginBottom: 16 }} />
-                    
-                    {/* Information List */}
-                    <View style={{ gap: 12 }}>
-                        {/* Date */}
-                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                            <MaterialCommunityIcons name="calendar" size={20} color="#888" style={{ marginRight: 12, width: 24 }} />
-                            <View>
-                                <Text variant="labelMedium" style={{ color: '#888' }}>Date</Text>
-                                <Text variant="bodyMedium" style={{ fontWeight: 'bold', color: '#333' }}>
-                                    {selectedTxDetails ? formatDate(selectedTxDetails.date) : ''}
-                                </Text>
-                            </View>
-                        </View>
-
-                        {/* Category (If not a transfer) */}
-                        {selectedTxDetails?.type !== 'TRANSFER' && (
-                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                <MaterialCommunityIcons name="shape-outline" size={20} color="#888" style={{ marginRight: 12, width: 24 }} />
-                                <View>
+                        <Divider />
+                        
+                        {animatingTx?.type !== 'TRANSFER' && (
+                            <>
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                                     <Text variant="labelMedium" style={{ color: '#888' }}>Category</Text>
-                                    <Text variant="bodyMedium" style={{ fontWeight: 'bold', color: '#333' }}>
-                                        {categories.find(c => c.id === selectedTxDetails?.category_id)?.name || 'Uncategorized'}
-                                    </Text>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: modalData?.headerBgColor, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
+                                        <MaterialCommunityIcons name={modalData?.iconName as any} size={14} color={modalData?.primaryColor} style={{ marginRight: 4 }} />
+                                        <Text variant="bodySmall" style={{ fontWeight: 'bold', color: modalData?.primaryColor }}>
+                                            {modalData?.activeCategoryName}
+                                        </Text>
+                                    </View>
                                 </View>
-                            </View>
+                                <Divider />
+                            </>
                         )}
 
-                        {/* Primary Account (Source) */}
-                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                            <MaterialCommunityIcons name="wallet-outline" size={20} color="#888" style={{ marginRight: 12, width: 24 }} />
-                            <View>
-                                <Text variant="labelMedium" style={{ color: '#888' }}>
-                                    {selectedTxDetails?.type === 'TRANSFER' ? 'From Account' : 'Account'}
-                                </Text>
-                                <Text variant="bodyMedium" style={{ fontWeight: 'bold', color: '#333' }}>
-                                    {accounts.find(a => a.id === selectedTxDetails?.account_id)?.name || 'Unknown Account'}
-                                </Text>
-                            </View>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <Text variant="labelMedium" style={{ color: '#888' }}>
+                                {animatingTx?.type === 'TRANSFER' ? 'From' : 'Account'}
+                            </Text>
+                            <Text variant="bodyMedium" style={{ fontWeight: '600', color: '#333' }}>
+                                {modalData?.fromAccount}
+                            </Text>
                         </View>
-
-                        {/* Destination Account (Only for Transfers) */}
-                        {selectedTxDetails?.type === 'TRANSFER' && selectedTxDetails?.to_account_id && (
-                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                <MaterialCommunityIcons name="login-variant" size={20} color="#888" style={{ marginRight: 12, width: 24 }} />
-                                <View>
-                                    <Text variant="labelMedium" style={{ color: '#888' }}>To Account</Text>
-                                    <Text variant="bodyMedium" style={{ fontWeight: 'bold', color: '#333' }}>
-                                        {accounts.find(a => a.id === selectedTxDetails?.to_account_id)?.name || 'Unknown Account'}
+                        
+                        {animatingTx?.type === 'TRANSFER' && animatingTx?.to_account_id && (
+                            <>
+                                <Divider />
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <Text variant="labelMedium" style={{ color: '#888' }}>To</Text>
+                                    <Text variant="bodyMedium" style={{ fontWeight: '600', color: '#333' }}>
+                                        {modalData?.toAccount}
                                     </Text>
                                 </View>
-                            </View>
+                            </>
+                        )}
+                        
+                        {animatingTx?.notes && (
+                            <>
+                                <Divider />
+                                <View>
+                                    <Text variant="labelMedium" style={{ color: '#888', marginBottom: 4 }}>Notes</Text>
+                                    <Text variant="bodyMedium" style={{ color: '#555', fontStyle: 'italic' }}>"{animatingTx.notes}"</Text>
+                                </View>
+                            </>
                         )}
                     </View>
 
-                    {/* Attached Bill Image */}
-                    {selectedTxDetails?.image_uri && (
-                        <View style={{ marginTop: 24 }}>
-                            <Text variant="labelMedium" style={{ marginBottom: 8, color: '#666', fontWeight: 'bold' }}>Attached Receipt:</Text>
-                            <Image 
-                                source={{ uri: selectedTxDetails.image_uri }} 
-                                style={{ width: '100%', height: 220, borderRadius: 12, backgroundColor: '#f9f9f9', borderWidth: 1, borderColor: '#eee' }} 
-                                resizeMode="contain" 
-                            />
+                    {animatingTx?.image_uri && (
+                        <View style={{ marginTop: 20, backgroundColor: '#fff', padding: 12, paddingBottom: 30, borderRadius: 8, borderWidth: 1, borderColor: '#eee' }}>
+                            <Image source={{ uri: animatingTx.image_uri }} style={{ width: '100%', height: 200, backgroundColor: '#000' }} resizeMode="cover" />
+                            <Text variant="labelSmall" style={{ color: '#999', textAlign: 'center', marginTop: 12, fontFamily: 'monospace' }}>ATTACHED RECEIPT</Text>
                         </View>
                     )}
                 </ScrollView>
-            </Dialog.Content>
-            <Dialog.Actions style={{ borderTopWidth: 1, borderTopColor: '#f0f0f0', paddingTop: 8 }}>
-                <Button 
-                    onPress={() => {
-                        const tx = selectedTxDetails;
-                        setSelectedTxDetails(null);
-                        if (tx?.type === 'TRANSFER') {
-                            navigation.navigate('AddTransfer', { transferToEdit: tx });
-                        } else {
-                            navigation.navigate('AddTransaction', { transactionToEdit: tx });
-                        }
-                    }} 
-                    textColor="#6200ee"
-                    icon="pencil"
-                >
+            </View>
+
+            <View style={{ flexDirection: 'row', padding: 16, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#f0f0f0' }}>
+                <Button mode="outlined" style={{ flex: 1, marginRight: 8, borderColor: '#ccc' }} textColor="#555" onPress={() => setIsTxDialogVisible(false)}>
+                    Close
+                </Button>
+                <Button mode="contained" style={{ flex: 1, marginLeft: 8 }} buttonColor="#6200ee" icon="pencil" onPress={() => {
+                        setIsTxDialogVisible(false);
+                        setTimeout(() => {
+                            if (animatingTx?.type === 'TRANSFER') {
+                                navigation.navigate('AddTransfer', { transferToEdit: animatingTx });
+                            } else {
+                                navigation.navigate('AddTransaction', { transactionToEdit: animatingTx });
+                            }
+                        }, 150); 
+                    }}>
                     Edit
                 </Button>
-                <Button onPress={() => setSelectedTxDetails(null)} textColor="#ff3b30">Close</Button>
-            </Dialog.Actions>
-        </Dialog>
+            </View>
+        </Modal>
       </Portal>
     </View>
   );

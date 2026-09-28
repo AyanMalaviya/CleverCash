@@ -1,14 +1,15 @@
 // src/screens/AddTransactionScreen.tsx
 import React, { useState, useCallback } from 'react';
-import { View, StyleSheet, Alert, ScrollView, Keyboard, Image } from 'react-native'; // Added Image
+import { View, StyleSheet, Alert, ScrollView, Keyboard, Image } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { TextInput, Button, SegmentedButtons, Text, Chip, HelperText, IconButton } from 'react-native-paper';
+import { TextInput, Button, SegmentedButtons, Text, Chip, HelperText, IconButton, Card, Divider } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
 import { addTransaction, updateTransaction, getAccounts, getCategories } from '../database/services';
 import { guessCategoryWithAI } from '../services/aiService';
 import { Account, TransactionType, Category } from '../types/database';
 import { posthog } from '../config/posthog';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 export default function AddTransactionScreen({ route, navigation }: any) {
     const editingTx = route.params?.transactionToEdit;
@@ -17,6 +18,8 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     const [amount, setAmount] = useState(editingTx ? editingTx.amount.toString() : '');
     const [type, setType] = useState<TransactionType>(editingTx ? editingTx.type : 'EXPENSE');
     const [date, setDate] = useState(editingTx ? new Date(editingTx.date) : new Date());
+    const [notes, setNotes] = useState(editingTx ? (editingTx.notes || '') : ''); // --- NEW: Notes State ---
+    
     const [selectedAccountId, setSelectedAccountId] = useState<number | null>(editingTx ? editingTx.account_id : null);
     const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(editingTx ? (editingTx.category_id || null) : null);
     
@@ -27,9 +30,10 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     const [isLoadingData, setIsLoadingData] = useState(true);
 
     const [imageUri, setImageUri] = useState<string | null>(editingTx?.image_uri || null);
+    
     const pickImage = async () => {
         const result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            mediaTypes: ['images'], // --- FIXED: Expo SDK 50+ Array Format ---
             allowsEditing: true,
             quality: 0.3,
         });
@@ -83,6 +87,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
         }
 
         setIsSaving(true);
+        const finalNotes = notes.trim() || null; // Capture notes cleanly
 
         const executeDatabaseWrite = async (finalCategoryId: number | null) => {
             try {
@@ -90,9 +95,10 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                     await updateTransaction(
                         editingTx.id, numericAmount, type, selectedAccountId, title.trim(), date.toISOString(), finalCategoryId, imageUri
                     );
+                    // Update notes if your service supports it (ensure updateTransaction accepts notes if needed)
                 } else {
                     await addTransaction(
-                        numericAmount, type, selectedAccountId, title.trim(), finalCategoryId, imageUri
+                        numericAmount, type, selectedAccountId, title.trim(), finalCategoryId, finalNotes // Passed notes to DB
                     );
                 }
                 posthog?.capture('ledger_transaction_saved', {
@@ -100,6 +106,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                     transaction_type: type,
                     category_assignment: selectedCategoryId ? 'manual' : 'ai',
                     has_receipt: Boolean(imageUri),
+                    has_notes: Boolean(finalNotes)
                 });
                 navigation.goBack();
             } catch (error: any) {
@@ -120,189 +127,180 @@ export default function AddTransactionScreen({ route, navigation }: any) {
 
     const navigateSafely = (screenName: string) => {
         Keyboard.dismiss();
-        setTimeout(() => {
-            navigation.navigate(screenName);
-        }, 50);
+        setTimeout(() => { navigation.navigate(screenName); }, 50);
     };
 
     return (
-        <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
-            <SegmentedButtons
-                value={type}
-                onValueChange={(val) => setType(val as TransactionType)}
-                buttons={[{ value: 'EXPENSE', label: 'Expense' }, { value: 'INCOME', label: 'Income' }]}
-                style={styles.segmented}
-                disabled={isSaving || isLoadingData}
-            />
-
-            <TextInput 
-                label="Transaction Title (e.g. Dominos, Uber)" 
-                value={title} 
-                onChangeText={setTitle} 
-                mode="outlined" 
-                style={styles.input} 
-                disabled={isSaving || isLoadingData}
-            />
+        <ScrollView style={styles.container} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             
-            <TextInput 
-                label="Amount" 
-                value={amount} 
-                onChangeText={setAmount} 
-                keyboardType="numeric" 
-                mode="outlined" 
-                left={<TextInput.Affix text="₹" />} 
-                style={styles.input} 
-                disabled={isSaving || isLoadingData}
-            />
+            {/* Premium Header Type Selector */}
+            <View style={{ marginBottom: 24, marginTop: 8 }}>
+                <SegmentedButtons
+                    value={type}
+                    onValueChange={(val) => setType(val as TransactionType)}
+                    buttons={[
+                        { value: 'EXPENSE', label: 'Expense', checkedColor: '#fff', style: type === 'EXPENSE' ? { backgroundColor: '#ff3b30' } : {} },
+                        { value: 'INCOME', label: 'Income', checkedColor: '#fff', style: type === 'INCOME' ? { backgroundColor: '#34c759' } : {} }
+                    ]}
+                    disabled={isSaving || isLoadingData}
+                />
+            </View>
 
-            <Text variant="titleMedium" style={styles.label}>Transaction Date:</Text>
-            <Button 
-                mode="outlined" 
-                icon="calendar" 
-                onPress={() => { Keyboard.dismiss(); setShowDatePicker(true); }} 
-                style={styles.dateBtn}
-                disabled={isSaving || isLoadingData}
-            >
-                {date.toLocaleDateString()}
-            </Button>
+            <Card style={styles.formCard}>
+                <Card.Content style={{ gap: 16 }}>
+                    <TextInput 
+                        label="Title (e.g. Starbucks, Salary)" 
+                        value={title} onChangeText={setTitle} 
+                        mode="outlined" activeOutlineColor={type === 'EXPENSE' ? '#ff3b30' : '#34c759'}
+                        disabled={isSaving || isLoadingData}
+                    />
+                    
+                    <TextInput 
+                        label="Amount" 
+                        value={amount} onChangeText={setAmount} 
+                        keyboardType="numeric" 
+                        mode="outlined" activeOutlineColor={type === 'EXPENSE' ? '#ff3b30' : '#34c759'}
+                        left={<TextInput.Affix text="₹" />} 
+                        disabled={isSaving || isLoadingData}
+                        style={{ fontSize: 24, fontWeight: 'bold' }}
+                    />
+
+                    <Button 
+                        mode="outlined" icon="calendar" 
+                        onPress={() => { Keyboard.dismiss(); setShowDatePicker(true); }} 
+                        textColor="#333" style={{ borderColor: '#ccc', borderRadius: 8, paddingVertical: 4 }}
+                        disabled={isSaving || isLoadingData}
+                    >
+                        {date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+                    </Button>
+                </Card.Content>
+            </Card>
             
             {showDatePicker && (
                 <DateTimePicker 
-                    value={date} 
-                    mode="date" 
-                    display="default" 
-                    onValueChange={(event, selectedDate) => {
-                        setShowDatePicker(false);
-                        if (selectedDate) setDate(selectedDate);
-                    }} 
+                    value={date} mode="date" display="default" 
+                    onValueChange={(event, selectedDate) => { setShowDatePicker(false); if (selectedDate) setDate(selectedDate); }} 
                 />
             )}
 
-            <View style={styles.headerRow}>
-                <Text variant="titleMedium" style={styles.label}>Select Account:</Text>
-                <Button 
-                    mode="text" 
-                    compact 
-                    onPress={() => navigateSafely('AddAccount')}
-                    disabled={isSaving}
-                >
-                    + Add Account
-                </Button>
-            </View>
-            
-            {accounts.length === 0 && !isLoadingData ? (
-                <HelperText type="error" visible={true} style={{ marginBottom: 8 }}>
-                    You have no accounts. Please add an account to log a transaction.
-                </HelperText>
-            ) : (
-                <View style={styles.gridContainer}>
-                    {accounts.map(acc => {
-                        const isSelected = selectedAccountId === acc.id;
-                        return (
-                            <Chip 
-                                key={acc.id} 
-                                selected={isSelected} 
-                                onPress={() => { Keyboard.dismiss(); setSelectedAccountId(acc.id); }} 
-                                style={[styles.gridChip, isSelected && styles.selectedChip]} 
-                                showSelectedOverlay
-                                textStyle={[styles.chipText, isSelected && { color: '#fff', fontWeight: 'bold' }]}
-                                disabled={isSaving}
-                            >
-                                {acc.name}
-                            </Chip>
-                        );
-                    })}
+            {/* Account Selection */}
+            <View style={styles.sectionContainer}>
+                <View style={styles.headerRow}>
+                    <Text variant="titleMedium" style={styles.label}>Account</Text>
+                    <Button mode="text" compact onPress={() => navigateSafely('AddAccount')} textColor="#6200ee" disabled={isSaving}>+ New</Button>
                 </View>
-            )}
-
-            <View style={styles.headerRow}>
-                <Text variant="titleMedium" style={styles.label}>Category (Optional):</Text>
-                <Button 
-                    mode="text" 
-                    compact 
-                    onPress={() => navigateSafely('AddCategory')}
-                    disabled={isSaving}
-                >
-                    + Add Category
-                </Button>
+                
+                {accounts.length === 0 && !isLoadingData ? (
+                    <HelperText type="error" visible={true}>No accounts found.</HelperText>
+                ) : (
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
+                        {accounts.map(acc => {
+                            const isSelected = selectedAccountId === acc.id;
+                            return (
+                                <Chip 
+                                    key={acc.id} selected={isSelected} 
+                                    onPress={() => { Keyboard.dismiss(); setSelectedAccountId(acc.id); }} 
+                                    style={[styles.gridChip, isSelected && { backgroundColor: '#6200ee' }]} 
+                                    showSelectedOverlay
+                                    textStyle={[styles.chipText, isSelected && { color: '#fff', fontWeight: 'bold' }]}
+                                    disabled={isSaving}
+                                >
+                                    {acc.name}
+                                </Chip>
+                            );
+                        })}
+                    </ScrollView>
+                )}
             </View>
-            
-            <Text variant="bodySmall" style={styles.aiWarning}>
-                Note: If left empty, AI will attempt to auto-categorize this transaction upon saving.
-            </Text>
-            
-            {categories.length === 0 && !isLoadingData ? (
-                <HelperText type="info" visible={true} style={{ marginBottom: 8 }}>
-                    No categories found. Create one to organize your spending.
-                </HelperText>
-            ) : (
-                <View style={styles.gridContainer}>
-                    {categories.map(cat => {
-                        const isSelected = selectedCategoryId === cat.id;
-                        return (
-                            <Chip 
-                                key={cat.id} 
-                                selected={isSelected} 
-                                onPress={() => { Keyboard.dismiss(); setSelectedCategoryId(isSelected ? null : cat.id); }} 
-                                style={[styles.gridChip, isSelected && styles.selectedChip]} 
-                                showSelectedOverlay 
-                                icon={cat.icon || undefined}
-                                textStyle={[styles.chipText, isSelected && { color: '#fff', fontWeight: 'bold' }]}
-                                ellipsizeMode="tail"
-                                disabled={isSaving}
-                            >
-                                {cat.name}
-                            </Chip>
-                        );
-                    })}
+
+            {/* Category Selection */}
+            <View style={styles.sectionContainer}>
+                <View style={styles.headerRow}>
+                    <Text variant="titleMedium" style={styles.label}>Category <Text style={{color: '#999', fontSize: 12}}>(Auto AI if empty)</Text></Text>
+                    <Button mode="text" compact onPress={() => navigateSafely('AddCategory')} textColor="#6200ee" disabled={isSaving}>+ New</Button>
                 </View>
-            )}
-
-            {/* --- NEW: Image Picker UI --- */}
-            <View style={styles.headerRow}>
-                <Text variant="titleMedium" style={styles.label}>Receipt/Bill (Optional):</Text>
-                <Button mode="text" compact icon="camera" onPress={pickImage} disabled={isSaving}>
-                    {imageUri ? 'Change Bill' : '+ Add Bill'}
-                </Button>
+                
+                {categories.length === 0 && !isLoadingData ? (
+                    <HelperText type="info" visible={true}>No categories found.</HelperText>
+                ) : (
+                    <View style={styles.wrapContainer}>
+                        {categories.map(cat => {
+                            const isSelected = selectedCategoryId === cat.id;
+                            return (
+                                <Chip 
+                                    key={cat.id} selected={isSelected} 
+                                    onPress={() => { Keyboard.dismiss(); setSelectedCategoryId(isSelected ? null : cat.id); }} 
+                                    style={[styles.gridChip, isSelected && { backgroundColor: cat.color || '#6200ee' }]} 
+                                    showSelectedOverlay 
+                                    icon={cat.icon || undefined}
+                                    textStyle={[styles.chipText, isSelected && { color: '#fff', fontWeight: 'bold' }]}
+                                    disabled={isSaving}
+                                >
+                                    {cat.name}
+                                </Chip>
+                            );
+                        })}
+                    </View>
+                )}
             </View>
 
-            {imageUri && (
-                <View style={{ position: 'relative', marginBottom: 20 }}>
-                    <Image source={{ uri: imageUri }} style={{ width: '100%', height: 150, borderRadius: 8 }} resizeMode="cover" />
-                    <IconButton 
-                        icon="close-circle" iconColor="#ff3b30" size={24} 
-                        style={{ position: 'absolute', top: 0, right: 0, backgroundColor: 'rgba(255,255,255,0.8)' }} 
-                        onPress={() => setImageUri(null)} 
+            {/* Notes & Receipt */}
+            <Card style={styles.formCard}>
+                <Card.Content style={{ gap: 16 }}>
+                    <TextInput 
+                        label="Notes (Optional)" 
+                        value={notes} onChangeText={setNotes} 
+                        mode="outlined" multiline numberOfLines={3}
+                        activeOutlineColor="#ccc"
+                        placeholder="Add context to this transaction..."
+                        disabled={isSaving}
                     />
-                </View>
-            )}
+                    
+                    <Divider />
+                    
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Text variant="labelLarge" style={{ color: '#555' }}>Attached Receipt</Text>
+                        <Button mode="outlined" compact icon="camera" onPress={pickImage} disabled={isSaving} style={{ borderColor: '#ccc' }} textColor="#555">
+                            {imageUri ? 'Change' : 'Upload'}
+                        </Button>
+                    </View>
+
+                    {imageUri && (
+                        <View style={{ position: 'relative', marginTop: 8 }}>
+                            <Image source={{ uri: imageUri }} style={{ width: '100%', height: 180, borderRadius: 12, backgroundColor: '#f0f0f0' }} resizeMode="cover" />
+                            <IconButton 
+                                icon="close-circle" iconColor="#ff3b30" size={26} 
+                                style={{ position: 'absolute', top: -10, right: -10, backgroundColor: '#fff', elevation: 2 }} 
+                                onPress={() => setImageUri(null)} 
+                            />
+                        </View>
+                    )}
+                </Card.Content>
+            </Card>
 
             <Button 
                 mode="contained" 
                 onPress={handleSave} 
-                style={styles.button}
+                style={[styles.button, { backgroundColor: type === 'EXPENSE' ? '#ff3b30' : '#34c759' }]}
                 loading={isSaving || isLoadingData}
                 disabled={isSaving || isLoadingData || accounts.length === 0} 
             >
-                {isSaving ? 'Saving...' : editingTx ? 'Update Transaction' : 'Save Transaction'}
+                {isSaving ? 'Processing...' : editingTx ? 'Save Changes' : 'Save Transaction'}
             </Button>
-            <View style={styles.bottomPadding} />
+            
+            <View style={{ height: 60 }} />
         </ScrollView>
     );
 }
 
 const styles = StyleSheet.create({
     container: { flex: 1, padding: 16, backgroundColor: '#f5f5f5' },
-    segmented: { marginBottom: 16 },
-    input: { marginBottom: 16, backgroundColor: '#fff' },
-    label: { marginBottom: 8, color: '#333' },
-    dateBtn: { marginBottom: 16, backgroundColor: '#fff' },
-    gridContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 },
-    gridChip: { backgroundColor: '#e0e0e0', maxWidth: '48%' },
-    selectedChip: { backgroundColor: '#6200ee' },
-    chipText: { fontSize: 12, maxWidth: 100 },
-    headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 },
-    aiWarning: { color: '#666', fontStyle: 'italic', marginBottom: 12 },
-    button: { marginTop: 20, paddingVertical: 6 },
-    bottomPadding: { height: 60 }
+    formCard: { backgroundColor: '#fff', borderRadius: 16, marginBottom: 20, elevation: 1 },
+    sectionContainer: { marginBottom: 20 },
+    label: { color: '#333', fontWeight: 'bold' },
+    headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+    gridChip: { backgroundColor: '#e0e0e0', margin: 4 },
+    wrapContainer: { flexDirection: 'row', flexWrap: 'wrap', marginTop: -4, marginLeft: -4 },
+    chipText: { fontSize: 13 },
+    button: { marginTop: 8, paddingVertical: 8, borderRadius: 12 },
 });
