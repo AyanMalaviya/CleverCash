@@ -5,6 +5,7 @@ import { List, Card, Text, FAB, IconButton, Divider, Dialog, Portal, TextInput a
 import { useFocusEffect } from '@react-navigation/native';
 import { getAccounts, updateAccount, deleteAccount } from '../database/services';
 import { Account, AccountType } from '../types/database';
+import { posthog } from '../config/posthog';
 
 // --- NEW: Isolated component to prevent typing lag and cursor jumping ---
 const EditAccountDialog = ({ 
@@ -123,6 +124,7 @@ export default function ManageAccountsScreen({ navigation }: any) {
         if (!editingAccount) return;
         try {
             await updateAccount(editingAccount.id, name, type, balance);
+            posthog?.capture('account_updated', { account_type: type });
             setIsDialogVisible(false);
             await refreshData();
         } catch (e: any) {
@@ -142,6 +144,7 @@ export default function ManageAccountsScreen({ navigation }: any) {
                     onPress: async () => {
                         try {
                             await deleteAccount(id);
+                            posthog?.capture('account_deleted');
                             await refreshData();
                         } catch (e: any) {
                             Alert.alert("Error", e.message || "Failed to delete account.");

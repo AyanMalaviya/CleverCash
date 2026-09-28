@@ -8,6 +8,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { addTransaction, updateTransaction, getAccounts, getCategories } from '../database/services';
 import { guessCategoryWithAI } from '../services/aiService';
 import { Account, TransactionType, Category } from '../types/database';
+import { posthog } from '../config/posthog';
 
 export default function AddTransactionScreen({ route, navigation }: any) {
     const editingTx = route.params?.transactionToEdit;
@@ -94,6 +95,12 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                         numericAmount, type, selectedAccountId, title.trim(), finalCategoryId, imageUri
                     );
                 }
+                posthog?.capture('ledger_transaction_saved', {
+                    action: editingTx ? 'updated' : 'created',
+                    transaction_type: type,
+                    category_assignment: selectedCategoryId ? 'manual' : 'ai',
+                    has_receipt: Boolean(imageUri),
+                });
                 navigation.goBack();
             } catch (error: any) {
                 console.error("Save Error:", error);

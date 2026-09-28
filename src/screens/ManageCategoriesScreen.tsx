@@ -5,6 +5,7 @@ import { List, Card, Text, FAB, IconButton, Divider, Dialog, Portal, TextInput a
 import { useFocusEffect } from '@react-navigation/native';
 import { getCategories, updateCategory, deleteCategory } from '../database/services';
 import { Category } from '../types/database';
+import { posthog } from '../config/posthog';
 
 export default function ManageCategoriesScreen({ navigation }: any) {
     const [categories, setCategories] = useState<Category[]>([]);
@@ -50,6 +51,7 @@ export default function ManageCategoriesScreen({ navigation }: any) {
         setIsProcessing(true);
         try {
             await updateCategory(editingCategory.id, editName.trim());
+            posthog?.capture('category_updated');
             setIsDialogVisible(false);
             await refreshData();
         } catch (e: any) {
@@ -71,6 +73,7 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                     onPress: async () => {
                         try {
                             await deleteCategory(id);
+                            posthog?.capture('category_deleted');
                             await refreshData();
                         } catch (e: any) {
                             Alert.alert("Error", e.message || "Failed to delete category.");

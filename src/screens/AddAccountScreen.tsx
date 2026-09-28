@@ -4,6 +4,7 @@ import { View, StyleSheet, Alert, Keyboard } from 'react-native';
 import { TextInput, Button, SegmentedButtons } from 'react-native-paper';
 import { addAccount } from '../database/services';
 import { AccountType } from '../types/database';
+import { posthog } from '../config/posthog';
 
 export default function AddAccountScreen({ navigation }: any) {
     const [name, setName] = useState('');
@@ -30,6 +31,7 @@ export default function AddAccountScreen({ navigation }: any) {
         setTimeout(async () => {
             try {
                 await addAccount(name.trim(), type, safeBalance);
+                posthog?.capture('account_created', { account_type: type });
                 
                 // Success! Give it 100ms before navigating back to avoid further locks
                 setTimeout(() => {
