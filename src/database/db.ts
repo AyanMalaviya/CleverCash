@@ -28,7 +28,7 @@ export const initializeDatabase = async () => {
             CREATE TABLE IF NOT EXISTS accounts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL,
-                type TEXT CHECK(type IN ('CASH', 'BANK', 'CREDIT')) NOT NULL,
+                type TEXT CHECK(type IN ('CASH', 'BANK', 'CREDIT', 'IOU')) NOT NULL, 
                 balance REAL DEFAULT 0.0,
                 currency TEXT DEFAULT 'USD'
             );

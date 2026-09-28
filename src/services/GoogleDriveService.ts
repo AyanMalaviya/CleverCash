@@ -28,7 +28,7 @@ export const findExistingBackup = async (accessToken: string, fileName: string =
 
     const data = await response.json();
     if (data.files && data.files.length > 0) {
-        return data.files[0].id; // Return the file ID to edit/delete it later
+        return data.files[0].id;
     }
     return null;
 };

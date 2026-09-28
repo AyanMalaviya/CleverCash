@@ -1,7 +1,7 @@
 // src/screens/SettingsScreen.tsx
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, Alert, ScrollView, View } from 'react-native';
-import { List, Card, Text, Button, Divider, Dialog, Portal, TextInput as PaperInput, ActivityIndicator, TouchableRipple, Surface } from 'react-native-paper';
+import { List, Card, Text, Button, Divider, Dialog, Portal, TextInput as PaperInput, ActivityIndicator, TouchableRipple, Surface, Switch } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import * as FileSystem from 'expo-file-system';
@@ -16,12 +16,13 @@ import { factoryResetDatabase, setupDefaultCategories } from '../database/servic
 import { initializeDatabase } from '../database/db'; 
 import { uploadBackupToDrive, downloadBackupFromDrive, findExistingBackup, deleteBackupFromDrive } from '../services/GoogleDriveService';
 
+import { isAppLockEnabled, enableAppLock, disableAppLock, triggerBiometricAuth } from '../services/SecurityLockService';
+
 const ensureAbsoluteUri = (path: string) => {
     if (!path) return '';
     return path.startsWith('file://') || path.startsWith('content://') ? path : `file://${path}`;
 };
 
-// --- NEW: Reusable UI Component for Side-by-Side Grid ---
 const ActionSquare = ({ icon, label, color, onPress, disabled = false }: any) => (
     <TouchableRipple 
         onPress={onPress} 
@@ -41,9 +42,17 @@ export default function SettingsScreen({ navigation }: any) {
     const [accessToken, setAccessToken] = useState<string | null>(null);
 
     useEffect(() => {
+        const checkLockStatus = async () => {
+            const enabled = await isAppLockEnabled();
+            setAppLockEnabled(enabled);
+        };
+        checkLockStatus();
+    }, []);
+
+    useEffect(() => {
         GoogleSignin.configure({
             scopes: ['https://www.googleapis.com/auth/drive.file'], 
-            webClientId: '153752179759-dor3t2q4mt9tpsh4pp75g1ndp5racmn1.apps.googleusercontent.com', 
+            webClientId: '153752179759-10t3pb2dpujmk4098lbj5k76dicl7k1v.apps.googleusercontent.com', 
         });
     }, []);
 
@@ -65,6 +74,37 @@ export default function SettingsScreen({ navigation }: any) {
     const [exportPassword, setExportPassword] = useState('');
     const [restorePassword, setRestorePassword] = useState('');
     const [resetConfirmText, setResetConfirmText] = useState('');
+
+    const [appLockEnabled, setAppLockEnabled] = useState(false);
+    const [showPinSetupDialog, setShowPinSetupDialog] = useState(false);
+    const [setupPin, setSetupPin] = useState('');
+
+    const handleAppLockToggle = async () => {
+        if (appLockEnabled) {
+            // Require Face ID/Fingerprint before letting them turn it OFF
+            const success = await triggerBiometricAuth();
+            if (success) {
+                await disableAppLock();
+                setAppLockEnabled(false);
+                showFeedback("Security", "App Lock has been disabled.", "INFO");
+            }
+        } else {
+            // Show the modal to set a new 6-digit PIN to turn it ON
+            setShowPinSetupDialog(true);
+        }
+    };
+
+    const confirmPinSetup = async () => {
+        if (setupPin.length !== 6) {
+            showFeedback("Error", "PIN must be exactly 6 digits.", "ERROR");
+            return;
+        }
+        await enableAppLock(setupPin);
+        setAppLockEnabled(true);
+        setShowPinSetupDialog(false);
+        setSetupPin('');
+        showFeedback("Security", "App Lock activated successfully!", "SUCCESS");
+    };
 
     const promptAsync = async () => {
         try {
@@ -208,6 +248,15 @@ export default function SettingsScreen({ navigation }: any) {
             
             <Card style={styles.card}>
                 <Card.Content style={{ paddingBottom: 8 }}>
+                    <List.Item
+                        title="Require Face ID / PIN"
+                        description="Lock CleverCash when closed"
+                        left={props => <List.Icon {...props} icon="face-recognition" color="#6200ee" />}
+                        right={() => <Switch value={appLockEnabled} onValueChange={handleAppLockToggle} color="#6200ee" />}
+                    />
+                    
+                    <Divider style={{ marginVertical: 4 }} />
+                    
                     <View style={styles.authRow}>
                         <MaterialCommunityIcons name="google-drive" size={24} color={accessToken ? '#4caf50' : '#888'} />
                         <Text style={styles.authText}>{accessToken ? "Google Drive Connected" : "Google Drive Not Linked"}</Text>
@@ -361,6 +410,25 @@ export default function SettingsScreen({ navigation }: any) {
                         <PaperInput label="Type 'confirm'" value={resetConfirmText} onChangeText={setResetConfirmText} mode="outlined" autoCapitalize="none" />
                     </Dialog.Content>
                     <Dialog.Actions><Button onPress={() => { setShowResetDialog(false); setResetConfirmText(''); }}>Cancel</Button><Button mode="contained" buttonColor="#ff3b30" onPress={executeHardReset} disabled={resetConfirmText.trim().toLowerCase() !== 'confirm'}>Wipe Everything</Button></Dialog.Actions>
+                </Dialog>
+                
+                <Dialog visible={showPinSetupDialog} onDismiss={() => setShowPinSetupDialog(false)}>
+                    <Dialog.Title>Set App Lock PIN</Dialog.Title>
+                    <Dialog.Content>
+                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>Enter a 6-digit fallback PIN. This will be used if your fingerprint or face scan fails.</Text>
+                        <PaperInput 
+                            label="6-Digit PIN" 
+                            value={setupPin} 
+                            onChangeText={(text) => setSetupPin(text.replace(/[^0-9]/g, '').slice(0, 6))} 
+                            keyboardType="number-pad"
+                            secureTextEntry 
+                            mode="outlined" 
+                        />
+                    </Dialog.Content>
+                    <Dialog.Actions>
+                        <Button onPress={() => { setShowPinSetupDialog(false); setSetupPin(''); }}>Cancel</Button>
+                        <Button mode="contained" onPress={confirmPinSetup} disabled={setupPin.length !== 6}>Enable Lock</Button>
+                    </Dialog.Actions>
                 </Dialog>
             </Portal>
         </ScrollView>
