@@ -41,6 +41,8 @@ jobs:
         run: npm install
 
       - name: Build Android APK
+        env:
+          EXPO_LOCAL_BUILD_SKIP_DOCKER: 1
         run: eas build --platform android --profile ${{ github.event.inputs.build_profile }} --local --non-interactive --output CleverCash.apk
 
       - name: Upload APK File
