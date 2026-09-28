@@ -1,6 +1,5 @@
 // src/types/database.ts
-
-export type AccountType = 'CASH' | 'BANK' | 'CREDIT';
+export type AccountType = 'CASH' | 'BANK' | 'CREDIT' | 'IOU';
 export type TransactionType = 'INCOME' | 'EXPENSE' | 'TRANSFER';
 export type FrequencyType = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'ONCE';
 

@@ -49,11 +49,13 @@ const EditAccountDialog = ({
                         value={type}
                         onValueChange={(val) => setType(val as AccountType)}
                         buttons={[
-                            { value: 'CASH', label: 'Cash', disabled: isProcessing },
-                            { value: 'BANK', label: 'Bank', disabled: isProcessing },
-                            { value: 'CREDIT', label: 'Credit', disabled: isProcessing }
+                            { value: 'CASH', label: 'Cash' },
+                            { value: 'BANK', label: 'Bank' },
+                            { value: 'CREDIT', label: 'Credit' },
+                            { value: 'IOU', label: 'Friend/IOU' }
                         ]}
                         style={styles.dialogInput}
+                        density="small"
                     />
                     <PaperInput 
                         label="Account Name" 

@@ -1,7 +1,7 @@
 // src/screens/DashboardScreen.tsx
 import React, { useState, useCallback, useMemo } from "react";
 // --- NEW: Imported RefreshControl ---
-import { View, StyleSheet, ScrollView, Alert, RefreshControl } from "react-native";
+import { View, StyleSheet, ScrollView, Alert, RefreshControl, Image } from "react-native";
 import { Text, Card, FAB, Button, List, Divider, SegmentedButtons, IconButton, Portal, Dialog } from "react-native-paper";
 import { useFocusEffect } from "@react-navigation/native";
 import { PieChart } from "react-native-gifted-charts";
@@ -35,6 +35,8 @@ export default function DashboardScreen({ navigation }: any) {
   const [refreshing, setRefreshing] = useState(false);
 
   const [balanceBreakdownType, setBalanceBreakdownType] = useState<'BANK' | 'CASH' | null>(null);
+
+  const [selectedTxDetails, setSelectedTxDetails] = useState<Transaction | null>(null);
   
   const [selectedMonthDate, setSelectedMonthDate] = useState(new Date()); 
   const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -111,6 +113,7 @@ export default function DashboardScreen({ navigation }: any) {
 
   const cashBalance = accounts.filter((a) => a.type === "CASH").reduce((sum, a) => sum + a.balance, 0);
   const bankBalance = accounts.filter((a) => a.type === "BANK").reduce((sum, a) => sum + a.balance, 0);
+  const iouAccounts = accounts.filter(a => a.type === 'IOU' && a.balance !== 0);
 
   const filteredTransactions = useMemo(() => {
     const now = new Date();
@@ -252,6 +255,40 @@ export default function DashboardScreen({ navigation }: any) {
             </View>
           </Card>
         </View>
+
+        {/* --- NEW: DISCREET IOU / DEBT TRACKER --- */}
+        {iouAccounts.length > 0 && (
+            <View style={{ marginHorizontal: 12, marginBottom: 12 }}>
+                <Text variant="labelSmall" style={{ color: '#888', marginBottom: 4, marginLeft: 4, textTransform: 'uppercase' }}>
+                    Active IOUs
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                    {iouAccounts.map(iou => {
+                        const theyOweYou = iou.balance > 0;
+                        return (
+                            <Card key={iou.id} style={{ backgroundColor: '#fff', borderRadius: 8, minWidth: 120 }}>
+                                <View style={{ padding: 10, paddingVertical: 8, flexDirection: 'row', alignItems: 'center' }}>
+                                    <MaterialCommunityIcons 
+                                        name={theyOweYou ? "arrow-bottom-left" : "arrow-top-right"} 
+                                        size={16} 
+                                        color={theyOweYou ? "#34c759" : "#ff3b30"} 
+                                        style={{ marginRight: 6 }} 
+                                    />
+                                    <View>
+                                        <Text variant="bodySmall" style={{ color: '#555', fontWeight: '500' }} numberOfLines={1}>
+                                            {iou.name}
+                                        </Text>
+                                        <Text variant="labelMedium" style={{ color: theyOweYou ? '#34c759' : '#ff3b30', fontWeight: 'bold' }}>
+                                            {theyOweYou ? '+' : ''}₹{iou.balance.toFixed(0)}
+                                        </Text>
+                                    </View>
+                                </View>
+                            </Card>
+                        );
+                    })}
+                </ScrollView>
+            </View>
+        )}
 
         {/* SIDE-BY-SIDE ACTION BUTTONS */}
         <View style={styles.actionButtonsRow}>
@@ -422,6 +459,7 @@ export default function DashboardScreen({ navigation }: any) {
                     <View key={t.id}>
                       <List.Item
                         title={t.title}
+                        onPress={() => setSelectedTxDetails(t)}
                         titleStyle={{ fontSize: 14, fontWeight: '600', color: '#333' }}
                         description={`${formatDate(t.date)} • ${catName}`}
                         descriptionStyle={{ fontSize: 11, color: '#888' }}
@@ -511,6 +549,39 @@ export default function DashboardScreen({ navigation }: any) {
           <Dialog.Actions>
             <Button onPress={() => setBalanceBreakdownType(null)} textColor="#6200ee">Close</Button>
           </Dialog.Actions>
+        </Dialog>
+        {/* --- NEW: Transaction Details Dialog --- */}
+        <Dialog visible={!!selectedTxDetails} onDismiss={() => setSelectedTxDetails(null)} style={{ backgroundColor: '#fff' }}>
+            <Dialog.Title>Transaction Details</Dialog.Title>
+            <Dialog.Content>
+                <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 400 }}>
+                    <Text variant="titleLarge" style={{ fontWeight: 'bold', marginBottom: 4 }}>
+                        {selectedTxDetails?.title}
+                    </Text>
+                    <Text variant="headlineMedium" style={{ color: selectedTxDetails?.type === 'EXPENSE' ? '#ff3b30' : '#34c759', marginBottom: 12 }}>
+                        {selectedTxDetails?.type === 'EXPENSE' ? '-' : '+'}₹{selectedTxDetails?.amount.toFixed(2)}
+                    </Text>
+                    
+                    <Divider style={{ marginBottom: 12 }} />
+                    
+                    <Text variant="bodyMedium">Date: <Text style={{ fontWeight: 'bold' }}>{selectedTxDetails ? formatDate(selectedTxDetails.date) : ''}</Text></Text>
+                    <Text variant="bodyMedium">Type: <Text style={{ fontWeight: 'bold' }}>{selectedTxDetails?.type}</Text></Text>
+
+                    {selectedTxDetails?.image_uri && (
+                        <View style={{ marginTop: 16 }}>
+                            <Text variant="labelMedium" style={{ marginBottom: 8, color: '#666' }}>Attached Bill:</Text>
+                            <Image 
+                                source={{ uri: selectedTxDetails.image_uri }} 
+                                style={{ width: '100%', height: 200, borderRadius: 8, backgroundColor: '#f0f0f0' }} 
+                                resizeMode="contain" 
+                            />
+                        </View>
+                    )}
+                </ScrollView>
+            </Dialog.Content>
+            <Dialog.Actions>
+                <Button onPress={() => setSelectedTxDetails(null)} textColor="#6200ee">Close</Button>
+            </Dialog.Actions>
         </Dialog>
       </Portal>
     </View>

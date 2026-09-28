@@ -1,7 +1,8 @@
 // src/screens/AddTransactionScreen.tsx
 import React, { useState, useCallback } from 'react';
-import { View, StyleSheet, Alert, ScrollView, Keyboard } from 'react-native';
-import { TextInput, Button, SegmentedButtons, Text, Chip, HelperText } from 'react-native-paper';
+import { View, StyleSheet, Alert, ScrollView, Keyboard, Image } from 'react-native'; // Added Image
+import * as ImagePicker from 'expo-image-picker';
+import { TextInput, Button, SegmentedButtons, Text, Chip, HelperText, IconButton } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
 import { addTransaction, updateTransaction, getAccounts, getCategories } from '../database/services';
@@ -23,6 +24,19 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     const [showDatePicker, setShowDatePicker] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [isLoadingData, setIsLoadingData] = useState(true);
+
+    const [imageUri, setImageUri] = useState<string | null>(editingTx?.image_uri || null);
+    const pickImage = async () => {
+        const result = await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            allowsEditing: true,
+            quality: 0.3,
+        });
+
+        if (!result.canceled) {
+            setImageUri(result.assets[0].uri);
+        }
+    };
 
     useFocusEffect(
         useCallback(() => {
@@ -73,11 +87,11 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             try {
                 if (editingTx) {
                     await updateTransaction(
-                        editingTx.id, numericAmount, type, selectedAccountId, title.trim(), date.toISOString(), finalCategoryId
+                        editingTx.id, numericAmount, type, selectedAccountId, title.trim(), date.toISOString(), finalCategoryId, imageUri
                     );
                 } else {
                     await addTransaction(
-                        numericAmount, type, selectedAccountId, title.trim(), finalCategoryId
+                        numericAmount, type, selectedAccountId, title.trim(), finalCategoryId, imageUri
                     );
                 }
                 navigation.goBack();
@@ -99,7 +113,6 @@ export default function AddTransactionScreen({ route, navigation }: any) {
 
     const navigateSafely = (screenName: string) => {
         Keyboard.dismiss();
-        // Give the UI thread 50ms to finish closing the keyboard to prevent native lockups
         setTimeout(() => {
             navigation.navigate(screenName);
         }, 50);
@@ -235,6 +248,25 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                             </Chip>
                         );
                     })}
+                </View>
+            )}
+
+            {/* --- NEW: Image Picker UI --- */}
+            <View style={styles.headerRow}>
+                <Text variant="titleMedium" style={styles.label}>Receipt/Bill (Optional):</Text>
+                <Button mode="text" compact icon="camera" onPress={pickImage} disabled={isSaving}>
+                    {imageUri ? 'Change Bill' : '+ Add Bill'}
+                </Button>
+            </View>
+
+            {imageUri && (
+                <View style={{ position: 'relative', marginBottom: 20 }}>
+                    <Image source={{ uri: imageUri }} style={{ width: '100%', height: 150, borderRadius: 8 }} resizeMode="cover" />
+                    <IconButton 
+                        icon="close-circle" iconColor="#ff3b30" size={24} 
+                        style={{ position: 'absolute', top: 0, right: 0, backgroundColor: 'rgba(255,255,255,0.8)' }} 
+                        onPress={() => setImageUri(null)} 
+                    />
                 </View>
             )}
 

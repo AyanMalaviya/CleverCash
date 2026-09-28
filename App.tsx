@@ -9,7 +9,8 @@ import { PaperProvider, Text, MD3LightTheme } from 'react-native-paper';
 
 import { setupNotificationCategories, scheduleDelayNotification } from './src/services/NotificationService';
 
-// Force OS to show banners & play sounds even when app is open in foreground
+import * as Application from 'expo-application';
+
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowBanner: true,
@@ -24,12 +25,35 @@ const brandTheme = {
     colors: { ...MD3LightTheme.colors, primary: '#6200ee', secondary: '#03dac6' },
 };
 
+const checkForUpdates = async () => {
+    try {
+        const response = await fetch('https://ayanmalaviya.github.io/clevercash.prod/version.json');
+        const data = await response.json();
+
+        const currentVersion = Application.nativeApplicationVersion || '1.0.0';
+        
+        if (data.latestVersion.localeCompare(currentVersion, undefined, { numeric: true }) > 0) {
+            Alert.alert(
+                "Update Available! 🚀",
+                `Version ${data.latestVersion} is ready. You are currently on ${currentVersion}.\n\nWhat's new: ${data.releaseNotes}`,
+                [
+                    { text: "Later", style: "cancel" },
+                    { text: "Update Now", onPress: () => Linking.openURL(data.downloadUrl) }
+                ]
+            );
+        }
+    } catch (error) {
+        console.log("Silent fail: Could not check for updates", error);
+    }
+};
+
 const RootHarness = () => {
     const { isDbReady, error } = useDatabase();
 
     useEffect(() => {
-        // --- NEW: Wait for the database to be ready before checking schedules ---
         if (!isDbReady) return;
+
+        checkForUpdates();
 
         setupDefaultCategories();
 
@@ -44,7 +68,6 @@ const RootHarness = () => {
                 }
                 
                 if (finalStatus !== 'granted') {
-                    // --- NEW: They denied permissions. Let's check if they have schedules. ---
                     const schedules = await getScheduledPayments();
                     const hasActiveSchedules = schedules.some(s => s.is_active === 1);
                     
