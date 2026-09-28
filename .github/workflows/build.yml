@@ -1,7 +1,7 @@
 name: Build Android APK
 
 on:
-  workflow_dispatch: # This adds a "Run workflow" button to your GitHub page!
+  workflow_dispatch:
 
 jobs:
   build:
