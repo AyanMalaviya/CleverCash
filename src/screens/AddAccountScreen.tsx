@@ -55,9 +55,11 @@ export default function AddAccountScreen({ navigation }: any) {
                 buttons={[
                     { value: 'CASH', label: 'Cash' },
                     { value: 'BANK', label: 'Bank' },
-                    { value: 'CREDIT', label: 'Credit' }
+                    { value: 'CREDIT', label: 'Credit' },
+                    { value: 'IOU', label: 'Friend/IOU' } 
                 ]}
                 style={styles.segmented}
+                density="small"
             />
 
             <TextInput

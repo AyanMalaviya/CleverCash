@@ -550,37 +550,119 @@ export default function DashboardScreen({ navigation }: any) {
             <Button onPress={() => setBalanceBreakdownType(null)} textColor="#6200ee">Close</Button>
           </Dialog.Actions>
         </Dialog>
-        {/* --- NEW: Transaction Details Dialog --- */}
-        <Dialog visible={!!selectedTxDetails} onDismiss={() => setSelectedTxDetails(null)} style={{ backgroundColor: '#fff' }}>
-            <Dialog.Title>Transaction Details</Dialog.Title>
+        {/* --- UPGRADED: Transaction Details Dialog --- */}
+        <Dialog visible={!!selectedTxDetails} onDismiss={() => setSelectedTxDetails(null)} style={{ backgroundColor: '#fff', borderRadius: 12 }}>
+            <Dialog.Title style={{ fontWeight: 'bold', color: '#333' }}>Transaction Details</Dialog.Title>
             <Dialog.Content>
-                <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 400 }}>
-                    <Text variant="titleLarge" style={{ fontWeight: 'bold', marginBottom: 4 }}>
-                        {selectedTxDetails?.title}
-                    </Text>
-                    <Text variant="headlineMedium" style={{ color: selectedTxDetails?.type === 'EXPENSE' ? '#ff3b30' : '#34c759', marginBottom: 12 }}>
-                        {selectedTxDetails?.type === 'EXPENSE' ? '-' : '+'}₹{selectedTxDetails?.amount.toFixed(2)}
-                    </Text>
+                <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 450 }}>
                     
-                    <Divider style={{ marginBottom: 12 }} />
+                    {/* Amount & Title Header */}
+                    <View style={{ alignItems: 'center', marginBottom: 16 }}>
+                        <Text variant="titleLarge" style={{ fontWeight: 'bold', color: '#555', textAlign: 'center' }}>
+                            {selectedTxDetails?.title}
+                        </Text>
+                        <Text variant="displaySmall" style={{ 
+                            color: selectedTxDetails?.type === 'EXPENSE' ? '#ff3b30' : 
+                                   selectedTxDetails?.type === 'TRANSFER' ? '#6200ee' : '#34c759', 
+                            fontWeight: 'bold', 
+                            marginTop: 4 
+                        }}>
+                            {selectedTxDetails?.type === 'EXPENSE' ? '-' : 
+                             selectedTxDetails?.type === 'INCOME' ? '+' : ''}
+                            ₹{selectedTxDetails?.amount.toFixed(2)}
+                        </Text>
+                        <View style={{ backgroundColor: '#f0f0f0', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, marginTop: 8 }}>
+                            <Text variant="labelSmall" style={{ color: '#666', fontWeight: 'bold' }}>
+                                {selectedTxDetails?.type}
+                            </Text>
+                        </View>
+                    </View>
                     
-                    <Text variant="bodyMedium">Date: <Text style={{ fontWeight: 'bold' }}>{selectedTxDetails ? formatDate(selectedTxDetails.date) : ''}</Text></Text>
-                    <Text variant="bodyMedium">Type: <Text style={{ fontWeight: 'bold' }}>{selectedTxDetails?.type}</Text></Text>
+                    <Divider style={{ marginBottom: 16 }} />
+                    
+                    {/* Information List */}
+                    <View style={{ gap: 12 }}>
+                        {/* Date */}
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <MaterialCommunityIcons name="calendar" size={20} color="#888" style={{ marginRight: 12, width: 24 }} />
+                            <View>
+                                <Text variant="labelMedium" style={{ color: '#888' }}>Date</Text>
+                                <Text variant="bodyMedium" style={{ fontWeight: 'bold', color: '#333' }}>
+                                    {selectedTxDetails ? formatDate(selectedTxDetails.date) : ''}
+                                </Text>
+                            </View>
+                        </View>
 
+                        {/* Category (If not a transfer) */}
+                        {selectedTxDetails?.type !== 'TRANSFER' && (
+                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                <MaterialCommunityIcons name="shape-outline" size={20} color="#888" style={{ marginRight: 12, width: 24 }} />
+                                <View>
+                                    <Text variant="labelMedium" style={{ color: '#888' }}>Category</Text>
+                                    <Text variant="bodyMedium" style={{ fontWeight: 'bold', color: '#333' }}>
+                                        {categories.find(c => c.id === selectedTxDetails?.category_id)?.name || 'Uncategorized'}
+                                    </Text>
+                                </View>
+                            </View>
+                        )}
+
+                        {/* Primary Account (Source) */}
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <MaterialCommunityIcons name="wallet-outline" size={20} color="#888" style={{ marginRight: 12, width: 24 }} />
+                            <View>
+                                <Text variant="labelMedium" style={{ color: '#888' }}>
+                                    {selectedTxDetails?.type === 'TRANSFER' ? 'From Account' : 'Account'}
+                                </Text>
+                                <Text variant="bodyMedium" style={{ fontWeight: 'bold', color: '#333' }}>
+                                    {accounts.find(a => a.id === selectedTxDetails?.account_id)?.name || 'Unknown Account'}
+                                </Text>
+                            </View>
+                        </View>
+
+                        {/* Destination Account (Only for Transfers) */}
+                        {selectedTxDetails?.type === 'TRANSFER' && selectedTxDetails?.to_account_id && (
+                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                <MaterialCommunityIcons name="login-variant" size={20} color="#888" style={{ marginRight: 12, width: 24 }} />
+                                <View>
+                                    <Text variant="labelMedium" style={{ color: '#888' }}>To Account</Text>
+                                    <Text variant="bodyMedium" style={{ fontWeight: 'bold', color: '#333' }}>
+                                        {accounts.find(a => a.id === selectedTxDetails?.to_account_id)?.name || 'Unknown Account'}
+                                    </Text>
+                                </View>
+                            </View>
+                        )}
+                    </View>
+
+                    {/* Attached Bill Image */}
                     {selectedTxDetails?.image_uri && (
-                        <View style={{ marginTop: 16 }}>
-                            <Text variant="labelMedium" style={{ marginBottom: 8, color: '#666' }}>Attached Bill:</Text>
+                        <View style={{ marginTop: 24 }}>
+                            <Text variant="labelMedium" style={{ marginBottom: 8, color: '#666', fontWeight: 'bold' }}>Attached Receipt:</Text>
                             <Image 
                                 source={{ uri: selectedTxDetails.image_uri }} 
-                                style={{ width: '100%', height: 200, borderRadius: 8, backgroundColor: '#f0f0f0' }} 
+                                style={{ width: '100%', height: 220, borderRadius: 12, backgroundColor: '#f9f9f9', borderWidth: 1, borderColor: '#eee' }} 
                                 resizeMode="contain" 
                             />
                         </View>
                     )}
                 </ScrollView>
             </Dialog.Content>
-            <Dialog.Actions>
-                <Button onPress={() => setSelectedTxDetails(null)} textColor="#6200ee">Close</Button>
+            <Dialog.Actions style={{ borderTopWidth: 1, borderTopColor: '#f0f0f0', paddingTop: 8 }}>
+                <Button 
+                    onPress={() => {
+                        const tx = selectedTxDetails;
+                        setSelectedTxDetails(null);
+                        if (tx?.type === 'TRANSFER') {
+                            navigation.navigate('AddTransfer', { transferToEdit: tx });
+                        } else {
+                            navigation.navigate('AddTransaction', { transactionToEdit: tx });
+                        }
+                    }} 
+                    textColor="#6200ee"
+                    icon="pencil"
+                >
+                    Edit
+                </Button>
+                <Button onPress={() => setSelectedTxDetails(null)} textColor="#ff3b30">Close</Button>
             </Dialog.Actions>
         </Dialog>
       </Portal>

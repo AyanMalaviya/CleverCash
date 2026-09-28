@@ -1,14 +1,15 @@
 // App.tsx
-import React, { useEffect } from 'react';
-import { StatusBar, View, ActivityIndicator, StyleSheet, Alert, Linking } from 'react-native'; 
+import React, { useEffect, useState } from 'react';
+import { StatusBar, View, ActivityIndicator, StyleSheet, Alert, Linking, AppState, AppStateStatus } from 'react-native'; 
 import { getScheduledPayments, setupDefaultCategories } from './src/database/services';
 import * as Notifications from 'expo-notifications';
 import { DatabaseProvider, useDatabase } from './src/context/DatabaseContext';
 import AppNavigator from './src/navigation/AppNavigator';
 import { PaperProvider, Text, MD3LightTheme } from 'react-native-paper';
+import { isAppLockEnabled } from './src/services/SecurityLockService';
+import AppLockOverlay from './src/components/AppLockOverlay';
 
 import { setupNotificationCategories, scheduleDelayNotification } from './src/services/NotificationService';
-
 import * as Application from 'expo-application';
 
 Notifications.setNotificationHandler({
@@ -29,7 +30,6 @@ const checkForUpdates = async () => {
     try {
         const response = await fetch('https://ayanmalaviya.github.io/clevercash.prod/version.json');
         const data = await response.json();
-
         const currentVersion = Application.nativeApplicationVersion || '1.0.0';
         
         if (data.latestVersion.localeCompare(currentVersion, undefined, { numeric: true }) > 0) {
@@ -49,13 +49,32 @@ const checkForUpdates = async () => {
 
 const RootHarness = () => {
     const { isDbReady, error } = useDatabase();
+    
+    // --- APP LOCK STATE ---
+    const [isLocked, setIsLocked] = useState(false);
 
     useEffect(() => {
         if (!isDbReady) return;
 
         checkForUpdates();
-
         setupDefaultCategories();
+
+        // --- NEW: APP LOCK LOGIC ---
+        // 1. Check if the app should be locked upon initial launch
+        const checkInitialLock = async () => {
+            const enabled = await isAppLockEnabled();
+            if (enabled) setIsLocked(true);
+        };
+        checkInitialLock();
+
+        // 2. Listen for the app moving to the background (minimizing)
+        const appStateSubscription = AppState.addEventListener('change', async (nextAppState: AppStateStatus) => {
+            if (nextAppState === 'background' || nextAppState === 'inactive') {
+                const enabled = await isAppLockEnabled();
+                if (enabled) setIsLocked(true);
+            }
+        });
+        // ---------------------------
 
         const setupNotifications = async () => {
             try {
@@ -94,16 +113,13 @@ const RootHarness = () => {
         const responseListener = Notifications.addNotificationResponseReceivedListener(async (response) => {
             const action = response.actionIdentifier;
             const data = response.notification.request.content.data as { type?: string; title: string; amount: number };
-            
             const notificationId = response.notification.request.identifier;
 
             if (!data || !data.title) return;
 
             if (action === 'ACCEPT') {
                 console.log(`Accepted payment for ${data.title} of ₹${data.amount}`);
-                
                 await Notifications.dismissNotificationAsync(notificationId);
-                
             } else if (action === 'DELAY_1H') {
                 await Notifications.dismissNotificationAsync(notificationId);
                 await scheduleDelayNotification(data.title, data.amount);
@@ -112,8 +128,9 @@ const RootHarness = () => {
 
         return () => {
             responseListener.remove();
+            appStateSubscription.remove(); // Cleanup AppState listener
         };
-    }, [isDbReady])
+    }, [isDbReady]);
 
     if (error) {
         return (
@@ -134,6 +151,9 @@ const RootHarness = () => {
 
     return (
         <>
+            {/* --- NEW: RENDER THE APP LOCK OVERLAY IF LOCKED --- */}
+            {isLocked && <AppLockOverlay onUnlock={() => setIsLocked(false)} />}
+            
             <AppNavigator />
             <StatusBar barStyle="light-content" backgroundColor="#6200ee" />
         </>
