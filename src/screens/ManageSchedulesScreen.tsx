@@ -5,6 +5,7 @@ import { List, Card, Text, FAB, IconButton, Divider } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { getScheduledPayments, deleteScheduledPayment } from '../database/services';
 import { ScheduledPayment } from '../types/database';
+import { posthog } from '../config/posthog';
 
 export default function ManageSchedulesScreen({ navigation }: any) {
     const [scheduledItems, setScheduledItems] = useState<ScheduledPayment[]>([]);
@@ -37,6 +38,7 @@ export default function ManageSchedulesScreen({ navigation }: any) {
                     setIsProcessing(true);
                     try {
                         await deleteScheduledPayment(id);
+                        posthog?.capture('scheduled_payment_deleted');
                         await refreshData();
                     } catch (error: any) {
                         Alert.alert('Error', error.message || 'Failed to delete schedule.');

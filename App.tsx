@@ -1,5 +1,5 @@
 // App.tsx
-import React, { useEffect, useState } from 'react';
+import React, { Component, ErrorInfo, ReactNode, useEffect, useState } from 'react';
 import { StatusBar, View, ActivityIndicator, StyleSheet, Alert, Linking, AppState, AppStateStatus } from 'react-native'; 
 import { getScheduledPayments, setupDefaultCategories } from './src/database/services';
 import * as Notifications from 'expo-notifications';
@@ -8,6 +8,7 @@ import AppNavigator from './src/navigation/AppNavigator';
 import { PaperProvider, Text, MD3LightTheme } from 'react-native-paper';
 import { isAppLockEnabled } from './src/services/SecurityLockService';
 import AppLockOverlay from './src/components/AppLockOverlay';
+import { posthog } from './src/config/posthog';
 
 import { setupNotificationCategories, scheduleDelayNotification } from './src/services/NotificationService';
 import * as Application from 'expo-application';
@@ -25,6 +26,40 @@ const brandTheme = {
     ...MD3LightTheme,
     colors: { ...MD3LightTheme.colors, primary: '#6200ee', secondary: '#03dac6' },
 };
+
+interface PostHogErrorBoundaryProps {
+    children: ReactNode;
+}
+
+interface PostHogErrorBoundaryState {
+    hasError: boolean;
+}
+
+class PostHogErrorBoundary extends Component<PostHogErrorBoundaryProps, PostHogErrorBoundaryState> {
+    state: PostHogErrorBoundaryState = { hasError: false };
+
+    static getDerivedStateFromError(): PostHogErrorBoundaryState {
+        return { hasError: true };
+    }
+
+    componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+        posthog?.captureException(error, {
+            component_stack: errorInfo.componentStack ?? null,
+        });
+    }
+
+    render() {
+        if (this.state.hasError) {
+            return (
+                <View style={styles.centerContainer}>
+                    <Text style={styles.errorText}>Something went wrong. Please restart the app.</Text>
+                </View>
+            );
+        }
+
+        return this.props.children;
+    }
+}
 
 const checkForUpdates = async () => {
     try {
@@ -162,11 +197,13 @@ const RootHarness = () => {
 
 export default function App() {
     return (
-        <DatabaseProvider>
-            <PaperProvider theme={brandTheme}>
-                <RootHarness />
-            </PaperProvider>
-        </DatabaseProvider>
+        <PostHogErrorBoundary>
+            <DatabaseProvider>
+                <PaperProvider theme={brandTheme}>
+                    <RootHarness />
+                </PaperProvider>
+            </DatabaseProvider>
+        </PostHogErrorBoundary>
     );
 }
 

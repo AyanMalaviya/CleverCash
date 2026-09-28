@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { View, StyleSheet, Alert, ScrollView, TouchableOpacity, Keyboard } from 'react-native';
 import { TextInput, Button, Text, IconButton } from 'react-native-paper';
 import { addCategory } from '../database/services';
+import { posthog } from '../config/posthog';
 
 const ICONS = ['food', 'car', 'shopping', 'cash', 'home', 'medical-bag', 'gamepad-variant', 'plane', 'school', 'lightbulb', 'coffee', 'train'];
 const COLORS = ['#ff9800', '#2196f3', '#9c27b0', '#4caf50', '#f44336', '#009688', '#795548', '#607d8b', '#e91e63', '#3f51b5'];
@@ -23,6 +24,7 @@ export default function AddCategoryScreen({ navigation }: any) {
         setIsSaving(true);
         try {
             await addCategory(name.trim(), selectedIcon, selectedColor);
+            posthog?.capture('category_created');
             setTimeout(() => {
                 navigation.goBack();
             }, 100);

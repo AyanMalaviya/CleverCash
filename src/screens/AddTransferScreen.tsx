@@ -6,6 +6,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
 import { getAccounts, addTransfer, updateTransfer } from '../database/services';
 import { Account } from '../types/database';
+import { posthog } from '../config/posthog';
 
 export default function AddTransferScreen({ route, navigation }: any) {
     const editingTransfer = route.params?.transferToEdit;
@@ -82,6 +83,9 @@ export default function AddTransferScreen({ route, navigation }: any) {
             } else {
                 await addTransfer(numericAmount, fromAccountId!, toAccountId!, title.trim());
             }
+            posthog?.capture('funds_transfer_saved', {
+                action: editingTransfer ? 'updated' : 'created',
+            });
             setTimeout(() => { navigation.goBack(); }, 100);
         } catch (error: any) {
             console.error("Transfer Error:", error);

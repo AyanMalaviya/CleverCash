@@ -13,6 +13,7 @@ import {
 } from '../database/services';
 import { Account, Transaction, Category, PendingApproval } from "../types/database";
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { posthog } from '../config/posthog';
 
 type TimeFilter = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 type AccountFilter = "ALL" | "CASH" | "BANK";
@@ -91,6 +92,7 @@ export default function DashboardScreen({ navigation }: any) {
   const handleApprove = async (id: number) => {
       try {
           await approvePendingPayment(id);
+          posthog?.capture('scheduled_payment_approved');
           await loadDashboardData();
       } catch (error) {
           Alert.alert("Error", "Could not approve payment.");
@@ -103,6 +105,7 @@ export default function DashboardScreen({ navigation }: any) {
           { text: "Skip", style: "destructive", onPress: async () => {
               try {
                   await rejectPendingPayment(id);
+                  posthog?.capture('scheduled_payment_rejected');
                   await loadDashboardData();
               } catch (error) {
                   Alert.alert("Error", "Could not reject payment.");
@@ -173,6 +176,7 @@ export default function DashboardScreen({ navigation }: any) {
       { text: "Delete", style: "destructive", onPress: async () => {
           try {
               await deleteTransaction(id);
+              posthog?.capture('ledger_transaction_deleted');
               await loadDashboardData();
           } catch (error) {
               Alert.alert('Error', 'Failed to delete transaction.');

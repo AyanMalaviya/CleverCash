@@ -16,7 +16,7 @@ import { factoryResetDatabase, setupDefaultCategories } from '../database/servic
 import { initializeDatabase } from '../database/db'; 
 import { uploadBackupToDrive, downloadBackupFromDrive, findExistingBackup, deleteBackupFromDrive } from '../services/GoogleDriveService';
 
-import { isAppLockEnabled, enableAppLock, disableAppLock, triggerBiometricAuth } from '../services/SecurityLockService';
+import { isAppLockEnabled, enableAppLock, disableAppLock, triggerBiometricAuth, verifyPin } from '../services/SecurityLockService';
 
 const ensureAbsoluteUri = (path: string) => {
     if (!path) return '';
@@ -79,6 +79,10 @@ export default function SettingsScreen({ navigation }: any) {
     const [showPinSetupDialog, setShowPinSetupDialog] = useState(false);
     const [setupPin, setSetupPin] = useState('');
 
+    const [showChangePinDialog, setShowChangePinDialog] = useState(false);
+    const [oldPinEntry, setOldPinEntry] = useState('');
+    const [newPinEntry, setNewPinEntry] = useState('');
+
     const handleAppLockToggle = async () => {
         if (appLockEnabled) {
             // Require Face ID/Fingerprint before letting them turn it OFF
@@ -104,6 +108,29 @@ export default function SettingsScreen({ navigation }: any) {
         setShowPinSetupDialog(false);
         setSetupPin('');
         showFeedback("Security", "App Lock activated successfully!", "SUCCESS");
+    };
+
+    const executePinChange = async () => {
+        if (newPinEntry.length !== 6) {
+            showFeedback("Error", "New PIN must be exactly 6 digits.", "ERROR");
+            return;
+        }
+
+        // Verify they know the old PIN first!
+        const isOldPinValid = await verifyPin(oldPinEntry);
+        if (!isOldPinValid) {
+            showFeedback("Error", "Incorrect current PIN.", "ERROR");
+            setOldPinEntry('');
+            return;
+        }
+
+        // If old PIN is correct, overwrite it with the new PIN
+        await enableAppLock(newPinEntry);
+        
+        setShowChangePinDialog(false);
+        setOldPinEntry('');
+        setNewPinEntry('');
+        showFeedback("Success", "Your App Lock PIN has been updated!", "SUCCESS");
     };
 
     const promptAsync = async () => {
@@ -254,6 +281,16 @@ export default function SettingsScreen({ navigation }: any) {
                         left={props => <List.Icon {...props} icon="face-recognition" color="#6200ee" />}
                         right={() => <Switch value={appLockEnabled} onValueChange={handleAppLockToggle} color="#6200ee" />}
                     />
+                
+                    {/* --- NEW: Change PIN Button --- */}
+                    {appLockEnabled && (
+                        <List.Item
+                            title="Change App PIN"
+                            description="Update your 6-digit fallback code"
+                            left={props => <List.Icon {...props} icon="dialpad" color="#888" />}
+                            onPress={() => setShowChangePinDialog(true)}
+                        />
+                    )}
                     
                     <Divider style={{ marginVertical: 4 }} />
                     
@@ -428,6 +465,35 @@ export default function SettingsScreen({ navigation }: any) {
                     <Dialog.Actions>
                         <Button onPress={() => { setShowPinSetupDialog(false); setSetupPin(''); }}>Cancel</Button>
                         <Button mode="contained" onPress={confirmPinSetup} disabled={setupPin.length !== 6}>Enable Lock</Button>
+                    </Dialog.Actions>
+                </Dialog>
+                {/* --- NEW: Change PIN Dialog --- */}
+                <Dialog visible={showChangePinDialog} onDismiss={() => { setShowChangePinDialog(false); setOldPinEntry(''); setNewPinEntry(''); }}>
+                    <Dialog.Title>Change App PIN</Dialog.Title>
+                    <Dialog.Content>
+                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>Enter your current PIN to verify your identity.</Text>
+                        <PaperInput 
+                            label="Current PIN" 
+                            value={oldPinEntry} 
+                            onChangeText={(text) => setOldPinEntry(text.replace(/[^0-9]/g, '').slice(0, 6))} 
+                            keyboardType="number-pad"
+                            secureTextEntry 
+                            mode="outlined"
+                            style={{ marginBottom: 16 }}
+                        />
+                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>Enter your new 6-digit PIN.</Text>
+                        <PaperInput 
+                            label="New 6-Digit PIN" 
+                            value={newPinEntry} 
+                            onChangeText={(text) => setNewPinEntry(text.replace(/[^0-9]/g, '').slice(0, 6))} 
+                            keyboardType="number-pad"
+                            secureTextEntry 
+                            mode="outlined" 
+                        />
+                    </Dialog.Content>
+                    <Dialog.Actions>
+                        <Button onPress={() => { setShowChangePinDialog(false); setOldPinEntry(''); setNewPinEntry(''); }}>Cancel</Button>
+                        <Button mode="contained" onPress={executePinChange} disabled={oldPinEntry.length !== 6 || newPinEntry.length !== 6}>Update PIN</Button>
                     </Dialog.Actions>
                 </Dialog>
             </Portal>

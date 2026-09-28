@@ -11,6 +11,7 @@ import { schedulePaymentNotification } from '../services/NotificationService';
 // --- NEW: Imported getCategories ---
 import { addScheduledPayment, updateScheduledPayment, getAccounts, getCategories } from '../database/services';
 import { Account, Category } from '../types/database';
+import { posthog } from '../config/posthog';
 
 type FrequencyType = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'ONCE';
 
@@ -78,6 +79,12 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                     numericAmount, type, selectedAccountId, title.trim(), frequency, startDate.toISOString(), selectedCategoryId
                 );
             }
+            posthog?.capture('scheduled_payment_saved', {
+                action: editingItem ? 'updated' : 'created',
+                payment_type: type,
+                frequency,
+                has_category: Boolean(selectedCategoryId),
+            });
             
             // Check native notifications
             const { status: existingStatus } = await Notifications.getPermissionsAsync();
