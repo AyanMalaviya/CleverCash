@@ -57,7 +57,6 @@ export const uploadBackupToDrive = async (accessToken: string, fileUri: string, 
         body += fileContentBase64 + '\r\n';
         body += `--${boundary}--`;
 
-        // If a backup already exists, update it. Otherwise, create a new one.
         const url = existingFileId 
             ? `https://www.googleapis.com/upload/drive/v3/files/${existingFileId}?uploadType=multipart`
             : DRIVE_UPLOAD_URL;
