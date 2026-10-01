@@ -5,6 +5,7 @@ import { TextInput, Button, SegmentedButtons } from 'react-native-paper';
 import { addAccount } from '../database/services';
 import { AccountType } from '../types/database';
 import { posthog } from '../config/posthog';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 
 export default function AddAccountScreen({ navigation }: any) {
     const [name, setName] = useState('');
@@ -39,7 +40,6 @@ export default function AddAccountScreen({ navigation }: any) {
                 }, 100);
                 
             } catch (error: any) {
-                // If it STILL crashes, we catch it here and show a gentle warning alert instead of crashing the app!
                 setIsSaving(false);
                 Alert.alert(
                     'Database Busy', 
@@ -50,7 +50,7 @@ export default function AddAccountScreen({ navigation }: any) {
     };
 
     return (
-        <View style={styles.container}>
+        <KeyboardAwareScrollView style={styles.container}>
             <SegmentedButtons
                 value={type}
                 onValueChange={(val) => setType(val as AccountType)}
@@ -58,7 +58,7 @@ export default function AddAccountScreen({ navigation }: any) {
                     { value: 'CASH', label: 'Cash' },
                     { value: 'BANK', label: 'Bank' },
                     { value: 'CREDIT', label: 'Credit' },
-                    { value: 'IOU', label: 'Friend/IOU' } 
+                    { value: 'IOU', label: 'IOU' } 
                 ]}
                 style={styles.segmented}
                 density="small"
@@ -93,7 +93,7 @@ export default function AddAccountScreen({ navigation }: any) {
             >
                 {isSaving ? 'Processing...' : 'Create Account'}
             </Button>
-        </View>
+        </KeyboardAwareScrollView>
     );
 }
 

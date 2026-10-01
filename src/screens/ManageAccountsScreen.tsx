@@ -53,7 +53,7 @@ const EditAccountDialog = ({
                             { value: 'CASH', label: 'Cash' },
                             { value: 'BANK', label: 'Bank' },
                             { value: 'CREDIT', label: 'Credit' },
-                            { value: 'IOU', label: 'Friend/IOU' }
+                            { value: 'IOU', label: 'IOU' }
                         ]}
                         style={styles.dialogInput}
                         density="small"
