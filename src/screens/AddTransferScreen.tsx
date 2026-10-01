@@ -1,6 +1,6 @@
 // src/screens/AddTransferScreen.tsx
 import React, { useState, useCallback } from 'react';
-import { View, StyleSheet, Alert, ScrollView, Keyboard } from 'react-native';
+import { View, StyleSheet, Alert, Keyboard } from 'react-native';
 import { TextInput, Button, Text, Chip, HelperText, Card, Divider } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
@@ -8,6 +8,7 @@ import { getAccounts, addTransfer, updateTransfer } from '../database/services';
 import { Account } from '../types/database';
 import { posthog } from '../config/posthog';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view'; // --- NEW IMPORT ---
 
 export default function AddTransferScreen({ route, navigation }: any) {
     const editingTransfer = route.params?.transferToEdit;
@@ -15,7 +16,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
     const [title, setTitle] = useState(editingTransfer ? editingTransfer.title : 'Account Transfer');
     const [amount, setAmount] = useState(editingTransfer ? editingTransfer.amount.toString() : '');
     const [date, setDate] = useState(editingTransfer && editingTransfer.date ? new Date(editingTransfer.date) : new Date());
-    const [notes, setNotes] = useState(editingTransfer ? (editingTransfer.notes || '') : ''); // --- NEW: Notes State ---
+    const [notes, setNotes] = useState(editingTransfer ? (editingTransfer.notes || '') : '');
     
     const [fromAccountId, setFromAccountId] = useState<number | null>(editingTransfer ? editingTransfer.account_id : null);
     const [toAccountId, setToAccountId] = useState<number | null>(editingTransfer ? editingTransfer.to_account_id : null);
@@ -82,7 +83,6 @@ export default function AddTransferScreen({ route, navigation }: any) {
         const finalNotes = notes.trim() || null;
         try {
             if (editingTransfer) {
-                // Assuming updateTransfer accepts notes in your DB logic. If not, you can safely pass it once you update your services.
                 await updateTransfer(editingTransfer.id, numericAmount, fromAccountId!, toAccountId!, title.trim(), date.toISOString());
             } else {
                 await addTransfer(numericAmount, fromAccountId!, toAccountId!, title.trim(), finalNotes);
@@ -113,7 +113,13 @@ export default function AddTransferScreen({ route, navigation }: any) {
     }
 
     return (
-        <ScrollView style={styles.container} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <KeyboardAwareScrollView 
+            style={styles.container} 
+            showsVerticalScrollIndicator={false} 
+            keyboardShouldPersistTaps="handled"
+            enableOnAndroid={true}
+            extraScrollHeight={20}
+        >
             
             {/* Amount & Date Card */}
             <Card style={styles.formCard}>
@@ -125,7 +131,6 @@ export default function AddTransferScreen({ route, navigation }: any) {
                         left={<TextInput.Affix text="₹" />} 
                         activeOutlineColor="#6200ee"
                         disabled={isSaving}
-                        style={{ fontSize: 24, fontWeight: 'bold' }}
                     />
 
                     <Button 
@@ -152,7 +157,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
                 {/* FROM Section */}
                 <View style={styles.routingBox}>
                     <Text variant="labelMedium" style={{ color: '#d32f2f', fontWeight: 'bold', marginBottom: 8 }}>FROM ACCOUNT</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
+                    <View style={styles.wrapContainer}>
                         {accounts.map(acc => {
                             const isSelected = fromAccountId === acc.id;
                             const isDisabled = toAccountId === acc.id || isSaving; 
@@ -167,7 +172,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
                                 </Chip>
                             );
                         })}
-                    </ScrollView>
+                    </View>
                 </View>
 
                 {/* Arrow Divider */}
@@ -178,7 +183,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
                 {/* TO Section */}
                 <View style={styles.routingBox}>
                     <Text variant="labelMedium" style={{ color: '#2e7d32', fontWeight: 'bold', marginBottom: 8 }}>TO ACCOUNT</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
+                    <View style={styles.wrapContainer}>
                         {accounts.map(acc => {
                             const isSelected = toAccountId === acc.id;
                             const isDisabled = fromAccountId === acc.id || isSaving; 
@@ -193,7 +198,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
                                 </Chip>
                             );
                         })}
-                    </ScrollView>
+                    </View>
                 </View>
 
             </View>
@@ -230,8 +235,8 @@ export default function AddTransferScreen({ route, navigation }: any) {
                 {isSaving ? 'Processing Transfer...' : (editingTransfer ? 'Update Transfer' : 'Complete Transfer')}
             </Button>
             
-            <View style={{ height: 60 }} />
-        </ScrollView>
+            <View style={{ height: 70 }} />
+        </KeyboardAwareScrollView>
     );
 }
 
@@ -242,6 +247,8 @@ const styles = StyleSheet.create({
     routingContainer: { marginBottom: 20 },
     routingBox: { backgroundColor: '#fff', padding: 16, borderRadius: 16, elevation: 1 },
     arrowDivider: { alignItems: 'center', marginVertical: -12, zIndex: 10 },
+
+    wrapContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 4 },
     
     gridChip: { backgroundColor: '#e0e0e0' },
     chipText: { fontSize: 13 },

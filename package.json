@@ -34,6 +34,7 @@
     "react-native": "0.86.3",
     "react-native-aes-crypto": "^3.3.0",
     "react-native-gifted-charts": "^1.4.78",
+    "react-native-keyboard-aware-scroll-view": "^0.9.5",
     "react-native-paper": "^5.15.3",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
