@@ -1,6 +1,6 @@
 // src/screens/AddTransactionScreen.tsx
 import React, { useState, useCallback } from 'react';
-import { View, StyleSheet, Alert, ScrollView, Keyboard, Image } from 'react-native';
+import { View, StyleSheet, Alert, Keyboard, Image } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { TextInput, Button, SegmentedButtons, Text, Chip, HelperText, IconButton, Card, Divider } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -10,6 +10,7 @@ import { guessCategoryWithAI } from '../services/aiService';
 import { Account, TransactionType, Category } from '../types/database';
 import { posthog } from '../config/posthog';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view'; // --- NEW IMPORT ---
 
 export default function AddTransactionScreen({ route, navigation }: any) {
     const editingTx = route.params?.transactionToEdit;
@@ -18,7 +19,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     const [amount, setAmount] = useState(editingTx ? editingTx.amount.toString() : '');
     const [type, setType] = useState<TransactionType>(editingTx ? editingTx.type : 'EXPENSE');
     const [date, setDate] = useState(editingTx ? new Date(editingTx.date) : new Date());
-    const [notes, setNotes] = useState(editingTx ? (editingTx.notes || '') : ''); // --- NEW: Notes State ---
+    const [notes, setNotes] = useState(editingTx ? (editingTx.notes || '') : ''); 
     
     const [selectedAccountId, setSelectedAccountId] = useState<number | null>(editingTx ? editingTx.account_id : null);
     const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(editingTx ? (editingTx.category_id || null) : null);
@@ -33,7 +34,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     
     const pickImage = async () => {
         const result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ['images'], // --- FIXED: Expo SDK 50+ Array Format ---
+            mediaTypes: ['images'], 
             allowsEditing: true,
             quality: 0.3,
         });
@@ -87,7 +88,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
         }
 
         setIsSaving(true);
-        const finalNotes = notes.trim() || null; // Capture notes cleanly
+        const finalNotes = notes.trim() || null; 
 
         const executeDatabaseWrite = async (finalCategoryId: number | null) => {
             try {
@@ -95,10 +96,9 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                     await updateTransaction(
                         editingTx.id, numericAmount, type, selectedAccountId, title.trim(), date.toISOString(), finalCategoryId, imageUri
                     );
-                    // Update notes if your service supports it (ensure updateTransaction accepts notes if needed)
                 } else {
                     await addTransaction(
-                        numericAmount, type, selectedAccountId, title.trim(), finalCategoryId, finalNotes // Passed notes to DB
+                        numericAmount, type, selectedAccountId, title.trim(), finalCategoryId, finalNotes 
                     );
                 }
                 posthog?.capture('ledger_transaction_saved', {
@@ -131,9 +131,14 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     };
 
     return (
-        <ScrollView style={styles.container} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <KeyboardAwareScrollView 
+            style={styles.container} 
+            showsVerticalScrollIndicator={false} 
+            keyboardShouldPersistTaps="handled"
+            enableOnAndroid={true} // --- CRITICAL FIX FOR ANDROID ---
+            extraScrollHeight={20} // Adds cushion above keyboard
+        >
             
-            {/* Premium Header Type Selector */}
             <View style={{ marginBottom: 24, marginTop: 8 }}>
                 <SegmentedButtons
                     value={type}
@@ -162,7 +167,6 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                         mode="outlined" activeOutlineColor={type === 'EXPENSE' ? '#ff3b30' : '#34c759'}
                         left={<TextInput.Affix text="₹" />} 
                         disabled={isSaving || isLoadingData}
-                        style={{ fontSize: 24, fontWeight: 'bold' }}
                     />
 
                     <Button 
@@ -183,7 +187,6 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                 />
             )}
 
-            {/* Account Selection */}
             <View style={styles.sectionContainer}>
                 <View style={styles.headerRow}>
                     <Text variant="titleMedium" style={styles.label}>Account</Text>
@@ -193,7 +196,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                 {accounts.length === 0 && !isLoadingData ? (
                     <HelperText type="error" visible={true}>No accounts found.</HelperText>
                 ) : (
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
+                    <View style={styles.wrapContainer}>
                         {accounts.map(acc => {
                             const isSelected = selectedAccountId === acc.id;
                             return (
@@ -209,11 +212,10 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                 </Chip>
                             );
                         })}
-                    </ScrollView>
+                    </View>
                 )}
             </View>
 
-            {/* Category Selection */}
             <View style={styles.sectionContainer}>
                 <View style={styles.headerRow}>
                     <Text variant="titleMedium" style={styles.label}>Category <Text style={{color: '#999', fontSize: 12}}>(Auto AI if empty)</Text></Text>
@@ -244,7 +246,6 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                 )}
             </View>
 
-            {/* Notes & Receipt */}
             <Card style={styles.formCard}>
                 <Card.Content style={{ gap: 16 }}>
                     <TextInput 
@@ -289,7 +290,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             </Button>
             
             <View style={{ height: 60 }} />
-        </ScrollView>
+        </KeyboardAwareScrollView>
     );
 }
 
