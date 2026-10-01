@@ -17,6 +17,7 @@ import AnalyticsScreen from '../screens/AnalyticsScreen';
 import ManageCategoriesScreen from '../screens/ManageCategoriesScreen';
 import ManageAccountsScreen from '../screens/ManageAccountsScreen';
 import AddTransferScreen from '../screens/AddTransferScreen';
+import HelpScreen from '../screens/HelpScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -53,16 +54,22 @@ export default function AppNavigator() {
                         },
                         headerRight: () => (
                             <View style={{ flexDirection: 'row', marginRight: 4 }}>
+                                <IconButton 
+                                    icon="help-circle-outline" 
+                                    iconColor="#ffffff" 
+                                    size={22} 
+                                    onPress={() => navigation.navigate("Help")}
+                                />
                                 <IconButton
                                     icon="chart-bar"
                                     iconColor="#ffffff" 
-                                    size={24}
+                                    size={22}
                                     onPress={() => navigation.navigate('Analytics')}
                                 />
                                 <IconButton
                                     icon="cog"
                                     iconColor="#ffffff"
-                                    size={24}
+                                    size={22}
                                     onPress={() => navigation.navigate('Settings')}
                                 />
                             </View>
@@ -73,7 +80,7 @@ export default function AppNavigator() {
                 <Stack.Screen name="AddTransaction" component={AddTransactionScreen} options={{ title: 'Transaction', presentation: 'modal' }} />
                 <Stack.Screen name="AddAccount" component={AddAccountScreen} options={{ title: 'New Account', presentation: 'modal' }} />
                 <Stack.Screen name="AddCategory" component={AddCategoryScreen} options={{ title: 'New Category', presentation: 'modal' }} />
-                
+                <Stack.Screen name="Help" component={HelpScreen} options={{ title: 'Help' }} />
                 {/* UPDATED ROUTES */}
                 <Stack.Screen name="AddSchedule" component={AddScheduleScreen} options={{ title: 'Schedule Payment', presentation: 'modal' }} />
                 <Stack.Screen name="ManageSchedules" component={ManageSchedulesScreen} options={{ title: 'Scheduled Payments' }} />
