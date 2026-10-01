@@ -26,7 +26,6 @@ export const verifyPin = async (enteredPin: string): Promise<boolean> => {
     return savedPin === enteredPin;
 };
 
-// Triggers native Face ID / Fingerprint scanner
 export const triggerBiometricAuth = async (): Promise<boolean> => {
     const hasHardware = await LocalAuthentication.hasHardwareAsync();
     const isEnrolled = await LocalAuthentication.isEnrolledAsync();
