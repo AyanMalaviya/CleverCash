@@ -1,12 +1,14 @@
 // src/screens/HelpScreen.tsx
 import React, { useState } from 'react';
 import { View, StyleSheet, ScrollView, Modal, Image, Dimensions, SafeAreaView } from 'react-native';
-import { Text, List, Divider, Button, Card } from 'react-native-paper';
+import { Text, List, Divider, Button, Card, Chip } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 const { width, height } = Dimensions.get('window');
 
-// --- Added 'screenRoute' so the app knows where to send the user ---
+// --- TOGGLE THIS TO TRUE WHEN YOUR SCREENSHOTS ARE READY ---
+const TUTORIAL_READY = false;
+
 const tutorialSteps = [
     {
         image: "https://via.placeholder.com/400x800.png?text=Dashboard+Screenshot",
@@ -24,8 +26,6 @@ const tutorialSteps = [
 
 export default function HelpScreen({ navigation }: any) {
     const [isTutorialVisible, setIsTutorialVisible] = useState(false);
-    
-    // By keeping this state outside the modal, it remembers where they left off!
     const [currentStepIndex, setCurrentStepIndex] = useState(0);
 
     const handleNextStep = () => {
@@ -33,18 +33,16 @@ export default function HelpScreen({ navigation }: any) {
             setCurrentStepIndex(currentStepIndex + 1);
         } else {
             setIsTutorialVisible(false); 
-            setCurrentStepIndex(0); // Reset only when they finish the whole thing
+            setCurrentStepIndex(0);
         }
     };
 
     const handleSkip = () => {
         setIsTutorialVisible(false);
-        // We don't reset the index here, so they can resume later!
     };
 
     const handleTryItNow = () => {
         setIsTutorialVisible(false);
-        // Add a tiny delay so the modal closes smoothly before navigating
         setTimeout(() => {
             navigation.navigate(tutorialSteps[currentStepIndex].screenRoute);
         }, 150);
@@ -59,19 +57,34 @@ export default function HelpScreen({ navigation }: any) {
                     <Text variant="bodyMedium" style={{ color: '#666', marginTop: 4 }}>Everything you need to master your finances.</Text>
                 </View>
 
-                {/* --- 1. THE VISUAL TUTORIAL TRIGGER --- */}
-                <Card style={styles.tutorialCard} onPress={() => setIsTutorialVisible(true)}>
+                {/* --- 1. THE VISUAL TUTORIAL TRIGGER (WITH COMING SOON LOGIC) --- */}
+                <Card 
+                    style={[styles.tutorialCard, !TUTORIAL_READY && { opacity: 0.7, elevation: 0, backgroundColor: '#f9f9f9' }]} 
+                    onPress={() => { if (TUTORIAL_READY) setIsTutorialVisible(true); }}
+                >
                     <Card.Content style={styles.tutorialCardContent}>
-                        <View style={styles.tutorialIconBg}>
-                            <MaterialCommunityIcons name="cellphone-play" size={32} color="#6200ee" />
+                        <View style={[styles.tutorialIconBg, !TUTORIAL_READY && { backgroundColor: '#e0e0e0' }]}>
+                            <MaterialCommunityIcons name="cellphone-play" size={32} color={TUTORIAL_READY ? "#6200ee" : "#888"} />
                         </View>
                         <View style={{ flex: 1, marginLeft: 16 }}>
-                            <Text variant="titleMedium" style={{ fontWeight: 'bold' }}>Visual App Tour</Text>
-                            <Text variant="bodySmall" style={{ color: '#666', marginTop: 2 }}>
-                                {currentStepIndex > 0 ? `Resume tour (Step ${currentStepIndex + 1})` : "A quick, screenshot-guided tour of the app's features."}
+                            <Text variant="titleMedium" style={{ fontWeight: 'bold', color: TUTORIAL_READY ? '#333' : '#666' }}>
+                                Visual App Tour
+                            </Text>
+                            <Text variant="bodySmall" style={{ color: '#888', marginTop: 2 }}>
+                                {TUTORIAL_READY 
+                                    ? (currentStepIndex > 0 ? `Resume tour (Step ${currentStepIndex + 1})` : "A quick, screenshot-guided tour of the app's features.")
+                                    : "We are putting the final touches on our interactive tour!"
+                                }
                             </Text>
                         </View>
-                        <MaterialCommunityIcons name="chevron-right" size={24} color="#ccc" />
+                        
+                        {TUTORIAL_READY ? (
+                            <MaterialCommunityIcons name="chevron-right" size={24} color="#ccc" />
+                        ) : (
+                            <Chip style={{ backgroundColor: '#eee', borderRadius: 8 }} textStyle={{ fontSize: 10, color: '#888', fontWeight: 'bold' }} compact>
+                                SOON
+                            </Chip>
+                        )}
                     </Card.Content>
                 </Card>
 
@@ -151,57 +164,56 @@ export default function HelpScreen({ navigation }: any) {
                 <View style={{ height: 60 }} />
             </ScrollView>
 
-            {/* --- CLEAN FULL SCREEN TUTORIAL MODAL --- */}
-            <Modal
-                visible={isTutorialVisible}
-                animationType="slide"
-                transparent={false}
-                onRequestClose={handleSkip}
-            >
-                <View style={styles.modalContainer}>
-                    
-                    {/* Minimal Header */}
-                    <View style={styles.modalHeader}>
-                        <View style={styles.progressRow}>
-                            {tutorialSteps.map((_, idx) => (
-                                <View key={idx} style={[styles.progressDot, currentStepIndex === idx && styles.progressDotActive]} />
-                            ))}
-                        </View>
-                        <Button mode="text" textColor="#888" onPress={handleSkip}>Close</Button>
-                    </View>
-
-                    {/* Full Bleed Image (since your text is baked in) */}
-                    <View style={styles.imageContainer}>
-                        <Image 
-                            source={{ uri: tutorialSteps[currentStepIndex].image }} 
-                            style={styles.tutorialImage}
-                            resizeMode="contain"
-                        />
-                    </View>
-
-                    {/* Action Bar */}
-                    <View style={styles.bottomBar}>
-                        <Button 
-                            mode="outlined" 
-                            onPress={handleTryItNow} 
-                            style={[styles.actionBtn, { borderColor: '#ccc' }]}
-                            textColor="#555"
-                        >
-                            Try it now
-                        </Button>
+            {/* --- FULL SCREEN TUTORIAL MODAL --- */}
+            {TUTORIAL_READY && (
+                <Modal
+                    visible={isTutorialVisible}
+                    animationType="slide"
+                    transparent={false}
+                    onRequestClose={handleSkip}
+                >
+                    <View style={styles.modalContainer}>
                         
-                        <Button 
-                            mode="contained" 
-                            onPress={handleNextStep} 
-                            style={styles.actionBtn}
-                            buttonColor="#6200ee"
-                        >
-                            {currentStepIndex === tutorialSteps.length - 1 ? "Finish" : "Next"}
-                        </Button>
-                    </View>
+                        <View style={styles.modalHeader}>
+                            <View style={styles.progressRow}>
+                                {tutorialSteps.map((_, idx) => (
+                                    <View key={idx} style={[styles.progressDot, currentStepIndex === idx && styles.progressDotActive]} />
+                                ))}
+                            </View>
+                            <Button mode="text" textColor="#888" onPress={handleSkip}>Close</Button>
+                        </View>
 
-                </View>
-            </Modal>
+                        <View style={styles.imageContainer}>
+                            <Image 
+                                source={{ uri: tutorialSteps[currentStepIndex].image }} 
+                                style={styles.tutorialImage}
+                                resizeMode="contain"
+                            />
+                        </View>
+
+                        <View style={styles.bottomBar}>
+                            <Button 
+                                mode="outlined" 
+                                onPress={handleTryItNow} 
+                                style={[styles.actionBtn, { borderColor: '#ccc' }]}
+                                textColor="#ccc"
+                            >
+                                Try it now
+                            </Button>
+                            
+                            <Button 
+                                mode="contained" 
+                                onPress={handleNextStep} 
+                                style={styles.actionBtn}
+                                buttonColor="#6200ee"
+                            >
+                                {currentStepIndex === tutorialSteps.length - 1 ? "Finish" : "Next"}
+                            </Button>
+                        </View>
+
+                    </View>
+                </Modal>
+            )}
 
         </SafeAreaView>
     );
@@ -220,8 +232,7 @@ const styles = StyleSheet.create({
     accordionContent: { padding: 16, backgroundColor: '#fafafa', borderTopWidth: 1, borderTopColor: '#f0f0f0' },
     helpText: { fontSize: 14, color: '#444', marginBottom: 12, lineHeight: 22 },
 
-    // Modal Styles
-    modalContainer: { flex: 1, backgroundColor: '#000' }, // Dark background makes the screenshots pop
+    modalContainer: { flex: 1, backgroundColor: '#000' }, 
     modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 50, paddingBottom: 10, zIndex: 10 },
     
     progressRow: { flexDirection: 'row', gap: 8 },
@@ -236,7 +247,7 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between', 
         padding: 24, 
         paddingBottom: 40,
-        backgroundColor: '#111'
+        backgroundColor: '#111' 
     },
     actionBtn: { flex: 0.48, paddingVertical: 4, borderRadius: 12 }
 });
