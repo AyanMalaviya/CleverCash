@@ -1,0 +1,242 @@
+// src/screens/HelpScreen.tsx
+import React, { useState } from 'react';
+import { View, StyleSheet, ScrollView, Modal, Image, Dimensions, SafeAreaView } from 'react-native';
+import { Text, List, Divider, Button, Card } from 'react-native-paper';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+
+const { width, height } = Dimensions.get('window');
+
+// --- Added 'screenRoute' so the app knows where to send the user ---
+const tutorialSteps = [
+    {
+        image: "https://via.placeholder.com/400x800.png?text=Dashboard+Screenshot",
+        screenRoute: "Dashboard"
+    },
+    {
+        image: "https://via.placeholder.com/400x800.png?text=Add+Transaction",
+        screenRoute: "AddTransaction"
+    },
+    {
+        image: "https://via.placeholder.com/400x800.png?text=Analytics+Screen",
+        screenRoute: "Analytics"
+    }
+];
+
+export default function HelpScreen({ navigation }: any) {
+    const [isTutorialVisible, setIsTutorialVisible] = useState(false);
+    
+    // By keeping this state outside the modal, it remembers where they left off!
+    const [currentStepIndex, setCurrentStepIndex] = useState(0);
+
+    const handleNextStep = () => {
+        if (currentStepIndex < tutorialSteps.length - 1) {
+            setCurrentStepIndex(currentStepIndex + 1);
+        } else {
+            setIsTutorialVisible(false); 
+            setCurrentStepIndex(0); // Reset only when they finish the whole thing
+        }
+    };
+
+    const handleSkip = () => {
+        setIsTutorialVisible(false);
+        // We don't reset the index here, so they can resume later!
+    };
+
+    const handleTryItNow = () => {
+        setIsTutorialVisible(false);
+        // Add a tiny delay so the modal closes smoothly before navigating
+        setTimeout(() => {
+            navigation.navigate(tutorialSteps[currentStepIndex].screenRoute);
+        }, 150);
+    };
+
+    return (
+        <SafeAreaView style={styles.container}>
+            <ScrollView showsVerticalScrollIndicator={false}>
+                
+                <View style={styles.header}>
+                    <Text variant="headlineMedium" style={{ fontWeight: 'bold', color: '#333' }}>Help Center</Text>
+                    <Text variant="bodyMedium" style={{ color: '#666', marginTop: 4 }}>Everything you need to master your finances.</Text>
+                </View>
+
+                {/* --- 1. THE VISUAL TUTORIAL TRIGGER --- */}
+                <Card style={styles.tutorialCard} onPress={() => setIsTutorialVisible(true)}>
+                    <Card.Content style={styles.tutorialCardContent}>
+                        <View style={styles.tutorialIconBg}>
+                            <MaterialCommunityIcons name="cellphone-play" size={32} color="#6200ee" />
+                        </View>
+                        <View style={{ flex: 1, marginLeft: 16 }}>
+                            <Text variant="titleMedium" style={{ fontWeight: 'bold' }}>Visual App Tour</Text>
+                            <Text variant="bodySmall" style={{ color: '#666', marginTop: 2 }}>
+                                {currentStepIndex > 0 ? `Resume tour (Step ${currentStepIndex + 1})` : "A quick, screenshot-guided tour of the app's features."}
+                            </Text>
+                        </View>
+                        <MaterialCommunityIcons name="chevron-right" size={24} color="#ccc" />
+                    </Card.Content>
+                </Card>
+
+                {/* --- 2. FAQ ACCORDIONS --- */}
+                <Text variant="titleMedium" style={styles.sectionTitle}>Frequently Asked Questions</Text>
+                
+                <List.Section style={styles.accordionSection}>
+                    
+                    <List.Accordion 
+                        title="How to add a transaction" 
+                        left={props => <List.Icon {...props} icon="plus-circle-outline" color="#34c759" />}
+                        titleStyle={{ fontWeight: '600' }}
+                    >
+                        <View style={styles.accordionContent}>
+                            <Text style={styles.helpText}>1. Tap the big floating "+" button on the Dashboard.</Text>
+                            <Text style={styles.helpText}>2. Choose whether it is an Income or Expense at the top.</Text>
+                            <Text style={styles.helpText}>3. Enter the amount and a title (e.g., "Starbucks").</Text>
+                            <Text style={styles.helpText}>4. Select an account. Our AI will automatically guess the category for you!</Text>
+                        </View>
+                    </List.Accordion>
+                    <Divider />
+
+                    <List.Accordion 
+                        title="How to add a new account" 
+                        left={props => <List.Icon {...props} icon="wallet-outline" color="#6200ee" />}
+                        titleStyle={{ fontWeight: '600' }}
+                    >
+                        <View style={styles.accordionContent}>
+                            <Text style={styles.helpText}>1. Go to the "Manage" or "Accounts" tab.</Text>
+                            <Text style={styles.helpText}>2. Tap "Add Account".</Text>
+                            <Text style={styles.helpText}>3. Choose a type (Bank, Cash, Credit, or IOU).</Text>
+                            <Text style={styles.helpText}>4. Enter the current starting balance of that account to keep your records accurate.</Text>
+                        </View>
+                    </List.Accordion>
+                    <Divider />
+
+                    <List.Accordion 
+                        title="How to transfer money" 
+                        left={props => <List.Icon {...props} icon="swap-horizontal" color="#ff9800" />}
+                        titleStyle={{ fontWeight: '600' }}
+                    >
+                        <View style={styles.accordionContent}>
+                            <Text style={styles.helpText}>Use a Transfer when moving money between your own accounts (like withdrawing ATM cash from your Bank).</Text>
+                            <Text style={styles.helpText}>1. Tap the "Transfer" button on the Dashboard.</Text>
+                            <Text style={styles.helpText}>2. Select the "From" account and the "To" account.</Text>
+                            <Text style={styles.helpText}>3. Enter the amount. This automatically deducts from one and adds to the other without treating it as a true "Expense" in your analytics!</Text>
+                        </View>
+                    </List.Accordion>
+                    <Divider />
+
+                    <List.Accordion 
+                        title="How to filter analytics data" 
+                        left={props => <List.Icon {...props} icon="filter-variant" color="#03dac6" />}
+                        titleStyle={{ fontWeight: '600' }}
+                    >
+                        <View style={styles.accordionContent}>
+                            <Text style={styles.helpText}>1. Navigate to the Analytics screen.</Text>
+                            <Text style={styles.helpText}>2. Tap the input box under "Analyze the last X days".</Text>
+                            <Text style={styles.helpText}>3. Type any number (like 7, 30, or 365) to instantly generate charts strictly for that time period.</Text>
+                        </View>
+                    </List.Accordion>
+                    <Divider />
+
+                    <List.Accordion 
+                        title="Managing, editing, or deleting" 
+                        left={props => <List.Icon {...props} icon="pencil-outline" color="#ff3b30" />}
+                        titleStyle={{ fontWeight: '600' }}
+                    >
+                        <View style={styles.accordionContent}>
+                            <Text style={styles.helpText}>• **Transactions**: Tap any transaction on the Dashboard ledger to open its details, then click Edit or the Trash Can icon.</Text>
+                            <Text style={styles.helpText}>• **Accounts**: Go to the Accounts management screen, tap an account, and edit its balance or delete it entirely.</Text>
+                            <Text style={styles.helpText}>• **Categories**: Go to Settings -> Manage Categories to create custom colors, icons, or delete old ones.</Text>
+                        </View>
+                    </List.Accordion>
+
+                </List.Section>
+                <View style={{ height: 60 }} />
+            </ScrollView>
+
+            {/* --- CLEAN FULL SCREEN TUTORIAL MODAL --- */}
+            <Modal
+                visible={isTutorialVisible}
+                animationType="slide"
+                transparent={false}
+                onRequestClose={handleSkip}
+            >
+                <View style={styles.modalContainer}>
+                    
+                    {/* Minimal Header */}
+                    <View style={styles.modalHeader}>
+                        <View style={styles.progressRow}>
+                            {tutorialSteps.map((_, idx) => (
+                                <View key={idx} style={[styles.progressDot, currentStepIndex === idx && styles.progressDotActive]} />
+                            ))}
+                        </View>
+                        <Button mode="text" textColor="#888" onPress={handleSkip}>Close</Button>
+                    </View>
+
+                    {/* Full Bleed Image (since your text is baked in) */}
+                    <View style={styles.imageContainer}>
+                        <Image 
+                            source={{ uri: tutorialSteps[currentStepIndex].image }} 
+                            style={styles.tutorialImage}
+                            resizeMode="contain"
+                        />
+                    </View>
+
+                    {/* Action Bar */}
+                    <View style={styles.bottomBar}>
+                        <Button 
+                            mode="outlined" 
+                            onPress={handleTryItNow} 
+                            style={[styles.actionBtn, { borderColor: '#ccc' }]}
+                            textColor="#555"
+                        >
+                            Try it now
+                        </Button>
+                        
+                        <Button 
+                            mode="contained" 
+                            onPress={handleNextStep} 
+                            style={styles.actionBtn}
+                            buttonColor="#6200ee"
+                        >
+                            {currentStepIndex === tutorialSteps.length - 1 ? "Finish" : "Next"}
+                        </Button>
+                    </View>
+
+                </View>
+            </Modal>
+
+        </SafeAreaView>
+    );
+}
+
+const styles = StyleSheet.create({
+    container: { flex: 1, backgroundColor: '#f5f5f5' },
+    header: { padding: 24, paddingBottom: 16 },
+    
+    tutorialCard: { marginHorizontal: 16, marginBottom: 24, backgroundColor: '#fff', borderRadius: 16, elevation: 2 },
+    tutorialCardContent: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
+    tutorialIconBg: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#f0e6ff', alignItems: 'center', justifyContent: 'center' },
+    
+    sectionTitle: { paddingHorizontal: 20, marginBottom: 8, fontWeight: 'bold', color: '#555' },
+    accordionSection: { backgroundColor: '#fff', marginHorizontal: 16, borderRadius: 16, overflow: 'hidden', elevation: 1 },
+    accordionContent: { padding: 16, backgroundColor: '#fafafa', borderTopWidth: 1, borderTopColor: '#f0f0f0' },
+    helpText: { fontSize: 14, color: '#444', marginBottom: 12, lineHeight: 22 },
+
+    // Modal Styles
+    modalContainer: { flex: 1, backgroundColor: '#000' }, // Dark background makes the screenshots pop
+    modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 50, paddingBottom: 10, zIndex: 10 },
+    
+    progressRow: { flexDirection: 'row', gap: 8 },
+    progressDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.2)' },
+    progressDotActive: { width: 24, backgroundColor: '#fff' },
+    
+    imageContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+    tutorialImage: { width: width, height: height * 0.75 },
+    
+    bottomBar: { 
+        flexDirection: 'row', 
+        justifyContent: 'space-between', 
+        padding: 24, 
+        paddingBottom: 40,
+        backgroundColor: '#111'
+    },
+    actionBtn: { flex: 0.48, paddingVertical: 4, borderRadius: 12 }
+});
