@@ -1,10 +1,14 @@
 // src/screens/DashboardScreen.tsx
-import React, { useState, useCallback, useMemo } from "react";
-import { View, StyleSheet, ScrollView, Alert, RefreshControl, Image } from "react-native";
-import { Text, Card, FAB, Button, List, Divider, SegmentedButtons, IconButton, Portal, Dialog, Modal } from "react-native-paper";
+import React, { useState, useCallback, useMemo, useEffect } from "react";
+import { View, StyleSheet, ScrollView, Alert, RefreshControl, Image, TouchableOpacity } from "react-native";
+import { Text, Card, FAB, Button, List, Divider, SegmentedButtons, IconButton, Portal, Dialog, Modal, Switch } from "react-native-paper";
 import { useFocusEffect } from "@react-navigation/native";
 import { PieChart } from "react-native-gifted-charts";
 import DateTimePicker from '@react-native-community/datetimepicker';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import DraggableFlatList, { ScaleDecorator } from 'react-native-draggable-flatlist';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+
 import { useDatabase } from "../context/DatabaseContext";
 import { 
     getAccounts, getAllTransactions, deleteTransaction, getCategories,
@@ -16,6 +20,22 @@ import { posthog } from '../config/posthog';
 
 type TimeFilter = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 type AccountFilter = "ALL" | "CASH" | "BANK";
+type WidgetId = 'PENDING' | 'BALANCES' | 'IOUS' | 'ACTIONS' | 'CHART' | 'LEDGER';
+
+interface WidgetConfig {
+    id: WidgetId;
+    title: string;
+    visible: boolean;
+}
+
+const DEFAULT_LAYOUT: WidgetConfig[] = [
+    { id: 'PENDING', title: 'Pending Approvals', visible: true },
+    { id: 'BALANCES', title: 'Account Balances', visible: true },
+    { id: 'IOUS', title: 'Active IOUs', visible: true },
+    { id: 'ACTIONS', title: 'Quick Actions', visible: true },
+    { id: 'CHART', title: 'Spending Chart & Summary', visible: true },
+    { id: 'LEDGER', title: 'Recent Transactions', visible: true },
+];
 
 export default function DashboardScreen({ navigation }: any) {
   const { isDbReady } = useDatabase();
@@ -23,6 +43,10 @@ export default function DashboardScreen({ navigation }: any) {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [pendingApprovals, setPendingApprovals] = useState<PendingApproval[]>([]);
+
+  // Layout State
+  const [layout, setLayout] = useState<WidgetConfig[]>(DEFAULT_LAYOUT);
+  const [isEditingLayout, setIsEditingLayout] = useState(false);
 
   const [timeFilter, setTimeFilter] = useState<TimeFilter>("MONTH");
   const [accountFilter, setAccountFilter] = useState<AccountFilter>("ALL");
@@ -42,6 +66,24 @@ export default function DashboardScreen({ navigation }: any) {
   const [selectedMonthDate, setSelectedMonthDate] = useState(new Date()); 
   const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   
+  // Load Layout on Boot
+  useEffect(() => {
+      const loadLayout = async () => {
+          try {
+              const savedLayout = await AsyncStorage.getItem('@dashboard_layout');
+              if (savedLayout) setLayout(JSON.parse(savedLayout));
+          } catch (e) {
+              console.error("Failed to load layout", e);
+          }
+      };
+      loadLayout();
+  }, []);
+
+  // Save Layout automatically when it changes
+  useEffect(() => {
+      AsyncStorage.setItem('@dashboard_layout', JSON.stringify(layout));
+  }, [layout]);
+
   const shiftMonth = useCallback((direction: number) => {
       setSelectedMonthDate(prev => {
           const newDate = new Date(prev);
@@ -100,7 +142,7 @@ export default function DashboardScreen({ navigation }: any) {
   };
 
   const handleReject = async (id: number) => {
-      Alert.alert("Skip Payment", "Are you sure you want to skip this scheduled payment? It will not affect your balance.", [
+      Alert.alert("Skip Payment", "Are you sure you want to skip this scheduled payment?", [
           { text: "Cancel", style: "cancel" },
           { text: "Skip", style: "destructive", onPress: async () => {
               try {
@@ -200,7 +242,6 @@ export default function DashboardScreen({ navigation }: any) {
       { text: "Delete", style: "destructive", onPress: async () => {
           try {
               await deleteTransaction(id);
-              posthog?.capture('ledger_transaction_deleted');
               await loadDashboardData();
           } catch (error) {
               Alert.alert('Error', 'Failed to delete transaction.');
@@ -209,7 +250,6 @@ export default function DashboardScreen({ navigation }: any) {
     ]);
   };
 
-  // --- MEMOIZED MODAL DATA (Prevents data loss during close animation) ---
   const modalData = useMemo(() => {
       if (!animatingTx) return null;
       const activeCategory = animatingTx.category_id ? categories.find(c => c.id === animatingTx.category_id) : null;
@@ -223,46 +263,42 @@ export default function DashboardScreen({ navigation }: any) {
       };
   }, [animatingTx, categories, accounts]);
 
-  return (
-    <View style={styles.container}>
-      <ScrollView 
-        showsVerticalScrollIndicator={false}
-        refreshControl={ <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#6200ee']} /> }
-      >
-        
-        {/* PENDING APPROVALS INBOX UI */}
-        {pendingApprovals.length > 0 && (
-            <Card style={styles.inboxCard}>
-                <View style={styles.inboxHeaderRow}>
-                    <MaterialCommunityIcons name="bell-alert" size={20} color="#ff3b30" />
-                    <Text variant="titleMedium" style={styles.inboxTitle}>
-                        {pendingApprovals.length} Scheduled Payment{pendingApprovals.length > 1 ? 's' : ''} Due
-                    </Text>
-                </View>
-                <Divider style={{ marginVertical: 8 }} />
-                {pendingApprovals.map((pending, index) => (
-                    <View key={pending.id}>
-                        <View style={styles.pendingItemRow}>
-                            <View style={{ flex: 1 }}>
-                                <Text style={styles.pendingItemTitle}>{pending.title}</Text>
-                                <Text style={styles.pendingItemDesc}>{formatDate(pending.due_date)}</Text>
-                            </View>
-                            <Text style={[styles.pendingItemAmount, { color: pending.type === 'EXPENSE' ? '#ff3b30' : '#34c759' }]}>
-                                ₹{pending.amount.toFixed(0)}
-                            </Text>
+  // --- MODULAR RENDER FUNCTIONS ---
+  const renderPending = () => {
+      if (pendingApprovals.length === 0) return null;
+      return (
+        <Card style={styles.inboxCard} key="PENDING">
+            <View style={styles.inboxHeaderRow}>
+                <MaterialCommunityIcons name="bell-alert" size={20} color="#ff3b30" />
+                <Text variant="titleMedium" style={styles.inboxTitle}>
+                    {pendingApprovals.length} Scheduled Payment{pendingApprovals.length > 1 ? 's' : ''} Due
+                </Text>
+            </View>
+            <Divider style={{ marginVertical: 8 }} />
+            {pendingApprovals.map((pending, index) => (
+                <View key={pending.id}>
+                    <View style={styles.pendingItemRow}>
+                        <View style={{ flex: 1 }}>
+                            <Text style={styles.pendingItemTitle}>{pending.title}</Text>
+                            <Text style={styles.pendingItemDesc}>{formatDate(pending.due_date)}</Text>
                         </View>
-                        <View style={styles.pendingActionRow}>
-                            <Button mode="text" compact textColor="#999" onPress={() => handleReject(pending.id)}>Skip</Button>
-                            <Button mode="contained" compact buttonColor="#6200ee" onPress={() => handleApprove(pending.id)}>Approve</Button>
-                        </View>
-                        {index < pendingApprovals.length - 1 && <Divider style={{ marginVertical: 12 }} />}
+                        <Text style={[styles.pendingItemAmount, { color: pending.type === 'EXPENSE' ? '#ff3b30' : '#34c759' }]}>
+                            ₹{pending.amount.toFixed(0)}
+                        </Text>
                     </View>
-                ))}
-            </Card>
-        )}
+                    <View style={styles.pendingActionRow}>
+                        <Button mode="text" compact textColor="#999" onPress={() => handleReject(pending.id)}>Skip</Button>
+                        <Button mode="contained" compact buttonColor="#6200ee" onPress={() => handleApprove(pending.id)}>Approve</Button>
+                    </View>
+                    {index < pendingApprovals.length - 1 && <Divider style={{ marginVertical: 12 }} />}
+                </View>
+            ))}
+        </Card>
+      );
+  };
 
-        {/* COMPACT BALANCE ROW */}
-        <View style={styles.balanceRow}>
+  const renderBalances = () => (
+      <View style={styles.balanceRow} key="BALANCES">
           <Card style={[styles.balanceCard, { backgroundColor: "#6200ee" }]} onPress={() => setBalanceBreakdownType('BANK')}>
             <View style={styles.balanceCardInner}>
               <View style={styles.balanceIconContainer}>
@@ -286,61 +322,49 @@ export default function DashboardScreen({ navigation }: any) {
               </View>
             </View>
           </Card>
-        </View>
+      </View>
+  );
 
-        {/* DISCREET IOU / DEBT TRACKER */}
-        {iouAccounts.length > 0 && (
-            <View style={{ marginHorizontal: 12, marginBottom: 12 }}>
-                <Text variant="labelSmall" style={{ color: '#888', marginBottom: 4, marginLeft: 4, textTransform: 'uppercase' }}>
-                    Active IOUs
-                </Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                    {iouAccounts.map(iou => {
-                        const theyOweYou = iou.balance > 0;
-                        return (
-                            <Card key={iou.id} style={{ backgroundColor: '#fff', borderRadius: 8, minWidth: 120 }}>
-                                <View style={{ padding: 10, paddingVertical: 8, flexDirection: 'row', alignItems: 'center' }}>
-                                    <MaterialCommunityIcons 
-                                        name={theyOweYou ? "arrow-bottom-left" : "arrow-top-right"} 
-                                        size={16} 
-                                        color={theyOweYou ? "#34c759" : "#ff3b30"} 
-                                        style={{ marginRight: 6 }} 
-                                    />
-                                    <View>
-                                        <Text variant="bodySmall" style={{ color: '#555', fontWeight: '500' }} numberOfLines={1}>
-                                            {iou.name}
-                                        </Text>
-                                        <Text variant="labelMedium" style={{ color: theyOweYou ? '#34c759' : '#ff3b30', fontWeight: 'bold' }}>
-                                            {theyOweYou ? '+' : ''}₹{iou.balance.toFixed(0)}
-                                        </Text>
-                                    </View>
+  const renderIOUs = () => {
+      if (iouAccounts.length === 0) return null;
+      return (
+          <View style={{ marginHorizontal: 12, marginBottom: 12 }} key="IOUS">
+            <Text variant="labelSmall" style={{ color: '#888', marginBottom: 4, marginLeft: 4, textTransform: 'uppercase' }}>Active IOUs</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                {iouAccounts.map(iou => {
+                    const theyOweYou = iou.balance > 0;
+                    return (
+                        <Card key={iou.id} style={{ backgroundColor: '#fff', borderRadius: 8, minWidth: 120 }}>
+                            <View style={{ padding: 10, paddingVertical: 8, flexDirection: 'row', alignItems: 'center' }}>
+                                <MaterialCommunityIcons name={theyOweYou ? "arrow-bottom-left" : "arrow-top-right"} size={16} color={theyOweYou ? "#34c759" : "#ff3b30"} style={{ marginRight: 6 }} />
+                                <View>
+                                    <Text variant="bodySmall" style={{ color: '#555', fontWeight: '500' }} numberOfLines={1}>{iou.name}</Text>
+                                    <Text variant="labelMedium" style={{ color: theyOweYou ? '#34c759' : '#ff3b30', fontWeight: 'bold' }}>
+                                        {theyOweYou ? '+' : ''}₹{iou.balance.toFixed(0)}
+                                    </Text>
                                 </View>
-                            </Card>
-                        );
-                    })}
-                </ScrollView>
-            </View>
-        )}
-
-        {/* SIDE-BY-SIDE ACTION BUTTONS */}
-        <View style={styles.actionButtonsRow}>
-            <Button mode="outlined" compact icon="swap-horizontal" onPress={() => navigation.navigate('AddTransfer')} style={styles.actionBtn}>
-                Transfer
-            </Button>
-            <Button mode="text" compact icon="plus" onPress={() => navigation.navigate('AddAccount')} style={styles.actionBtn}>
-                Add Account
-            </Button>
+                            </View>
+                        </Card>
+                    );
+                })}
+            </ScrollView>
         </View>
+      );
+  };
 
-        {accounts.length === 0 ? (
-          <Card style={styles.emptyCard}>
-            <View style={styles.tightCardContent}>
-              <Text variant="bodyMedium" style={styles.emptyText}>No accounts found. Add one to get started!</Text>
-              <Button mode="contained" compact onPress={() => navigation.navigate('AddAccount')} style={styles.testBtn}>Add First Account</Button>
-            </View>
-          </Card>
-        ) : (
-          <>
+  const renderActions = () => (
+      <View style={styles.actionButtonsRow} key="ACTIONS">
+        <Button mode="outlined" compact icon="swap-horizontal" onPress={() => navigation.navigate('AddTransfer')} style={styles.actionBtn}>Transfer</Button>
+        <Button mode="text" compact icon="plus" onPress={() => navigation.navigate('AddAccount')} style={styles.actionBtn}>Add Account</Button>
+      </View>
+  );
+
+  const renderChart = () => {
+      if (accounts.length === 0) return null;
+      const isCurrentMonth = selectedMonthDate.getMonth() === new Date().getMonth() && selectedMonthDate.getFullYear() === new Date().getFullYear();
+      
+      return (
+          <View key="CHART">
             {/* FILTERS */}
             <View style={styles.filterContainer}>
               <SegmentedButtons
@@ -357,19 +381,16 @@ export default function DashboardScreen({ navigation }: any) {
               />
             </View>
 
-            {/* MONTH SELECTOR UI */}
-            {timeFilter === 'MONTH' && (() => {
-                const isCurrentMonth = selectedMonthDate.getMonth() === new Date().getMonth() && selectedMonthDate.getFullYear() === new Date().getFullYear();
-                return (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
-                        <IconButton icon="chevron-left" size={26} iconColor="#6200ee" onPress={() => shiftMonth(-1)} />
-                        <Text variant="titleMedium" style={{ minWidth: 140, textAlign: 'center', fontWeight: 'bold', color: '#333' }}>
-                            {monthNames[selectedMonthDate.getMonth()]} {selectedMonthDate.getFullYear()}
-                        </Text>
-                        <IconButton icon="chevron-right" size={26} iconColor={isCurrentMonth ? "#ccc" : "#6200ee"} disabled={isCurrentMonth} onPress={() => shiftMonth(1)} />
-                    </View>
-                );
-            })()}
+            {/* MONTH / CUSTOM DATE SELECTORS */}
+            {timeFilter === 'MONTH' && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
+                    <IconButton icon="chevron-left" size={26} iconColor="#6200ee" onPress={() => shiftMonth(-1)} />
+                    <Text variant="titleMedium" style={{ minWidth: 140, textAlign: 'center', fontWeight: 'bold', color: '#333' }}>
+                        {monthNames[selectedMonthDate.getMonth()]} {selectedMonthDate.getFullYear()}
+                    </Text>
+                    <IconButton icon="chevron-right" size={26} iconColor={isCurrentMonth ? "#ccc" : "#6200ee"} disabled={isCurrentMonth} onPress={() => shiftMonth(1)} />
+                </View>
+            )}
 
             {timeFilter === 'CUSTOM' && (
               <View style={styles.customDateRow}>
@@ -379,10 +400,7 @@ export default function DashboardScreen({ navigation }: any) {
               </View>
             )}
 
-            {showStartPicker && ( <DateTimePicker value={customStart} mode="date" display="default" onValueChange={(e, date) => { setShowStartPicker(false); if (date) setCustomStart(date); }} /> )}
-            {showEndPicker && ( <DateTimePicker value={customEnd} mode="date" display="default" onValueChange={(e, date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} /> )}
-
-            {/* COMPACT CHART & SUMMARY STATS */}
+            {/* CHART CARD */}
             <Card style={styles.chartCard}>
               <View style={styles.tightChartContent}>
                 {categoryChartData.length > 0 ? (
@@ -417,7 +435,6 @@ export default function DashboardScreen({ navigation }: any) {
                   <Text variant="bodySmall" style={styles.noDataText}>No expenses to chart in this period.</Text>
                 )}
 
-                {/* --- DYNAMIC SUMMARY GRID --- */}
                 <Divider style={{ marginVertical: 12, backgroundColor: '#f0f0f0' }} />
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', paddingHorizontal: 4 }}>
                     <View style={{ width: '48%', marginBottom: 12 }}>
@@ -441,9 +458,14 @@ export default function DashboardScreen({ navigation }: any) {
                 </View>
               </View>
             </Card>
-            
-            {/* LEDGER LIST */}
-            <Card style={styles.listCard}>
+          </View>
+      );
+  };
+
+  const renderLedger = () => {
+      if (accounts.length === 0) return null;
+      return (
+          <Card style={styles.listCard} key="LEDGER">
               {filteredTransactions.length === 0 ? (
                 <View style={styles.tightCardContent}>
                     <Text variant="bodySmall" style={styles.noDataText}>No transactions match filters.</Text>
@@ -504,21 +526,110 @@ export default function DashboardScreen({ navigation }: any) {
                   );
                 })
               )}
-            </Card>
-          </>
+          </Card>
+      );
+  };
+
+  return (
+    <View style={styles.container}>
+      <ScrollView 
+        showsVerticalScrollIndicator={false}
+        refreshControl={ <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#6200ee']} /> }
+      >
+        
+        {/* DYNAMIC LAYOUT ENGINE */}
+        {layout.filter(w => w.visible).map(widget => {
+            switch(widget.id) {
+                case 'PENDING': return renderPending();
+                case 'BALANCES': return renderBalances();
+                case 'IOUS': return renderIOUs();
+                case 'ACTIONS': return renderActions();
+                case 'CHART': return renderChart();
+                case 'LEDGER': return renderLedger();
+                default: return null;
+            }
+        })}
+
+        {accounts.length === 0 && (
+          <Card style={styles.emptyCard}>
+            <View style={styles.tightCardContent}>
+              <Text variant="bodyMedium" style={styles.emptyText}>No accounts found. Add one to get started!</Text>
+              <Button mode="contained" compact onPress={() => navigation.navigate('AddAccount')} style={styles.testBtn}>Add First Account</Button>
+            </View>
+          </Card>
         )}
+
+        {/* EDIT LAYOUT TRIGGER */}
+        <Button 
+            mode="text" 
+            icon="tune-variant" 
+            textColor="#888" 
+            style={styles.editLayoutBtn} 
+            onPress={() => setIsEditingLayout(true)}
+        >
+            Customize Dashboard
+        </Button>
+
         <View style={styles.bottomPadding} />
       </ScrollView>
       
       <FAB icon="plus" color="#ffffff" style={styles.fab} onPress={() => navigation.navigate("AddTransaction")} />    
       
       <Portal>
+        {/* --- EDIT LAYOUT MODAL --- */}
+        <Modal 
+            visible={isEditingLayout} 
+            onDismiss={() => setIsEditingLayout(false)} 
+            contentContainerStyle={styles.editLayoutModal}
+        >
+            <GestureHandlerRootView style={{ flex: 1 }}>
+                <View style={styles.editLayoutHeader}>
+                    <Text variant="titleLarge" style={{ fontWeight: 'bold' }}>Customize Layout</Text>
+                    <Text variant="bodySmall" style={{ color: '#666', marginTop: 4 }}>Drag to reorder. Toggle to hide sections.</Text>
+                </View>
+                
+                <View style={{ flex: 1, minHeight: 350 }}>
+                    <DraggableFlatList
+                        data={layout}
+                        onDragEnd={({ data }) => setLayout(data)}
+                        keyExtractor={(item) => item.id}
+                        showsVerticalScrollIndicator={false}
+                        renderItem={({ item, drag, isActive }) => (
+                            <ScaleDecorator>
+                                <View style={[styles.editRow, isActive && { backgroundColor: '#f0f0f0', elevation: 2 }]}>
+                                    <TouchableOpacity onLongPress={drag} style={styles.dragHandle}>
+                                        <MaterialCommunityIcons name="drag-horizontal" size={24} color="#aaa" />
+                                    </TouchableOpacity>
+                                    <Text style={{ flex: 1, fontSize: 16, color: '#333' }}>{item.title}</Text>
+                                    <Switch
+                                        value={item.visible}
+                                        color="#6200ee"
+                                        onValueChange={(val) => {
+                                            const newLayout = layout.map(w => w.id === item.id ? { ...w, visible: val } : w);
+                                            setLayout(newLayout);
+                                        }}
+                                    />
+                                </View>
+                                <Divider />
+                            </ScaleDecorator>
+                        )}
+                    />
+                </View>
+
+                <Button mode="contained" buttonColor="#6200ee" style={{ marginTop: 16 }} onPress={() => setIsEditingLayout(false)}>
+                    Done
+                </Button>
+            </GestureHandlerRootView>
+        </Modal>
+
+        {showStartPicker && ( <DateTimePicker value={customStart} mode="date" display="default" onChange={(e, date) => { setShowStartPicker(false); if (date) setCustomStart(date); }} /> )}
+        {showEndPicker && ( <DateTimePicker value={customEnd} mode="date" display="default" onChange={(e, date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} /> )}
+
         {/* BANK / CASH BREAKDOWN MODAL */}
-        <Dialog visible={balanceBreakdownType !== null} onDismiss={() => setBalanceBreakdownType(null)} style={{ backgroundColor: '#fff' }}>
-          <Dialog.Title style={{ color: '#333' }}>
-            {balanceBreakdownType === 'BANK' ? 'Bank Accounts' : 'Cash Accounts'}
-          </Dialog.Title>
-          <Dialog.Content>
+        <Modal visible={balanceBreakdownType !== null} onDismiss={() => setBalanceBreakdownType(null)} contentContainerStyle={styles.breakdownModal}>
+            <Text variant="titleMedium" style={styles.modalTitle}>
+                {balanceBreakdownType === 'BANK' ? 'Bank Accounts' : 'Cash Accounts'}
+            </Text>
             <ScrollView style={{ maxHeight: 300 }} showsVerticalScrollIndicator={false}>
               {accounts.filter((a) => a.type === balanceBreakdownType).map((acc) => (
                   <View key={acc.id}>
@@ -535,25 +646,16 @@ export default function DashboardScreen({ navigation }: any) {
                     <Text style={{ textAlign: 'center', color: '#999', marginTop: 20 }}>No accounts found.</Text>
                 )}
             </ScrollView>
-          </Dialog.Content>
-          <Dialog.Actions>
-            <Button onPress={() => setBalanceBreakdownType(null)} textColor="#6200ee">Close</Button>
-          </Dialog.Actions>
-        </Dialog>
+            <Button onPress={() => setBalanceBreakdownType(null)} textColor="#6200ee" style={{ marginTop: 8 }}>Close</Button>
+        </Modal>
 
-        {/* --- PREMIUM TRANSACTION DETAILS MODAL --- */}
+        {/* PREMIUM TRANSACTION DETAILS MODAL */}
         <Modal 
             visible={isTxDialogVisible} 
             onDismiss={() => setIsTxDialogVisible(false)} 
-            contentContainerStyle={{ 
-                backgroundColor: '#f8f9fa', 
-                borderRadius: 24, 
-                marginHorizontal: 20, 
-                overflow: 'hidden'
-            }}
+            contentContainerStyle={styles.txModal}
         >
             <View style={{ backgroundColor: modalData?.headerBgColor, padding: 24, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: 'rgba(0,0,0,0.05)' }}>
-                {/* --- REMOVED ELEVATION FROM CIRCLE --- */}
                 <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center', marginBottom: 12, borderWidth: 1, borderColor: '#eee' }}>
                     <MaterialCommunityIcons name={modalData?.iconName as any} size={28} color={modalData?.primaryColor} />
                 </View>
@@ -565,9 +667,8 @@ export default function DashboardScreen({ navigation }: any) {
                 </Text>
             </View>
 
-            <View style={{ paddingHorizontal: 20, paddingTop: 16 }}>
+            <View style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16 }}>
                 <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 350 }}>
-                    {/* --- REMOVED ELEVATION FROM INNER CARD --- */}
                     <View style={{ backgroundColor: '#fff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#eee', gap: 12 }}>
                         
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -672,7 +773,7 @@ const styles = StyleSheet.create({
   tightCardContent: { padding: 10 },
   tightChartContent: { padding: 12 },
 
-  balanceRow: { flexDirection: "row", padding: 12, paddingBottom: 8, gap: 8 },
+  balanceRow: { flexDirection: "row", padding: 12, paddingBottom: 8, gap: 8, marginTop: 4 },
   balanceCard: { flex: 1 },
   balanceCardInner: { flexDirection: 'row', alignItems: 'center', padding: 10, paddingVertical: 12 },
   balanceIconContainer: { flex: 0.3, alignItems: 'center', justifyContent: 'center' },
@@ -709,6 +810,17 @@ const styles = StyleSheet.create({
   transactionAmount: { alignSelf: "center", fontWeight: "bold", fontSize: 13, marginRight: 2 },
   denseIcon: { margin: 0 }, 
   
+  editLayoutBtn: { marginHorizontal: 16, marginVertical: 20 },
   bottomPadding: { height: 70 },
   fab: {color: "#fff", position: "absolute", margin: 16, right: 0, bottom: 0, backgroundColor: "#6200ee" },
+
+  // Edit Layout Modal Styles
+  editLayoutModal: { backgroundColor: '#fff', margin: 20, padding: 20, borderRadius: 24 },
+  editLayoutHeader: { marginBottom: 16, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
+  editRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, backgroundColor: '#fff', borderRadius: 8 },
+  dragHandle: { paddingRight: 16, paddingLeft: 4, justifyContent: 'center' },
+
+  breakdownModal: { backgroundColor: '#fff', margin: 20, padding: 24, borderRadius: 24 },
+  modalTitle: { color: '#333', fontWeight: 'bold', marginBottom: 16 },
+  txModal: { backgroundColor: '#f8f9fa', borderRadius: 24, marginHorizontal: 20, overflow: 'hidden' },
 });
