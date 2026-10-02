@@ -11,9 +11,6 @@
       "resizeMode": "contain",
       "backgroundColor": "#4306cd"
     },
-    "ios": {
-      "supportsTablet": true
-    },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#4306cd",

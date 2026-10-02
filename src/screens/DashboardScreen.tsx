@@ -814,7 +814,6 @@ const styles = StyleSheet.create({
   bottomPadding: { height: 70 },
   fab: {color: "#fff", position: "absolute", margin: 16, right: 0, bottom: 0, backgroundColor: "#6200ee" },
 
-  // Edit Layout Modal Styles
   editLayoutModal: { backgroundColor: '#fff', margin: 20, padding: 20, borderRadius: 24 },
   editLayoutHeader: { marginBottom: 16, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
   editRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, backgroundColor: '#fff', borderRadius: 8 },
