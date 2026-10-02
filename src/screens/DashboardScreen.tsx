@@ -270,6 +270,58 @@ export default function DashboardScreen({ navigation }: any) {
       return '';
   }, [timeFilter, selectedDate]);
 
+  const { openingBalance, closingBalance } = useMemo(() => {
+      let currentFilterBal = 0;
+      accounts.forEach(a => {
+          if (accountFilter === 'ALL' || a.type === accountFilter) currentFilterBal += a.balance;
+      });
+
+      let startOfPeriod = new Date();
+      let endOfPeriod = new Date();
+      
+      if (timeFilter === 'DAY') {
+          startOfPeriod = new Date(selectedDate); startOfPeriod.setHours(0,0,0,0);
+          endOfPeriod = new Date(selectedDate); endOfPeriod.setHours(23,59,59,999);
+      } else if (timeFilter === 'WEEK') {
+          startOfPeriod = new Date(selectedDate.getTime() - 6 * 24 * 60 * 60 * 1000); startOfPeriod.setHours(0,0,0,0);
+          endOfPeriod = new Date(selectedDate); endOfPeriod.setHours(23,59,59,999);
+      } else if (timeFilter === 'MONTH') {
+          startOfPeriod = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1); startOfPeriod.setHours(0,0,0,0);
+          endOfPeriod = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0); endOfPeriod.setHours(23,59,59,999);
+      } else if (timeFilter === 'CUSTOM') {
+          startOfPeriod = new Date(customStart); startOfPeriod.setHours(0,0,0,0);
+          endOfPeriod = new Date(customEnd); endOfPeriod.setHours(23,59,59,999);
+      }
+
+      let futureImpact = 0;
+      let periodImpact = 0;
+      
+      transactions.forEach(t => {
+          const tDate = new Date(t.date);
+          let affectedBalance = 0;
+          const isFromFiltered = accountFilter === 'ALL' || accounts.find(a => a.id === t.account_id)?.type === accountFilter;
+          const isToFiltered = t.to_account_id ? (accountFilter === 'ALL' || accounts.find(a => a.id === t.to_account_id)?.type === accountFilter) : false;
+
+          if (t.type === 'INCOME' && isFromFiltered) affectedBalance += t.amount;
+          if (t.type === 'EXPENSE' && isFromFiltered) affectedBalance -= t.amount;
+          if (t.type === 'TRANSFER') {
+              if (isFromFiltered && !isToFiltered) affectedBalance -= t.amount; 
+              if (!isFromFiltered && isToFiltered) affectedBalance += t.amount; 
+          }
+
+          if (tDate > endOfPeriod) {
+              futureImpact += affectedBalance;
+          } else if (tDate >= startOfPeriod && tDate <= endOfPeriod) {
+              periodImpact += affectedBalance;
+          }
+      });
+
+      const closingBal = currentFilterBal - futureImpact;
+      const openingBal = closingBal - periodImpact; 
+
+      return { openingBalance: openingBal, closingBalance: closingBal };
+  }, [accounts, transactions, timeFilter, selectedDate, customStart, customEnd, accountFilter]);
+
   const filteredTransactions = useMemo(() => {
     return transactions.filter((t) => {
       const tDate = new Date(t.date);
@@ -414,6 +466,30 @@ export default function DashboardScreen({ navigation }: any) {
       );
   };
 
+  const renderPeriodBalances = () => {
+      if (accounts.length === 0) return null;
+      return (
+          <View style={{ marginHorizontal: 12, marginBottom: 16 }} key="PERIOD_BALANCES">
+              <Text variant="labelSmall" style={styles.sectionTitleNoPad}>Period Flow</Text>
+              <Card style={styles.periodCard}>
+                  <View style={styles.periodBalRow}>
+                      <View style={styles.periodBalCol}>
+                          <Text variant="labelSmall" style={styles.periodBalLabel}>Opening Balance</Text>
+                          <Text variant="titleMedium" style={styles.periodBalValue}>₹{openingBalance.toFixed(0)}</Text>
+                      </View>
+                      <View style={{ justifyContent: 'center', paddingHorizontal: 12 }}>
+                          <MaterialCommunityIcons name="arrow-right-thin" size={24} color="#ccc" />
+                      </View>
+                      <View style={styles.periodBalColRight}>
+                          <Text variant="labelSmall" style={styles.periodBalLabel}>Closing Balance</Text>
+                          <Text variant="titleMedium" style={styles.periodBalValue}>₹{closingBalance.toFixed(0)}</Text>
+                      </View>
+                  </View>
+              </Card>
+          </View>
+      );
+  };
+
   const renderLedger = () => {
       if (accounts.length === 0) return null;
       return (
@@ -508,6 +584,7 @@ export default function DashboardScreen({ navigation }: any) {
                 case 'BALANCES': return renderBalances();
                 case 'ACTIONS': return renderActions();
                 case 'IOUS': return renderIOUs();
+                case 'PERIOD_BALANCES': return renderPeriodBalances();
                 case 'LEDGER': return renderLedger();
                 default: return null;
             }
@@ -630,23 +707,15 @@ export default function DashboardScreen({ navigation }: any) {
             {['DAY', 'WEEK', 'MONTH'].includes(timeFilter) && (
                 <View style={styles.dateControlRow}>
                     <IconButton 
-                        icon="chevron-left" 
-                        size={20} 
-                        iconColor={isPrevDisabled ? "#ccc" : "#333"}
-                        disabled={isPrevDisabled}
-                        onPress={() => shiftPeriod(-1)} 
-                        style={{ margin: 0 }}
+                        icon="chevron-left" size={20} iconColor={isPrevDisabled ? "#ccc" : "#333"} disabled={isPrevDisabled}
+                        onPress={() => shiftPeriod(-1)} style={{ margin: 0 }}
                     />
                     <Text variant="labelLarge" style={{ fontWeight: 'bold', width: 150, textAlign: 'center', color: '#333' }} numberOfLines={1} adjustsFontSizeToFit>
                         {getPeriodLabel()}
                     </Text>
                     <IconButton 
-                        icon="chevron-right" 
-                        size={20} 
-                        iconColor={isNextDisabled ? "#ccc" : "#333"}
-                        disabled={isNextDisabled}
-                        onPress={() => shiftPeriod(1)} 
-                        style={{ margin: 0 }}
+                        icon="chevron-right" size={20} iconColor={isNextDisabled ? "#ccc" : "#333"} disabled={isNextDisabled}
+                        onPress={() => shiftPeriod(1)} style={{ margin: 0 }}
                     />
                 </View>
             )}
@@ -665,7 +734,7 @@ export default function DashboardScreen({ navigation }: any) {
         </View>
       </Modal>
 
-      {/* TRANSACTION DETAILS MODAL */}
+      {/* TRANSACTION DETAILS MODAL (NOTES & IMAGE FIX ADDED) */}
       <Modal visible={isTxDialogVisible} animationType="fade" transparent={true} onRequestClose={() => setIsTxDialogVisible(false)}>
         <Pressable style={styles.modalBackdrop} onPress={() => setIsTxDialogVisible(false)} />
         <View style={styles.centerModalContainer}>
@@ -719,9 +788,21 @@ export default function DashboardScreen({ navigation }: any) {
                             </View>
                         </>
                     )}
+                    
+                    {/* --- ADDED FIX: NOTES RENDER --- */}
+                    {animatingTx?.notes && animatingTx.notes.trim() !== '' && (
+                        <>
+                            <Divider />
+                            <View>
+                                <Text variant="labelSmall" style={[styles.txDetailLabel, {marginBottom: 4}]}>Notes</Text>
+                                <Text variant="bodyMedium" style={{ color: '#333', fontStyle: 'italic' }}>"{animatingTx.notes}"</Text>
+                            </View>
+                        </>
+                    )}
                 </View>
 
-                {animatingTx?.image_uri && (
+                {/* --- ADDED FIX: STRICT IMAGE RENDER --- */}
+                {animatingTx?.image_uri && animatingTx.image_uri.trim() !== '' && (
                     <View style={{ marginTop: 16, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: '#eee' }}>
                         <Image source={{ uri: animatingTx.image_uri }} style={{ width: '100%', height: 160, backgroundColor: '#f0f0f0' }} resizeMode="cover" />
                     </View>
@@ -746,18 +827,14 @@ export default function DashboardScreen({ navigation }: any) {
       {/* FIXED DATE PICKERS */}
       {showStartPicker && ( 
           <DateTimePicker 
-              value={customStart} 
-              mode="date" 
-              display="default" 
+              value={customStart} mode="date" display="default" 
               onValueChange={(event: any, date?: Date) => { setShowStartPicker(false); if (date) setCustomStart(date); }} 
               onDismiss={() => setShowStartPicker(false)} 
           /> 
       )}
       {showEndPicker && ( 
           <DateTimePicker 
-              value={customEnd} 
-              mode="date" 
-              display="default" 
+              value={customEnd} mode="date" display="default" 
               onValueChange={(event: any, date?: Date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} 
               onDismiss={() => setShowEndPicker(false)} 
           /> 
@@ -802,6 +879,13 @@ const styles = StyleSheet.create({
   iouPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderColor: '#eee' },
   iouPillText: { marginLeft: 6, fontSize: 13, fontWeight: '600', color: '#333' },
   iouPillAmount: { marginLeft: 6, fontSize: 13, fontWeight: '900' },
+
+  periodCard: { backgroundColor: '#fff', borderRadius: 16, elevation: 1, padding: 16, marginTop: 8 },
+  periodBalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  periodBalCol: { flex: 1 },
+  periodBalColRight: { flex: 1, alignItems: 'flex-end' },
+  periodBalLabel: { color: '#888', marginBottom: 4 },
+  periodBalValue: { fontWeight: '900', color: '#111', fontSize: 16 },
 
   emptyCard: { marginHorizontal: 12, marginTop: 12, borderRadius: 16, backgroundColor: '#fff', elevation: 1 },
   
