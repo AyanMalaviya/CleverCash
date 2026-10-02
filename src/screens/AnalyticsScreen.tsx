@@ -1,23 +1,38 @@
 // src/screens/AnalyticsScreen.tsx
-import React, { useState, useCallback, useMemo } from 'react';
-import { View, StyleSheet, ScrollView, Dimensions, Keyboard } from 'react-native';
-import { Text, Card, Divider, List, TextInput, Button } from 'react-native-paper';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import { View, StyleSheet, ScrollView, Dimensions } from 'react-native';
+import { Text, Card, Divider, List, Button, Chip, IconButton } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { PieChart, LineChart } from 'react-native-gifted-charts';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { getAllTransactions, getCategories } from '../database/services';
 import { Transaction, Category } from '../types/database';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
-type DaysFilter = number | null; 
-
+type TimeFilter = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 const { width } = Dimensions.get('window');
 
 export default function AnalyticsScreen({ navigation }: any) {
     const [transactions, setTransactions] = useState<Transaction[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     
-    const [daysInput, setDaysInput] = useState<string>('30');
-    const [activeDaysFilter, setActiveDaysFilter] = useState<number | null>(30);
+    const [timeFilter, setTimeFilter] = useState<TimeFilter>("MONTH");
+    
+    const [customStart, setCustomStart] = useState(new Date());
+    const [customEnd, setCustomEnd] = useState(new Date());
+    const [showStartPicker, setShowStartPicker] = useState(false);
+    const [showEndPicker, setShowEndPicker] = useState(false);
+    
+    // Unified state to track the active period for Day, Week, and Month
+    const [selectedDate, setSelectedDate] = useState(new Date()); 
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+    // Instantly snap to "Today" whenever the user changes the filter type
+    useEffect(() => {
+        if (timeFilter !== 'CUSTOM') {
+            setSelectedDate(new Date());
+        }
+    }, [timeFilter]);
 
     useFocusEffect(
         useCallback(() => {
@@ -35,40 +50,122 @@ export default function AnalyticsScreen({ navigation }: any) {
         }, [])
     );
 
-    const handleApplyFilter = () => {
-        Keyboard.dismiss();
-        if (daysInput.trim() === '' || daysInput.toLowerCase() === 'all') {
-            setActiveDaysFilter(null);
-            setDaysInput('All');
-            return;
-        }
+    // --- SMART NAVIGATION ENGINE ---
+    const shiftPeriod = useCallback((direction: number) => {
+        setSelectedDate(prev => {
+            const newDate = new Date(prev);
+            if (timeFilter === 'DAY') {
+                newDate.setDate(newDate.getDate() + direction);
+            } else if (timeFilter === 'WEEK') {
+                newDate.setDate(newDate.getDate() + (direction * 7));
+            } else if (timeFilter === 'MONTH') {
+                newDate.setMonth(newDate.getMonth() + direction);
+            }
+            return newDate;
+        });
+    }, [timeFilter]);
 
-        const parsed = parseInt(daysInput, 10);
-        if (isNaN(parsed) || parsed <= 0) {
-            setDaysInput('30');
-            setActiveDaysFilter(30);
-        } else {
-            setActiveDaysFilter(parsed);
+    // --- ABSOLUTE TIME BOUNDARIES ---
+    const { minDate, maxDate } = useMemo(() => {
+        const now = new Date();
+        if (transactions.length === 0) return { minDate: now, maxDate: now };
+
+        let earliest = new Date(transactions[0].date);
+        let latest = new Date(transactions[0].date);
+
+        transactions.forEach(t => {
+            const d = new Date(t.date);
+            if (d < earliest) earliest = d;
+            if (d > latest) latest = d;
+        });
+
+        // Always allow navigating up to the present day
+        if (latest < now) latest = now;
+
+        return { minDate: earliest, maxDate: latest };
+    }, [transactions]);
+
+    // Calculate disabled states strictly based on the current filter granularity
+    const isPrevDisabled = useMemo(() => {
+        const minD = new Date(minDate); minD.setHours(0,0,0,0);
+        
+        if (timeFilter === 'DAY') {
+            const startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
+            return startOfDay <= minD;
+        } else if (timeFilter === 'WEEK') {
+            const startOfWeek = new Date(selectedDate.getTime() - 6 * 24 * 60 * 60 * 1000);
+            startOfWeek.setHours(0,0,0,0);
+            return startOfWeek <= minD;
+        } else if (timeFilter === 'MONTH') {
+            return selectedDate.getFullYear() < minDate.getFullYear() || 
+                  (selectedDate.getFullYear() === minDate.getFullYear() && selectedDate.getMonth() <= minDate.getMonth());
         }
-    };
+        return false;
+    }, [timeFilter, selectedDate, minDate]);
+
+    const isNextDisabled = useMemo(() => {
+        const maxD = new Date(maxDate); maxD.setHours(23,59,59,999);
+        
+        if (timeFilter === 'DAY') {
+            const startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
+            return startOfDay >= maxD; // Compares against today
+        } else if (timeFilter === 'WEEK') {
+            const endOfWeek = new Date(selectedDate); endOfWeek.setHours(23,59,59,999);
+            return endOfWeek >= maxD;
+        } else if (timeFilter === 'MONTH') {
+            return selectedDate.getFullYear() > maxDate.getFullYear() || 
+                  (selectedDate.getFullYear() === maxDate.getFullYear() && selectedDate.getMonth() >= maxDate.getMonth());
+        }
+        return false;
+    }, [timeFilter, selectedDate, maxDate]);
+
+
+    const getPeriodLabel = useCallback(() => {
+        if (timeFilter === 'DAY') {
+            const dd = String(selectedDate.getDate()).padStart(2, '0');
+            return `${dd} ${monthNames[selectedDate.getMonth()]} ${selectedDate.getFullYear()}`;
+        }
+        if (timeFilter === 'WEEK') {
+            const start = new Date(selectedDate.getTime() - 6 * 24 * 60 * 60 * 1000);
+            const sDD = String(start.getDate()).padStart(2, '0');
+            const eDD = String(selectedDate.getDate()).padStart(2, '0');
+            return `${sDD} ${monthNames[start.getMonth()]} - ${eDD} ${monthNames[selectedDate.getMonth()]}`;
+        }
+        if (timeFilter === 'MONTH') {
+            return `${monthNames[selectedDate.getMonth()]} ${selectedDate.getFullYear()}`;
+        }
+        return '';
+    }, [timeFilter, selectedDate]);
+
 
     const filteredTransactions = useMemo(() => {
-        if (activeDaysFilter === null) return transactions; 
-
-        const now = new Date();
-        const cutoffDate = new Date(now.getTime() - activeDaysFilter * 24 * 60 * 60 * 1000);
-        cutoffDate.setHours(0, 0, 0, 0);
-
         return transactions.filter(t => {
             const tDate = new Date(t.date);
-            return tDate >= cutoffDate;
-        });
-    }, [transactions, activeDaysFilter]);
 
-    const minTransactionsRequired = useMemo(() => {
-        if (activeDaysFilter === null) return 7; 
-        return Math.min(activeDaysFilter + 2, 7);
-    }, [activeDaysFilter]);
+            if (timeFilter === "DAY") {
+                return tDate.getFullYear() === selectedDate.getFullYear() &&
+                       tDate.getMonth() === selectedDate.getMonth() &&
+                       tDate.getDate() === selectedDate.getDate();
+                       
+            } else if (timeFilter === "WEEK") {
+                const start = new Date(selectedDate.getTime() - 6 * 24 * 60 * 60 * 1000);
+                start.setHours(0,0,0,0);
+                const end = new Date(selectedDate);
+                end.setHours(23,59,59,999);
+                return tDate >= start && tDate <= end;
+                
+            } else if (timeFilter === "MONTH") {
+                return tDate.getMonth() === selectedDate.getMonth() && 
+                       tDate.getFullYear() === selectedDate.getFullYear();
+                       
+            } else if (timeFilter === "CUSTOM") {
+                const start = new Date(customStart); start.setHours(0, 0, 0, 0);
+                const end = new Date(customEnd); end.setHours(23, 59, 59, 999);
+                return tDate >= start && tDate <= end;
+            }
+            return true;
+        });
+    }, [transactions, timeFilter, customStart, customEnd, selectedDate]);
 
     const { incomeTotal, expenseTotal, netFlow, dailyAverage } = useMemo(() => {
         let income = 0;
@@ -79,22 +176,29 @@ export default function AnalyticsScreen({ navigation }: any) {
             else if (t.type === 'EXPENSE') expense += t.amount;
         });
 
-        let daysToAverage = activeDaysFilter;
-        if (activeDaysFilter === null && filteredTransactions.length > 0) {
-            const firstDate = new Date(Math.min(...filteredTransactions.map(t => new Date(t.date).getTime())));
-            const diffTime = Math.abs(new Date().getTime() - firstDate.getTime());
+        // Dynamic denominator for daily average calculation
+        let daysToAverage = 1; 
+        const now = new Date();
+        
+        if (timeFilter === "WEEK") daysToAverage = 7;
+        else if (timeFilter === "MONTH") {
+            if (selectedDate.getMonth() === now.getMonth() && selectedDate.getFullYear() === now.getFullYear()) {
+                daysToAverage = now.getDate() || 1; // Only average up to today for current month
+            } else {
+                daysToAverage = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0).getDate(); // Total days in past month
+            }
+        } else if (timeFilter === "CUSTOM") {
+            const diffTime = Math.abs(customEnd.getTime() - customStart.getTime());
             daysToAverage = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) || 1;
-        } else if (activeDaysFilter === null) {
-            daysToAverage = 1;
         }
 
         return {
             incomeTotal: income,
             expenseTotal: expense,
             netFlow: income - expense,
-            dailyAverage: expense / (daysToAverage || 1)
+            dailyAverage: expense / daysToAverage
         };
-    }, [filteredTransactions, activeDaysFilter]);
+    }, [filteredTransactions, timeFilter, selectedDate, customStart, customEnd]);
 
     const categoryData = useMemo(() => {
         const expenses = filteredTransactions.filter(t => t.type === 'EXPENSE');
@@ -116,20 +220,48 @@ export default function AnalyticsScreen({ navigation }: any) {
             };
         }).sort((a, b) => b.value - a.value);
 
-        return data.length > 0 ? data : [{ value: 1, color: '#e0e0e0', text: 'No Data' }];
+        return data.length > 0 ? data : [{ value: 1, color: '#f0f0f0', text: 'No Data' }];
     }, [filteredTransactions, categories]);
 
-    // --- UPGRADED: DD-MM Formatting & Headroom Prep ---
     const trendData = useMemo(() => {
         const expenses = filteredTransactions.filter(t => t.type === 'EXPENSE');
         
+        // --- HOURLY TREND FOR "DAY" FILTER ---
+        if (timeFilter === 'DAY') {
+            const hourlyData = Array.from({length: 24}, (_, i) => ({
+                label: `${i}h`,
+                value: 0,
+                dataPointText: ''
+            }));
+            
+            expenses.forEach(t => {
+                const h = new Date(t.date).getHours();
+                hourlyData[h].value += t.amount;
+            });
+            
+            hourlyData.forEach(pt => {
+                if (pt.value > 0) pt.dataPointText = `₹${pt.value >= 1000 ? (pt.value/1000).toFixed(1)+'k' : pt.value.toFixed(0)}`;
+            });
+            
+            // Thin labels to avoid overlapping on X-axis
+            hourlyData.forEach((pt, idx) => { if (idx % 6 !== 0 && idx !== 23) pt.label = ''; });
+            return hourlyData;
+        }
+
+        // --- STANDARD DAILY TREND FOR WEEK/MONTH/CUSTOM ---
         let startDate = new Date();
         let endDate = new Date();
         
-        if (activeDaysFilter !== null) {
-            startDate = new Date(endDate.getTime() - activeDaysFilter * 24 * 60 * 60 * 1000);
-        } else if (expenses.length > 0) {
-            startDate = new Date(Math.min(...expenses.map(t => new Date(t.date).getTime())));
+        if (timeFilter === "WEEK") {
+            startDate = new Date(selectedDate.getTime() - 6 * 24 * 60 * 60 * 1000);
+            endDate = new Date(selectedDate);
+        } else if (timeFilter === "MONTH") {
+            startDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+            endDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0);
+            if (endDate > new Date()) endDate = new Date(); 
+        } else if (timeFilter === "CUSTOM") {
+            startDate = new Date(customStart);
+            endDate = new Date(customEnd);
         }
         
         startDate.setHours(0,0,0,0);
@@ -148,22 +280,11 @@ export default function AnalyticsScreen({ navigation }: any) {
             const iso = currentDate.toISOString();
             const amount = expensesByDate[iso] || 0;
             
-            // --- NEW: Strict DD-MM formatting ---
             const dd = String(currentDate.getDate()).padStart(2, '0');
             const mm = String(currentDate.getMonth() + 1).padStart(2, '0');
-            const yy = String(currentDate.getFullYear()).slice(-2);
             
-            let labelText = '';
-            if (activeDaysFilter === null || activeDaysFilter > 60) {
-                // Monthly grouping label: MM-YY (e.g. 10-24)
-                labelText = currentDate.getDate() === 1 ? `${mm}-${yy}` : '';
-            } else {
-                // Daily label: DD-MM (e.g. 01-10)
-                labelText = `${dd}-${mm}`;
-            }
-
             continuousData.push({
-                label: labelText,
+                label: timeFilter === 'WEEK' ? `${dd}/${mm}` : dd, // Simpler X-axis for months
                 value: amount,
                 dataPointText: amount > 0 ? `₹${amount >= 1000 ? (amount/1000).toFixed(1)+'k' : amount.toFixed(0)}` : '',
             });
@@ -171,7 +292,6 @@ export default function AnalyticsScreen({ navigation }: any) {
             currentDate.setDate(currentDate.getDate() + 1);
         }
 
-        // Thin out labels to prevent overlapping
         if (continuousData.length > 15) {
             continuousData.forEach((pt, idx) => {
                 if (idx % Math.ceil(continuousData.length / 6) !== 0) {
@@ -181,7 +301,7 @@ export default function AnalyticsScreen({ navigation }: any) {
         }
         
         return continuousData.length > 0 ? continuousData : [{ label: 'N/A', value: 0 }];
-    }, [filteredTransactions, activeDaysFilter]);
+    }, [filteredTransactions, timeFilter, selectedDate, customStart, customEnd]);
 
     const topExpenses = useMemo(() => {
         return filteredTransactions
@@ -190,7 +310,6 @@ export default function AnalyticsScreen({ navigation }: any) {
             .slice(0, 5);
     }, [filteredTransactions]);
 
-    // --- NEW: Calculate 30% Headroom for the chart so the peak text never clips! ---
     const chartMaxValue = useMemo(() => {
         const peak = Math.max(...trendData.map(d => d.value), 100);
         return peak * 1.3; 
@@ -200,66 +319,79 @@ export default function AnalyticsScreen({ navigation }: any) {
     return (
         <ScrollView style={styles.container} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             
-            <Text variant="headlineSmall" style={styles.header}>Analytics</Text>
+            <View style={styles.filterSection}>
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+                    {['DAY', 'WEEK', 'MONTH', 'CUSTOM'].map((type) => (
+                        <Chip key={type} selected={timeFilter === type} onPress={() => setTimeFilter(type as TimeFilter)}
+                            style={[styles.filterChip, timeFilter === type && { backgroundColor: '#6200ee' }]}
+                            textStyle={[styles.filterChipText, timeFilter === type && { color: '#fff' }]}>
+                            {type.charAt(0) + type.slice(1).toLowerCase()}
+                        </Chip>
+                    ))}
+                </View>
 
-            <View style={styles.filterContainer}>
-                <Text variant="bodyMedium" style={{ color: '#555', fontWeight: 'bold' }}>Analyze the last</Text>
-                <TextInput
-                    value={daysInput}
-                    onChangeText={setDaysInput}
-                    keyboardType="numeric"
-                    mode="outlined"
-                    dense
-                    style={styles.daysInput}
-                    maxLength={4}
-                    onSubmitEditing={handleApplyFilter} 
-                />
-                <Text variant="bodyMedium" style={{ color: '#555', fontWeight: 'bold' }}>days</Text>
-                
-                {parseInt(daysInput) !== activeDaysFilter && daysInput.toLowerCase() !== 'all' && (
-                    <Button mode="text" compact textColor="#6200ee" onPress={handleApplyFilter} style={{ marginLeft: 'auto' }}>
-                        Apply
-                    </Button>
+                {/* DYNAMIC TIME NAVIGATOR (Handles Day, Week, and Month) */}
+                {['DAY', 'WEEK', 'MONTH'].includes(timeFilter) && (
+                    <View style={styles.dateControlRow}>
+                        <IconButton 
+                            icon="chevron-left" 
+                            size={20} 
+                            iconColor={isPrevDisabled ? "#ccc" : "#333"}
+                            disabled={isPrevDisabled}
+                            onPress={() => shiftPeriod(-1)} 
+                            style={{ margin: 0 }}
+                        />
+                        <Text variant="labelLarge" style={{ fontWeight: 'bold', width: 150, textAlign: 'center', color: '#333' }} numberOfLines={1} adjustsFontSizeToFit>
+                            {getPeriodLabel()}
+                        </Text>
+                        <IconButton 
+                            icon="chevron-right" 
+                            size={20} 
+                            iconColor={isNextDisabled ? "#ccc" : "#333"}
+                            disabled={isNextDisabled}
+                            onPress={() => shiftPeriod(1)} 
+                            style={{ margin: 0 }}
+                        />
+                    </View>
+                )}
+
+                {timeFilter === 'CUSTOM' && (
+                  <View style={styles.customDateRow}>
+                    <Button mode="outlined" compact onPress={() => setShowStartPicker(true)} textColor="#333" style={styles.customDateBtn}>{formatDateStr(customStart.toISOString())}</Button>
+                    <Text style={{alignSelf: 'center', marginHorizontal: 8, color: '#888'}}>to</Text>
+                    <Button mode="outlined" compact onPress={() => setShowEndPicker(true)} textColor="#333" style={styles.customDateBtn}>{formatDateStr(customEnd.toISOString())}</Button>
+                  </View>
                 )}
             </View>
 
-            {filteredTransactions.length < minTransactionsRequired ? (
+            {filteredTransactions.length === 0 ? (
                 <View style={styles.emptyStateContainer}>
                     <View style={styles.emptyIconCircle}>
-                        <MaterialCommunityIcons name="chart-pie-outline" size={48} color="#6200ee" />
+                        <MaterialCommunityIcons name="chart-pie-outline" size={48} color="#ccc" />
                     </View>
-                    <Text variant="titleMedium" style={styles.emptyStateTitle}>Not Enough Data</Text>
+                    <Text variant="titleMedium" style={styles.emptyStateTitle}>No Data Found</Text>
                     <Text variant="bodyMedium" style={styles.emptyStateText}>
-                        You need at least <Text style={{fontWeight: 'bold'}}>{minTransactionsRequired}</Text> transactions in the last {activeDaysFilter ? activeDaysFilter : 'few'} days to generate meaningful analytics.
+                        There are no transactions logged for this specific time period.
                     </Text>
-                    <Text variant="bodySmall" style={{ color: '#999', marginBottom: 20 }}>
-                        (You currently have {filteredTransactions.length})
-                    </Text>
-                    
-                    <Button 
-                        mode="contained" 
-                        icon="plus" 
-                        buttonColor="#6200ee"
-                        onPress={() => navigation.navigate('AddTransaction')}
-                    >
+                    <Button mode="contained" buttonColor="#333" onPress={() => navigation.navigate('AddTransaction')} style={{ marginTop: 12 }}>
                         Log a Transaction
                     </Button>
                 </View>
             ) : (
                 <>
                     <View style={styles.summaryGrid}>
-                        <Card style={[styles.gridCard, { backgroundColor: '#6200ee' }]}>
-                            <Card.Content>
-                                <Text variant="labelMedium" style={{ color: 'rgba(255,255,255,0.7)' }}>Net Cash Flow</Text>
-                                <Text variant="titleLarge" style={{ color: '#fff', fontWeight: 'bold', fontSize: 20 }} numberOfLines={1} adjustsFontSizeToFit>
+                        <Card style={[styles.gridCard, { backgroundColor: '#1C1C1E' }]}>
+                            <Card.Content style={{ padding: 16 }}>
+                                <Text variant="labelMedium" style={{ color: 'rgba(255,255,255,0.7)', letterSpacing: 0.5, fontWeight: 'bold' }}>NET FLOW</Text>
+                                <Text variant="headlineSmall" style={{ color: '#fff', fontWeight: '900', marginTop: 4 }} numberOfLines={1} adjustsFontSizeToFit>
                                     {netFlow >= 0 ? '+' : '-'}₹{Math.abs(netFlow).toFixed(0)}
                                 </Text>
                             </Card.Content>
                         </Card>
-                        <Card style={[styles.gridCard, { backgroundColor: '#fff' }]}>
-                            <Card.Content>
-                                <Text variant="labelMedium" style={{ color: '#888' }}>Avg Daily Spend</Text>
-                                <Text variant="titleLarge" style={{ color: '#ff3b30', fontWeight: 'bold', fontSize: 20 }} numberOfLines={1} adjustsFontSizeToFit>
+                        <Card style={[styles.gridCard, { backgroundColor: '#fff', borderWidth: 1, borderColor: '#eee' }]}>
+                            <Card.Content style={{ padding: 16 }}>
+                                <Text variant="labelMedium" style={{ color: '#888', letterSpacing: 0.5, fontWeight: 'bold' }}>DAILY AVG</Text>
+                                <Text variant="headlineSmall" style={{ color: '#111', fontWeight: '900', marginTop: 4 }} numberOfLines={1} adjustsFontSizeToFit>
                                     ₹{dailyAverage.toFixed(0)}
                                 </Text>
                             </Card.Content>
@@ -268,74 +400,80 @@ export default function AnalyticsScreen({ navigation }: any) {
 
                     <View style={styles.rowStats}>
                         <View style={styles.statBox}>
-                            <MaterialCommunityIcons name="arrow-down-circle" size={24} color="#34c759" />
-                            <View style={{ marginLeft: 8, flexShrink: 1 }}>
-                                <Text variant="labelSmall" style={{ color: '#888' }}>Income</Text>
-                                <Text variant="titleMedium" style={{ fontWeight: 'bold' }} numberOfLines={1}>₹{incomeTotal.toFixed(0)}</Text>
+                            <View style={[styles.statIconBg, { backgroundColor: '#e8f5e9' }]}>
+                                <MaterialCommunityIcons name="arrow-bottom-left" size={20} color="#34c759" />
+                            </View>
+                            <View style={{ marginLeft: 12, flexShrink: 1 }}>
+                                <Text variant="labelSmall" style={{ color: '#888', fontWeight: 'bold' }}>INCOME</Text>
+                                <Text variant="titleMedium" style={{ fontWeight: '900', color: '#111' }} numberOfLines={1}>₹{incomeTotal.toFixed(0)}</Text>
                             </View>
                         </View>
                         <View style={styles.statBox}>
-                            <MaterialCommunityIcons name="arrow-up-circle" size={24} color="#ff3b30" />
-                            <View style={{ marginLeft: 8, flexShrink: 1 }}>
-                                <Text variant="labelSmall" style={{ color: '#888' }}>Expenses</Text>
-                                <Text variant="titleMedium" style={{ fontWeight: 'bold' }} numberOfLines={1}>₹{expenseTotal.toFixed(0)}</Text>
+                            <View style={[styles.statIconBg, { backgroundColor: '#ffebee' }]}>
+                                <MaterialCommunityIcons name="arrow-top-right" size={20} color="#ff3b30" />
+                            </View>
+                            <View style={{ marginLeft: 12, flexShrink: 1 }}>
+                                <Text variant="labelSmall" style={{ color: '#888', fontWeight: 'bold' }}>EXPENSE</Text>
+                                <Text variant="titleMedium" style={{ fontWeight: '900', color: '#111' }} numberOfLines={1}>₹{expenseTotal.toFixed(0)}</Text>
                             </View>
                         </View>
                     </View>
 
-                    <Text variant="titleMedium" style={styles.sectionTitle}>Where did your money go?</Text>
+                    <Text variant="labelSmall" style={styles.sectionTitle}>Where did your money go?</Text>
                     <Card style={styles.chartCard}>
-                        <Card.Content style={{ flexDirection: 'row', alignItems: 'center' }}>
-                            <View style={{ flex: 0.5, alignItems: 'center' }}>
+                        <Card.Content style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12 }}>
+                            <View style={{ flex: 0.45, alignItems: 'center' }}>
                                 <PieChart 
                                     data={categoryData} 
                                     donut 
-                                    radius={60} 
-                                    innerRadius={40} 
+                                    radius={55} 
+                                    innerRadius={35} 
                                     centerLabelComponent={() => (
                                         <View style={{justifyContent: 'center', alignItems: 'center'}}>
-                                            <Text style={{fontSize: 10, color: '#999'}}>Total</Text>
-                                            <Text style={{fontSize: 12, fontWeight: 'bold'}}>₹{expenseTotal >= 1000 ? (expenseTotal/1000).toFixed(1) + 'k' : expenseTotal.toFixed(0)}</Text>
+                                            <Text style={{fontSize: 9, color: '#999'}}>Total</Text>
+                                            <Text style={{fontSize: 14, fontWeight: '900', color: '#333'}}>₹{expenseTotal >= 1000 ? (expenseTotal/1000).toFixed(1) + 'k' : expenseTotal.toFixed(0)}</Text>
                                         </View>
                                     )}
                                 />
                             </View>
-                            <View style={{ flex: 0.5 }}>
+                            <View style={{ flex: 0.55, paddingLeft: 8 }}>
                                 {categoryData.slice(0, 4).map((item, idx) => (
-                                    <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-                                        <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: item.color, marginRight: 8 }} />
+                                    <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 4 }}>
+                                        <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: item.color, marginRight: 8 }} />
                                         <View style={{ flex: 1 }}>
-                                            <Text variant="labelMedium" numberOfLines={1}>{item.text}</Text>
-                                            <Text variant="bodySmall" style={{ color: '#888' }}>₹{item.value.toFixed(0)}</Text>
+                                            <Text variant="labelSmall" numberOfLines={1} style={{ color: '#555' }}>{item.text}</Text>
                                         </View>
+                                        <Text variant="labelMedium" style={{ fontWeight: 'bold', color: '#333' }}>₹{item.value.toFixed(0)}</Text>
                                     </View>
                                 ))}
                             </View>
                         </Card.Content>
                     </Card>
 
-                    <Text variant="titleMedium" style={styles.sectionTitle}>Daily Trend ({activeDaysFilter || 'All'} days)</Text>
+                    <Text variant="labelSmall" style={styles.sectionTitle}>
+                        {timeFilter === 'DAY' ? 'Hourly Spending Trend' : 'Spending Trend'}
+                    </Text>
                     <Card style={styles.chartCard}>
-                        <Card.Content>
+                        <Card.Content style={{ paddingLeft: 0, paddingRight: 16, paddingTop: 20 }}>
                             <LineChart
                                 data={trendData}
-                                maxValue={chartMaxValue} // --- CRITICAL FIX: 30% Headroom so text never clips!
+                                maxValue={chartMaxValue} 
                                 color="#ff3b30"
                                 thickness={3}
                                 dataPointsColor="#ff3b30"
                                 dataPointsRadius={4}
                                 textShiftY={-12}
-                                textColor="#666"
+                                textColor="#888"
                                 textFontSize={10}
                                 hideRules
                                 hideYAxisText
                                 yAxisThickness={0}
                                 xAxisThickness={0}
-                                width={width - 70}
+                                width={width - 50}
                                 height={140}
                                 curved
-                                initialSpacing={20} // Prevents clipping on the left
-                                endSpacing={20} // Prevents clipping on the right
+                                initialSpacing={20} 
+                                endSpacing={20} 
                                 areaChart 
                                 startFillColor="rgba(255, 59, 48, 0.2)"
                                 endFillColor="rgba(255, 59, 48, 0.0)"
@@ -343,7 +481,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                         </Card.Content>
                     </Card>
 
-                    <Text variant="titleMedium" style={styles.sectionTitle}>Top Expenses</Text>
+                    <Text variant="labelSmall" style={styles.sectionTitle}>Top Expenses</Text>
                     <Card style={styles.listCard}>
                         {topExpenses.length === 0 ? (
                             <Text style={{ padding: 16, textAlign: 'center', color: '#999' }}>No expenses to show.</Text>
@@ -354,11 +492,18 @@ export default function AnalyticsScreen({ navigation }: any) {
                                     <View key={t.id}>
                                         <List.Item
                                             title={t.title}
+                                            titleStyle={{ fontSize: 14, fontWeight: '700', color: '#333' }}
                                             description={cat?.name || 'Uncategorized'}
-                                            left={props => <List.Icon {...props} icon={cat?.icon || "receipt"} color={cat?.color || "#999"} />}
-                                            right={() => <Text style={{ alignSelf: 'center', fontWeight: 'bold', color: '#ff3b30' }}>-₹{t.amount.toFixed(0)}</Text>}
+                                            descriptionStyle={{ fontSize: 11, color: '#888' }}
+                                            style={{ paddingVertical: 6, paddingHorizontal: 12 }}
+                                            left={() => (
+                                              <View style={[styles.transactionIconBox, { backgroundColor: cat?.color ? cat.color + '15' : '#f0f0f0' }]}>
+                                                  <MaterialCommunityIcons name={(cat?.icon || "receipt") as any} size={18} color={cat?.color || "#999"} />
+                                              </View>
+                                            )}
+                                            right={() => <Text style={{ alignSelf: 'center', fontWeight: '900', color: '#ff3b30', fontSize: 14 }}>-₹{t.amount.toFixed(0)}</Text>}
                                         />
-                                        {index < topExpenses.length - 1 && <Divider />}
+                                        {index < topExpenses.length - 1 && <Divider style={{ marginLeft: 56, backgroundColor: '#f0f0f0' }} />}
                                     </View>
                                 );
                             })
@@ -368,60 +513,39 @@ export default function AnalyticsScreen({ navigation }: any) {
             )}
             
             <View style={{ height: 60 }} />
+            
+            {showStartPicker && ( <DateTimePicker value={customStart} mode="date" display="default" onChange={(e, date) => { setShowStartPicker(false); if (date) setCustomStart(date); }} /> )}
+            {showEndPicker && ( <DateTimePicker value={customEnd} mode="date" display="default" onChange={(e, date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} /> )}
         </ScrollView>
     );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#f5f5f5', padding: 16 },
-    header: { fontWeight: 'bold', marginBottom: 16, color: '#333' },
-    filterContainer: { 
-        flexDirection: 'row', 
-        alignItems: 'center', 
-        backgroundColor: '#fff', 
-        padding: 12, 
-        borderRadius: 12, 
-        marginBottom: 16, 
-        borderWidth: 1, 
-        borderColor: '#eee' 
-    },
-    daysInput: { width: 60, height: 40, marginHorizontal: 12, textAlign: 'center', backgroundColor: '#f8f9fa' },
-    summaryGrid: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginBottom: 16 },
-    gridCard: { flex: 1, borderRadius: 16 },
-    rowStats: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 16, padding: 16, marginBottom: 24, borderWidth: 1, borderColor: '#eee' },
-    statBox: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-    sectionTitle: { fontWeight: 'bold', color: '#333', marginBottom: 12, marginLeft: 4 },
-    chartCard: { backgroundColor: '#fff', borderRadius: 16, marginBottom: 24, borderWidth: 1, borderColor: '#eee', overflow: 'visible' }, // Ensure chart text doesn't bleed out
-    listCard: { backgroundColor: '#fff', borderRadius: 16, marginBottom: 24, overflow: 'hidden', borderWidth: 1, borderColor: '#eee' },
+    container: { flex: 1, backgroundColor: '#f8f9fa', paddingHorizontal: 16 },
     
-    emptyStateContainer: {
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: '#fff',
-        borderRadius: 16,
-        padding: 32,
-        marginTop: 20,
-        borderWidth: 1,
-        borderColor: '#eee'
-    },
-    emptyIconCircle: {
-        width: 80,
-        height: 80,
-        borderRadius: 40,
-        backgroundColor: '#f0e6ff',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginBottom: 16
-    },
-    emptyStateTitle: {
-        fontWeight: 'bold',
-        color: '#333',
-        marginBottom: 8
-    },
-    emptyStateText: {
-        textAlign: 'center',
-        color: '#666',
-        marginBottom: 4,
-        lineHeight: 22
-    }
+    filterSection: { paddingTop: 16, paddingBottom: 8 },
+    filterChip: { backgroundColor: '#f0f0f0', borderRadius: 8 },
+    filterChipText: { color: '#555', fontSize: 12, fontWeight: 'bold' },
+    
+    dateControlRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 12, backgroundColor: '#fff', borderRadius: 16, alignSelf: 'center', paddingHorizontal: 8, elevation: 1 },
+    customDateRow: { flexDirection: 'row', marginBottom: 12, justifyContent: 'center', gap: 8 },
+    customDateBtn: { borderRadius: 8, backgroundColor: '#fff', borderColor: '#ccc', flex: 1 },
+
+    summaryGrid: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginBottom: 16 },
+    gridCard: { flex: 1, borderRadius: 20, elevation: 1 },
+    
+    rowStats: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 20, padding: 16, marginBottom: 24, elevation: 1 },
+    statBox: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+    statIconBg: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+    
+    sectionTitle: { fontWeight: 'bold', color: '#888', marginBottom: 8, marginLeft: 4, letterSpacing: 0.5, textTransform: 'uppercase' },
+    chartCard: { backgroundColor: '#fff', borderRadius: 20, marginBottom: 24, elevation: 1, overflow: 'visible' },
+    
+    listCard: { backgroundColor: '#fff', borderRadius: 20, marginBottom: 24, overflow: 'hidden', elevation: 1 },
+    transactionIconBox: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginRight: 10, alignSelf: 'center' },
+    
+    emptyStateContainer: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff', borderRadius: 20, padding: 32, marginTop: 12, elevation: 1 },
+    emptyIconCircle: { width: 80, height: 80, borderRadius: 40, backgroundColor: '#f5f5f5', alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
+    emptyStateTitle: { fontWeight: 'bold', color: '#333', marginBottom: 8 },
+    emptyStateText: { textAlign: 'center', color: '#888', marginBottom: 4, lineHeight: 22 }
 });
