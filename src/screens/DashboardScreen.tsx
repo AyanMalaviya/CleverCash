@@ -19,7 +19,7 @@ import { posthog } from '../config/posthog';
 
 type TimeFilter = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 type AccountFilter = "ALL" | "CASH" | "BANK";
-type WidgetId = 'PENDING' | 'BALANCES' | 'ACTIONS' | 'IOUS' | 'LEDGER';
+type WidgetId = 'PENDING' | 'BALANCES' | 'ACTIONS' | 'IOUS' | 'PERIOD_BALANCES' | 'LEDGER';
 
 interface WidgetConfig {
     id: WidgetId;
@@ -32,6 +32,7 @@ const DEFAULT_LAYOUT: WidgetConfig[] = [
     { id: 'BALANCES', title: 'Account Balances', visible: true },
     { id: 'ACTIONS', title: 'Quick Actions', visible: true },
     { id: 'IOUS', title: 'Active IOUs', visible: true },
+    { id: 'PERIOD_BALANCES', title: 'Period Balances', visible: true },
     { id: 'LEDGER', title: 'Recent Transactions', visible: true },
 ];
 
@@ -65,32 +66,20 @@ export default function DashboardScreen({ navigation }: any) {
   
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-  // --- PREVENT ACCIDENTAL EXIT (DOUBLE TAP BACK TO EXIT) ---
   const backPressCountRef = useRef(0);
   
   useFocusEffect(
     useCallback(() => {
       const onBackPress = () => {
-        // If modals are open, React Native handles closing them natively, 
-        // this logic only intercepts when the root dashboard is active.
         if (backPressCountRef.current === 1) {
           BackHandler.exitApp();
           return true;
         }
         backPressCountRef.current = 1;
-        
-        if (Platform.OS === 'android') {
-          ToastAndroid.show('Press back again to exit CleverCash', ToastAndroid.SHORT);
-        }
-        
-        // Reset counter after 2 seconds
-        setTimeout(() => {
-          backPressCountRef.current = 0;
-        }, 2000);
-        
-        return true; // Return true intercepts the gesture/button completely
+        if (Platform.OS === 'android') ToastAndroid.show('Press back again to exit CleverCash', ToastAndroid.SHORT);
+        setTimeout(() => { backPressCountRef.current = 0; }, 2000);
+        return true; 
       };
-
       const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress);
       return () => subscription.remove();
     }, [])
@@ -108,6 +97,10 @@ export default function DashboardScreen({ navigation }: any) {
                   const filtered = JSON.parse(savedLayout).filter((w: any) => w.id !== 'CHART');
                   if (!filtered.find((w: any) => w.id === 'ACTIONS')) {
                       filtered.splice(2, 0, { id: 'ACTIONS', title: 'Quick Actions', visible: true });
+                  }
+                  if (!filtered.find((w: any) => w.id === 'PERIOD_BALANCES')) {
+                      const ledgerIdx = filtered.findIndex((w: any) => w.id === 'LEDGER');
+                      filtered.splice(ledgerIdx !== -1 ? ledgerIdx : filtered.length, 0, { id: 'PERIOD_BALANCES', title: 'Period Balances', visible: true });
                   }
                   setLayout(filtered);
               }
@@ -232,13 +225,11 @@ export default function DashboardScreen({ navigation }: any) {
 
   const isPrevDisabled = useMemo(() => {
       const minD = new Date(minDate); minD.setHours(0,0,0,0);
-      
       if (timeFilter === 'DAY') {
           const startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
           return startOfDay <= minD;
       } else if (timeFilter === 'WEEK') {
-          const startOfWeek = new Date(selectedDate.getTime() - 6 * 24 * 60 * 60 * 1000);
-          startOfWeek.setHours(0,0,0,0);
+          const startOfWeek = new Date(selectedDate.getTime() - 6 * 24 * 60 * 60 * 1000); startOfWeek.setHours(0,0,0,0);
           return startOfWeek <= minD;
       } else if (timeFilter === 'MONTH') {
           return selectedDate.getFullYear() < minDate.getFullYear() || 
@@ -249,7 +240,6 @@ export default function DashboardScreen({ navigation }: any) {
 
   const isNextDisabled = useMemo(() => {
       const maxD = new Date(maxDate); maxD.setHours(23,59,59,999);
-      
       if (timeFilter === 'DAY') {
           const startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
           return startOfDay >= maxD; 
@@ -280,11 +270,9 @@ export default function DashboardScreen({ navigation }: any) {
       return '';
   }, [timeFilter, selectedDate]);
 
-
   const filteredTransactions = useMemo(() => {
     return transactions.filter((t) => {
       const tDate = new Date(t.date);
-
       if (accountFilter !== "ALL") {
         const account = accounts.find((a) => a.id === t.account_id);
         if (!account || account.type !== accountFilter) return false;
@@ -296,15 +284,12 @@ export default function DashboardScreen({ navigation }: any) {
                  tDate.getDate() === selectedDate.getDate();
                  
       } else if (timeFilter === "WEEK") {
-          const start = new Date(selectedDate.getTime() - 6 * 24 * 60 * 60 * 1000);
-          start.setHours(0,0,0,0);
-          const end = new Date(selectedDate);
-          end.setHours(23,59,59,999);
+          const start = new Date(selectedDate.getTime() - 6 * 24 * 60 * 60 * 1000); start.setHours(0,0,0,0);
+          const end = new Date(selectedDate); end.setHours(23,59,59,999);
           return tDate >= start && tDate <= end;
           
       } else if (timeFilter === "MONTH") {
-          return tDate.getMonth() === selectedDate.getMonth() && 
-                 tDate.getFullYear() === selectedDate.getFullYear();
+          return tDate.getMonth() === selectedDate.getMonth() && tDate.getFullYear() === selectedDate.getFullYear();
                  
       } else if (timeFilter === "CUSTOM") {
           const start = new Date(customStart); start.setHours(0, 0, 0, 0);
@@ -402,28 +387,8 @@ export default function DashboardScreen({ navigation }: any) {
 
   const renderActions = () => (
       <View style={styles.actionButtonsRow} key="ACTIONS">
-        <Button 
-            mode="outlined" 
-            compact 
-            icon="swap-horizontal" 
-            onPress={() => navigation.navigate('AddTransfer')} 
-            style={styles.actionBtnLine} 
-            textColor="#333" 
-            contentStyle={styles.actionBtnContent}
-        >
-            Transfer
-        </Button>
-        <Button 
-            mode="outlined" 
-            compact 
-            icon="wallet-plus" 
-            onPress={() => navigation.navigate('AddAccount')} 
-            style={styles.actionBtnLine} 
-            textColor="#333" 
-            contentStyle={styles.actionBtnContent}
-        >
-            Add Account
-        </Button>
+        <Button mode="outlined" compact icon="swap-horizontal" onPress={() => navigation.navigate('AddTransfer')} style={styles.actionBtnLine} textColor="#333" contentStyle={styles.actionBtnContent}>Transfer</Button>
+        <Button mode="outlined" compact icon="wallet-plus" onPress={() => navigation.navigate('AddAccount')} style={styles.actionBtnLine} textColor="#333" contentStyle={styles.actionBtnContent}>Add Account</Button>
       </View>
   );
 
@@ -454,7 +419,7 @@ export default function DashboardScreen({ navigation }: any) {
       return (
           <View style={{ marginHorizontal: 12, marginBottom: 16 }} key="LEDGER">
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, paddingHorizontal: 4 }}>
-                  <Text variant="labelSmall" style={styles.sectionTitleNoPad}>Recent Transactions</Text>
+                  <Text variant="labelSmall" style={styles.sectionTitleNoPad}>Recent Transactions <Text style={{color: '#6200ee'}}> [{timeFilter}]</Text></Text>
                   <TouchableOpacity onPress={() => setIsFilterModalVisible(true)} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#f0f0f0', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
                       <MaterialCommunityIcons name="filter-variant" size={14} color="#333" />
                       <Text style={{ fontSize: 11, color: '#333', fontWeight: 'bold', marginLeft: 4 }}>Filters</Text>
@@ -505,7 +470,7 @@ export default function DashboardScreen({ navigation }: any) {
                             )}
                             right={() => (
                               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                <Text style={[styles.transactionAmount, { color: t.type === 'EXPENSE' ? '#333' : '#34c759' }]}>
+                                <Text style={[styles.transactionAmount, { color: t.type === 'TRANSFER' ? '#333' : t.type === 'EXPENSE' ? '#ff3b30' : '#34c759' }]}>
                                     {t.type === 'EXPENSE' ? '-' : '+'}₹{t.amount.toFixed(0)}
                                 </Text>
                             </View>
@@ -530,11 +495,7 @@ export default function DashboardScreen({ navigation }: any) {
         
         <View style={styles.subHeaderArea}>
             <Text style={styles.subHeaderText}>Your Summary</Text>
-            <TouchableOpacity 
-                activeOpacity={0.7} 
-                style={styles.editLayoutBtnSmall}
-                onPress={() => setIsEditingLayout(true)}
-            >
+            <TouchableOpacity activeOpacity={0.7} style={styles.editLayoutBtnSmall} onPress={() => setIsEditingLayout(true)}>
                 <MaterialCommunityIcons name="tune-variant" size={14} color="#6200ee" />
                 <Text style={styles.editLayoutText}>Edit Layout</Text>
             </TouchableOpacity>
@@ -637,7 +598,7 @@ export default function DashboardScreen({ navigation }: any) {
         </View>
       </Modal>
 
-      {/* --- SMART FILTER MODAL WITH UNIFIED TIME NAVIGATOR --- */}
+      {/* SMART FILTER MODAL */}
       <Modal visible={isFilterModalVisible} animationType="slide" transparent={true} onRequestClose={() => setIsFilterModalVisible(false)}>
         <Pressable style={styles.modalBackdrop} onPress={() => setIsFilterModalVisible(false)} />
         <View style={styles.bottomSheetContainer}>
@@ -782,9 +743,25 @@ export default function DashboardScreen({ navigation }: any) {
         </View>
       </Modal>
 
-      {/* NATIVE DATE PICKERS OVERLAYS */}
-      {showStartPicker && ( <DateTimePicker value={customStart} mode="date" display="default" onChange={(e, date) => { setShowStartPicker(false); if (date) setCustomStart(date); }} /> )}
-      {showEndPicker && ( <DateTimePicker value={customEnd} mode="date" display="default" onChange={(e, date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} /> )}
+      {/* FIXED DATE PICKERS */}
+      {showStartPicker && ( 
+          <DateTimePicker 
+              value={customStart} 
+              mode="date" 
+              display="default" 
+              onValueChange={(event: any, date?: Date) => { setShowStartPicker(false); if (date) setCustomStart(date); }} 
+              onDismiss={() => setShowStartPicker(false)} 
+          /> 
+      )}
+      {showEndPicker && ( 
+          <DateTimePicker 
+              value={customEnd} 
+              mode="date" 
+              display="default" 
+              onValueChange={(event: any, date?: Date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} 
+              onDismiss={() => setShowEndPicker(false)} 
+          /> 
+      )}
       
     </View>
   );
@@ -830,7 +807,7 @@ const styles = StyleSheet.create({
   
   noDataText: { color: "#999", textAlign: 'center' },
   
-  ledgerCard: { backgroundColor: "#fff", borderRadius: 16, elevation: 1, paddingVertical: 4 },
+  ledgerCard: { backgroundColor: "#fff", borderRadius: 16, elevation: 1, paddingVertical: 4, marginTop: 8 },
   txItem: { paddingVertical: 6, paddingHorizontal: 12 },
   txTitle: { fontSize: 14, fontWeight: '700', color: '#333', marginBottom: 2 },
   txDesc: { fontSize: 11, color: '#888' },

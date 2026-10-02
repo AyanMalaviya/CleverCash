@@ -5,8 +5,8 @@ import { Text, Card, Divider, List, Button, Chip, IconButton } from 'react-nativ
 import { useFocusEffect } from '@react-navigation/native';
 import { PieChart, LineChart } from 'react-native-gifted-charts';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { getAllTransactions, getCategories } from '../database/services';
-import { Transaction, Category } from '../types/database';
+import { getAllTransactions, getAccounts, getCategories } from '../database/services';
+import { Transaction, Category, Account } from '../types/database';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 type TimeFilter = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
@@ -14,6 +14,7 @@ const { width } = Dimensions.get('window');
 
 export default function AnalyticsScreen({ navigation }: any) {
     const [transactions, setTransactions] = useState<Transaction[]>([]);
+    const [accounts, setAccounts] = useState<Account[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     
     const [timeFilter, setTimeFilter] = useState<TimeFilter>("MONTH");
@@ -23,11 +24,9 @@ export default function AnalyticsScreen({ navigation }: any) {
     const [showStartPicker, setShowStartPicker] = useState(false);
     const [showEndPicker, setShowEndPicker] = useState(false);
     
-    // Unified state to track the active period for Day, Week, and Month
     const [selectedDate, setSelectedDate] = useState(new Date()); 
     const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-    // Instantly snap to "Today" whenever the user changes the filter type
     useEffect(() => {
         if (timeFilter !== 'CUSTOM') {
             setSelectedDate(new Date());
@@ -39,9 +38,11 @@ export default function AnalyticsScreen({ navigation }: any) {
             let isActive = true;
             const loadData = async () => {
                 const fetchedTxs = await getAllTransactions();
+                const fetchedAccs = await getAccounts();
                 const fetchedCats = await getCategories();
                 if (isActive) {
                     setTransactions(fetchedTxs);
+                    setAccounts(fetchedAccs);
                     setCategories(fetchedCats);
                 }
             };
@@ -50,22 +51,16 @@ export default function AnalyticsScreen({ navigation }: any) {
         }, [])
     );
 
-    // --- SMART NAVIGATION ENGINE ---
     const shiftPeriod = useCallback((direction: number) => {
         setSelectedDate(prev => {
             const newDate = new Date(prev);
-            if (timeFilter === 'DAY') {
-                newDate.setDate(newDate.getDate() + direction);
-            } else if (timeFilter === 'WEEK') {
-                newDate.setDate(newDate.getDate() + (direction * 7));
-            } else if (timeFilter === 'MONTH') {
-                newDate.setMonth(newDate.getMonth() + direction);
-            }
+            if (timeFilter === 'DAY') newDate.setDate(newDate.getDate() + direction);
+            else if (timeFilter === 'WEEK') newDate.setDate(newDate.getDate() + (direction * 7));
+            else if (timeFilter === 'MONTH') newDate.setMonth(newDate.getMonth() + direction);
             return newDate;
         });
     }, [timeFilter]);
 
-    // --- ABSOLUTE TIME BOUNDARIES ---
     const { minDate, maxDate } = useMemo(() => {
         const now = new Date();
         if (transactions.length === 0) return { minDate: now, maxDate: now };
@@ -79,22 +74,17 @@ export default function AnalyticsScreen({ navigation }: any) {
             if (d > latest) latest = d;
         });
 
-        // Always allow navigating up to the present day
         if (latest < now) latest = now;
-
         return { minDate: earliest, maxDate: latest };
     }, [transactions]);
 
-    // Calculate disabled states strictly based on the current filter granularity
     const isPrevDisabled = useMemo(() => {
         const minD = new Date(minDate); minD.setHours(0,0,0,0);
-        
         if (timeFilter === 'DAY') {
             const startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
             return startOfDay <= minD;
         } else if (timeFilter === 'WEEK') {
-            const startOfWeek = new Date(selectedDate.getTime() - 6 * 24 * 60 * 60 * 1000);
-            startOfWeek.setHours(0,0,0,0);
+            const startOfWeek = new Date(selectedDate.getTime() - 6 * 24 * 60 * 60 * 1000); startOfWeek.setHours(0,0,0,0);
             return startOfWeek <= minD;
         } else if (timeFilter === 'MONTH') {
             return selectedDate.getFullYear() < minDate.getFullYear() || 
@@ -105,10 +95,9 @@ export default function AnalyticsScreen({ navigation }: any) {
 
     const isNextDisabled = useMemo(() => {
         const maxD = new Date(maxDate); maxD.setHours(23,59,59,999);
-        
         if (timeFilter === 'DAY') {
             const startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
-            return startOfDay >= maxD; // Compares against today
+            return startOfDay >= maxD; 
         } else if (timeFilter === 'WEEK') {
             const endOfWeek = new Date(selectedDate); endOfWeek.setHours(23,59,59,999);
             return endOfWeek >= maxD;
@@ -118,7 +107,6 @@ export default function AnalyticsScreen({ navigation }: any) {
         }
         return false;
     }, [timeFilter, selectedDate, maxDate]);
-
 
     const getPeriodLabel = useCallback(() => {
         if (timeFilter === 'DAY') {
@@ -137,27 +125,17 @@ export default function AnalyticsScreen({ navigation }: any) {
         return '';
     }, [timeFilter, selectedDate]);
 
-
     const filteredTransactions = useMemo(() => {
         return transactions.filter(t => {
             const tDate = new Date(t.date);
-
             if (timeFilter === "DAY") {
-                return tDate.getFullYear() === selectedDate.getFullYear() &&
-                       tDate.getMonth() === selectedDate.getMonth() &&
-                       tDate.getDate() === selectedDate.getDate();
-                       
+                return tDate.getFullYear() === selectedDate.getFullYear() && tDate.getMonth() === selectedDate.getMonth() && tDate.getDate() === selectedDate.getDate();
             } else if (timeFilter === "WEEK") {
-                const start = new Date(selectedDate.getTime() - 6 * 24 * 60 * 60 * 1000);
-                start.setHours(0,0,0,0);
-                const end = new Date(selectedDate);
-                end.setHours(23,59,59,999);
+                const start = new Date(selectedDate.getTime() - 6 * 24 * 60 * 60 * 1000); start.setHours(0,0,0,0);
+                const end = new Date(selectedDate); end.setHours(23,59,59,999);
                 return tDate >= start && tDate <= end;
-                
             } else if (timeFilter === "MONTH") {
-                return tDate.getMonth() === selectedDate.getMonth() && 
-                       tDate.getFullYear() === selectedDate.getFullYear();
-                       
+                return tDate.getMonth() === selectedDate.getMonth() && tDate.getFullYear() === selectedDate.getFullYear();
             } else if (timeFilter === "CUSTOM") {
                 const start = new Date(customStart); start.setHours(0, 0, 0, 0);
                 const end = new Date(customEnd); end.setHours(23, 59, 59, 999);
@@ -168,56 +146,87 @@ export default function AnalyticsScreen({ navigation }: any) {
     }, [transactions, timeFilter, customStart, customEnd, selectedDate]);
 
     const { incomeTotal, expenseTotal, netFlow, dailyAverage } = useMemo(() => {
-        let income = 0;
-        let expense = 0;
-
+        let income = 0; let expense = 0;
         filteredTransactions.forEach(t => {
             if (t.type === 'INCOME') income += t.amount;
             else if (t.type === 'EXPENSE') expense += t.amount;
         });
 
-        // Dynamic denominator for daily average calculation
         let daysToAverage = 1; 
         const now = new Date();
-        
         if (timeFilter === "WEEK") daysToAverage = 7;
         else if (timeFilter === "MONTH") {
             if (selectedDate.getMonth() === now.getMonth() && selectedDate.getFullYear() === now.getFullYear()) {
-                daysToAverage = now.getDate() || 1; // Only average up to today for current month
+                daysToAverage = now.getDate() || 1; 
             } else {
-                daysToAverage = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0).getDate(); // Total days in past month
+                daysToAverage = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0).getDate(); 
             }
         } else if (timeFilter === "CUSTOM") {
             const diffTime = Math.abs(customEnd.getTime() - customStart.getTime());
             daysToAverage = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) || 1;
         }
 
-        return {
-            incomeTotal: income,
-            expenseTotal: expense,
-            netFlow: income - expense,
-            dailyAverage: expense / daysToAverage
-        };
+        return { incomeTotal: income, expenseTotal: expense, netFlow: income - expense, dailyAverage: expense / daysToAverage };
     }, [filteredTransactions, timeFilter, selectedDate, customStart, customEnd]);
+
+    // --- EXPERT METRIC: OPENING VS CLOSING PERIOD BALANCE ---
+    const { openingBalance, closingBalance, growthPercentage } = useMemo(() => {
+        let currentTotalBal = 0;
+        accounts.forEach(a => currentTotalBal += a.balance);
+
+        let startOfPeriod = new Date();
+        let endOfPeriod = new Date();
+        
+        if (timeFilter === 'DAY') {
+            startOfPeriod = new Date(selectedDate); startOfPeriod.setHours(0,0,0,0);
+            endOfPeriod = new Date(selectedDate); endOfPeriod.setHours(23,59,59,999);
+        } else if (timeFilter === 'WEEK') {
+            startOfPeriod = new Date(selectedDate.getTime() - 6 * 24 * 60 * 60 * 1000); startOfPeriod.setHours(0,0,0,0);
+            endOfPeriod = new Date(selectedDate); endOfPeriod.setHours(23,59,59,999);
+        } else if (timeFilter === 'MONTH') {
+            startOfPeriod = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1); startOfPeriod.setHours(0,0,0,0);
+            endOfPeriod = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0); endOfPeriod.setHours(23,59,59,999);
+        } else if (timeFilter === 'CUSTOM') {
+            startOfPeriod = new Date(customStart); startOfPeriod.setHours(0,0,0,0);
+            endOfPeriod = new Date(customEnd); endOfPeriod.setHours(23,59,59,999);
+        }
+
+        let futureImpact = 0;
+        let periodImpact = 0;
+        
+        transactions.forEach(t => {
+            const tDate = new Date(t.date);
+            let affectedBalance = 0;
+            if (t.type === 'INCOME') affectedBalance += t.amount;
+            if (t.type === 'EXPENSE') affectedBalance -= t.amount;
+            // Transfers don't change net global worth
+
+            if (tDate > endOfPeriod) {
+                futureImpact += affectedBalance;
+            } else if (tDate >= startOfPeriod && tDate <= endOfPeriod) {
+                periodImpact += affectedBalance;
+            }
+        });
+
+        const closingBal = currentTotalBal - futureImpact;
+        const openingBal = closingBal - periodImpact; 
+
+        const growth = openingBal !== 0 ? ((closingBal - openingBal) / Math.abs(openingBal)) * 100 : 0;
+
+        return { openingBalance: openingBal, closingBalance: closingBal, growthPercentage: growth };
+    }, [accounts, transactions, timeFilter, selectedDate, customStart, customEnd]);
 
     const categoryData = useMemo(() => {
         const expenses = filteredTransactions.filter(t => t.type === 'EXPENSE');
         const totals: Record<number, number> = {};
-        
         expenses.forEach(t => {
             const catId = t.category_id || 0;
             totals[catId] = (totals[catId] || 0) + t.amount;
         });
-
         const data = Object.keys(totals).map(key => {
             const catId = Number(key);
             const cat = categories.find(c => c.id === catId);
-            return {
-                value: totals[catId],
-                color: cat?.color || '#999',
-                text: cat?.name || 'Other',
-                icon: cat?.icon || 'help-circle'
-            };
+            return { value: totals[catId], color: cat?.color || '#999', text: cat?.name || 'Other', icon: cat?.icon || 'help-circle' };
         }).sort((a, b) => b.value - a.value);
 
         return data.length > 0 ? data : [{ value: 1, color: '#f0f0f0', text: 'No Data' }];
@@ -225,94 +234,59 @@ export default function AnalyticsScreen({ navigation }: any) {
 
     const trendData = useMemo(() => {
         const expenses = filteredTransactions.filter(t => t.type === 'EXPENSE');
-        
-        // --- HOURLY TREND FOR "DAY" FILTER ---
         if (timeFilter === 'DAY') {
-            const hourlyData = Array.from({length: 24}, (_, i) => ({
-                label: `${i}h`,
-                value: 0,
-                dataPointText: ''
-            }));
-            
-            expenses.forEach(t => {
-                const h = new Date(t.date).getHours();
-                hourlyData[h].value += t.amount;
-            });
-            
-            hourlyData.forEach(pt => {
-                if (pt.value > 0) pt.dataPointText = `₹${pt.value >= 1000 ? (pt.value/1000).toFixed(1)+'k' : pt.value.toFixed(0)}`;
-            });
-            
-            // Thin labels to avoid overlapping on X-axis
+            const hourlyData = Array.from({length: 24}, (_, i) => ({ label: `${i}h`, value: 0, dataPointText: '' }));
+            expenses.forEach(t => { const h = new Date(t.date).getHours(); hourlyData[h].value += t.amount; });
+            hourlyData.forEach(pt => { if (pt.value > 0) pt.dataPointText = `₹${pt.value >= 1000 ? (pt.value/1000).toFixed(1)+'k' : pt.value.toFixed(0)}`; });
             hourlyData.forEach((pt, idx) => { if (idx % 6 !== 0 && idx !== 23) pt.label = ''; });
             return hourlyData;
         }
 
-        // --- STANDARD DAILY TREND FOR WEEK/MONTH/CUSTOM ---
-        let startDate = new Date();
-        let endDate = new Date();
-        
+        let startDate = new Date(); let endDate = new Date();
         if (timeFilter === "WEEK") {
-            startDate = new Date(selectedDate.getTime() - 6 * 24 * 60 * 60 * 1000);
-            endDate = new Date(selectedDate);
+            startDate = new Date(selectedDate.getTime() - 6 * 24 * 60 * 60 * 1000); endDate = new Date(selectedDate);
         } else if (timeFilter === "MONTH") {
             startDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
             endDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0);
             if (endDate > new Date()) endDate = new Date(); 
         } else if (timeFilter === "CUSTOM") {
-            startDate = new Date(customStart);
-            endDate = new Date(customEnd);
+            startDate = new Date(customStart); endDate = new Date(customEnd);
         }
-        
         startDate.setHours(0,0,0,0);
         
         const expensesByDate: Record<string, number> = {};
         expenses.forEach(t => {
-            const d = new Date(t.date);
-            d.setHours(0,0,0,0);
+            const d = new Date(t.date); d.setHours(0,0,0,0);
             expensesByDate[d.toISOString()] = (expensesByDate[d.toISOString()] || 0) + t.amount;
         });
 
-        const continuousData = [];
-        let currentDate = new Date(startDate);
-        
+        const continuousData = []; let currentDate = new Date(startDate);
         while (currentDate <= endDate) {
             const iso = currentDate.toISOString();
             const amount = expensesByDate[iso] || 0;
-            
             const dd = String(currentDate.getDate()).padStart(2, '0');
             const mm = String(currentDate.getMonth() + 1).padStart(2, '0');
             
             continuousData.push({
-                label: timeFilter === 'WEEK' ? `${dd}/${mm}` : dd, // Simpler X-axis for months
+                label: timeFilter === 'WEEK' ? `${dd}/${mm}` : dd, 
                 value: amount,
                 dataPointText: amount > 0 ? `₹${amount >= 1000 ? (amount/1000).toFixed(1)+'k' : amount.toFixed(0)}` : '',
             });
-            
             currentDate.setDate(currentDate.getDate() + 1);
         }
 
         if (continuousData.length > 15) {
-            continuousData.forEach((pt, idx) => {
-                if (idx % Math.ceil(continuousData.length / 6) !== 0) {
-                    pt.label = ''; 
-                }
-            });
+            continuousData.forEach((pt, idx) => { if (idx % Math.ceil(continuousData.length / 6) !== 0) pt.label = ''; });
         }
-        
         return continuousData.length > 0 ? continuousData : [{ label: 'N/A', value: 0 }];
     }, [filteredTransactions, timeFilter, selectedDate, customStart, customEnd]);
 
     const topExpenses = useMemo(() => {
-        return filteredTransactions
-            .filter(t => t.type === 'EXPENSE')
-            .sort((a, b) => b.amount - a.amount)
-            .slice(0, 5);
+        return filteredTransactions.filter(t => t.type === 'EXPENSE').sort((a, b) => b.amount - a.amount).slice(0, 5);
     }, [filteredTransactions]);
 
     const chartMaxValue = useMemo(() => {
-        const peak = Math.max(...trendData.map(d => d.value), 100);
-        return peak * 1.3; 
+        const peak = Math.max(...trendData.map(d => d.value), 100); return peak * 1.3; 
     }, [trendData]);
 
 
@@ -330,27 +304,18 @@ export default function AnalyticsScreen({ navigation }: any) {
                     ))}
                 </View>
 
-                {/* DYNAMIC TIME NAVIGATOR (Handles Day, Week, and Month) */}
                 {['DAY', 'WEEK', 'MONTH'].includes(timeFilter) && (
                     <View style={styles.dateControlRow}>
                         <IconButton 
-                            icon="chevron-left" 
-                            size={20} 
-                            iconColor={isPrevDisabled ? "#ccc" : "#333"}
-                            disabled={isPrevDisabled}
-                            onPress={() => shiftPeriod(-1)} 
-                            style={{ margin: 0 }}
+                            icon="chevron-left" size={20} iconColor={isPrevDisabled ? "#ccc" : "#333"} disabled={isPrevDisabled}
+                            onPress={() => shiftPeriod(-1)} style={{ margin: 0 }}
                         />
                         <Text variant="labelLarge" style={{ fontWeight: 'bold', width: 150, textAlign: 'center', color: '#333' }} numberOfLines={1} adjustsFontSizeToFit>
                             {getPeriodLabel()}
                         </Text>
                         <IconButton 
-                            icon="chevron-right" 
-                            size={20} 
-                            iconColor={isNextDisabled ? "#ccc" : "#333"}
-                            disabled={isNextDisabled}
-                            onPress={() => shiftPeriod(1)} 
-                            style={{ margin: 0 }}
+                            icon="chevron-right" size={20} iconColor={isNextDisabled ? "#ccc" : "#333"} disabled={isNextDisabled}
+                            onPress={() => shiftPeriod(1)} style={{ margin: 0 }}
                         />
                     </View>
                 )}
@@ -363,6 +328,37 @@ export default function AnalyticsScreen({ navigation }: any) {
                   </View>
                 )}
             </View>
+
+            {/* EXPERT METRIC: NET WEALTH FLOW */}
+            {filteredTransactions.length > 0 && accounts.length > 0 && (
+                <Card style={styles.wealthCard}>
+                    <View style={styles.wealthHeader}>
+                        <Text variant="labelSmall" style={styles.wealthTitle}>PERIOD WEALTH FLOW</Text>
+                        <View style={[styles.growthPill, { backgroundColor: growthPercentage >= 0 ? '#e8f5e9' : '#ffebee' }]}>
+                            <MaterialCommunityIcons name={growthPercentage >= 0 ? "trending-up" : "trending-down"} size={14} color={growthPercentage >= 0 ? "#34c759" : "#ff3b30"} />
+                            <Text style={[styles.growthText, { color: growthPercentage >= 0 ? "#34c759" : "#ff3b30" }]}>
+                                {Math.abs(growthPercentage).toFixed(1)}%
+                            </Text>
+                        </View>
+                    </View>
+                    <View style={styles.wealthRow}>
+                        <View style={styles.wealthCol}>
+                            <Text variant="bodySmall" style={styles.wealthLabel}>Opening</Text>
+                            <Text variant="titleMedium" style={styles.wealthValue}>₹{openingBalance.toFixed(0)}</Text>
+                        </View>
+                        <View style={styles.wealthArrowCol}>
+                            <MaterialCommunityIcons name="arrow-right-thin" size={24} color="#ccc" />
+                            <Text style={{fontSize: 10, color: netFlow >= 0 ? '#34c759' : '#ff3b30', fontWeight: 'bold'}}>
+                                {netFlow >= 0 ? '+' : ''}{netFlow.toFixed(0)}
+                            </Text>
+                        </View>
+                        <View style={styles.wealthColRight}>
+                            <Text variant="bodySmall" style={styles.wealthLabel}>Closing</Text>
+                            <Text variant="titleMedium" style={styles.wealthValue}>₹{closingBalance.toFixed(0)}</Text>
+                        </View>
+                    </View>
+                </Card>
+            )}
 
             {filteredTransactions.length === 0 ? (
                 <View style={styles.emptyStateContainer}>
@@ -424,10 +420,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                         <Card.Content style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12 }}>
                             <View style={{ flex: 0.45, alignItems: 'center' }}>
                                 <PieChart 
-                                    data={categoryData} 
-                                    donut 
-                                    radius={55} 
-                                    innerRadius={35} 
+                                    data={categoryData} donut radius={55} innerRadius={35} 
                                     centerLabelComponent={() => (
                                         <View style={{justifyContent: 'center', alignItems: 'center'}}>
                                             <Text style={{fontSize: 9, color: '#999'}}>Total</Text>
@@ -456,27 +449,10 @@ export default function AnalyticsScreen({ navigation }: any) {
                     <Card style={styles.chartCard}>
                         <Card.Content style={{ paddingLeft: 0, paddingRight: 16, paddingTop: 20 }}>
                             <LineChart
-                                data={trendData}
-                                maxValue={chartMaxValue} 
-                                color="#ff3b30"
-                                thickness={3}
-                                dataPointsColor="#ff3b30"
-                                dataPointsRadius={4}
-                                textShiftY={-12}
-                                textColor="#888"
-                                textFontSize={10}
-                                hideRules
-                                hideYAxisText
-                                yAxisThickness={0}
-                                xAxisThickness={0}
-                                width={width - 50}
-                                height={140}
-                                curved
-                                initialSpacing={20} 
-                                endSpacing={20} 
-                                areaChart 
-                                startFillColor="rgba(255, 59, 48, 0.2)"
-                                endFillColor="rgba(255, 59, 48, 0.0)"
+                                data={trendData} maxValue={chartMaxValue} color="#ff3b30" thickness={3}
+                                dataPointsColor="#ff3b30" dataPointsRadius={4} textShiftY={-12} textColor="#888" textFontSize={10}
+                                hideRules hideYAxisText yAxisThickness={0} xAxisThickness={0} width={width - 50} height={140} curved
+                                initialSpacing={20} endSpacing={20} areaChart startFillColor="rgba(255, 59, 48, 0.2)" endFillColor="rgba(255, 59, 48, 0.0)"
                             />
                         </Card.Content>
                     </Card>
@@ -491,10 +467,8 @@ export default function AnalyticsScreen({ navigation }: any) {
                                 return (
                                     <View key={t.id}>
                                         <List.Item
-                                            title={t.title}
-                                            titleStyle={{ fontSize: 14, fontWeight: '700', color: '#333' }}
-                                            description={cat?.name || 'Uncategorized'}
-                                            descriptionStyle={{ fontSize: 11, color: '#888' }}
+                                            title={t.title} titleStyle={{ fontSize: 14, fontWeight: '700', color: '#333' }}
+                                            description={cat?.name || 'Uncategorized'} descriptionStyle={{ fontSize: 11, color: '#888' }}
                                             style={{ paddingVertical: 6, paddingHorizontal: 12 }}
                                             left={() => (
                                               <View style={[styles.transactionIconBox, { backgroundColor: cat?.color ? cat.color + '15' : '#f0f0f0' }]}>
@@ -514,8 +488,8 @@ export default function AnalyticsScreen({ navigation }: any) {
             
             <View style={{ height: 60 }} />
             
-            {showStartPicker && ( <DateTimePicker value={customStart} mode="date" display="default" onChange={(e, date) => { setShowStartPicker(false); if (date) setCustomStart(date); }} /> )}
-            {showEndPicker && ( <DateTimePicker value={customEnd} mode="date" display="default" onChange={(e, date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} /> )}
+            {showStartPicker && ( <DateTimePicker value={customStart} mode="date" display="default" onValueChange={(e: any, date?: Date) => { setShowStartPicker(false); if (date) setCustomStart(date); }} onDismiss={() => setShowStartPicker(false)} /> )}
+            {showEndPicker && ( <DateTimePicker value={customEnd} mode="date" display="default" onValueChange={(e: any, date?: Date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} onDismiss={() => setShowEndPicker(false)} /> )}
         </ScrollView>
     );
 }
@@ -527,9 +501,22 @@ const styles = StyleSheet.create({
     filterChip: { backgroundColor: '#f0f0f0', borderRadius: 8 },
     filterChipText: { color: '#555', fontSize: 12, fontWeight: 'bold' },
     
-    dateControlRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 12, backgroundColor: '#fff', borderRadius: 16, alignSelf: 'center', paddingHorizontal: 8, elevation: 1 },
-    customDateRow: { flexDirection: 'row', marginBottom: 12, justifyContent: 'center', gap: 8 },
+    dateControlRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 16, backgroundColor: '#fff', borderRadius: 16, alignSelf: 'center', paddingHorizontal: 8, elevation: 1 },
+    customDateRow: { flexDirection: 'row', marginBottom: 16, justifyContent: 'center', gap: 8 },
     customDateBtn: { borderRadius: 8, backgroundColor: '#fff', borderColor: '#ccc', flex: 1 },
+
+    // WEALTH FLOW STYLES
+    wealthCard: { backgroundColor: '#fff', borderRadius: 20, padding: 16, marginBottom: 20, elevation: 1, borderWidth: 1, borderColor: '#eee' },
+    wealthHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+    wealthTitle: { color: '#888', fontWeight: 'bold', letterSpacing: 0.5 },
+    growthPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 },
+    growthText: { fontSize: 11, fontWeight: 'bold', marginLeft: 4 },
+    wealthRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    wealthCol: { flex: 1 },
+    wealthArrowCol: { flex: 0.5, alignItems: 'center', justifyContent: 'center' },
+    wealthColRight: { flex: 1, alignItems: 'flex-end' },
+    wealthLabel: { color: '#888', marginBottom: 2 },
+    wealthValue: { fontWeight: '900', color: '#111', fontSize: 18 },
 
     summaryGrid: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginBottom: 16 },
     gridCard: { flex: 1, borderRadius: 20, elevation: 1 },
