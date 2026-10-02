@@ -466,30 +466,6 @@ export default function DashboardScreen({ navigation }: any) {
       );
   };
 
-  const renderPeriodBalances = () => {
-      if (accounts.length === 0) return null;
-      return (
-          <View style={{ marginHorizontal: 12, marginBottom: 16 }} key="PERIOD_BALANCES">
-              <Text variant="labelSmall" style={styles.sectionTitleNoPad}>Period Flow</Text>
-              <Card style={styles.periodCard}>
-                  <View style={styles.periodBalRow}>
-                      <View style={styles.periodBalCol}>
-                          <Text variant="labelSmall" style={styles.periodBalLabel}>Opening Balance</Text>
-                          <Text variant="titleMedium" style={styles.periodBalValue}>₹{openingBalance.toFixed(0)}</Text>
-                      </View>
-                      <View style={{ justifyContent: 'center', paddingHorizontal: 12 }}>
-                          <MaterialCommunityIcons name="arrow-right-thin" size={24} color="#ccc" />
-                      </View>
-                      <View style={styles.periodBalColRight}>
-                          <Text variant="labelSmall" style={styles.periodBalLabel}>Closing Balance</Text>
-                          <Text variant="titleMedium" style={styles.periodBalValue}>₹{closingBalance.toFixed(0)}</Text>
-                      </View>
-                  </View>
-              </Card>
-          </View>
-      );
-  };
-
   const renderLedger = () => {
       if (accounts.length === 0) return null;
       return (
@@ -583,9 +559,7 @@ export default function DashboardScreen({ navigation }: any) {
                 case 'PENDING': return renderPending();
                 case 'BALANCES': return renderBalances();
                 case 'ACTIONS': return renderActions();
-                case 'IOUS': return renderIOUs();
-                case 'PERIOD_BALANCES': return renderPeriodBalances();
-                case 'LEDGER': return renderLedger();
+                case 'IOUS': return renderIOUs();                case 'LEDGER': return renderLedger();
                 default: return null;
             }
         })}
@@ -879,13 +853,6 @@ const styles = StyleSheet.create({
   iouPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderColor: '#eee' },
   iouPillText: { marginLeft: 6, fontSize: 13, fontWeight: '600', color: '#333' },
   iouPillAmount: { marginLeft: 6, fontSize: 13, fontWeight: '900' },
-
-  periodCard: { backgroundColor: '#fff', borderRadius: 16, elevation: 1, padding: 16, marginTop: 8 },
-  periodBalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  periodBalCol: { flex: 1 },
-  periodBalColRight: { flex: 1, alignItems: 'flex-end' },
-  periodBalLabel: { color: '#888', marginBottom: 4 },
-  periodBalValue: { fontWeight: '900', color: '#111', fontSize: 16 },
 
   emptyCard: { marginHorizontal: 12, marginTop: 12, borderRadius: 16, backgroundColor: '#fff', elevation: 1 },
   

@@ -19,12 +19,11 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      # Add this step directly after checkout
       - name: Free Disk Space (Ubuntu)
         uses: jlumbroso/free-disk-space@main
         with:
           tool-cache: false
-          android: false
+          android: false # Crucial: Keeps the Android SDK GitHub provides intact
           dotnet: true
           haskell: true
           large-packages: true
@@ -35,12 +34,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: 'npm' # ⚡ SPEED UP: Caches your NPM dependencies
 
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
           java-version: '17'
+          cache: 'gradle' # ⚡ SPEED UP: Caches Gradle downloads & build artifacts
 
       - name: Setup Expo & EAS
         uses: expo/expo-github-action@v8
@@ -50,7 +51,7 @@ jobs:
           packager: npm
 
       - name: Install Dependencies
-        run: npm install
+        run: npm ci # ⚡ SPEED UP: `npm ci` is significantly faster than `npm install` for CI environments
 
       - name: Build Android APK
         env:
