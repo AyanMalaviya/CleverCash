@@ -1,6 +1,6 @@
 // src/screens/DashboardScreen.tsx
-import React, { useState, useCallback, useMemo, useEffect } from "react";
-import { View, StyleSheet, ScrollView, Alert, RefreshControl, Image, TouchableOpacity, Dimensions, Modal, Pressable } from "react-native";
+import React, { useState, useCallback, useMemo, useEffect, useRef } from "react";
+import { View, StyleSheet, ScrollView, Alert, RefreshControl, Image, TouchableOpacity, Dimensions, Modal, Pressable, BackHandler, ToastAndroid, Platform } from "react-native";
 import { Text, Card, FAB, Button, List, Divider, IconButton, Switch, Chip } from "react-native-paper";
 import { useFocusEffect } from "@react-navigation/native";
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -48,7 +48,6 @@ export default function DashboardScreen({ navigation }: any) {
   const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
   const [accountFilter, setAccountFilter] = useState<AccountFilter>("ALL");
   
-  // --- UNIFIED TIME FILTER STATE ---
   const [timeFilter, setTimeFilter] = useState<TimeFilter>("MONTH");
   const [selectedDate, setSelectedDate] = useState(new Date()); 
   
@@ -65,6 +64,37 @@ export default function DashboardScreen({ navigation }: any) {
   const [animatingTx, setAnimatingTx] = useState<Transaction | null>(null); 
   
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  // --- PREVENT ACCIDENTAL EXIT (DOUBLE TAP BACK TO EXIT) ---
+  const backPressCountRef = useRef(0);
+  
+  useFocusEffect(
+    useCallback(() => {
+      const onBackPress = () => {
+        // If modals are open, React Native handles closing them natively, 
+        // this logic only intercepts when the root dashboard is active.
+        if (backPressCountRef.current === 1) {
+          BackHandler.exitApp();
+          return true;
+        }
+        backPressCountRef.current = 1;
+        
+        if (Platform.OS === 'android') {
+          ToastAndroid.show('Press back again to exit CleverCash', ToastAndroid.SHORT);
+        }
+        
+        // Reset counter after 2 seconds
+        setTimeout(() => {
+          backPressCountRef.current = 0;
+        }, 2000);
+        
+        return true; // Return true intercepts the gesture/button completely
+      };
+
+      const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+      return () => subscription.remove();
+    }, [])
+  );
 
   useEffect(() => {
       if (timeFilter !== 'CUSTOM') setSelectedDate(new Date());
@@ -92,7 +122,6 @@ export default function DashboardScreen({ navigation }: any) {
       AsyncStorage.setItem('@dashboard_layout', JSON.stringify(layout));
   }, [layout]);
 
-  // --- SMART NAVIGATION ENGINE ---
   const shiftPeriod = useCallback((direction: number) => {
       setSelectedDate(prev => {
           const newDate = new Date(prev);
@@ -184,7 +213,6 @@ export default function DashboardScreen({ navigation }: any) {
       return { cashBalance: cash, bankBalance: bank, iouAccounts: ious, creditBalance: credit, totalYouOwe: youOwe, totalTheyOwe: theyOwe };
   }, [accounts]);
 
-  // --- BOUNDARIES CALCULATION ---
   const { minDate, maxDate } = useMemo(() => {
       const now = new Date();
       if (transactions.length === 0) return { minDate: now, maxDate: now };
@@ -754,6 +782,7 @@ export default function DashboardScreen({ navigation }: any) {
         </View>
       </Modal>
 
+      {/* NATIVE DATE PICKERS OVERLAYS */}
       {showStartPicker && ( <DateTimePicker value={customStart} mode="date" display="default" onChange={(e, date) => { setShowStartPicker(false); if (date) setCustomStart(date); }} /> )}
       {showEndPicker && ( <DateTimePicker value={customEnd} mode="date" display="default" onChange={(e, date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} /> )}
       
