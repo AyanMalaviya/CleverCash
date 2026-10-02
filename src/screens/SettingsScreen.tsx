@@ -1,7 +1,7 @@
 // src/screens/SettingsScreen.tsx
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, Alert, ScrollView, View } from 'react-native';
-import { List, Card, Text, Button, Divider, Dialog, Portal, TextInput as PaperInput, ActivityIndicator, TouchableRipple, Surface, Switch } from 'react-native-paper';
+import { StyleSheet, Alert, ScrollView, View, TouchableOpacity } from 'react-native';
+import { List, Card, Text, Button, Divider, Dialog, Portal, TextInput as PaperInput, ActivityIndicator, Switch } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import * as FileSystem from 'expo-file-system';
@@ -23,23 +23,9 @@ const ensureAbsoluteUri = (path: string) => {
     return path.startsWith('file://') || path.startsWith('content://') ? path : `file://${path}`;
 };
 
-const ActionSquare = ({ icon, label, color, onPress, disabled = false }: any) => (
-    <TouchableRipple 
-        onPress={onPress} 
-        disabled={disabled} 
-        style={[styles.squareWrapper, disabled && { opacity: 0.4 }]}
-        borderless
-    >
-        <Surface style={styles.squareSurface} elevation={1}>
-            <MaterialCommunityIcons name={icon} size={28} color={color} style={{ marginBottom: 6 }} />
-            <Text variant="labelMedium" style={styles.squareText}>{label}</Text>
-        </Surface>
-    </TouchableRipple>
-);
-
-
 export default function SettingsScreen({ navigation }: any) {
     const [accessToken, setAccessToken] = useState<string | null>(null);
+    const [appLockEnabled, setAppLockEnabled] = useState(false);
 
     useEffect(() => {
         const checkLockStatus = async () => {
@@ -71,21 +57,24 @@ export default function SettingsScreen({ navigation }: any) {
     const [showResetDialog, setShowResetDialog] = useState(false);
 
     const [selectedBackupUri, setSelectedBackupUri] = useState<string | null>(null);
+    
+    // SECURITY DOUBLE-CHECK STATES
     const [exportPassword, setExportPassword] = useState('');
+    const [confirmExportPassword, setConfirmExportPassword] = useState('');
     const [restorePassword, setRestorePassword] = useState('');
     const [resetConfirmText, setResetConfirmText] = useState('');
 
-    const [appLockEnabled, setAppLockEnabled] = useState(false);
     const [showPinSetupDialog, setShowPinSetupDialog] = useState(false);
     const [setupPin, setSetupPin] = useState('');
+    const [confirmSetupPin, setConfirmSetupPin] = useState('');
 
     const [showChangePinDialog, setShowChangePinDialog] = useState(false);
     const [oldPinEntry, setOldPinEntry] = useState('');
     const [newPinEntry, setNewPinEntry] = useState('');
+    const [confirmNewPinEntry, setConfirmNewPinEntry] = useState('');
 
     const handleAppLockToggle = async () => {
         if (appLockEnabled) {
-            // Require Face ID/Fingerprint before letting them turn it OFF
             const success = await triggerBiometricAuth();
             if (success) {
                 await disableAppLock();
@@ -93,43 +82,39 @@ export default function SettingsScreen({ navigation }: any) {
                 showFeedback("Security", "App Lock has been disabled.", "INFO");
             }
         } else {
-            // Show the modal to set a new 6-digit PIN to turn it ON
             setShowPinSetupDialog(true);
         }
     };
 
     const confirmPinSetup = async () => {
-        if (setupPin.length !== 6) {
-            showFeedback("Error", "PIN must be exactly 6 digits.", "ERROR");
+        if (setupPin.length !== 6 || setupPin !== confirmSetupPin) {
+            showFeedback("Error", "PINs must match and be exactly 6 digits.", "ERROR");
             return;
         }
         await enableAppLock(setupPin);
         setAppLockEnabled(true);
         setShowPinSetupDialog(false);
         setSetupPin('');
+        setConfirmSetupPin('');
         showFeedback("Security", "App Lock activated successfully!", "SUCCESS");
     };
 
     const executePinChange = async () => {
-        if (newPinEntry.length !== 6) {
-            showFeedback("Error", "New PIN must be exactly 6 digits.", "ERROR");
+        if (newPinEntry.length !== 6 || newPinEntry !== confirmNewPinEntry) {
+            showFeedback("Error", "New PINs must match and be exactly 6 digits.", "ERROR");
             return;
         }
-
-        // Verify they know the old PIN first!
         const isOldPinValid = await verifyPin(oldPinEntry);
         if (!isOldPinValid) {
             showFeedback("Error", "Incorrect current PIN.", "ERROR");
             setOldPinEntry('');
             return;
         }
-
-        // If old PIN is correct, overwrite it with the new PIN
         await enableAppLock(newPinEntry);
-        
         setShowChangePinDialog(false);
         setOldPinEntry('');
         setNewPinEntry('');
+        setConfirmNewPinEntry('');
         showFeedback("Success", "Your App Lock PIN has been updated!", "SUCCESS");
     };
 
@@ -148,8 +133,11 @@ export default function SettingsScreen({ navigation }: any) {
         }
     };
 
-    const executeManualExport = async () => { /* ... existing logic ... */
-        if (!exportPassword || exportPassword.length < 4) { showFeedback("Error", "Please enter a password of at least 4 characters.", "ERROR"); return; }
+    const executeManualExport = async () => { 
+        if (!exportPassword || exportPassword.length < 4 || exportPassword !== confirmExportPassword) { 
+            showFeedback("Error", "Passwords must match and be at least 4 characters.", "ERROR"); 
+            return; 
+        }
         setShowManualExportDialog(false); setLoadingMessage("Encrypting & Preparing Local Backup...");
         try {
             const dbName = 'finance_tracker.db';
@@ -163,7 +151,7 @@ export default function SettingsScreen({ navigation }: any) {
             if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(backupUri, { mimeType: 'application/octet-stream', dialogTitle: 'Export Backup' });
             else showFeedback("Error", "Sharing is not available on this device.", "ERROR");
         } catch (error: any) { showFeedback("Backup Failed", error.message || "Could not export database.", "ERROR");
-        } finally { setLoadingMessage(null); setExportPassword(''); }
+        } finally { setLoadingMessage(null); setExportPassword(''); setConfirmExportPassword(''); }
     };
 
     const handleSelectManualBackupFile = async () => {
@@ -175,7 +163,7 @@ export default function SettingsScreen({ navigation }: any) {
         } catch (error) { console.error("Document picking failed", error); }
     };
 
-    const executeManualRestore = async () => { /* ... existing logic ... */
+    const executeManualRestore = async () => { 
         if (!restorePassword || !selectedBackupUri) { showFeedback("Error", "Password is required to restore.", "ERROR"); return; }
         setShowManualRestoreDialog(false); setLoadingMessage("Decrypting & Restoring Local Data...");
         try {
@@ -193,8 +181,11 @@ export default function SettingsScreen({ navigation }: any) {
         } finally { setLoadingMessage(null); setRestorePassword(''); setSelectedBackupUri(null); }
     };
 
-    const executeCloudExport = async () => { /* ... existing logic ... */
-        if (!exportPassword || exportPassword.length < 4) { showFeedback("Error", "Please enter a password of at least 4 characters.", "ERROR"); return; }
+    const executeCloudExport = async () => { 
+        if (!exportPassword || exportPassword.length < 4 || exportPassword !== confirmExportPassword) { 
+            showFeedback("Error", "Passwords must match and be at least 4 characters.", "ERROR"); 
+            return; 
+        }
         setShowCloudExportDialog(false); setLoadingMessage("Encrypting & Uploading to Google Drive...");
         const tempLocalPath = ensureAbsoluteUri(`${documentDirectory}Temp_Export.enc`);
         try {
@@ -209,10 +200,10 @@ export default function SettingsScreen({ navigation }: any) {
             if (success) showFeedback("Backup Successful", "Your encrypted data is securely saved in Google Drive.", "SUCCESS");
             else showFeedback("Upload Failed", "Could not upload to Google Drive.", "ERROR");
         } catch (error) { showFeedback("Backup Failed", "An error occurred during encryption.", "ERROR");
-        } finally { const tempFile = new FileSystem.File(tempLocalPath); if (tempFile.exists) await tempFile.delete(); setLoadingMessage(null); setExportPassword(''); }
+        } finally { const tempFile = new FileSystem.File(tempLocalPath); if (tempFile.exists) await tempFile.delete(); setLoadingMessage(null); setExportPassword(''); setConfirmExportPassword(''); }
     };
 
-    const executeCloudRestore = async () => { /* ... existing logic ... */
+    const executeCloudRestore = async () => { 
         if (!restorePassword) { showFeedback("Error", "Password is required to decrypt your backup.", "ERROR"); return; }
         setShowCloudRestoreDialog(false); setLoadingMessage("Downloading & Decrypting from Google Drive...");
         let absoluteDownloadUri: string | null = null;
@@ -265,118 +256,189 @@ export default function SettingsScreen({ navigation }: any) {
     };
 
     return (
-        <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
+        <ScrollView style={styles.container} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             
-            {/* --- REDESIGNED: SECURITY & BACKUP SECTION --- */}
-            <View style={styles.sectionHeaderBox}>
-                <MaterialCommunityIcons name="shield-lock-outline" size={22} color="#6200ee" style={styles.sectionIcon} />
-                <Text variant="titleMedium" style={styles.sectionTitle}>Data & Security</Text>
-            </View>
-            
-            <Card style={styles.card}>
-                <Card.Content style={{ paddingBottom: 8 }}>
-                    <List.Item
-                        title="Require Face ID / PIN"
-                        description="Lock CleverCash when closed"
-                        left={props => <List.Icon {...props} icon="face-recognition" color="#6200ee" />}
-                        right={() => <Switch value={appLockEnabled} onValueChange={handleAppLockToggle} color="#6200ee" />}
-                    />
-                
-                    {/* --- NEW: Change PIN Button --- */}
-                    {appLockEnabled && (
-                        <List.Item
-                            title="Change App PIN"
-                            description="Update your 6-digit fallback code"
-                            left={props => <List.Icon {...props} icon="dialpad" color="#888" />}
-                            onPress={() => setShowChangePinDialog(true)}
-                        />
-                    )}
-                    
-                    <Divider style={{ marginVertical: 4 }} />
-                    
-                    <View style={styles.authRow}>
-                        <MaterialCommunityIcons name="google-drive" size={24} color={accessToken ? '#4caf50' : '#888'} />
-                        <Text style={styles.authText}>{accessToken ? "Google Drive Connected" : "Google Drive Not Linked"}</Text>
-                        {!accessToken && (
-                            <Button mode="text" compact onPress={promptAsync} textColor="#4285F4">Connect</Button>
-                        )}
-                    </View>
-                    
-                    <Divider style={{ marginVertical: 12 }} />
-
-                    {/* 2x2 ACTION GRID (Side-by-Side) */}
-                    <View style={styles.gridRow}>
-                        <ActionSquare icon="cloud-upload" label="Cloud Export" color="#4285F4" onPress={() => setShowCloudExportDialog(true)} disabled={!accessToken} />
-                        <ActionSquare icon="database-export" label="Local Export" color="#6200ee" onPress={() => setShowManualExportDialog(true)} />
-                    </View>
-                    <View style={styles.gridRow}>
-                        <ActionSquare icon="cloud-download" label="Cloud Restore" color="#ff9800" onPress={() => setShowCloudRestoreDialog(true)} disabled={!accessToken} />
-                        <ActionSquare icon="database-import" label="Local Restore" color="#4caf50" onPress={handleSelectManualBackupFile} />
-                    </View>
-
-                    {accessToken && (
-                        <Button mode="text" textColor="#ff3b30" icon="cloud-off-outline" onPress={handleCloudDelete} style={{ marginTop: 8 }}>
-                            Delete Cloud Backup
-                        </Button>
-                    )}
-                </Card.Content>
-            </Card>
-
-
-            {/* --- REDESIGNED: APP CUSTOMIZATION SECTION --- */}
-            <View style={[styles.sectionHeaderBox, { marginTop: 12 }]}>
-                <MaterialCommunityIcons name="tune-variant" size={22} color="#6200ee" style={styles.sectionIcon} />
-                <Text variant="titleMedium" style={styles.sectionTitle}>Customization</Text>
+            <View style={styles.subHeaderArea}>
+                <Text style={styles.subHeaderText}>App Preferences</Text>
             </View>
 
             <Card style={styles.card}>
                 <List.Item
                     title="Manage Accounts"
-                    description="Edit account names or adjust balances."
-                    left={props => <List.Icon {...props} icon="wallet-outline" color="#4caf50" />}
-                    right={props => <List.Icon {...props} icon="chevron-right" />}
+                    description="Edit names or adjust starting balances"
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: '#e8f5e9' }]}>
+                                <MaterialCommunityIcons name="wallet-outline" size={24} color="#4caf50" />
+                            </View>
+                        </View>
+                    )}
+                    right={props => <List.Icon {...props} icon="chevron-right" color="#ccc" />}
                     onPress={() => navigation.navigate('ManageAccounts')}
                 />
-                <Divider />
+                <Divider style={styles.divider} />
                 <List.Item
                     title="Manage Categories"
-                    description="View, add, or edit transaction categories."
-                    left={props => <List.Icon {...props} icon="shape-outline" color="#2196f3" />}
-                    right={props => <List.Icon {...props} icon="chevron-right" />}
+                    description="Add or edit transaction categories"
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: '#e3f2fd' }]}>
+                                <MaterialCommunityIcons name="shape-outline" size={24} color="#2196f3" />
+                            </View>
+                        </View>
+                    )}
+                    right={props => <List.Icon {...props} icon="chevron-right" color="#ccc" />}
                     onPress={() => navigation.navigate('ManageCategories')}
                 />
-            </Card>
-
-
-            {/* --- REDESIGNED: AUTOMATIONS SECTION --- */}
-            <View style={[styles.sectionHeaderBox, { marginTop: 12 }]}>
-                <MaterialCommunityIcons name="robot-outline" size={22} color="#6200ee" style={styles.sectionIcon} />
-                <Text variant="titleMedium" style={styles.sectionTitle}>Automations</Text>
-            </View>
-
-            <Card style={styles.card}>
+                <Divider style={styles.divider} />
                 <List.Item
                     title="Scheduled Payments"
-                    description="Set up automated recurring transactions."
-                    left={props => <List.Icon {...props} icon="calendar-clock" color="#ff9800" />}
-                    right={props => <List.Icon {...props} icon="chevron-right" />}
+                    description="Set up and manage recurring transactions"
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: '#fff3e0' }]}>
+                                <MaterialCommunityIcons name="calendar-clock" size={24} color="#ff9800" />
+                            </View>
+                        </View>
+                    )}
+                    right={props => <List.Icon {...props} icon="chevron-right" color="#ccc" />}
                     onPress={() => navigation.navigate('ManageSchedules')}
                 />
             </Card>
 
 
-            {/* --- REDESIGNED: DANGER ZONE --- */}
-            <View style={[styles.sectionHeaderBox, { marginTop: 12 }]}>
-                <MaterialCommunityIcons name="alert-outline" size={22} color="#ff3b30" style={styles.sectionIcon} />
-                <Text variant="titleMedium" style={[styles.sectionTitle, { color: '#ff3b30' }]}>Danger Zone</Text>
+            <View style={styles.subHeaderArea}>
+                <Text style={styles.subHeaderText}>Data & Security</Text>
+            </View>
+
+            <Card style={styles.card}>
+                <List.Item
+                    title="Biometric & PIN Lock"
+                    description="Lock CleverCash when app is closed"
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: '#f0e6ff' }]}>
+                                <MaterialCommunityIcons name="face-recognition" size={24} color="#6200ee" />
+                            </View>
+                        </View>
+                    )}
+                    right={() => <Switch value={appLockEnabled} onValueChange={handleAppLockToggle} color="#6200ee" style={{ alignSelf: 'center' }} />}
+                />
+                
+                {appLockEnabled && <Divider style={styles.divider} />}
+                {appLockEnabled && (
+                    <List.Item
+                        title="Change App PIN"
+                        description="Update your 6-digit fallback code"
+                        titleStyle={styles.listTitle}
+                        left={props => (
+                            <View style={props.style}>
+                                <View style={[styles.iconBox, { backgroundColor: '#f5f5f5' }]}>
+                                    <MaterialCommunityIcons name="dialpad" size={24} color="#555" />
+                                </View>
+                            </View>
+                        )}
+                        right={props => <List.Icon {...props} icon="chevron-right" color="#ccc" />}
+                        onPress={() => setShowChangePinDialog(true)}
+                    />
+                )}
+                
+                <Divider style={{ height: 4, backgroundColor: '#f8f9fa' }} />
+                
+                <View style={styles.authRow}>
+                    <View style={styles.authLeftPropsStyle}>
+                        <View style={[styles.iconBox, { backgroundColor: accessToken ? '#e8f5e9' : '#f5f5f5' }]}>
+                            <MaterialCommunityIcons name="google-drive" size={24} color={accessToken ? '#4caf50' : '#888'} />
+                        </View>
+                    </View>
+                    <View style={{ flex: 1, paddingLeft: 8 }}>
+                        <Text style={styles.listTitle}>Google Drive Sync</Text>
+                        <Text style={{ fontSize: 13, color: '#888', marginTop: 2 }}>{accessToken ? "Connected for secure cloud backups" : "Not linked"}</Text>
+                    </View>
+                    {!accessToken && (
+                        <Button mode="contained" buttonColor="#4285F4" compact onPress={promptAsync} style={{ borderRadius: 8, marginRight: 8 }}>Connect</Button>
+                    )}
+                </View>
+                
+                <Divider style={{ height: 4, backgroundColor: '#f8f9fa' }} />
+
+                <List.Accordion
+                    title="Backup & Restore Options"
+                    titleStyle={{ fontWeight: '600', color: '#555', fontSize: 14 }}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: '#e3f2fd' }]}>
+                                <MaterialCommunityIcons name="cloud-sync" size={24} color="#2196f3" />
+                            </View>
+                        </View>
+                    )}
+                    style={{ backgroundColor: '#fff', borderRadius: 20 }}
+                >
+                    <List.Item 
+                        title="Export to Google Drive" 
+                        titleStyle={styles.dropdownTitle}
+                        left={props => <List.Icon {...props} icon="cloud-upload" color="#4285F4" />}
+                        onPress={() => { if(!accessToken) promptAsync(); else setShowCloudExportDialog(true); }} 
+                    />
+                    <List.Item 
+                        title="Restore from Google Drive" 
+                        titleStyle={styles.dropdownTitle}
+                        left={props => <List.Icon {...props} icon="cloud-download" color="#ff9800" />}
+                        onPress={() => { if(!accessToken) promptAsync(); else setShowCloudRestoreDialog(true); }} 
+                    />
+                    <Divider style={{ marginLeft: 64 }} />
+                    <List.Item 
+                        title="Export Local File (.enc)" 
+                        titleStyle={styles.dropdownTitle}
+                        left={props => <List.Icon {...props} icon="database-export" color="#6200ee" />}
+                        onPress={() => setShowManualExportDialog(true)} 
+                    />
+                    <List.Item 
+                        title="Restore Local File" 
+                        titleStyle={styles.dropdownTitle}
+                        left={props => <List.Icon {...props} icon="database-import" color="#4caf50" />}
+                        onPress={handleSelectManualBackupFile} 
+                    />
+                    
+                    {accessToken && <Divider style={{ marginLeft: 64 }} />}
+                    {accessToken && (
+                        <List.Item 
+                            title="Delete Cloud Backup" 
+                            titleStyle={[styles.dropdownTitle, { color: '#ff3b30' }]}
+                            left={props => <List.Icon {...props} icon="cloud-off-outline" color="#ff3b30" />}
+                            onPress={handleCloudDelete} 
+                        />
+                    )}
+                </List.Accordion>
+            </Card>
+
+
+            <View style={styles.subHeaderArea}>
+                <Text style={[styles.subHeaderText, { color: '#ff3b30' }]}>Danger Zone</Text>
             </View>
             
-            <Button 
-                mode="contained" buttonColor="#ff3b30" icon="delete-alert" 
-                onPress={() => setShowResetDialog(true)} style={{ marginBottom: 40, marginHorizontal: 16 }}
-            >
-                Hard Reset Database
-            </Button>
+            <Card style={[styles.card, { borderColor: '#ffebee', borderWidth: 1 }]}>
+                <List.Item
+                    title="Hard Reset Database"
+                    description="Permanently delete all accounts & transactions."
+                    titleStyle={[styles.listTitle, { color: '#ff3b30' }]}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: '#ffebee' }]}>
+                                <MaterialCommunityIcons name="delete-alert" size={24} color="#ff3b30" />
+                            </View>
+                        </View>
+                    )}
+                    right={props => <List.Icon {...props} icon="chevron-right" color="#ccc" />}
+                    onPress={() => setShowResetDialog(true)}
+                />
+            </Card>
+
+            <View style={{ height: 60 }} />
 
             {/* --- MODALS / PORTALS --- */}
             <Portal>
@@ -387,113 +449,125 @@ export default function SettingsScreen({ navigation }: any) {
                     </Dialog.Content>
                 </Dialog>
 
-                <Dialog visible={feedback.visible} onDismiss={() => setFeedback({ ...feedback, visible: false })} style={{ backgroundColor: '#fff' }}>
+                <Dialog visible={feedback.visible} onDismiss={() => setFeedback({ ...feedback, visible: false })} style={{ backgroundColor: '#fff', borderRadius: 20 }}>
                     <Dialog.Content style={styles.feedbackContent}>
                         <MaterialCommunityIcons 
                             name={feedback.type === 'SUCCESS' ? 'check-circle' : feedback.type === 'ERROR' ? 'alert-circle' : 'information'} 
                             size={48} 
-                            color={feedback.type === 'SUCCESS' ? '#4caf50' : feedback.type === 'ERROR' ? '#f44336' : '#2196f3'} 
-                            style={{ marginBottom: 12 }}
+                            color={feedback.type === 'SUCCESS' ? '#4caf50' : feedback.type === 'ERROR' ? '#ff3b30' : '#2196f3'} 
+                            style={{ marginBottom: 16 }}
                         />
-                        <Text variant="titleLarge" style={styles.feedbackTitle}>{feedback.title}</Text>
+                        <Text variant="titleMedium" style={styles.feedbackTitle}>{feedback.title}</Text>
                         <Text variant="bodyMedium" style={styles.feedbackMessage}>{feedback.message}</Text>
                     </Dialog.Content>
                     <Dialog.Actions>
-                        <Button onPress={() => setFeedback({ ...feedback, visible: false })} textColor="#6200ee">Okay</Button>
+                        <Button onPress={() => setFeedback({ ...feedback, visible: false })} textColor="#333">Close</Button>
                     </Dialog.Actions>
                 </Dialog>
 
-                <Dialog visible={showCloudExportDialog} onDismiss={() => setShowCloudExportDialog(false)}>
-                    <Dialog.Title>Secure Cloud Upload</Dialog.Title>
+                {/* EXPORT / RESTORE DIALOGS */}
+                <Dialog visible={showCloudExportDialog} onDismiss={() => { setShowCloudExportDialog(false); setExportPassword(''); setConfirmExportPassword(''); }} style={styles.inputDialog}>
+                    <Dialog.Title style={styles.dialogTitleText}>Secure Cloud Upload</Dialog.Title>
                     <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>Enter an encryption password. You will need this exact password to restore from Google Drive later!</Text>
-                        <PaperInput label="Encryption Password" value={exportPassword} onChangeText={setExportPassword} secureTextEntry mode="outlined" />
+                        <Text variant="bodyMedium" style={{ marginBottom: 16, color: '#555' }}>Create an encryption password to secure your backup in the cloud.</Text>
+                        <PaperInput label="Encryption Password" value={exportPassword} onChangeText={setExportPassword} secureTextEntry mode="outlined" activeOutlineColor="#6200ee" style={{ marginBottom: 12 }} />
+                        <PaperInput label="Confirm Password" value={confirmExportPassword} onChangeText={setConfirmExportPassword} secureTextEntry mode="outlined" activeOutlineColor="#6200ee" />
                     </Dialog.Content>
-                    <Dialog.Actions><Button onPress={() => setShowCloudExportDialog(false)}>Cancel</Button><Button mode="contained" onPress={executeCloudExport}>Encrypt & Sync</Button></Dialog.Actions>
+                    <Dialog.Actions>
+                        <Button onPress={() => { setShowCloudExportDialog(false); setExportPassword(''); setConfirmExportPassword(''); }} textColor="#888">Cancel</Button>
+                        <Button mode="contained" buttonColor="#333" style={{ borderRadius: 8 }} onPress={executeCloudExport} disabled={!exportPassword || exportPassword !== confirmExportPassword}>Encrypt & Sync</Button>
+                    </Dialog.Actions>
                 </Dialog>
 
-                <Dialog visible={showCloudRestoreDialog} onDismiss={() => setShowCloudRestoreDialog(false)}>
-                    <Dialog.Title>Restore from Cloud</Dialog.Title>
+                <Dialog visible={showCloudRestoreDialog} onDismiss={() => { setShowCloudRestoreDialog(false); setRestorePassword(''); }} style={styles.inputDialog}>
+                    <Dialog.Title style={styles.dialogTitleText}>Restore from Cloud</Dialog.Title>
                     <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>Enter the password you used to encrypt your Google Drive backup.</Text>
-                        <PaperInput label="Decryption Password" value={restorePassword} onChangeText={setRestorePassword} secureTextEntry mode="outlined" />
+                        <Text variant="bodyMedium" style={{ marginBottom: 16, color: '#555' }}>Enter the password you used to encrypt your Google Drive backup.</Text>
+                        <PaperInput label="Decryption Password" value={restorePassword} onChangeText={setRestorePassword} secureTextEntry mode="outlined" activeOutlineColor="#6200ee" />
                     </Dialog.Content>
-                    <Dialog.Actions><Button onPress={() => setShowCloudRestoreDialog(false)}>Cancel</Button><Button mode="contained" onPress={executeCloudRestore}>Decrypt</Button></Dialog.Actions>
+                    <Dialog.Actions>
+                        <Button onPress={() => { setShowCloudRestoreDialog(false); setRestorePassword(''); }} textColor="#888">Cancel</Button>
+                        <Button mode="contained" buttonColor="#333" style={{ borderRadius: 8 }} onPress={executeCloudRestore}>Decrypt</Button>
+                    </Dialog.Actions>
                 </Dialog>
 
-                <Dialog visible={showManualExportDialog} onDismiss={() => setShowManualExportDialog(false)}>
-                    <Dialog.Title>Manual Export</Dialog.Title>
+                <Dialog visible={showManualExportDialog} onDismiss={() => { setShowManualExportDialog(false); setExportPassword(''); setConfirmExportPassword(''); }} style={styles.inputDialog}>
+                    <Dialog.Title style={styles.dialogTitleText}>Manual Export</Dialog.Title>
                     <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>Enter a password to encrypt this local file.</Text>
-                        <PaperInput label="Encryption Password" value={exportPassword} onChangeText={setExportPassword} secureTextEntry mode="outlined" />
+                        <Text variant="bodyMedium" style={{ marginBottom: 16, color: '#555' }}>Create a password to encrypt this local file securely.</Text>
+                        <PaperInput label="Encryption Password" value={exportPassword} onChangeText={setExportPassword} secureTextEntry mode="outlined" activeOutlineColor="#6200ee" style={{ marginBottom: 12 }} />
+                        <PaperInput label="Confirm Password" value={confirmExportPassword} onChangeText={setConfirmExportPassword} secureTextEntry mode="outlined" activeOutlineColor="#6200ee" />
                     </Dialog.Content>
-                    <Dialog.Actions><Button onPress={() => setShowManualExportDialog(false)}>Cancel</Button><Button mode="contained" onPress={executeManualExport}>Encrypt & Save</Button></Dialog.Actions>
+                    <Dialog.Actions>
+                        <Button onPress={() => { setShowManualExportDialog(false); setExportPassword(''); setConfirmExportPassword(''); }} textColor="#888">Cancel</Button>
+                        <Button mode="contained" buttonColor="#333" style={{ borderRadius: 8 }} onPress={executeManualExport} disabled={!exportPassword || exportPassword !== confirmExportPassword}>Encrypt & Save</Button>
+                    </Dialog.Actions>
                 </Dialog>
 
-                <Dialog visible={showManualRestoreDialog} onDismiss={() => { setShowManualRestoreDialog(false); setSelectedBackupUri(null); }}>
-                    <Dialog.Title>Manual Restore</Dialog.Title>
+                <Dialog visible={showManualRestoreDialog} onDismiss={() => { setShowManualRestoreDialog(false); setSelectedBackupUri(null); setRestorePassword(''); }} style={styles.inputDialog}>
+                    <Dialog.Title style={styles.dialogTitleText}>Manual Restore</Dialog.Title>
                     <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>Enter the password you used to encrypt this backup file.</Text>
-                        <PaperInput label="Decryption Password" value={restorePassword} onChangeText={setRestorePassword} secureTextEntry mode="outlined" />
+                        <Text variant="bodyMedium" style={{ marginBottom: 16, color: '#555' }}>Enter the password you used to encrypt this backup file.</Text>
+                        <PaperInput label="Decryption Password" value={restorePassword} onChangeText={setRestorePassword} secureTextEntry mode="outlined" activeOutlineColor="#6200ee" />
                     </Dialog.Content>
-                    <Dialog.Actions><Button onPress={() => { setShowManualRestoreDialog(false); setSelectedBackupUri(null); }}>Cancel</Button><Button mode="contained" onPress={executeManualRestore}>Decrypt & Restore</Button></Dialog.Actions>
+                    <Dialog.Actions>
+                        <Button onPress={() => { setShowManualRestoreDialog(false); setSelectedBackupUri(null); setRestorePassword(''); }} textColor="#888">Cancel</Button>
+                        <Button mode="contained" buttonColor="#333" style={{ borderRadius: 8 }} onPress={executeManualRestore}>Decrypt & Restore</Button>
+                    </Dialog.Actions>
                 </Dialog>
 
-                <Dialog visible={showResetDialog} onDismiss={() => { setShowResetDialog(false); setResetConfirmText(''); }}>
-                    <Dialog.Title style={{ color: '#ff3b30' }}>FACTORY RESET</Dialog.Title>
+                {/* RESET DIALOG */}
+                <Dialog visible={showResetDialog} onDismiss={() => { setShowResetDialog(false); setResetConfirmText(''); }} style={styles.inputDialog}>
+                    <Dialog.Title style={{ color: '#ff3b30', fontWeight: 'bold' }}>Factory Reset</Dialog.Title>
                     <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 12, fontWeight: 'bold' }}>Are you absolutely sure? This will wipe all data permanently.</Text>
-                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>Type <Text style={{fontWeight: 'bold', color: '#ff3b30'}}>confirm</Text> below.</Text>
-                        <PaperInput label="Type 'confirm'" value={resetConfirmText} onChangeText={setResetConfirmText} mode="outlined" autoCapitalize="none" />
+                        <Text variant="bodyMedium" style={{ marginBottom: 12, fontWeight: 'bold', color: '#111' }}>Are you absolutely sure? This will wipe all data permanently.</Text>
+                        <Text variant="bodyMedium" style={{ marginBottom: 16, color: '#555' }}>Type <Text style={{fontWeight: 'bold', color: '#ff3b30'}}>confirm</Text> below to proceed.</Text>
+                        <PaperInput label="Type 'confirm'" value={resetConfirmText} onChangeText={setResetConfirmText} mode="outlined" autoCapitalize="none" activeOutlineColor="#ff3b30" />
                     </Dialog.Content>
-                    <Dialog.Actions><Button onPress={() => { setShowResetDialog(false); setResetConfirmText(''); }}>Cancel</Button><Button mode="contained" buttonColor="#ff3b30" onPress={executeHardReset} disabled={resetConfirmText.trim().toLowerCase() !== 'confirm'}>Wipe Everything</Button></Dialog.Actions>
+                    <Dialog.Actions><Button onPress={() => { setShowResetDialog(false); setResetConfirmText(''); }} textColor="#888">Cancel</Button><Button mode="contained" buttonColor="#ff3b30" style={{ borderRadius: 8 }} onPress={executeHardReset} disabled={resetConfirmText.trim().toLowerCase() !== 'confirm'}>Wipe Everything</Button></Dialog.Actions>
                 </Dialog>
                 
-                <Dialog visible={showPinSetupDialog} onDismiss={() => setShowPinSetupDialog(false)}>
-                    <Dialog.Title>Set App Lock PIN</Dialog.Title>
+                {/* PIN DIALOGS */}
+                <Dialog visible={showPinSetupDialog} onDismiss={() => { setShowPinSetupDialog(false); setSetupPin(''); setConfirmSetupPin(''); }} style={styles.inputDialog}>
+                    <Dialog.Title style={styles.dialogTitleText}>Set App Lock PIN</Dialog.Title>
                     <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>Enter a 6-digit fallback PIN. This will be used if your fingerprint or face scan fails.</Text>
+                        <Text variant="bodyMedium" style={{ marginBottom: 16, color: '#555' }}>Set a 6-digit fallback PIN. This will be used if your fingerprint or face scan fails.</Text>
                         <PaperInput 
-                            label="6-Digit PIN" 
-                            value={setupPin} 
-                            onChangeText={(text) => setSetupPin(text.replace(/[^0-9]/g, '').slice(0, 6))} 
-                            keyboardType="number-pad"
-                            secureTextEntry 
-                            mode="outlined" 
+                            label="6-Digit PIN" value={setupPin} onChangeText={(text) => setSetupPin(text.replace(/[^0-9]/g, '').slice(0, 6))} 
+                            keyboardType="number-pad" secureTextEntry mode="outlined" activeOutlineColor="#6200ee" style={{ marginBottom: 12 }}
+                        />
+                        <PaperInput 
+                            label="Confirm 6-Digit PIN" value={confirmSetupPin} onChangeText={(text) => setConfirmSetupPin(text.replace(/[^0-9]/g, '').slice(0, 6))} 
+                            keyboardType="number-pad" secureTextEntry mode="outlined" activeOutlineColor="#6200ee"
                         />
                     </Dialog.Content>
                     <Dialog.Actions>
-                        <Button onPress={() => { setShowPinSetupDialog(false); setSetupPin(''); }}>Cancel</Button>
-                        <Button mode="contained" onPress={confirmPinSetup} disabled={setupPin.length !== 6}>Enable Lock</Button>
+                        <Button onPress={() => { setShowPinSetupDialog(false); setSetupPin(''); setConfirmSetupPin(''); }} textColor="#888">Cancel</Button>
+                        <Button mode="contained" buttonColor="#333" style={{ borderRadius: 8 }} onPress={confirmPinSetup} disabled={setupPin.length !== 6 || setupPin !== confirmSetupPin}>Enable Lock</Button>
                     </Dialog.Actions>
                 </Dialog>
-                {/* --- NEW: Change PIN Dialog --- */}
-                <Dialog visible={showChangePinDialog} onDismiss={() => { setShowChangePinDialog(false); setOldPinEntry(''); setNewPinEntry(''); }}>
-                    <Dialog.Title>Change App PIN</Dialog.Title>
+
+                <Dialog visible={showChangePinDialog} onDismiss={() => { setShowChangePinDialog(false); setOldPinEntry(''); setNewPinEntry(''); setConfirmNewPinEntry(''); }} style={styles.inputDialog}>
+                    <Dialog.Title style={styles.dialogTitleText}>Change App PIN</Dialog.Title>
                     <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>Enter your current PIN to verify your identity.</Text>
+                        <Text variant="bodyMedium" style={{ marginBottom: 12, color: '#555' }}>Enter your current PIN to verify your identity.</Text>
                         <PaperInput 
-                            label="Current PIN" 
-                            value={oldPinEntry} 
-                            onChangeText={(text) => setOldPinEntry(text.replace(/[^0-9]/g, '').slice(0, 6))} 
-                            keyboardType="number-pad"
-                            secureTextEntry 
-                            mode="outlined"
-                            style={{ marginBottom: 16 }}
+                            label="Current PIN" value={oldPinEntry} onChangeText={(text) => setOldPinEntry(text.replace(/[^0-9]/g, '').slice(0, 6))} 
+                            keyboardType="number-pad" secureTextEntry mode="outlined" style={{ marginBottom: 16 }} activeOutlineColor="#6200ee"
                         />
-                        <Text variant="bodyMedium" style={{ marginBottom: 12 }}>Enter your new 6-digit PIN.</Text>
+                        <Text variant="bodyMedium" style={{ marginBottom: 12, color: '#555' }}>Enter your new 6-digit PIN.</Text>
                         <PaperInput 
-                            label="New 6-Digit PIN" 
-                            value={newPinEntry} 
-                            onChangeText={(text) => setNewPinEntry(text.replace(/[^0-9]/g, '').slice(0, 6))} 
-                            keyboardType="number-pad"
-                            secureTextEntry 
-                            mode="outlined" 
+                            label="New 6-Digit PIN" value={newPinEntry} onChangeText={(text) => setNewPinEntry(text.replace(/[^0-9]/g, '').slice(0, 6))} 
+                            keyboardType="number-pad" secureTextEntry mode="outlined" activeOutlineColor="#6200ee" style={{ marginBottom: 12 }}
+                        />
+                        <PaperInput 
+                            label="Confirm New 6-Digit PIN" value={confirmNewPinEntry} onChangeText={(text) => setConfirmNewPinEntry(text.replace(/[^0-9]/g, '').slice(0, 6))} 
+                            keyboardType="number-pad" secureTextEntry mode="outlined" activeOutlineColor="#6200ee"
                         />
                     </Dialog.Content>
                     <Dialog.Actions>
-                        <Button onPress={() => { setShowChangePinDialog(false); setOldPinEntry(''); setNewPinEntry(''); }}>Cancel</Button>
-                        <Button mode="contained" onPress={executePinChange} disabled={oldPinEntry.length !== 6 || newPinEntry.length !== 6}>Update PIN</Button>
+                        <Button onPress={() => { setShowChangePinDialog(false); setOldPinEntry(''); setNewPinEntry(''); setConfirmNewPinEntry(''); }} textColor="#888">Cancel</Button>
+                        <Button mode="contained" buttonColor="#333" style={{ borderRadius: 8 }} onPress={executePinChange} disabled={oldPinEntry.length !== 6 || newPinEntry.length !== 6 || newPinEntry !== confirmNewPinEntry}>Update PIN</Button>
                     </Dialog.Actions>
                 </Dialog>
             </Portal>
@@ -502,28 +576,29 @@ export default function SettingsScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#f5f5f5' },
-    card: { marginHorizontal: 16, marginBottom: 16, backgroundColor: '#fff', borderRadius: 12 },
+    container: { flex: 1, backgroundColor: '#f8f9fa' },
+    card: { marginHorizontal: 16, marginBottom: 8, backgroundColor: '#fff', borderRadius: 20, elevation: 1 },
     
-    // Header Styles
-    sectionHeaderBox: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 20, marginBottom: 8, marginTop: 8 },
-    sectionIcon: { marginRight: 8 },
-    sectionTitle: { fontWeight: 'bold', color: '#555' },
+    subHeaderArea: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 8 },
+    subHeaderText: { color: '#888', fontWeight: 'bold', fontSize: 12, textTransform: 'uppercase', letterSpacing: 1 },
     
-    // Auth Styles
-    authRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
-    authText: { flex: 1, marginLeft: 12, color: '#333', fontWeight: '500' },
+    iconBox: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+    
+    listTitle: { fontSize: 15, fontWeight: '700', color: '#333' },
+    divider: { marginLeft: 72, backgroundColor: '#f0f0f0' },
+    
+    authRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 8 },
+    authLeftPropsStyle: { margin: 8, marginRight: 0, justifyContent: 'center' },
 
-    // Grid Styles
-    gridRow: { flexDirection: 'row', gap: 12, marginBottom: 12 },
-    squareWrapper: { flex: 1, borderRadius: 12 },
-    squareSurface: { paddingVertical: 20, alignItems: 'center', backgroundColor: '#f9f9f9', borderRadius: 12 },
-    squareText: { color: '#444', fontWeight: '600' },
+    dropdownTitle: { fontSize: 14, fontWeight: '600', color: '#555' },
 
-    // Modals
-    loadingDialog: { backgroundColor: '#fff', borderRadius: 8 },
-    loadingContent: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
-    feedbackContent: { alignItems: 'center', paddingVertical: 10 },
-    feedbackTitle: { fontWeight: 'bold', marginBottom: 8, textAlign: 'center', color: '#333' },
-    feedbackMessage: { textAlign: 'center', color: '#666' }
+    loadingDialog: { backgroundColor: '#fff', borderRadius: 20 },
+    loadingContent: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
+    
+    feedbackContent: { alignItems: 'center', paddingVertical: 12 },
+    feedbackTitle: { fontWeight: '900', marginBottom: 8, textAlign: 'center', color: '#111' },
+    feedbackMessage: { textAlign: 'center', color: '#666', lineHeight: 20 },
+
+    inputDialog: { backgroundColor: '#fff', borderRadius: 24 },
+    dialogTitleText: { fontWeight: 'bold', color: '#111' }
 });
