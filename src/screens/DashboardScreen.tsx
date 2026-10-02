@@ -1,9 +1,8 @@
 // src/screens/DashboardScreen.tsx
 import React, { useState, useCallback, useMemo, useEffect } from "react";
-import { View, StyleSheet, ScrollView, Alert, RefreshControl, Image, TouchableOpacity } from "react-native";
-import { Text, Card, FAB, Button, List, Divider, SegmentedButtons, IconButton, Portal, Dialog, Modal, Switch } from "react-native-paper";
+import { View, StyleSheet, ScrollView, Alert, RefreshControl, Image, TouchableOpacity, Dimensions, Modal, Pressable } from "react-native";
+import { Text, Card, FAB, Button, List, Divider, IconButton, Switch, Chip } from "react-native-paper";
 import { useFocusEffect } from "@react-navigation/native";
-import { PieChart } from "react-native-gifted-charts";
 import DateTimePicker from '@react-native-community/datetimepicker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DraggableFlatList, { ScaleDecorator } from 'react-native-draggable-flatlist';
@@ -20,7 +19,7 @@ import { posthog } from '../config/posthog';
 
 type TimeFilter = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 type AccountFilter = "ALL" | "CASH" | "BANK";
-type WidgetId = 'PENDING' | 'BALANCES' | 'IOUS' | 'ACTIONS' | 'CHART' | 'LEDGER';
+type WidgetId = 'PENDING' | 'BALANCES' | 'ACTIONS' | 'IOUS' | 'LEDGER';
 
 interface WidgetConfig {
     id: WidgetId;
@@ -31,9 +30,8 @@ interface WidgetConfig {
 const DEFAULT_LAYOUT: WidgetConfig[] = [
     { id: 'PENDING', title: 'Pending Approvals', visible: true },
     { id: 'BALANCES', title: 'Account Balances', visible: true },
-    { id: 'IOUS', title: 'Active IOUs', visible: true },
     { id: 'ACTIONS', title: 'Quick Actions', visible: true },
-    { id: 'CHART', title: 'Spending Chart & Summary', visible: true },
+    { id: 'IOUS', title: 'Active IOUs', visible: true },
     { id: 'LEDGER', title: 'Recent Transactions', visible: true },
 ];
 
@@ -44,12 +42,15 @@ export default function DashboardScreen({ navigation }: any) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [pendingApprovals, setPendingApprovals] = useState<PendingApproval[]>([]);
 
-  // Layout State
   const [layout, setLayout] = useState<WidgetConfig[]>(DEFAULT_LAYOUT);
   const [isEditingLayout, setIsEditingLayout] = useState(false);
 
-  const [timeFilter, setTimeFilter] = useState<TimeFilter>("MONTH");
+  const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
   const [accountFilter, setAccountFilter] = useState<AccountFilter>("ALL");
+  
+  // --- UNIFIED TIME FILTER STATE ---
+  const [timeFilter, setTimeFilter] = useState<TimeFilter>("MONTH");
+  const [selectedDate, setSelectedDate] = useState(new Date()); 
   
   const [customStart, setCustomStart] = useState(new Date());
   const [customEnd, setCustomEnd] = useState(new Date());
@@ -63,15 +64,23 @@ export default function DashboardScreen({ navigation }: any) {
   const [isTxDialogVisible, setIsTxDialogVisible] = useState(false);
   const [animatingTx, setAnimatingTx] = useState<Transaction | null>(null); 
   
-  const [selectedMonthDate, setSelectedMonthDate] = useState(new Date()); 
-  const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  
-  // Load Layout on Boot
+  const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  useEffect(() => {
+      if (timeFilter !== 'CUSTOM') setSelectedDate(new Date());
+  }, [timeFilter]);
+
   useEffect(() => {
       const loadLayout = async () => {
           try {
               const savedLayout = await AsyncStorage.getItem('@dashboard_layout');
-              if (savedLayout) setLayout(JSON.parse(savedLayout));
+              if (savedLayout) {
+                  const filtered = JSON.parse(savedLayout).filter((w: any) => w.id !== 'CHART');
+                  if (!filtered.find((w: any) => w.id === 'ACTIONS')) {
+                      filtered.splice(2, 0, { id: 'ACTIONS', title: 'Quick Actions', visible: true });
+                  }
+                  setLayout(filtered);
+              }
           } catch (e) {
               console.error("Failed to load layout", e);
           }
@@ -79,18 +88,20 @@ export default function DashboardScreen({ navigation }: any) {
       loadLayout();
   }, []);
 
-  // Save Layout automatically when it changes
   useEffect(() => {
       AsyncStorage.setItem('@dashboard_layout', JSON.stringify(layout));
   }, [layout]);
 
-  const shiftMonth = useCallback((direction: number) => {
-      setSelectedMonthDate(prev => {
+  // --- SMART NAVIGATION ENGINE ---
+  const shiftPeriod = useCallback((direction: number) => {
+      setSelectedDate(prev => {
           const newDate = new Date(prev);
-          newDate.setMonth(newDate.getMonth() + direction);
+          if (timeFilter === 'DAY') newDate.setDate(newDate.getDate() + direction);
+          else if (timeFilter === 'WEEK') newDate.setDate(newDate.getDate() + (direction * 7));
+          else if (timeFilter === 'MONTH') newDate.setMonth(newDate.getMonth() + direction);
           return newDate;
       });
-  }, []);
+  }, [timeFilter]);
 
   const formatDate = useCallback((dateString: string) => {
     const d = new Date(dateString);
@@ -142,7 +153,7 @@ export default function DashboardScreen({ navigation }: any) {
   };
 
   const handleReject = async (id: number) => {
-      Alert.alert("Skip Payment", "Are you sure you want to skip this scheduled payment?", [
+      Alert.alert("Skip Payment", "Are you sure you want to skip?", [
           { text: "Cancel", style: "cancel" },
           { text: "Skip", style: "destructive", onPress: async () => {
               try {
@@ -156,7 +167,6 @@ export default function DashboardScreen({ navigation }: any) {
       ]);
   };
 
-  // --- CORE BALANCES ---
   const { cashBalance, bankBalance, iouAccounts, creditBalance, totalYouOwe, totalTheyOwe } = useMemo(() => {
       let cash = 0, bank = 0, credit = 0, youOwe = 0, theyOwe = 0;
       const ious: Account[] = [];
@@ -174,8 +184,76 @@ export default function DashboardScreen({ navigation }: any) {
       return { cashBalance: cash, bankBalance: bank, iouAccounts: ious, creditBalance: credit, totalYouOwe: youOwe, totalTheyOwe: theyOwe };
   }, [accounts]);
 
+  // --- BOUNDARIES CALCULATION ---
+  const { minDate, maxDate } = useMemo(() => {
+      const now = new Date();
+      if (transactions.length === 0) return { minDate: now, maxDate: now };
+
+      let earliest = new Date(transactions[0].date);
+      let latest = new Date(transactions[0].date);
+
+      transactions.forEach(t => {
+          const d = new Date(t.date);
+          if (d < earliest) earliest = d;
+          if (d > latest) latest = d;
+      });
+
+      if (latest < now) latest = now;
+      return { minDate: earliest, maxDate: latest };
+  }, [transactions]);
+
+  const isPrevDisabled = useMemo(() => {
+      const minD = new Date(minDate); minD.setHours(0,0,0,0);
+      
+      if (timeFilter === 'DAY') {
+          const startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
+          return startOfDay <= minD;
+      } else if (timeFilter === 'WEEK') {
+          const startOfWeek = new Date(selectedDate.getTime() - 6 * 24 * 60 * 60 * 1000);
+          startOfWeek.setHours(0,0,0,0);
+          return startOfWeek <= minD;
+      } else if (timeFilter === 'MONTH') {
+          return selectedDate.getFullYear() < minDate.getFullYear() || 
+                (selectedDate.getFullYear() === minDate.getFullYear() && selectedDate.getMonth() <= minDate.getMonth());
+      }
+      return false;
+  }, [timeFilter, selectedDate, minDate]);
+
+  const isNextDisabled = useMemo(() => {
+      const maxD = new Date(maxDate); maxD.setHours(23,59,59,999);
+      
+      if (timeFilter === 'DAY') {
+          const startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
+          return startOfDay >= maxD; 
+      } else if (timeFilter === 'WEEK') {
+          const endOfWeek = new Date(selectedDate); endOfWeek.setHours(23,59,59,999);
+          return endOfWeek >= maxD;
+      } else if (timeFilter === 'MONTH') {
+          return selectedDate.getFullYear() > maxDate.getFullYear() || 
+                (selectedDate.getFullYear() === maxDate.getFullYear() && selectedDate.getMonth() >= maxDate.getMonth());
+      }
+      return false;
+  }, [timeFilter, selectedDate, maxDate]);
+
+  const getPeriodLabel = useCallback(() => {
+      if (timeFilter === 'DAY') {
+          const dd = String(selectedDate.getDate()).padStart(2, '0');
+          return `${dd} ${monthNames[selectedDate.getMonth()]} ${selectedDate.getFullYear()}`;
+      }
+      if (timeFilter === 'WEEK') {
+          const start = new Date(selectedDate.getTime() - 6 * 24 * 60 * 60 * 1000);
+          const sDD = String(start.getDate()).padStart(2, '0');
+          const eDD = String(selectedDate.getDate()).padStart(2, '0');
+          return `${sDD} ${monthNames[start.getMonth()]} - ${eDD} ${monthNames[selectedDate.getMonth()]}`;
+      }
+      if (timeFilter === 'MONTH') {
+          return `${monthNames[selectedDate.getMonth()]} ${selectedDate.getFullYear()}`;
+      }
+      return '';
+  }, [timeFilter, selectedDate]);
+
+
   const filteredTransactions = useMemo(() => {
-    const now = new Date();
     return transactions.filter((t) => {
       const tDate = new Date(t.date);
 
@@ -185,56 +263,29 @@ export default function DashboardScreen({ navigation }: any) {
       }
 
       if (timeFilter === "DAY") {
-        return tDate.toDateString() === now.toDateString();
+          return tDate.getFullYear() === selectedDate.getFullYear() &&
+                 tDate.getMonth() === selectedDate.getMonth() &&
+                 tDate.getDate() === selectedDate.getDate();
+                 
       } else if (timeFilter === "WEEK") {
-        const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-        return tDate >= oneWeekAgo;
+          const start = new Date(selectedDate.getTime() - 6 * 24 * 60 * 60 * 1000);
+          start.setHours(0,0,0,0);
+          const end = new Date(selectedDate);
+          end.setHours(23,59,59,999);
+          return tDate >= start && tDate <= end;
+          
       } else if (timeFilter === "MONTH") {
-        return tDate.getMonth() === selectedMonthDate.getMonth() && 
-               tDate.getFullYear() === selectedMonthDate.getFullYear();
+          return tDate.getMonth() === selectedDate.getMonth() && 
+                 tDate.getFullYear() === selectedDate.getFullYear();
+                 
       } else if (timeFilter === "CUSTOM") {
-        const start = new Date(customStart);
-        start.setHours(0, 0, 0, 0);
-        const end = new Date(customEnd);
-        end.setHours(23, 59, 59, 999);
-        return tDate >= start && tDate <= end;
+          const start = new Date(customStart); start.setHours(0, 0, 0, 0);
+          const end = new Date(customEnd); end.setHours(23, 59, 59, 999);
+          return tDate >= start && tDate <= end;
       }
       return true;
     });
-  }, [transactions, accounts, timeFilter, accountFilter, customStart, customEnd, selectedMonthDate]);
-
-  const { periodIncome, periodExpense } = useMemo(() => {
-      let income = 0;
-      let expense = 0;
-      filteredTransactions.forEach(t => {
-          if (t.type === 'INCOME') income += t.amount;
-          if (t.type === 'EXPENSE') expense += t.amount;
-      });
-      return { periodIncome: income, periodExpense: expense };
-  }, [filteredTransactions]);
-
-  const categoryChartData = useMemo(() => {
-    const expenseTxs = filteredTransactions.filter((t) => t.type === "EXPENSE");
-    const totals: Record<string, number> = {};
-    
-    expenseTxs.forEach((t) => {
-      const catId = t.category_id ? t.category_id.toString() : 'uncategorized';
-      totals[catId] = (totals[catId] || 0) + t.amount;
-    });
-
-    const data = Object.keys(totals).map(catId => {
-      if (catId === 'uncategorized') return { value: totals[catId], color: '#999', text: 'Other', icon: 'help-circle-outline' };
-      const cat = categories.find(c => c.id.toString() === catId);
-      return {
-        value: totals[catId],
-        color: cat?.color || '#999',
-        text: cat?.name || 'Other',
-        icon: cat?.icon || 'folder'
-      };
-    });
-
-    return data.sort((a, b) => b.value - a.value);
-  }, [filteredTransactions, categories]);
+  }, [transactions, accounts, timeFilter, accountFilter, customStart, customEnd, selectedDate]);
 
   const handleDeleteTransaction = (id: number) => {
     Alert.alert("Delete", "Are you sure?", [
@@ -242,6 +293,7 @@ export default function DashboardScreen({ navigation }: any) {
       { text: "Delete", style: "destructive", onPress: async () => {
           try {
               await deleteTransaction(id);
+              setIsTxDialogVisible(false);
               await loadDashboardData();
           } catch (error) {
               Alert.alert('Error', 'Failed to delete transaction.');
@@ -254,43 +306,42 @@ export default function DashboardScreen({ navigation }: any) {
       if (!animatingTx) return null;
       const activeCategory = animatingTx.category_id ? categories.find(c => c.id === animatingTx.category_id) : null;
       return {
-          headerBgColor: animatingTx.type === 'TRANSFER' ? '#ede7f6' : (activeCategory?.color ? activeCategory.color + '15' : '#ffebee'),
+          headerBgColor: animatingTx.type === 'TRANSFER' ? '#ede7f6' : (activeCategory?.color ? activeCategory.color + '15' : '#f5f5f5'),
           iconName: animatingTx.type === 'TRANSFER' ? 'swap-horizontal' : (activeCategory?.icon || 'receipt'),
-          primaryColor: animatingTx.type === 'TRANSFER' ? '#6200ee' : (activeCategory?.color || (animatingTx.type === 'EXPENSE' ? '#d32f2f' : '#2e7d32')),
+          primaryColor: animatingTx.type === 'TRANSFER' ? '#6200ee' : (activeCategory?.color || (animatingTx.type === 'EXPENSE' ? '#ff3b30' : '#34c759')),
           activeCategoryName: activeCategory?.name || 'Uncategorized',
-          fromAccount: accounts.find(a => a.id === animatingTx.account_id)?.name || 'Unknown Account',
-          toAccount: accounts.find(a => a.id === animatingTx.to_account_id)?.name || 'Unknown Account'
+          fromAccount: accounts.find(a => a.id === animatingTx.account_id)?.name || 'Unknown',
+          toAccount: accounts.find(a => a.id === animatingTx.to_account_id)?.name || 'Unknown'
       };
   }, [animatingTx, categories, accounts]);
 
-  // --- MODULAR RENDER FUNCTIONS ---
+  // --- RENDER FUNCTIONS ---
   const renderPending = () => {
       if (pendingApprovals.length === 0) return null;
       return (
         <Card style={styles.inboxCard} key="PENDING">
             <View style={styles.inboxHeaderRow}>
-                <MaterialCommunityIcons name="bell-alert" size={20} color="#ff3b30" />
-                <Text variant="titleMedium" style={styles.inboxTitle}>
-                    {pendingApprovals.length} Scheduled Payment{pendingApprovals.length > 1 ? 's' : ''} Due
+                <MaterialCommunityIcons name="bell-ring" size={16} color="#ff3b30" />
+                <Text variant="labelMedium" style={styles.inboxTitle}>
+                    {pendingApprovals.length} Scheduled Payment{pendingApprovals.length > 1 ? 's' : ''}
                 </Text>
             </View>
-            <Divider style={{ marginVertical: 8 }} />
             {pendingApprovals.map((pending, index) => (
-                <View key={pending.id}>
+                <View key={pending.id} style={{ marginTop: 8 }}>
                     <View style={styles.pendingItemRow}>
                         <View style={{ flex: 1 }}>
                             <Text style={styles.pendingItemTitle}>{pending.title}</Text>
-                            <Text style={styles.pendingItemDesc}>{formatDate(pending.due_date)}</Text>
+                            <Text style={styles.pendingItemDesc}>Due: {formatDate(pending.due_date)}</Text>
                         </View>
                         <Text style={[styles.pendingItemAmount, { color: pending.type === 'EXPENSE' ? '#ff3b30' : '#34c759' }]}>
                             ₹{pending.amount.toFixed(0)}
                         </Text>
                     </View>
                     <View style={styles.pendingActionRow}>
-                        <Button mode="text" compact textColor="#999" onPress={() => handleReject(pending.id)}>Skip</Button>
-                        <Button mode="contained" compact buttonColor="#6200ee" onPress={() => handleApprove(pending.id)}>Approve</Button>
+                        <Button mode="text" compact textColor="#ff3b30" onPress={() => handleReject(pending.id)}>Skip</Button>
+                        <Button mode="contained" compact buttonColor="#333" onPress={() => handleApprove(pending.id)} style={{ borderRadius: 8 }}>Approve</Button>
                     </View>
-                    {index < pendingApprovals.length - 1 && <Divider style={{ marginVertical: 12 }} />}
+                    {index < pendingApprovals.length - 1 && <Divider style={{ marginTop: 8 }} />}
                 </View>
             ))}
         </Card>
@@ -299,52 +350,70 @@ export default function DashboardScreen({ navigation }: any) {
 
   const renderBalances = () => (
       <View style={styles.balanceRow} key="BALANCES">
-          <Card style={[styles.balanceCard, { backgroundColor: "#6200ee" }]} onPress={() => setBalanceBreakdownType('BANK')}>
-            <View style={styles.balanceCardInner}>
-              <View style={styles.balanceIconContainer}>
-                <MaterialCommunityIcons name="bank" size={28} color="rgba(255,255,255,0.85)" />
+          <TouchableOpacity activeOpacity={0.8} style={styles.balanceCardWrapper} onPress={() => setBalanceBreakdownType('BANK')}>
+              <View style={[styles.balanceCardInner, { backgroundColor: '#1C1C1E' }]}>
+                  <View style={styles.balanceHeader}>
+                      <MaterialCommunityIcons name="bank" size={16} color="rgba(255,255,255,0.7)" />
+                      <Text variant="labelSmall" style={styles.balanceLabel}>BANK</Text>
+                  </View>
+                  <Text variant="titleLarge" style={styles.balanceAmount} numberOfLines={1} adjustsFontSizeToFit>₹{bankBalance.toFixed(0)}</Text>
               </View>
-              <View style={styles.balanceTextContainer}>
-                <Text variant="bodySmall" style={styles.balanceLabel}>Bank</Text>
-                <Text variant="titleLarge" style={styles.balanceAmount} numberOfLines={1} adjustsFontSizeToFit>₹{bankBalance.toFixed(0)}</Text>
-              </View>
-            </View>
-          </Card>
+          </TouchableOpacity>
           
-          <Card style={[styles.balanceCard, { backgroundColor: "#03dac6" }]} onPress={() => setBalanceBreakdownType('CASH')}>
-            <View style={styles.balanceCardInner}>
-              <View style={styles.balanceIconContainer}>
-                <MaterialCommunityIcons name="cash-multiple" size={28} color="rgba(0,0,0,0.6)" />
+          <TouchableOpacity activeOpacity={0.8} style={styles.balanceCardWrapper} onPress={() => setBalanceBreakdownType('CASH')}>
+              <View style={[styles.balanceCardInner, { backgroundColor: '#fff', borderWidth: 1, borderColor: '#e0e0e0' }]}>
+                  <View style={styles.balanceHeader}>
+                      <MaterialCommunityIcons name="cash-multiple" size={16} color="#34c759" />
+                      <Text variant="labelSmall" style={styles.balanceLabelDark}>CASH</Text>
+                  </View>
+                  <Text variant="titleLarge" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>₹{cashBalance.toFixed(0)}</Text>
               </View>
-              <View style={styles.balanceTextContainer}>
-                <Text variant="bodySmall" style={styles.balanceLabelDark}>Cash</Text>
-                <Text variant="titleLarge" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>₹{cashBalance.toFixed(0)}</Text>
-              </View>
-            </View>
-          </Card>
+          </TouchableOpacity>
+      </View>
+  );
+
+  const renderActions = () => (
+      <View style={styles.actionButtonsRow} key="ACTIONS">
+        <Button 
+            mode="outlined" 
+            compact 
+            icon="swap-horizontal" 
+            onPress={() => navigation.navigate('AddTransfer')} 
+            style={styles.actionBtnLine} 
+            textColor="#333" 
+            contentStyle={styles.actionBtnContent}
+        >
+            Transfer
+        </Button>
+        <Button 
+            mode="outlined" 
+            compact 
+            icon="wallet-plus" 
+            onPress={() => navigation.navigate('AddAccount')} 
+            style={styles.actionBtnLine} 
+            textColor="#333" 
+            contentStyle={styles.actionBtnContent}
+        >
+            Add Account
+        </Button>
       </View>
   );
 
   const renderIOUs = () => {
       if (iouAccounts.length === 0) return null;
       return (
-          <View style={{ marginHorizontal: 12, marginBottom: 12 }} key="IOUS">
-            <Text variant="labelSmall" style={{ color: '#888', marginBottom: 4, marginLeft: 4, textTransform: 'uppercase' }}>Active IOUs</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          <View style={{ marginBottom: 16 }} key="IOUS">
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
                 {iouAccounts.map(iou => {
                     const theyOweYou = iou.balance > 0;
                     return (
-                        <Card key={iou.id} style={{ backgroundColor: '#fff', borderRadius: 8, minWidth: 120 }}>
-                            <View style={{ padding: 10, paddingVertical: 8, flexDirection: 'row', alignItems: 'center' }}>
-                                <MaterialCommunityIcons name={theyOweYou ? "arrow-bottom-left" : "arrow-top-right"} size={16} color={theyOweYou ? "#34c759" : "#ff3b30"} style={{ marginRight: 6 }} />
-                                <View>
-                                    <Text variant="bodySmall" style={{ color: '#555', fontWeight: '500' }} numberOfLines={1}>{iou.name}</Text>
-                                    <Text variant="labelMedium" style={{ color: theyOweYou ? '#34c759' : '#ff3b30', fontWeight: 'bold' }}>
-                                        {theyOweYou ? '+' : ''}₹{iou.balance.toFixed(0)}
-                                    </Text>
-                                </View>
-                            </View>
-                        </Card>
+                        <View key={iou.id} style={styles.iouPill}>
+                            <MaterialCommunityIcons name={theyOweYou ? "arrow-bottom-left" : "arrow-top-right"} size={16} color={theyOweYou ? "#34c759" : "#ff3b30"} />
+                            <Text style={styles.iouPillText} numberOfLines={1}>{iou.name}</Text>
+                            <Text style={[styles.iouPillAmount, { color: theyOweYou ? '#34c759' : '#ff3b30' }]}>
+                                {theyOweYou ? '+' : ''}₹{iou.balance.toFixed(0)}
+                            </Text>
+                        </View>
                     );
                 })}
             </ScrollView>
@@ -352,181 +421,75 @@ export default function DashboardScreen({ navigation }: any) {
       );
   };
 
-  const renderActions = () => (
-      <View style={styles.actionButtonsRow} key="ACTIONS">
-        <Button mode="outlined" compact icon="swap-horizontal" onPress={() => navigation.navigate('AddTransfer')} style={styles.actionBtn}>Transfer</Button>
-        <Button mode="text" compact icon="plus" onPress={() => navigation.navigate('AddAccount')} style={styles.actionBtn}>Add Account</Button>
-      </View>
-  );
-
-  const renderChart = () => {
-      if (accounts.length === 0) return null;
-      const isCurrentMonth = selectedMonthDate.getMonth() === new Date().getMonth() && selectedMonthDate.getFullYear() === new Date().getFullYear();
-      
-      return (
-          <View key="CHART">
-            {/* FILTERS */}
-            <View style={styles.filterContainer}>
-              <SegmentedButtons
-                value={accountFilter}
-                onValueChange={(val) => setAccountFilter(val as AccountFilter)}
-                buttons={[ { value: "ALL", icon: "wallet-outline" }, { value: "BANK", icon: "bank" }, { value: "CASH", icon: "cash-multiple" } ]}
-                style={styles.segment} density="small"
-              />
-              <SegmentedButtons
-                  value={timeFilter}
-                  onValueChange={(val) => setTimeFilter(val)}
-                  buttons={[ { value: 'DAY', label: 'Today' }, { value: 'WEEK', label: 'Week' }, { value: 'MONTH', label: 'Month' }, { value: 'CUSTOM', label: 'Custom' } ]}
-                  style={ styles.segment } density="small"
-              />
-            </View>
-
-            {/* MONTH / CUSTOM DATE SELECTORS */}
-            {timeFilter === 'MONTH' && (
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
-                    <IconButton icon="chevron-left" size={26} iconColor="#6200ee" onPress={() => shiftMonth(-1)} />
-                    <Text variant="titleMedium" style={{ minWidth: 140, textAlign: 'center', fontWeight: 'bold', color: '#333' }}>
-                        {monthNames[selectedMonthDate.getMonth()]} {selectedMonthDate.getFullYear()}
-                    </Text>
-                    <IconButton icon="chevron-right" size={26} iconColor={isCurrentMonth ? "#ccc" : "#6200ee"} disabled={isCurrentMonth} onPress={() => shiftMonth(1)} />
-                </View>
-            )}
-
-            {timeFilter === 'CUSTOM' && (
-              <View style={styles.customDateRow}>
-                <Button mode="outlined" compact onPress={() => setShowStartPicker(true)} style={{flex: 1}}>{formatDate(customStart.toISOString())}</Button>
-                <Text style={{alignSelf: 'center', marginHorizontal: 8, fontSize: 12}}>to</Text>
-                <Button mode="outlined" compact onPress={() => setShowEndPicker(true)} style={{flex: 1}}>{formatDate(customEnd.toISOString())}</Button>
-              </View>
-            )}
-
-            {/* CHART CARD */}
-            <Card style={styles.chartCard}>
-              <View style={styles.tightChartContent}>
-                {categoryChartData.length > 0 ? (
-                  <View style={styles.chartRow}>
-                    <View style={styles.chartLeft}>
-                        <PieChart data={categoryChartData} donut radius={55} innerRadius={35} showText={false} 
-                        centerLabelComponent={() => {
-                        const total = categoryChartData.reduce((sum, item) => sum + item.value, 0);
-                            return (
-                                <View style={{justifyContent: 'center', alignItems: 'center'}}>
-                                    <Text style={{fontSize: 10, color: '#999'}}>Total</Text>
-                                    <Text style={{fontSize: 12, fontWeight: 'bold', color: '#333'}}>₹{total >= 1000 ? (total/1000).toFixed(1) + 'k' : total.toFixed(0)}</Text>
-                                </View>
-                            );
-                        }}
-                        />
-                    </View>
-                    <View style={styles.legendRight}>
-                        {categoryChartData.map((item, index) => (
-                            <View key={index} style={styles.legendRow}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                                    <View style={[styles.legendColorBox, { backgroundColor: item.color }]} />
-                                    <MaterialCommunityIcons name={item.icon as any} size={14} color="#666" style={{ marginHorizontal: 4 }} />
-                                    <Text variant="bodySmall" numberOfLines={1} style={{ flexShrink: 1 }}>{item.text}</Text>
-                                </View>
-                                <Text variant="labelMedium" style={{ fontWeight: 'bold' }}>₹{item.value.toFixed(0)}</Text>
-                            </View>
-                        ))}
-                    </View>
-                  </View>
-                ) : (
-                  <Text variant="bodySmall" style={styles.noDataText}>No expenses to chart in this period.</Text>
-                )}
-
-                <Divider style={{ marginVertical: 12, backgroundColor: '#f0f0f0' }} />
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', paddingHorizontal: 4 }}>
-                    <View style={{ width: '48%', marginBottom: 12 }}>
-                        <Text variant="labelSmall" style={{ color: '#888', textTransform: 'uppercase' }}>Period Income</Text>
-                        <Text variant="titleMedium" style={{ color: '#34c759', fontWeight: 'bold' }}>+₹{periodIncome.toFixed(0)}</Text>
-                    </View>
-                    <View style={{ width: '48%', marginBottom: 12 }}>
-                        <Text variant="labelSmall" style={{ color: '#888', textTransform: 'uppercase' }}>Period Expense</Text>
-                        <Text variant="titleMedium" style={{ color: '#ff3b30', fontWeight: 'bold' }}>-₹{periodExpense.toFixed(0)}</Text>
-                    </View>
-                    <View style={{ width: '48%' }}>
-                        <Text variant="labelSmall" style={{ color: '#888', textTransform: 'uppercase' }}>Credit Used</Text>
-                        <Text variant="titleMedium" style={{ color: '#6200ee', fontWeight: 'bold' }}>₹{Math.abs(creditBalance).toFixed(0)}</Text>
-                    </View>
-                    <View style={{ width: '48%' }}>
-                        <Text variant="labelSmall" style={{ color: '#888', textTransform: 'uppercase' }}>Net IOU</Text>
-                        <Text variant="titleMedium" style={{ color: (totalTheyOwe - totalYouOwe) >= 0 ? '#34c759' : '#ff3b30', fontWeight: 'bold' }}>
-                            {(totalTheyOwe - totalYouOwe) >= 0 ? '+' : ''}₹{(totalTheyOwe - totalYouOwe).toFixed(0)}
-                        </Text>
-                    </View>
-                </View>
-              </View>
-            </Card>
-          </View>
-      );
-  };
-
   const renderLedger = () => {
       if (accounts.length === 0) return null;
       return (
-          <Card style={styles.listCard} key="LEDGER">
-              {filteredTransactions.length === 0 ? (
-                <View style={styles.tightCardContent}>
-                    <Text variant="bodySmall" style={styles.noDataText}>No transactions match filters.</Text>
-                </View>
-              ) : (
-                filteredTransactions.map((t, index) => {
-                  let catName = 'Uncategorized';
-                  let iconName = 'help-circle-outline';
-                  let iconColor = '#999999';
-                  let bgColor = '#f0f0f0';
+          <View style={{ marginHorizontal: 12, marginBottom: 16 }} key="LEDGER">
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, paddingHorizontal: 4 }}>
+                  <Text variant="labelSmall" style={styles.sectionTitleNoPad}>Recent Transactions</Text>
+                  <TouchableOpacity onPress={() => setIsFilterModalVisible(true)} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#f0f0f0', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
+                      <MaterialCommunityIcons name="filter-variant" size={14} color="#333" />
+                      <Text style={{ fontSize: 11, color: '#333', fontWeight: 'bold', marginLeft: 4 }}>Filters</Text>
+                  </TouchableOpacity>
+              </View>
 
-                  if (t.type === 'TRANSFER') {
-                      catName = 'Transfer';
-                      iconName = 'swap-horizontal';
-                      iconColor = '#6200ee';
-                      bgColor = '#e0d4fc';
-                  } else if (t.category_id) {
-                      const cat = categories.find(c => c.id === t.category_id);
-                      if (cat) {
-                          catName = cat.name;
-                          iconName = cat.icon || 'folder';
-                          iconColor = cat.color || '#6200ee';
-                          bgColor = cat.color ? cat.color + '20' : '#f0f0f0'; 
-                      }
-                  }
-
-                  return (
-                    <View key={t.id}>
-                      <List.Item
-                        title={t.title}
-                        onPress={() => { setSelectedTxDetails(t); setAnimatingTx(t); setIsTxDialogVisible(true); }}
-                        titleStyle={{ fontSize: 14, fontWeight: '600', color: '#333' }}
-                        description={`${formatDate(t.date)} • ${catName}`}
-                        descriptionStyle={{ fontSize: 11, color: '#888' }}
-                        style={{ paddingVertical: 6, paddingHorizontal: 12 }}
-                        left={() => (
-                          <View style={[styles.transactionIconBox, { backgroundColor: bgColor }]}>
-                              <MaterialCommunityIcons name={iconName as any} size={18} color={iconColor} />
-                          </View>
-                        )}
-                        right={() => (
-                          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                            <Text style={[styles.transactionAmount, { color: t.type === 'EXPENSE' ? '#ff3b30' : '#34c759' }]}>
-                                {t.type === 'EXPENSE' ? '-' : '+'}₹{t.amount.toFixed(0)}
-                            </Text>
-                            <IconButton icon="pencil-outline" iconColor="#aaa" size={16} style={styles.denseIcon} 
-                              onPress={() => {
-                                  if (t.type === 'TRANSFER') navigation.navigate('AddTransfer', { transferToEdit: t });
-                                  else navigation.navigate('AddTransaction', { transactionToEdit: t });
-                              }} 
-                            />                            
-                            <IconButton icon="trash-can-outline" iconColor="#ff3b30" size={16} style={styles.denseIcon} onPress={() => handleDeleteTransaction(t.id)} />
-                        </View>
-                        )}
-                      />
-                      {index < filteredTransactions.length - 1 && <Divider />}
+              <Card style={styles.ledgerCard}>
+                  {filteredTransactions.length === 0 ? (
+                    <View style={{ padding: 16, alignItems: 'center' }}>
+                        <MaterialCommunityIcons name="receipt" size={24} color="#ddd" style={{ marginBottom: 4 }} />
+                        <Text variant="labelMedium" style={styles.noDataText}>No transactions available.</Text>
                     </View>
-                  );
-                })
-              )}
-          </Card>
+                  ) : (
+                    filteredTransactions.map((t, index) => {
+                      let catName = 'Uncategorized';
+                      let iconName = 'help-circle-outline';
+                      let iconColor = '#999999';
+                      let bgColor = '#f8f8f8';
+
+                      if (t.type === 'TRANSFER') {
+                          catName = 'Transfer';
+                          iconName = 'swap-horizontal';
+                          iconColor = '#6200ee';
+                          bgColor = '#f0e6ff';
+                      } else if (t.category_id) {
+                          const cat = categories.find(c => c.id === t.category_id);
+                          if (cat) {
+                              catName = cat.name;
+                              iconName = cat.icon || 'folder';
+                              iconColor = cat.color || '#6200ee';
+                              bgColor = cat.color ? cat.color + '15' : '#f8f8f8'; 
+                          }
+                      }
+
+                      return (
+                        <View key={t.id}>
+                          <List.Item
+                            title={t.title}
+                            onPress={() => { setSelectedTxDetails(t); setAnimatingTx(t); setIsTxDialogVisible(true); }}
+                            titleStyle={styles.txTitle}
+                            description={`${formatDate(t.date)} • ${catName}`}
+                            descriptionStyle={styles.txDesc}
+                            style={styles.txItem}
+                            left={() => (
+                              <View style={[styles.transactionIconBox, { backgroundColor: bgColor }]}>
+                                  <MaterialCommunityIcons name={iconName as any} size={18} color={iconColor} />
+                              </View>
+                            )}
+                            right={() => (
+                              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                <Text style={[styles.transactionAmount, { color: t.type === 'EXPENSE' ? '#333' : '#34c759' }]}>
+                                    {t.type === 'EXPENSE' ? '-' : '+'}₹{t.amount.toFixed(0)}
+                                </Text>
+                            </View>
+                            )}
+                          />
+                          {index < filteredTransactions.length - 1 && <Divider style={{ marginLeft: 56, backgroundColor: '#f0f0f0' }} />}
+                        </View>
+                      );
+                    })
+                  )}
+              </Card>
+          </View>
       );
   };
 
@@ -537,14 +500,25 @@ export default function DashboardScreen({ navigation }: any) {
         refreshControl={ <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#6200ee']} /> }
       >
         
+        <View style={styles.subHeaderArea}>
+            <Text style={styles.subHeaderText}>Your Summary</Text>
+            <TouchableOpacity 
+                activeOpacity={0.7} 
+                style={styles.editLayoutBtnSmall}
+                onPress={() => setIsEditingLayout(true)}
+            >
+                <MaterialCommunityIcons name="tune-variant" size={14} color="#6200ee" />
+                <Text style={styles.editLayoutText}>Edit Layout</Text>
+            </TouchableOpacity>
+        </View>
+
         {/* DYNAMIC LAYOUT ENGINE */}
         {layout.filter(w => w.visible).map(widget => {
             switch(widget.id) {
                 case 'PENDING': return renderPending();
                 case 'BALANCES': return renderBalances();
-                case 'IOUS': return renderIOUs();
                 case 'ACTIONS': return renderActions();
-                case 'CHART': return renderChart();
+                case 'IOUS': return renderIOUs();
                 case 'LEDGER': return renderLedger();
                 default: return null;
             }
@@ -552,43 +526,32 @@ export default function DashboardScreen({ navigation }: any) {
 
         {accounts.length === 0 && (
           <Card style={styles.emptyCard}>
-            <View style={styles.tightCardContent}>
-              <Text variant="bodyMedium" style={styles.emptyText}>No accounts found. Add one to get started!</Text>
-              <Button mode="contained" compact onPress={() => navigation.navigate('AddAccount')} style={styles.testBtn}>Add First Account</Button>
+            <View style={{ padding: 16, alignItems: 'center' }}>
+              <MaterialCommunityIcons name="wallet-plus" size={32} color="#ddd" style={{ marginBottom: 8 }} />
+              <Text variant="labelLarge" style={{ fontWeight: 'bold', color: '#333', marginBottom: 4 }}>No Accounts Yet</Text>
+              <Text variant="bodySmall" style={{ textAlign: "center", color: "#666", marginBottom: 12 }}>Add your first account to start tracking.</Text>
+              <Button mode="contained" buttonColor="#333" compact onPress={() => navigation.navigate('AddAccount')}>Add Account</Button>
             </View>
           </Card>
         )}
-
-        {/* EDIT LAYOUT TRIGGER */}
-        <Button 
-            mode="text" 
-            icon="tune-variant" 
-            textColor="#888" 
-            style={styles.editLayoutBtn} 
-            onPress={() => setIsEditingLayout(true)}
-        >
-            Customize Dashboard
-        </Button>
 
         <View style={styles.bottomPadding} />
       </ScrollView>
       
       <FAB icon="plus" color="#ffffff" style={styles.fab} onPress={() => navigation.navigate("AddTransaction")} />    
       
-      <Portal>
-        {/* --- EDIT LAYOUT MODAL --- */}
-        <Modal 
-            visible={isEditingLayout} 
-            onDismiss={() => setIsEditingLayout(false)} 
-            contentContainerStyle={styles.editLayoutModal}
-        >
-            <GestureHandlerRootView style={{ flex: 1 }}>
+      {/* EDIT LAYOUT MODAL */}
+      <Modal visible={isEditingLayout} animationType="fade" transparent={true} onRequestClose={() => setIsEditingLayout(false)}>
+        <GestureHandlerRootView style={{ flex: 1 }}>
+            <Pressable style={styles.modalBackdrop} onPress={() => setIsEditingLayout(false)} />
+            <View style={styles.bottomSheetContainer}>
+                <View style={styles.modalHandleBar} />
                 <View style={styles.editLayoutHeader}>
-                    <Text variant="titleLarge" style={{ fontWeight: 'bold' }}>Customize Layout</Text>
-                    <Text variant="bodySmall" style={{ color: '#666', marginTop: 4 }}>Drag to reorder. Toggle to hide sections.</Text>
+                    <Text variant="titleMedium" style={{ fontWeight: 'bold' }}>Customize Layout</Text>
+                    <Text variant="labelSmall" style={{ color: '#666', marginTop: 2 }}>Drag to reorder. Toggle to hide sections.</Text>
                 </View>
                 
-                <View style={{ flex: 1, minHeight: 350 }}>
+                <View style={{ height: 320 }}>
                     <DraggableFlatList
                         data={layout}
                         onDragEnd={({ data }) => setLayout(data)}
@@ -596,11 +559,13 @@ export default function DashboardScreen({ navigation }: any) {
                         showsVerticalScrollIndicator={false}
                         renderItem={({ item, drag, isActive }) => (
                             <ScaleDecorator>
-                                <View style={[styles.editRow, isActive && { backgroundColor: '#f0f0f0', elevation: 2 }]}>
+                                <View style={[styles.editRow, isActive && { backgroundColor: '#f0f0f0', transform: [{ scale: 1.02 }] }]}>
                                     <TouchableOpacity onLongPress={drag} style={styles.dragHandle}>
-                                        <MaterialCommunityIcons name="drag-horizontal" size={24} color="#aaa" />
+                                        <MaterialCommunityIcons name="drag-horizontal" size={24} color="#ccc" />
                                     </TouchableOpacity>
-                                    <Text style={{ flex: 1, fontSize: 16, color: '#333' }}>{item.title}</Text>
+                                    <Text style={{ flex: 1, fontSize: 14, color: '#333', fontWeight: '500', marginRight: 8 }} numberOfLines={1}>
+                                        {item.title}
+                                    </Text>
                                     <Switch
                                         value={item.visible}
                                         color="#6200ee"
@@ -610,216 +575,261 @@ export default function DashboardScreen({ navigation }: any) {
                                         }}
                                     />
                                 </View>
-                                <Divider />
                             </ScaleDecorator>
                         )}
                     />
                 </View>
-
-                <Button mode="contained" buttonColor="#6200ee" style={{ marginTop: 16 }} onPress={() => setIsEditingLayout(false)}>
+                <Button mode="contained" buttonColor="#333" style={{ marginTop: 12, borderRadius: 8 }} onPress={() => setIsEditingLayout(false)}>
                     Done
                 </Button>
-            </GestureHandlerRootView>
-        </Modal>
+            </View>
+        </GestureHandlerRootView>
+      </Modal>
 
-        {showStartPicker && ( <DateTimePicker value={customStart} mode="date" display="default" onChange={(e, date) => { setShowStartPicker(false); if (date) setCustomStart(date); }} /> )}
-        {showEndPicker && ( <DateTimePicker value={customEnd} mode="date" display="default" onChange={(e, date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} /> )}
-
-        {/* BANK / CASH BREAKDOWN MODAL */}
-        <Modal visible={balanceBreakdownType !== null} onDismiss={() => setBalanceBreakdownType(null)} contentContainerStyle={styles.breakdownModal}>
+      {/* BANK / CASH BREAKDOWN MODAL */}
+      <Modal visible={balanceBreakdownType !== null} animationType="fade" transparent={true} onRequestClose={() => setBalanceBreakdownType(null)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setBalanceBreakdownType(null)} />
+        <View style={styles.centerModalContainer}>
             <Text variant="titleMedium" style={styles.modalTitle}>
                 {balanceBreakdownType === 'BANK' ? 'Bank Accounts' : 'Cash Accounts'}
             </Text>
             <ScrollView style={{ maxHeight: 300 }} showsVerticalScrollIndicator={false}>
               {accounts.filter((a) => a.type === balanceBreakdownType).map((acc) => (
-                  <View key={acc.id}>
+                  <View key={acc.id} style={{ paddingVertical: 2 }}>
                     <List.Item
                       title={acc.name}
-                      titleStyle={{ fontSize: 16, color: '#333' }}
-                      left={(props) => <List.Icon {...props} icon={balanceBreakdownType === 'BANK' ? 'bank-outline' : 'wallet-outline'} color={balanceBreakdownType === 'BANK' ? '#6200ee' : '#03dac6'} />}
+                      titleStyle={{ fontSize: 14, color: '#333', fontWeight: '500' }}
+                      left={() => <View style={styles.modalIconBg}><MaterialCommunityIcons name={balanceBreakdownType === 'BANK' ? 'bank' : 'cash-multiple'} size={20} color="#333" /></View>}
                       right={() => <Text style={{ fontWeight: 'bold', alignSelf: 'center', fontSize: 16 }}>₹{acc.balance.toFixed(0)}</Text>}
                     />
-                    <Divider />
                   </View>
                 ))}
-                {accounts.filter((a) => a.type === balanceBreakdownType).length === 0 && (
-                    <Text style={{ textAlign: 'center', color: '#999', marginTop: 20 }}>No accounts found.</Text>
-                )}
             </ScrollView>
-            <Button onPress={() => setBalanceBreakdownType(null)} textColor="#6200ee" style={{ marginTop: 8 }}>Close</Button>
-        </Modal>
+            <Button mode="contained" buttonColor="#f0f0f0" textColor="#333" onPress={() => setBalanceBreakdownType(null)} style={{ marginTop: 12, borderRadius: 8 }}>Close</Button>
+        </View>
+      </Modal>
 
-        {/* PREMIUM TRANSACTION DETAILS MODAL */}
-        <Modal 
-            visible={isTxDialogVisible} 
-            onDismiss={() => setIsTxDialogVisible(false)} 
-            contentContainerStyle={styles.txModal}
-        >
-            <View style={{ backgroundColor: modalData?.headerBgColor, padding: 24, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: 'rgba(0,0,0,0.05)' }}>
-                <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center', marginBottom: 12, borderWidth: 1, borderColor: '#eee' }}>
-                    <MaterialCommunityIcons name={modalData?.iconName as any} size={28} color={modalData?.primaryColor} />
+      {/* --- SMART FILTER MODAL WITH UNIFIED TIME NAVIGATOR --- */}
+      <Modal visible={isFilterModalVisible} animationType="slide" transparent={true} onRequestClose={() => setIsFilterModalVisible(false)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setIsFilterModalVisible(false)} />
+        <View style={styles.bottomSheetContainer}>
+            <View style={styles.modalHandleBar} />
+            <Text variant="titleMedium" style={{ fontWeight: 'bold', marginBottom: 16 }}>Transaction Filters</Text>
+            
+            <Text variant="labelMedium" style={{ color: '#888', marginBottom: 8 }}>ACCOUNT TYPE</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 20 }}>
+                {['ALL', 'BANK', 'CASH'].map((type) => (
+                    <Chip key={type} selected={accountFilter === type} onPress={() => setAccountFilter(type as AccountFilter)}
+                        style={[styles.filterChip, accountFilter === type && { backgroundColor: '#6200ee' }]}
+                        textStyle={[styles.filterChipText, accountFilter === type && { color: '#fff' }]}>
+                        {type.charAt(0) + type.slice(1).toLowerCase()}
+                    </Chip>
+                ))}
+            </View>
+
+            <Text variant="labelMedium" style={{ color: '#888', marginBottom: 8 }}>TIME PERIOD</Text>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 20 }}>
+                {['DAY', 'WEEK', 'MONTH', 'CUSTOM'].map((type) => (
+                    <Chip key={type} selected={timeFilter === type} onPress={() => setTimeFilter(type as TimeFilter)}
+                        style={[styles.filterChip, timeFilter === type && { backgroundColor: '#6200ee' }]}
+                        textStyle={[styles.filterChipText, timeFilter === type && { color: '#fff' }]}>
+                        {type.charAt(0) + type.slice(1).toLowerCase()}
+                    </Chip>
+                ))}
+            </View>
+
+            {['DAY', 'WEEK', 'MONTH'].includes(timeFilter) && (
+                <View style={styles.dateControlRow}>
+                    <IconButton 
+                        icon="chevron-left" 
+                        size={20} 
+                        iconColor={isPrevDisabled ? "#ccc" : "#333"}
+                        disabled={isPrevDisabled}
+                        onPress={() => shiftPeriod(-1)} 
+                        style={{ margin: 0 }}
+                    />
+                    <Text variant="labelLarge" style={{ fontWeight: 'bold', width: 150, textAlign: 'center', color: '#333' }} numberOfLines={1} adjustsFontSizeToFit>
+                        {getPeriodLabel()}
+                    </Text>
+                    <IconButton 
+                        icon="chevron-right" 
+                        size={20} 
+                        iconColor={isNextDisabled ? "#ccc" : "#333"}
+                        disabled={isNextDisabled}
+                        onPress={() => shiftPeriod(1)} 
+                        style={{ margin: 0 }}
+                    />
                 </View>
-                <Text variant="titleMedium" style={{ color: '#555', marginBottom: 4, textAlign: 'center' }}>
+            )}
+
+            {timeFilter === 'CUSTOM' && (
+              <View style={styles.customDateRow}>
+                <Button mode="outlined" compact onPress={() => setShowStartPicker(true)} textColor="#333" style={{ flex: 1, borderColor: '#ccc' }}>{formatDate(customStart.toISOString())}</Button>
+                <Text style={{alignSelf: 'center', marginHorizontal: 8, color: '#888'}}>to</Text>
+                <Button mode="outlined" compact onPress={() => setShowEndPicker(true)} textColor="#333" style={{ flex: 1, borderColor: '#ccc' }}>{formatDate(customEnd.toISOString())}</Button>
+              </View>
+            )}
+
+            <Button mode="contained" buttonColor="#333" style={{ marginTop: 12, borderRadius: 8 }} onPress={() => setIsFilterModalVisible(false)}>
+                Apply Filters
+            </Button>
+        </View>
+      </Modal>
+
+      {/* TRANSACTION DETAILS MODAL */}
+      <Modal visible={isTxDialogVisible} animationType="fade" transparent={true} onRequestClose={() => setIsTxDialogVisible(false)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setIsTxDialogVisible(false)} />
+        <View style={styles.centerModalContainer}>
+            <View style={{ backgroundColor: modalData?.headerBgColor, padding: 24, alignItems: 'center', borderTopLeftRadius: 20, borderTopRightRadius: 20, marginHorizontal: -20, marginTop: -20, marginBottom: 16 }}>
+                <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center', marginBottom: 12, borderWidth: 1, borderColor: '#eee' }}>
+                    <MaterialCommunityIcons name={modalData?.iconName as any} size={24} color={modalData?.primaryColor} />
+                </View>
+                <Text variant="titleSmall" style={{ color: '#555', marginBottom: 4, textAlign: 'center' }}>
                     {animatingTx?.title}
                 </Text>
-                <Text variant="displaySmall" style={{ color: modalData?.primaryColor, fontWeight: '900' }}>
+                <Text variant="headlineMedium" style={{ color: modalData?.primaryColor, fontWeight: '900' }}>
                     {animatingTx?.type === 'EXPENSE' ? '-' : animatingTx?.type === 'INCOME' ? '+' : ''}₹{animatingTx?.amount?.toFixed(2) || '0.00'}
                 </Text>
             </View>
 
-            <View style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16 }}>
-                <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 350 }}>
-                    <View style={{ backgroundColor: '#fff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#eee', gap: 12 }}>
-                        
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <Text variant="labelMedium" style={{ color: '#888' }}>Date & Time</Text>
-                            <Text variant="bodyMedium" style={{ fontWeight: '600', color: '#333' }}>
-                                {animatingTx ? formatDate(animatingTx.date) : ''}
-                            </Text>
-                        </View>
-                        <Divider />
-                        
-                        {animatingTx?.type !== 'TRANSFER' && (
-                            <>
-                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                                    <Text variant="labelMedium" style={{ color: '#888' }}>Category</Text>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: modalData?.headerBgColor, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
-                                        <MaterialCommunityIcons name={modalData?.iconName as any} size={14} color={modalData?.primaryColor} style={{ marginRight: 4 }} />
-                                        <Text variant="bodySmall" style={{ fontWeight: 'bold', color: modalData?.primaryColor }}>
-                                            {modalData?.activeCategoryName}
-                                        </Text>
-                                    </View>
-                                </View>
-                                <Divider />
-                            </>
-                        )}
-
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <Text variant="labelMedium" style={{ color: '#888' }}>
-                                {animatingTx?.type === 'TRANSFER' ? 'From' : 'Account'}
-                            </Text>
-                            <Text variant="bodyMedium" style={{ fontWeight: '600', color: '#333' }}>
-                                {modalData?.fromAccount}
-                            </Text>
-                        </View>
-                        
-                        {animatingTx?.type === 'TRANSFER' && animatingTx?.to_account_id && (
-                            <>
-                                <Divider />
-                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                                    <Text variant="labelMedium" style={{ color: '#888' }}>To</Text>
-                                    <Text variant="bodyMedium" style={{ fontWeight: '600', color: '#333' }}>
-                                        {modalData?.toAccount}
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 300 }}>
+                <View style={{ gap: 12 }}>
+                    <View style={styles.txDetailRow}>
+                        <Text variant="labelSmall" style={styles.txDetailLabel}>Date & Time</Text>
+                        <Text variant="bodySmall" style={styles.txDetailValue}>{animatingTx ? formatDate(animatingTx.date) : ''}</Text>
+                    </View>
+                    <Divider />
+                    
+                    {animatingTx?.type !== 'TRANSFER' && (
+                        <>
+                            <View style={styles.txDetailRow}>
+                                <Text variant="labelSmall" style={styles.txDetailLabel}>Category</Text>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: modalData?.headerBgColor, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 }}>
+                                    <Text variant="labelSmall" style={{ fontWeight: 'bold', color: modalData?.primaryColor }}>
+                                        {modalData?.activeCategoryName}
                                     </Text>
                                 </View>
-                            </>
-                        )}
-                        
-                        {animatingTx?.notes && (
-                            <>
-                                <Divider />
-                                <View>
-                                    <Text variant="labelMedium" style={{ color: '#888', marginBottom: 4 }}>Notes</Text>
-                                    <Text variant="bodyMedium" style={{ color: '#555', fontStyle: 'italic' }}>"{animatingTx.notes}"</Text>
-                                </View>
-                            </>
-                        )}
-                    </View>
-
-                    {animatingTx?.image_uri && (
-                        <View style={{ marginTop: 20, backgroundColor: '#fff', padding: 12, paddingBottom: 30, borderRadius: 8, borderWidth: 1, borderColor: '#eee' }}>
-                            <Image source={{ uri: animatingTx.image_uri }} style={{ width: '100%', height: 200, backgroundColor: '#000' }} resizeMode="cover" />
-                            <Text variant="labelSmall" style={{ color: '#999', textAlign: 'center', marginTop: 12, fontFamily: 'monospace' }}>ATTACHED RECEIPT</Text>
-                        </View>
+                            </View>
+                            <Divider />
+                        </>
                     )}
-                </ScrollView>
-            </View>
 
-            <View style={{ flexDirection: 'row', padding: 16, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#f0f0f0' }}>
-                <Button mode="outlined" style={{ flex: 1, marginRight: 8, borderColor: '#ccc' }} textColor="#555" onPress={() => setIsTxDialogVisible(false)}>
-                    Close
-                </Button>
-                <Button mode="contained" style={{ flex: 1, marginLeft: 8 }} buttonColor="#6200ee" icon="pencil" onPress={() => {
+                    <View style={styles.txDetailRow}>
+                        <Text variant="labelSmall" style={styles.txDetailLabel}>
+                            {animatingTx?.type === 'TRANSFER' ? 'From' : 'Account'}
+                        </Text>
+                        <Text variant="bodySmall" style={styles.txDetailValue}>{modalData?.fromAccount}</Text>
+                    </View>
+                    
+                    {animatingTx?.type === 'TRANSFER' && animatingTx?.to_account_id && (
+                        <>
+                            <Divider />
+                            <View style={styles.txDetailRow}>
+                                <Text variant="labelSmall" style={styles.txDetailLabel}>To</Text>
+                                <Text variant="bodySmall" style={styles.txDetailValue}>{modalData?.toAccount}</Text>
+                            </View>
+                        </>
+                    )}
+                </View>
+
+                {animatingTx?.image_uri && (
+                    <View style={{ marginTop: 16, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: '#eee' }}>
+                        <Image source={{ uri: animatingTx.image_uri }} style={{ width: '100%', height: 160, backgroundColor: '#f0f0f0' }} resizeMode="cover" />
+                    </View>
+                )}
+            </ScrollView>
+
+            <View style={{ flexDirection: 'row', marginTop: 16 }}>
+                <IconButton icon="trash-can-outline" iconColor="#ff3b30" size={20} style={{ backgroundColor: '#ffebee', borderRadius: 8, margin: 0, marginRight: 12 }} onPress={() => handleDeleteTransaction(animatingTx!.id)} />
+                <Button mode="contained" buttonColor="#333" compact style={{ flex: 1, borderRadius: 8 }} onPress={() => {
                         setIsTxDialogVisible(false);
                         setTimeout(() => {
-                            if (animatingTx?.type === 'TRANSFER') {
-                                navigation.navigate('AddTransfer', { transferToEdit: animatingTx });
-                            } else {
-                                navigation.navigate('AddTransaction', { transactionToEdit: animatingTx });
-                            }
-                        }, 150); 
+                            if (animatingTx?.type === 'TRANSFER') navigation.navigate('AddTransfer', { transferToEdit: animatingTx });
+                            else navigation.navigate('AddTransaction', { transactionToEdit: animatingTx });
+                        }, 10); 
                     }}>
-                    Edit
+                    Edit Transaction
                 </Button>
             </View>
-        </Modal>
-      </Portal>
+        </View>
+      </Modal>
+
+      {showStartPicker && ( <DateTimePicker value={customStart} mode="date" display="default" onChange={(e, date) => { setShowStartPicker(false); if (date) setCustomStart(date); }} /> )}
+      {showEndPicker && ( <DateTimePicker value={customEnd} mode="date" display="default" onChange={(e, date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} /> )}
+      
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f5f5f5" },
+  container: { flex: 1, backgroundColor: "#f8f9fa" },
+
+  subHeaderArea: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 },
+  subHeaderText: { color: '#888', fontWeight: 'bold', fontSize: 12, textTransform: 'uppercase', letterSpacing: 1 },
+  editLayoutBtnSmall: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f0e6ff', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12 },
+  editLayoutText: { marginLeft: 4, color: '#6200ee', fontWeight: 'bold', fontSize: 12 },
+
+  sectionTitleNoPad: { marginBottom: 0, color: '#888', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: 0.5 },
   
-  inboxCard: { marginHorizontal: 12, marginTop: 12, padding: 12, backgroundColor: '#fff3f2', borderWidth: 1, borderColor: '#ffcdc9' },
-  inboxHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  inboxCard: { marginHorizontal: 12, marginBottom: 16, backgroundColor: '#fff', borderRadius: 12, elevation: 1, padding: 12, borderWidth: 1, borderColor: '#ffebee' },
+  inboxHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
   inboxTitle: { color: '#ff3b30', fontWeight: 'bold' },
   pendingItemRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  pendingItemTitle: { fontSize: 16, fontWeight: '600', color: '#333' },
-  pendingItemDesc: { fontSize: 12, color: '#666' },
-  pendingItemAmount: { fontSize: 18, fontWeight: 'bold' },
-  pendingActionRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 12 },
+  pendingItemTitle: { fontSize: 14, fontWeight: '700', color: '#333' },
+  pendingItemDesc: { fontSize: 12, color: '#888', marginTop: 2 },
+  pendingItemAmount: { fontSize: 16, fontWeight: '900' },
+  pendingActionRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
 
-  tightCardContent: { padding: 10 },
-  tightChartContent: { padding: 12 },
+  balanceRow: { flexDirection: "row", paddingHorizontal: 12, marginBottom: 16, gap: 10 },
+  balanceCardWrapper: { flex: 1 },
+  balanceCardInner: { borderRadius: 16, padding: 16, minHeight: 80, justifyContent: 'space-between', elevation: 1 },
+  balanceHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  balanceLabel: { color: "rgba(255,255,255,0.7)", fontWeight: 'bold', letterSpacing: 0.5 },
+  balanceAmount: { color: "#fff", fontWeight: "900", marginTop: 4 },
+  balanceLabelDark: { color: "#888", fontWeight: 'bold', letterSpacing: 0.5 },
+  balanceAmountDark: { color: "#111", fontWeight: "900", marginTop: 4 },
+  
+  actionButtonsRow: { flexDirection: 'row', paddingHorizontal: 12, marginBottom: 16, gap: 10 },
+  actionBtnLine: { flex: 1, borderRadius: 12, borderColor: '#e0e0e0', backgroundColor: '#fff' },
+  actionBtnContent: { height: 38 },
 
-  balanceRow: { flexDirection: "row", padding: 12, paddingBottom: 8, gap: 8, marginTop: 4 },
-  balanceCard: { flex: 1 },
-  balanceCardInner: { flexDirection: 'row', alignItems: 'center', padding: 10, paddingVertical: 12 },
-  balanceIconContainer: { flex: 0.3, alignItems: 'center', justifyContent: 'center' },
-  balanceTextContainer: { flex: 0.7, paddingLeft: 8 },
-  
-  balanceLabel: { color: "#e0e0e0", marginBottom: 0 },
-  balanceAmount: { color: "#ffffff", fontWeight: "bold" },
-  balanceLabelDark: { color: "#333", marginBottom: 0 },
-  balanceAmountDark: { color: "#000", fontWeight: "bold" },
-  
-  actionButtonsRow: { flexDirection: 'row', paddingHorizontal: 12, marginBottom: 12, gap: 8 },
-  actionBtn: { flex: 1 },
+  iouPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderColor: '#eee' },
+  iouPillText: { marginLeft: 6, fontSize: 13, fontWeight: '600', color: '#333' },
+  iouPillAmount: { marginLeft: 6, fontSize: 13, fontWeight: '900' },
 
-  emptyCard: { marginHorizontal: 12, marginTop: 4 },
-  emptyText: { textAlign: "center", marginBottom: 12, color: "#666" },
-  testBtn: { alignSelf: "center" },
+  emptyCard: { marginHorizontal: 12, marginTop: 12, borderRadius: 16, backgroundColor: '#fff', elevation: 1 },
   
-  filterContainer: { paddingHorizontal: 12, marginBottom: 10, gap: 6 },
-  segment: { flex: 1 },
-  customDateRow: { flexDirection: 'row', paddingHorizontal: 12, marginBottom: 10, justifyContent: 'center' },
+  noDataText: { color: "#999", textAlign: 'center' },
   
-  chartCard: { marginHorizontal: 12, marginBottom: 12, backgroundColor: "#fff" },
-  chartRow: { flexDirection: 'row', alignItems: 'center' },
-  chartLeft: { flex: 0.45, alignItems: 'center', justifyContent: 'center' },
+  ledgerCard: { backgroundColor: "#fff", borderRadius: 16, elevation: 1, paddingVertical: 4 },
+  txItem: { paddingVertical: 6, paddingHorizontal: 12 },
+  txTitle: { fontSize: 14, fontWeight: '700', color: '#333', marginBottom: 2 },
+  txDesc: { fontSize: 11, color: '#888' },
+  transactionIconBox: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginRight: 10, alignSelf: 'center' },
+  transactionAmount: { alignSelf: "center", fontWeight: "900", fontSize: 14 },
   
-  legendRight: { flex: 0.55, paddingLeft: 8 },
-  legendRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#f0f0f0' },
-  legendColorBox: { width: 10, height: 10, borderRadius: 5 },
-  
-  noDataText: { color: "#999", fontStyle: "italic", textAlign: 'center', marginVertical: 10 },
-  
-  listCard: { marginHorizontal: 12, marginBottom: 12, backgroundColor: "#fff", overflow: 'hidden' },
-  transactionIconBox: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', marginRight: 10, alignSelf: 'center' },
-  transactionAmount: { alignSelf: "center", fontWeight: "bold", fontSize: 13, marginRight: 2 },
-  denseIcon: { margin: 0 }, 
-  
-  editLayoutBtn: { marginHorizontal: 16, marginVertical: 20 },
-  bottomPadding: { height: 70 },
-  fab: {color: "#fff", position: "absolute", margin: 16, right: 0, bottom: 0, backgroundColor: "#6200ee" },
+  bottomPadding: { height: 90 },
+  fab: { position: "absolute", margin: 16, right: 0, bottom: 0, backgroundColor: "#111", borderRadius: 12 },
 
-  editLayoutModal: { backgroundColor: '#fff', margin: 20, padding: 20, borderRadius: 24 },
+  // --- NATIVE MODAL STYLES ---
+  modalBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)' },
+  centerModalContainer: { margin: 24, padding: 20, backgroundColor: '#fff', borderRadius: 20, elevation: 5, marginTop: 'auto', marginBottom: 'auto' },
+  bottomSheetContainer: { marginTop: 'auto', backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, elevation: 5 },
+  modalHandleBar: { width: 40, height: 4, backgroundColor: '#ddd', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
+  
   editLayoutHeader: { marginBottom: 16, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
-  editRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, backgroundColor: '#fff', borderRadius: 8 },
-  dragHandle: { paddingRight: 16, paddingLeft: 4, justifyContent: 'center' },
+  editRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 8, marginBottom: 4 },
+  dragHandle: { paddingRight: 12, paddingVertical: 4, justifyContent: 'center' },
 
-  breakdownModal: { backgroundColor: '#fff', margin: 20, padding: 24, borderRadius: 24 },
-  modalTitle: { color: '#333', fontWeight: 'bold', marginBottom: 16 },
-  txModal: { backgroundColor: '#f8f9fa', borderRadius: 24, marginHorizontal: 20, overflow: 'hidden' },
+  modalTitle: { color: '#111', fontWeight: '900', marginBottom: 16, textAlign: 'center' },
+  modalIconBg: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#f0f0f0', alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
+  
+  filterChip: { backgroundColor: '#f0f0f0', borderRadius: 8 },
+  filterChipText: { color: '#555', fontSize: 12, fontWeight: 'bold' },
+  dateControlRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 20, backgroundColor: '#f9f9f9', borderRadius: 12, alignSelf: 'center', paddingHorizontal: 8 },
+  customDateRow: { flexDirection: 'row', marginBottom: 20, justifyContent: 'center' },
+
+  txDetailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  txDetailLabel: { color: '#888', fontWeight: '500' },
+  txDetailValue: { fontWeight: '700', color: '#111' }
 });

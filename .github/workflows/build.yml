@@ -24,7 +24,7 @@ jobs:
         uses: jlumbroso/free-disk-space@main
         with:
           tool-cache: false
-          android: false # CRITICAL: Must be false to keep Android SDK for EAS
+          android: false
           dotnet: true
           haskell: true
           large-packages: true
