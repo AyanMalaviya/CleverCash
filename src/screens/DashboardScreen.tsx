@@ -1,7 +1,7 @@
 // src/screens/DashboardScreen.tsx
 import React, { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import { View, StyleSheet, ScrollView, Alert, RefreshControl, Image, TouchableOpacity, Dimensions, Modal, Pressable, BackHandler, ToastAndroid, Platform } from "react-native";
-import { Text, Card, FAB, Button, List, Divider, IconButton, Switch, Chip } from "react-native-paper";
+import { Text, Card, FAB, Button, List, Divider, IconButton, Switch, Chip, ActivityIndicator } from "react-native-paper";
 import { useFocusEffect } from "@react-navigation/native";
 import DateTimePicker from '@react-native-community/datetimepicker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -37,7 +37,7 @@ const DEFAULT_LAYOUT: WidgetConfig[] = [
 ];
 
 export default function DashboardScreen({ navigation }: any) {
-  const { isDbReady } = useDatabase();
+  const [isLoading, setIsLoading] = useState(true);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -63,11 +63,23 @@ export default function DashboardScreen({ navigation }: any) {
   const [selectedTxDetails, setSelectedTxDetails] = useState<Transaction | null>(null);
   const [isTxDialogVisible, setIsTxDialogVisible] = useState(false);
   const [animatingTx, setAnimatingTx] = useState<Transaction | null>(null); 
+  const [isFullScreenImageVisible, setIsFullScreenImageVisible] = useState(false);
   
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
   const backPressCountRef = useRef(0);
   
+  const isMounted = useRef(true);
+  const timeoutRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  useEffect(() => {
+      isMounted.current = true;
+      return () => {
+          isMounted.current = false;
+          timeoutRefs.current.forEach(clearTimeout);
+      };
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
       const onBackPress = () => {
@@ -77,7 +89,12 @@ export default function DashboardScreen({ navigation }: any) {
         }
         backPressCountRef.current = 1;
         if (Platform.OS === 'android') ToastAndroid.show('Press back again to exit CleverCash', ToastAndroid.SHORT);
-        setTimeout(() => { backPressCountRef.current = 0; }, 2000);
+        
+        const resetBackPress = setTimeout(() => { 
+            if (isMounted.current) backPressCountRef.current = 0; 
+        }, 2000);
+        timeoutRefs.current.push(resetBackPress);
+        
         return true; 
       };
       const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress);
@@ -86,14 +103,14 @@ export default function DashboardScreen({ navigation }: any) {
   );
 
   useEffect(() => {
-      if (timeFilter !== 'CUSTOM') setSelectedDate(new Date());
+      if (timeFilter !== 'CUSTOM' && isMounted.current) setSelectedDate(new Date());
   }, [timeFilter]);
 
   useEffect(() => {
       const loadLayout = async () => {
           try {
               const savedLayout = await AsyncStorage.getItem('@dashboard_layout');
-              if (savedLayout) {
+              if (savedLayout && isMounted.current) {
                   const filtered = JSON.parse(savedLayout).filter((w: any) => w.id !== 'CHART');
                   if (!filtered.find((w: any) => w.id === 'ACTIONS')) {
                       filtered.splice(2, 0, { id: 'ACTIONS', title: 'Quick Actions', visible: true });
@@ -105,7 +122,7 @@ export default function DashboardScreen({ navigation }: any) {
                   setLayout(filtered);
               }
           } catch (e) {
-              console.error("Failed to load layout", e);
+              if (isMounted.current) console.error("Failed to load layout", e);
           }
       };
       loadLayout();
@@ -134,43 +151,51 @@ export default function DashboardScreen({ navigation }: any) {
   }, []);
 
   const loadDashboardData = useCallback(async () => {
-    if (!isDbReady) return;
     try {
         await processScheduledPayments();
+        if (!isMounted.current) return;
+        
         const [fetchedPending, fetchedAccounts, fetchedTransactions, fetchedCategories] = await Promise.all([
             getPendingApprovals(), getAccounts(), getAllTransactions(), getCategories()
         ]);
         
-        setPendingApprovals(fetchedPending);
-        setAccounts(fetchedAccounts);
-        setTransactions(fetchedTransactions);
-        setCategories(fetchedCategories);
+        if (isMounted.current) {
+            setPendingApprovals(fetchedPending);
+            setAccounts(fetchedAccounts);
+            setTransactions(fetchedTransactions);
+            setCategories(fetchedCategories);
+        }
     } catch (error) {
-        console.error("Dashboard Load Error:", error);
+        if (isMounted.current) console.error("Dashboard Load Error:", error);
+    } finally {
+        if (isMounted.current) setIsLoading(false);
     }
-  }, [isDbReady]);
+  }, []);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await loadDashboardData();
-    setRefreshing(false);
+    if (isMounted.current) setRefreshing(false);
   }, [loadDashboardData]);
 
   useFocusEffect(
     useCallback(() => {
-      let isActive = true;
-      if (isActive) loadDashboardData();
-      return () => { isActive = false; };
-    }, [loadDashboardData])
+      if (isMounted.current) {
+          if (timeFilter !== 'CUSTOM') {
+              setSelectedDate(new Date()); 
+          }
+          loadDashboardData();
+      }
+    }, [loadDashboardData, timeFilter])
   );
 
   const handleApprove = async (id: number) => {
       try {
           await approvePendingPayment(id);
           posthog?.capture('scheduled_payment_approved');
-          await loadDashboardData();
+          if (isMounted.current) await loadDashboardData();
       } catch (error) {
-          Alert.alert("Error", "Could not approve payment.");
+          if (isMounted.current) Alert.alert("Error", "Could not approve payment.");
       }
   };
 
@@ -181,9 +206,9 @@ export default function DashboardScreen({ navigation }: any) {
               try {
                   await rejectPendingPayment(id);
                   posthog?.capture('scheduled_payment_rejected');
-                  await loadDashboardData();
+                  if (isMounted.current) await loadDashboardData();
               } catch (error) {
-                  Alert.alert("Error", "Could not reject payment.");
+                  if (isMounted.current) Alert.alert("Error", "Could not reject payment.");
               }
           }}
       ]);
@@ -358,10 +383,12 @@ export default function DashboardScreen({ navigation }: any) {
       { text: "Delete", style: "destructive", onPress: async () => {
           try {
               await deleteTransaction(id);
-              setIsTxDialogVisible(false);
-              await loadDashboardData();
+              if (isMounted.current) {
+                  setIsTxDialogVisible(false);
+                  await loadDashboardData();
+              }
           } catch (error) {
-              Alert.alert('Error', 'Failed to delete transaction.');
+              if (isMounted.current) Alert.alert('Error', 'Failed to delete transaction.');
           }
       }}
     ]);
@@ -380,7 +407,14 @@ export default function DashboardScreen({ navigation }: any) {
       };
   }, [animatingTx, categories, accounts]);
 
-  // --- RENDER FUNCTIONS ---
+  if (isLoading) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color="#6200ee" />
+      </View>
+    );
+  }
+
   const renderPending = () => {
       if (pendingApprovals.length === 0) return null;
       return (
@@ -480,9 +514,9 @@ export default function DashboardScreen({ navigation }: any) {
 
               <Card style={styles.ledgerCard}>
                   {filteredTransactions.length === 0 ? (
-                    <View style={{ padding: 16, alignItems: 'center' }}>
-                        <MaterialCommunityIcons name="receipt" size={24} color="#ddd" style={{ marginBottom: 4 }} />
-                        <Text variant="labelMedium" style={styles.noDataText}>No transactions available.</Text>
+                    <View style={{ padding: 24, alignItems: 'center' }}>
+                        <MaterialCommunityIcons name="text-box-search-outline" size={32} color="#ccc" style={{ marginBottom: 8 }} />
+                        <Text variant="labelMedium" style={styles.noDataText}>No transactions found for this period.</Text>
                     </View>
                   ) : (
                     filteredTransactions.map((t, index) => {
@@ -553,13 +587,13 @@ export default function DashboardScreen({ navigation }: any) {
             </TouchableOpacity>
         </View>
 
-        {/* DYNAMIC LAYOUT ENGINE */}
         {layout.filter(w => w.visible).map(widget => {
             switch(widget.id) {
                 case 'PENDING': return renderPending();
                 case 'BALANCES': return renderBalances();
                 case 'ACTIONS': return renderActions();
-                case 'IOUS': return renderIOUs();                case 'LEDGER': return renderLedger();
+                case 'IOUS': return renderIOUs();                
+                case 'LEDGER': return renderLedger();
                 default: return null;
             }
         })}
@@ -708,7 +742,7 @@ export default function DashboardScreen({ navigation }: any) {
         </View>
       </Modal>
 
-      {/* TRANSACTION DETAILS MODAL (NOTES & IMAGE FIX ADDED) */}
+      {/* TRANSACTION DETAILS MODAL */}
       <Modal visible={isTxDialogVisible} animationType="fade" transparent={true} onRequestClose={() => setIsTxDialogVisible(false)}>
         <Pressable style={styles.modalBackdrop} onPress={() => setIsTxDialogVisible(false)} />
         <View style={styles.centerModalContainer}>
@@ -763,7 +797,6 @@ export default function DashboardScreen({ navigation }: any) {
                         </>
                     )}
                     
-                    {/* --- ADDED FIX: NOTES RENDER --- */}
                     {animatingTx?.notes && animatingTx.notes.trim() !== '' && (
                         <>
                             <Divider />
@@ -775,11 +808,14 @@ export default function DashboardScreen({ navigation }: any) {
                     )}
                 </View>
 
-                {/* --- ADDED FIX: STRICT IMAGE RENDER --- */}
                 {animatingTx?.image_uri && animatingTx.image_uri.trim() !== '' && (
-                    <View style={{ marginTop: 16, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: '#eee' }}>
+                    <TouchableOpacity 
+                        activeOpacity={0.8} 
+                        style={{ marginTop: 16, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: '#eee' }}
+                        onPress={() => setIsFullScreenImageVisible(true)}
+                    >
                         <Image source={{ uri: animatingTx.image_uri }} style={{ width: '100%', height: 160, backgroundColor: '#f0f0f0' }} resizeMode="cover" />
-                    </View>
+                    </TouchableOpacity>
                 )}
             </ScrollView>
 
@@ -787,10 +823,13 @@ export default function DashboardScreen({ navigation }: any) {
                 <IconButton icon="trash-can-outline" iconColor="#ff3b30" size={20} style={{ backgroundColor: '#ffebee', borderRadius: 8, margin: 0, marginRight: 12 }} onPress={() => handleDeleteTransaction(animatingTx!.id)} />
                 <Button mode="contained" buttonColor="#333" compact style={{ flex: 1, borderRadius: 8 }} onPress={() => {
                         setIsTxDialogVisible(false);
-                        setTimeout(() => {
-                            if (animatingTx?.type === 'TRANSFER') navigation.navigate('AddTransfer', { transferToEdit: animatingTx });
-                            else navigation.navigate('AddTransaction', { transactionToEdit: animatingTx });
-                        }, 10); 
+                        const navDelay = setTimeout(() => {
+                            if (isMounted.current) {
+                                if (animatingTx?.type === 'TRANSFER') navigation.navigate('AddTransfer', { transferToEdit: animatingTx });
+                                else navigation.navigate('AddTransaction', { transactionToEdit: animatingTx });
+                            }
+                        }, 50); 
+                        timeoutRefs.current.push(navDelay);
                     }}>
                     Edit Transaction
                 </Button>
@@ -798,7 +837,6 @@ export default function DashboardScreen({ navigation }: any) {
         </View>
       </Modal>
 
-      {/* FIXED DATE PICKERS */}
       {showStartPicker && ( 
           <DateTimePicker 
               value={customStart} mode="date" display="default" 
@@ -813,6 +851,21 @@ export default function DashboardScreen({ navigation }: any) {
               onDismiss={() => setShowEndPicker(false)} 
           /> 
       )}
+
+      {/* FULL SCREEN IMAGE MODAL */}
+      <Modal visible={isFullScreenImageVisible} transparent={true} animationType="fade" onRequestClose={() => setIsFullScreenImageVisible(false)}>
+          <View style={styles.fullScreenModalBackground}>
+              <TouchableOpacity style={styles.closeModalArea} onPress={() => setIsFullScreenImageVisible(false)} />
+              {animatingTx?.image_uri && (
+                  <Image source={{ uri: animatingTx.image_uri }} style={styles.fullScreenImage} resizeMode="contain" />
+              )}
+              <IconButton 
+                  icon="close" iconColor="#fff" size={30} 
+                  style={styles.closeModalButton} 
+                  onPress={() => setIsFullScreenImageVisible(false)} 
+              />
+          </View>
+      </Modal>
       
     </View>
   );
@@ -888,5 +941,11 @@ const styles = StyleSheet.create({
 
   txDetailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   txDetailLabel: { color: '#888', fontWeight: '500' },
-  txDetailValue: { fontWeight: '700', color: '#111' }
+  txDetailValue: { fontWeight: '700', color: '#111' },
+
+  // --- FULL SCREEN MODAL STYLES ---
+  fullScreenModalBackground: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.9)', justifyContent: 'center', alignItems: 'center' },
+  fullScreenImage: { width: '100%', height: '80%' },
+  closeModalArea: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 },
+  closeModalButton: { position: 'absolute', top: 40, right: 20, backgroundColor: 'rgba(255,255,255,0.2)' }
 });

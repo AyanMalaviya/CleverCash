@@ -1,8 +1,8 @@
 // src/screens/AddTransactionScreen.tsx
-import React, { useState, useCallback } from 'react';
-import { View, StyleSheet, Alert, Keyboard, Image } from 'react-native';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
+import { View, StyleSheet, Alert, Keyboard, Image, TouchableOpacity, Modal } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { TextInput, Button, SegmentedButtons, Text, Chip, HelperText, IconButton, Card, Divider } from 'react-native-paper';
+import { TextInput, Button, SegmentedButtons, Text, Chip, HelperText, IconButton, Card, Divider, Switch } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
 import { addTransaction, updateTransaction, getAccounts, getCategories } from '../database/services';
@@ -10,7 +10,7 @@ import { guessCategoryWithAI } from '../services/aiService';
 import { Account, TransactionType, Category } from '../types/database';
 import { posthog } from '../config/posthog';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view'; // --- NEW IMPORT ---
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 
 export default function AddTransactionScreen({ route, navigation }: any) {
     const editingTx = route.params?.transactionToEdit;
@@ -30,15 +30,58 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     const [isSaving, setIsSaving] = useState(false);
     const [isLoadingData, setIsLoadingData] = useState(true);
 
+    const [isIouMode, setIsIouMode] = useState(false);
     const [imageUri, setImageUri] = useState<string | null>(editingTx?.image_uri || null);
+    const [isImageModalVisible, setIsImageModalVisible] = useState(false);
     
-    const pickImage = async () => {
+    // --- OPTIMIZATION: Track mounted state to prevent memory leaks ---
+    const isMounted = useRef(true);
+    const timeoutRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+    useEffect(() => {
+        isMounted.current = true;
+        return () => {
+            isMounted.current = false;
+            timeoutRefs.current.forEach(clearTimeout);
+        };
+    }, []);
+
+    const pickImageFromGallery = async () => {
+        const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!isMounted.current) return;
+        
+        if (status !== 'granted') {
+            Alert.alert('Permission Denied', 'We need access to your photos to attach a receipt.');
+            return;
+        }
+
         const result = await ImagePicker.launchImageLibraryAsync({
             mediaTypes: ['images'], 
-            allowsEditing: true,
+            allowsEditing: false, // Cropping Disabled
             quality: 0.3,
         });
 
+        if (!isMounted.current) return;
+        if (!result.canceled) {
+            setImageUri(result.assets[0].uri);
+        }
+    };
+
+    const takePhotoWithCamera = async () => {
+        const { status } = await ImagePicker.requestCameraPermissionsAsync();
+        if (!isMounted.current) return;
+
+        if (status !== 'granted') {
+            Alert.alert('Permission Denied', 'We need camera access to snap a receipt.');
+            return;
+        }
+
+        const result = await ImagePicker.launchCameraAsync({
+            allowsEditing: false, // Cropping Disabled
+            quality: 0.3,
+        });
+
+        if (!isMounted.current) return;
         if (!result.canceled) {
             setImageUri(result.assets[0].uri);
         }
@@ -54,17 +97,24 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                     const fetchedAccounts = await getAccounts();
                     const fetchedCategories = await getCategories();
                     
-                    if (isActive) {
+                    if (isActive && isMounted.current) {
                         setAccounts(fetchedAccounts);
                         setCategories(fetchedCategories);
-                        if (fetchedAccounts.length > 0 && !selectedAccountId) {
-                            setSelectedAccountId(fetchedAccounts[0].id);
+                        
+                        if (editingTx) {
+                            const acc = fetchedAccounts.find(a => a.id === editingTx.account_id);
+                            if (acc && acc.type === 'IOU') setIsIouMode(true);
+                        } else {
+                            const standardAccounts = fetchedAccounts.filter(a => a.type !== 'IOU');
+                            if (standardAccounts.length > 0 && !selectedAccountId) {
+                                setSelectedAccountId(standardAccounts[0].id);
+                            }
                         }
                     }
                 } catch (error) {
-                    console.error("Failed to load screen data:", error);
+                    if (isMounted.current) console.error("Failed to load screen data:", error);
                 } finally {
-                    if (isActive) setIsLoadingData(false);
+                    if (isActive && isMounted.current) setIsLoadingData(false);
                 }
             };
             
@@ -73,11 +123,24 @@ export default function AddTransactionScreen({ route, navigation }: any) {
         }, []) 
     );
 
+    const visibleAccounts = accounts.filter(a => isIouMode ? a.type === 'IOU' : a.type !== 'IOU');
+
+    const handleIouToggle = (val: boolean) => {
+        Keyboard.dismiss();
+        setIsIouMode(val);
+        const newVisible = accounts.filter(a => val ? a.type === 'IOU' : a.type !== 'IOU');
+        if (newVisible.length > 0) {
+            setSelectedAccountId(newVisible[0].id);
+        } else {
+            setSelectedAccountId(null);
+        }
+    };
+
     const handleSave = async () => {
         Keyboard.dismiss(); 
 
         if (!title.trim() || !amount || !selectedAccountId) {
-            Alert.alert('Missing Info', 'Please fill in a title, amount, and select an account.');
+            Alert.alert('Missing Info', 'Please fill in a title, amount, and select an account/person.');
             return;
         }
 
@@ -91,28 +154,36 @@ export default function AddTransactionScreen({ route, navigation }: any) {
         const finalNotes = notes.trim() || null; 
 
         const executeDatabaseWrite = async (finalCategoryId: number | null) => {
+            if (!isMounted.current) return;
+            
             try {
                 if (editingTx) {
                     await updateTransaction(
-                        editingTx.id, numericAmount, type, selectedAccountId, title.trim(), date.toISOString(), finalCategoryId, imageUri
+                        editingTx.id, numericAmount, type, selectedAccountId, title.trim(), date.toISOString(), finalCategoryId, imageUri, finalNotes
                     );
                 } else {
                     await addTransaction(
-                        numericAmount, type, selectedAccountId, title.trim(), finalCategoryId, finalNotes 
+                        numericAmount, type, selectedAccountId, title.trim(), finalCategoryId, finalNotes, imageUri
                     );
                 }
+                
                 posthog?.capture('ledger_transaction_saved', {
                     action: editingTx ? 'updated' : 'created',
                     transaction_type: type,
+                    is_iou: isIouMode,
                     category_assignment: selectedCategoryId ? 'manual' : 'ai',
                     has_receipt: Boolean(imageUri),
                     has_notes: Boolean(finalNotes)
                 });
-                navigation.goBack();
+                
+                if (isMounted.current) navigation.goBack();
+                
             } catch (error: any) {
-                console.error("Save Error:", error);
-                Alert.alert('Database Error', 'Failed to save transaction. Please try again.');
-                setIsSaving(false);
+                if (isMounted.current) {
+                    console.error("Save Error:", error);
+                    Alert.alert('Database Error', 'Failed to save transaction. Please try again.');
+                    setIsSaving(false);
+                }
             }
         };
 
@@ -121,13 +192,21 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             return;
         }
 
+        // Wait for AI response safely
         const aiGuessedId = await guessCategoryWithAI(title, categories);
+        
+        // If user closed the screen while AI was thinking, abort immediately!
+        if (!isMounted.current) return; 
+        
         await executeDatabaseWrite(aiGuessedId); 
     };
 
     const navigateSafely = (screenName: string) => {
         Keyboard.dismiss();
-        setTimeout(() => { navigation.navigate(screenName); }, 50);
+        const navDelay = setTimeout(() => { 
+            if (isMounted.current) navigation.navigate(screenName); 
+        }, 50);
+        timeoutRefs.current.push(navDelay);
     };
 
     return (
@@ -135,8 +214,8 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             style={styles.container} 
             showsVerticalScrollIndicator={false} 
             keyboardShouldPersistTaps="handled"
-            enableOnAndroid={true} // --- CRITICAL FIX FOR ANDROID ---
-            extraScrollHeight={20} // Adds cushion above keyboard
+            enableOnAndroid={true} 
+            extraScrollHeight={20} 
         >
             
             <View style={{ marginBottom: 24, marginTop: 8 }}>
@@ -144,8 +223,18 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                     value={type}
                     onValueChange={(val) => setType(val as TransactionType)}
                     buttons={[
-                        { value: 'EXPENSE', label: 'Expense', checkedColor: '#fff', style: type === 'EXPENSE' ? { backgroundColor: '#ff3b30' } : {} },
-                        { value: 'INCOME', label: 'Income', checkedColor: '#fff', style: type === 'INCOME' ? { backgroundColor: '#34c759' } : {} }
+                        { 
+                            value: 'EXPENSE', 
+                            label: isIouMode ? 'I Lent Them' : 'Expense', 
+                            checkedColor: '#fff', 
+                            style: type === 'EXPENSE' ? { backgroundColor: '#ff3b30' } : {} 
+                        },
+                        { 
+                            value: 'INCOME', 
+                            label: isIouMode ? 'They Paid Me' : 'Income', 
+                            checkedColor: '#fff', 
+                            style: type === 'INCOME' ? { backgroundColor: '#34c759' } : {} 
+                        }
                     ]}
                     disabled={isSaving || isLoadingData}
                 />
@@ -154,7 +243,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             <Card style={styles.formCard}>
                 <Card.Content style={{ gap: 16 }}>
                     <TextInput 
-                        label="Title (e.g. Starbucks, Salary)" 
+                        label={isIouMode ? "Reason (e.g. Dinner, Movie Tickets)" : "Title (e.g. Starbucks, Salary)"} 
                         value={title} onChangeText={setTitle} 
                         mode="outlined" activeOutlineColor={type === 'EXPENSE' ? '#ff3b30' : '#34c759'}
                         disabled={isSaving || isLoadingData}
@@ -189,30 +278,41 @@ export default function AddTransactionScreen({ route, navigation }: any) {
 
             <View style={styles.sectionContainer}>
                 <View style={styles.headerRow}>
-                    <Text variant="titleMedium" style={styles.label}>Account</Text>
-                    <Button mode="text" compact onPress={() => navigateSafely('AddAccount')} textColor="#6200ee" disabled={isSaving}>+ New</Button>
+                    <Text variant="titleMedium" style={styles.label}>{isIouMode ? 'Person (IOU)' : 'Account'}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        <Text style={{ fontSize: 12, color: '#888', marginRight: 8, fontWeight: 'bold' }}>IOU MODE</Text>
+                        <Switch value={isIouMode} onValueChange={handleIouToggle} color="#6200ee" style={{ transform: [{ scale: 0.8 }] }} disabled={isSaving || isLoadingData} />
+                    </View>
                 </View>
                 
-                {accounts.length === 0 && !isLoadingData ? (
-                    <HelperText type="error" visible={true}>No accounts found.</HelperText>
-                ) : (
-                    <View style={styles.wrapContainer}>
-                        {accounts.map(acc => {
-                            const isSelected = selectedAccountId === acc.id;
-                            return (
-                                <Chip 
-                                    key={acc.id} selected={isSelected} 
-                                    onPress={() => { Keyboard.dismiss(); setSelectedAccountId(acc.id); }} 
-                                    style={[styles.gridChip, isSelected && { backgroundColor: '#6200ee' }]} 
-                                    showSelectedOverlay
-                                    textStyle={[styles.chipText, isSelected && { color: '#fff', fontWeight: 'bold' }]}
-                                    disabled={isSaving}
-                                >
-                                    {acc.name}
-                                </Chip>
-                            );
-                        })}
+                {visibleAccounts.length === 0 && !isLoadingData ? (
+                    <View style={{ alignItems: 'center', backgroundColor: '#fff', padding: 16, borderRadius: 12, borderWidth: 1, borderColor: '#eee' }}>
+                        <Text style={{ color: '#888', marginBottom: 8 }}>{isIouMode ? 'No IOU accounts found.' : 'No bank/cash accounts found.'}</Text>
+                        <Button mode="contained" buttonColor="#333" compact onPress={() => navigateSafely('AddAccount')}>+ Create {isIouMode ? 'Person' : 'Account'}</Button>
                     </View>
+                ) : (
+                    <>
+                        <View style={styles.wrapContainer}>
+                            {visibleAccounts.map(acc => {
+                                const isSelected = selectedAccountId === acc.id;
+                                return (
+                                    <Chip 
+                                        key={acc.id} selected={isSelected} 
+                                        onPress={() => { Keyboard.dismiss(); setSelectedAccountId(acc.id); }} 
+                                        style={[styles.gridChip, isSelected && { backgroundColor: '#6200ee' }]} 
+                                        showSelectedOverlay
+                                        textStyle={[styles.chipText, isSelected && { color: '#fff', fontWeight: 'bold' }]}
+                                        disabled={isSaving}
+                                    >
+                                        {acc.name}
+                                    </Chip>
+                                );
+                            })}
+                        </View>
+                        <TouchableOpacity style={{ marginTop: 12, alignSelf: 'flex-start' }} onPress={() => navigateSafely('AddAccount')} disabled={isSaving}>
+                            <Text style={{ color: '#6200ee', fontWeight: 'bold', fontSize: 13 }}>+ Add new {isIouMode ? 'person' : 'account'}</Text>
+                        </TouchableOpacity>
+                    </>
                 )}
             </View>
 
@@ -259,16 +359,29 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                     
                     <Divider />
                     
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Text variant="labelLarge" style={{ color: '#555' }}>Attached Receipt</Text>
-                        <Button mode="outlined" compact icon="camera" onPress={pickImage} disabled={isSaving} style={{ borderColor: '#ccc' }} textColor="#555">
-                            {imageUri ? 'Change' : 'Upload'}
+                    <Text variant="labelLarge" style={{ color: '#555', marginBottom: -8 }}>Attached Receipt</Text>
+                    <View style={{ flexDirection: 'row', gap: 12 }}>
+                        <Button 
+                            mode="outlined" compact icon="camera" 
+                            onPress={takePhotoWithCamera} 
+                            disabled={isSaving} style={{ flex: 1, borderColor: '#ccc' }} textColor="#555"
+                        >
+                            Camera
+                        </Button>
+                        <Button 
+                            mode="outlined" compact icon="image" 
+                            onPress={pickImageFromGallery} 
+                            disabled={isSaving} style={{ flex: 1, borderColor: '#ccc' }} textColor="#555"
+                        >
+                            Gallery
                         </Button>
                     </View>
 
                     {imageUri && (
                         <View style={{ position: 'relative', marginTop: 8 }}>
-                            <Image source={{ uri: imageUri }} style={{ width: '100%', height: 180, borderRadius: 12, backgroundColor: '#f0f0f0' }} resizeMode="cover" />
+                            <TouchableOpacity activeOpacity={0.8} onPress={() => setIsImageModalVisible(true)}>
+                                <Image source={{ uri: imageUri }} style={{ width: '100%', height: 180, borderRadius: 12, backgroundColor: '#f0f0f0' }} resizeMode="cover" />
+                            </TouchableOpacity>
                             <IconButton 
                                 icon="close-circle" iconColor="#ff3b30" size={26} 
                                 style={{ position: 'absolute', top: -10, right: -10, backgroundColor: '#fff', elevation: 2 }} 
@@ -290,6 +403,21 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             </Button>
             
             <View style={{ height: 60 }} />
+
+            {/* FULL SCREEN IMAGE MODAL */}
+            <Modal visible={isImageModalVisible} transparent={true} animationType="fade" onRequestClose={() => setIsImageModalVisible(false)}>
+                <View style={styles.modalBackground}>
+                    <TouchableOpacity style={styles.closeModalArea} onPress={() => setIsImageModalVisible(false)} />
+                    {imageUri && (
+                        <Image source={{ uri: imageUri }} style={styles.fullScreenImage} resizeMode="contain" />
+                    )}
+                    <IconButton 
+                        icon="close" iconColor="#fff" size={30} 
+                        style={styles.closeModalButton} 
+                        onPress={() => setIsImageModalVisible(false)} 
+                    />
+                </View>
+            </Modal>
         </KeyboardAwareScrollView>
     );
 }
@@ -297,11 +425,17 @@ export default function AddTransactionScreen({ route, navigation }: any) {
 const styles = StyleSheet.create({
     container: { flex: 1, padding: 16, backgroundColor: '#f5f5f5' },
     formCard: { backgroundColor: '#fff', borderRadius: 16, marginBottom: 20, elevation: 1 },
-    sectionContainer: { marginBottom: 20 },
+    sectionContainer: { marginBottom: 24 },
     label: { color: '#333', fontWeight: 'bold' },
     headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-    gridChip: { backgroundColor: '#e0e0e0', margin: 4 },
+    gridChip: { backgroundColor: '#e0e0e0', margin: 4, borderRadius: 8 },
     wrapContainer: { flexDirection: 'row', flexWrap: 'wrap', marginTop: -4, marginLeft: -4 },
     chipText: { fontSize: 13 },
     button: { marginTop: 8, paddingVertical: 8, borderRadius: 12 },
+    
+    // Modal Styles
+    modalBackground: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.9)', justifyContent: 'center', alignItems: 'center' },
+    fullScreenImage: { width: '100%', height: '80%' },
+    closeModalArea: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 },
+    closeModalButton: { position: 'absolute', top: 40, right: 20, backgroundColor: 'rgba(255,255,255,0.2)' }
 });

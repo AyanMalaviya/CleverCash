@@ -1,5 +1,5 @@
 // src/screens/AddCategoryScreen.tsx
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { View, StyleSheet, Alert, ScrollView, TouchableOpacity, Keyboard } from 'react-native';
 import { TextInput, Button, Text, IconButton } from 'react-native-paper';
 import { addCategory } from '../database/services';
@@ -14,6 +14,19 @@ export default function AddCategoryScreen({ navigation }: any) {
     const [selectedColor, setSelectedColor] = useState(COLORS[0]);
     const [isSaving, setIsSaving] = useState(false);
 
+    // --- OPTIMIZATION: Track mounted state to prevent memory leaks ---
+    const isMounted = useRef(true);
+    const timeoutRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+    useEffect(() => {
+        isMounted.current = true;
+        return () => {
+            isMounted.current = false;
+            // Cleanup all pending timeouts when screen unmounts
+            timeoutRefs.current.forEach(clearTimeout);
+        };
+    }, []);
+
     const handleSave = async () => {
         Keyboard.dismiss();
         if (!name.trim()) {
@@ -25,16 +38,24 @@ export default function AddCategoryScreen({ navigation }: any) {
         try {
             await addCategory(name.trim(), selectedIcon, selectedColor);
             posthog?.capture('category_created');
-            setTimeout(() => {
-                navigation.goBack();
+            
+            if (!isMounted.current) return;
+
+            // Safely handle the navigation delay
+            const navDelay = setTimeout(() => {
+                if (isMounted.current) navigation.goBack();
             }, 100);
+            timeoutRefs.current.push(navDelay);
+            
         } catch (error: any) {
-            console.error("Category Creation Error:", error);
-            setIsSaving(false);
-            if (error.message && error.message.includes('UNIQUE')) {
-                Alert.alert('Duplicate', 'A category with this exact name already exists.');
-            } else {
-                Alert.alert('Database Error', 'Failed to create category. Please check the console.');
+            if (isMounted.current) {
+                console.error("Category Creation Error:", error);
+                setIsSaving(false);
+                if (error.message && error.message.includes('UNIQUE')) {
+                    Alert.alert('Duplicate', 'A category with this exact name already exists.');
+                } else {
+                    Alert.alert('Database Error', 'Failed to create category. Please check the console.');
+                }
             }
         }
     };

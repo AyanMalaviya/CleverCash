@@ -1,6 +1,21 @@
 // src/database/services.ts
 import { openDatabase } from './db';
 import { Account, Transaction, AccountType, TransactionType, Category, ScheduledPayment, PendingApproval } from '../types/database';
+import * as FileSystem from 'expo-file-system/legacy';
+
+// --- HELPER: AUTO-DELETE OLD IMAGES ---
+const deleteOldImageSafely = async (imageUri: string | null) => {
+    if (!imageUri) return;
+    try {
+        const fileInfo = await FileSystem.getInfoAsync(imageUri);
+        if (fileInfo.exists) {
+            await FileSystem.deleteAsync(imageUri, { idempotent: true });
+            console.log("Storage Leak Prevented: Old image deleted from disk.");
+        }
+    } catch (e) {
+        console.warn("Failed to clean up old image file:", e);
+    }
+};
 
 // ==========================================
 // --- ACCOUNT OPERATIONS ---
@@ -40,6 +55,12 @@ export const deleteAccount = async (id: number): Promise<void> => {
     const db = await openDatabase();
     await db.execAsync('BEGIN TRANSACTION;');
     try {
+        // --- STORAGE LEAK FIX: Find all images linked to this account's transactions and delete them ---
+        const txs = await db.getAllAsync<Transaction>('SELECT image_uri FROM transactions WHERE account_id = ? OR to_account_id = ?', [id, id]);
+        for (const tx of txs) {
+            if (tx.image_uri) await deleteOldImageSafely(tx.image_uri);
+        }
+
         await db.runAsync('DELETE FROM transactions WHERE account_id = ? OR to_account_id = ?', [id, id]);
         await db.runAsync('DELETE FROM scheduled_payments WHERE account_id = ?', [id]);
         await db.runAsync('DELETE FROM pending_approvals WHERE account_id = ?', [id]);
@@ -55,7 +76,9 @@ export const deleteAccount = async (id: number): Promise<void> => {
 // --- TRANSACTION OPERATIONS ---
 // ==========================================
 
-export const addTransaction = async (amount: number, type: TransactionType, accountId: number, title: string, categoryId?: number | null, notes?: string | null): Promise<number> => {
+export const addTransaction = async (
+    amount: number, type: TransactionType, accountId: number, title: string, categoryId?: number | null, notes?: string | null, imageUri?: string | null
+): Promise<number> => {
     if (!accountId || isNaN(accountId)) throw new Error("No valid account selected.");
     const db = await openDatabase();
     const safeAmount = isNaN(amount) ? 0 : Number(amount);
@@ -63,8 +86,8 @@ export const addTransaction = async (amount: number, type: TransactionType, acco
     await db.execAsync('BEGIN TRANSACTION;');
     try {
         const result = await db.runAsync(
-            `INSERT INTO transactions (amount, type, account_id, category_id, title, notes) VALUES (?, ?, ?, ?, ?, ?)`,
-            [safeAmount, type ?? 'EXPENSE', Number(accountId), categoryId ? Number(categoryId) : null, title?.trim() || 'Untitled', notes?.trim() || null]
+            `INSERT INTO transactions (amount, type, account_id, category_id, title, notes, image_uri) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [safeAmount, type ?? 'EXPENSE', Number(accountId), categoryId ? Number(categoryId) : null, title?.trim() || 'Untitled', notes?.trim() || null, imageUri || null]
         );
         const balanceModifier = type === 'EXPENSE' ? -safeAmount : safeAmount;
         await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [balanceModifier, Number(accountId)]);
@@ -97,7 +120,9 @@ export const addTransfer = async (amount: number, fromAccountId: number, toAccou
     }
 };
 
-export const updateTransaction = async (id: number, newAmount: number, newType: TransactionType, newAccountId: number, title: string, date: string, newCategoryId?: number | null): Promise<void> => {
+export const updateTransaction = async (
+    id: number, newAmount: number, newType: TransactionType, newAccountId: number, title: string, date: string, newCategoryId?: number | null, imageUri?: string | null, notes?: string | null
+): Promise<void> => {
     if (!id || !newAccountId) throw new Error("Invalid ID.");
     const db = await openDatabase();
     const safeAmount = isNaN(newAmount) ? 0 : Number(newAmount);
@@ -106,6 +131,11 @@ export const updateTransaction = async (id: number, newAmount: number, newType: 
     try {
         const oldTx = await db.getFirstAsync<Transaction>('SELECT * FROM transactions WHERE id = ?', [id]);
         if (!oldTx) throw new Error("Transaction not found");
+
+        // --- STORAGE LEAK FIX: If image was changed or removed, delete the old file from disk! ---
+        if (oldTx.image_uri && oldTx.image_uri !== imageUri) {
+            await deleteOldImageSafely(oldTx.image_uri);
+        }
 
         if (oldTx.type === 'TRANSFER' && oldTx.to_account_id) {
             await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [oldTx.amount, oldTx.account_id]); 
@@ -120,15 +150,36 @@ export const updateTransaction = async (id: number, newAmount: number, newType: 
         const newModifier = newType === 'EXPENSE' ? -safeAmount : safeAmount;
         await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [newModifier, newAccountId]);
 
+        // --- FIX: Included notes and image_uri in the SQL Update Statement ---
         await db.runAsync(
-            'UPDATE transactions SET amount = ?, type = ?, account_id = ?, category_id = ?, title = ?, date = ? WHERE id = ?',
-            [safeAmount, newType, newAccountId, newCategoryId ? Number(newCategoryId) : null, title?.trim() || 'Untitled', date || new Date().toISOString(), id]
+            'UPDATE transactions SET amount = ?, type = ?, account_id = ?, category_id = ?, title = ?, date = ?, notes = ?, image_uri = ? WHERE id = ?',
+            [safeAmount, newType, newAccountId, newCategoryId ? Number(newCategoryId) : null, title?.trim() || 'Untitled', date || new Date().toISOString(), notes?.trim() || null, imageUri || null, id]
         );
         await db.execAsync('COMMIT;');
     } catch (error) {
         await db.execAsync('ROLLBACK;');
         throw error;
     }
+};
+
+export const updateTransfer = async (
+    id: number,
+    amount: number,
+    from_account_id: number,
+    to_account_id: number,
+    title: string,
+    date: string,
+    notes?: string | null
+): Promise<void> => {
+    const db = await openDatabase();
+    
+    // --- FIX: Included notes in the SQL Update Statement ---
+    await db.runAsync(
+        `UPDATE transactions 
+         SET amount = ?, account_id = ?, to_account_id = ?, title = ?, date = ?, notes = ? 
+         WHERE id = ?`,
+        [amount, from_account_id, to_account_id, title, date, notes?.trim() || null, id]
+    );
 };
 
 export const deleteTransaction = async (id: number): Promise<void> => {
@@ -138,6 +189,11 @@ export const deleteTransaction = async (id: number): Promise<void> => {
     try {
         const tx = await db.getFirstAsync<Transaction>('SELECT * FROM transactions WHERE id = ?', [id]);
         if (tx) {
+            // --- STORAGE LEAK FIX: Delete image when transaction is permanently deleted ---
+            if (tx.image_uri) {
+                await deleteOldImageSafely(tx.image_uri);
+            }
+
             if (tx.type === 'TRANSFER' && tx.to_account_id) {
                 await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [tx.amount, tx.account_id]); 
                 await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [tx.amount, tx.to_account_id]);
@@ -226,10 +282,7 @@ export const addScheduledPayment = async (
     next_due_date: string,
     category_id: number | null = null 
 ): Promise<number> => {
-    // 1. Fetch the database instance locally to fix "Cannot find name 'db'"
     const db = await openDatabase();
-    
-    // 2. Use the modern runAsync method to match the rest of your file
     const result = await db.runAsync(
         `INSERT INTO scheduled_payments (amount, type, account_id, title, frequency, next_due_date, category_id) 
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -258,12 +311,10 @@ export const updateScheduledPayment = async (
     category_id: number | null = null 
 ): Promise<void> => {
     const db = await openDatabase();
-    
     await db.runAsync(
         `UPDATE scheduled_payments 
          SET amount = ?, type = ?, account_id = ?, title = ?, frequency = ?, next_due_date = ?, is_active = ?, category_id = ?
          WHERE id = ?`,
-         
         [amount, type, account_id, title, frequency, next_due_date, is_active, category_id ?? null, id]
     );
 };
@@ -358,6 +409,13 @@ export const factoryResetDatabase = async (): Promise<void> => {
     try {
         const db = await openDatabase();
         await db.execAsync('PRAGMA foreign_keys = OFF;');
+        
+        // --- STORAGE LEAK FIX: Wipe all local images before dropping tables ---
+        const allTxs = await db.getAllAsync<Transaction>('SELECT image_uri FROM transactions WHERE image_uri IS NOT NULL');
+        for (const tx of allTxs) {
+            if (tx.image_uri) await deleteOldImageSafely(tx.image_uri);
+        }
+
         await db.runAsync('DROP TABLE IF EXISTS transactions;');
         await db.runAsync('DROP TABLE IF EXISTS pending_approvals;'); 
         await db.runAsync('DROP TABLE IF EXISTS scheduled_payments;'); 
@@ -389,21 +447,4 @@ export const setupDefaultCategories = async (): Promise<void> => {
             await addCategory(cat.name, cat.icon, cat.color);
         }
     }
-};
-
-export const updateTransfer = async (
-    id: number,
-    amount: number,
-    from_account_id: number,
-    to_account_id: number,
-    title: string,
-    date: string
-): Promise<void> => {
-    const db = await openDatabase();
-    await db.runAsync(
-        `UPDATE transactions 
-         SET amount = ?, account_id = ?, to_account_id = ?, title = ?, date = ? 
-         WHERE id = ?`,
-        [amount, from_account_id, to_account_id, title, date, id]
-    );
 };

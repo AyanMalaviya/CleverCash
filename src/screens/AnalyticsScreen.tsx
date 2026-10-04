@@ -1,7 +1,7 @@
 // src/screens/AnalyticsScreen.tsx
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import { View, StyleSheet, ScrollView, Dimensions, TouchableOpacity, Modal, Pressable } from 'react-native';
-import { Text, Card, Divider, List, Button, Chip, IconButton, Switch } from 'react-native-paper';
+import { Text, Card, Divider, List, Button, Chip, IconButton, Switch, ActivityIndicator } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { PieChart, LineChart } from 'react-native-gifted-charts';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -34,6 +34,7 @@ const DEFAULT_LAYOUT: WidgetConfig[] = [
 const { width } = Dimensions.get('window');
 
 export default function AnalyticsScreen({ navigation }: any) {
+    const [isLoading, setIsLoading] = useState(true);
     const [transactions, setTransactions] = useState<Transaction[]>([]);
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
@@ -85,18 +86,27 @@ export default function AnalyticsScreen({ navigation }: any) {
         useCallback(() => {
             let isActive = true;
             const loadData = async () => {
-                const fetchedTxs = await getAllTransactions();
-                const fetchedAccs = await getAccounts();
-                const fetchedCats = await getCategories();
-                if (isActive) {
-                    setTransactions(fetchedTxs);
-                    setAccounts(fetchedAccs);
-                    setCategories(fetchedCats);
+                try {
+                    const fetchedTxs = await getAllTransactions();
+                    const fetchedAccs = await getAccounts();
+                    const fetchedCats = await getCategories();
+                    if (isActive) {
+                        if (timeFilter !== 'CUSTOM') {
+                            setSelectedDate(new Date());
+                        }
+                        setTransactions(fetchedTxs);
+                        setAccounts(fetchedAccs);
+                        setCategories(fetchedCats);
+                    }
+                } catch (error) {
+                    console.error("Analytics Load Error:", error);
+                } finally {
+                    if (isActive) setIsLoading(false);
                 }
             };
             loadData();
             return () => { isActive = false; };
-        }, [])
+        }, [timeFilter])
     );
 
     const shiftPeriod = useCallback((direction: number) => {
@@ -326,7 +336,6 @@ export default function AnalyticsScreen({ navigation }: any) {
         return filteredTransactions.filter(t => t.type === 'EXPENSE').sort((a, b) => b.amount - a.amount).slice(0, topExpensesLimit);
     }, [filteredTransactions, topExpensesLimit]);
 
-    // --- NEW: PEAK SPENDING DAY ENGINE ---
     const peakDayInfo = useMemo(() => {
         const expenses = filteredTransactions.filter(t => t.type === 'EXPENSE');
         if (expenses.length === 0) return null;
@@ -349,8 +358,14 @@ export default function AnalyticsScreen({ navigation }: any) {
         return grouped[maxKey];
     }, [filteredTransactions]);
 
+    if (isLoading) {
+        return (
+            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+                <ActivityIndicator size="large" color="#6200ee" />
+            </View>
+        );
+    }
 
-    // --- MODULAR RENDERS ---
     const renderWealthFlow = () => {
         if (filteredTransactions.length === 0 || accounts.length === 0) return null;
         return (
@@ -479,7 +494,7 @@ export default function AnalyticsScreen({ navigation }: any) {
     );
 
     const renderPeakDay = () => {
-        if (!peakDayInfo || timeFilter === 'DAY') return null; // Hide in DAY view as it's redundant
+        if (!peakDayInfo || timeFilter === 'DAY') return null;
         return (
             <View key="PEAK_DAY" style={{ marginBottom: 24 }}>
                 <Text variant="labelSmall" style={styles.sectionTitle}>Highest Spend Day</Text>
@@ -571,7 +586,7 @@ export default function AnalyticsScreen({ navigation }: any) {
     );
 
     return (
-        <View style={{ flex: 1, backgroundColor: '#f8f9fa' }}>
+        <View style={styles.container}>
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                 
                 {/* --- EDIT LAYOUT SUB-HEADER --- */}
@@ -697,6 +712,7 @@ export default function AnalyticsScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
+    container: { flex: 1, backgroundColor: '#f8f9fa' },
     subHeaderArea: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
     subHeaderText: { color: '#888', fontWeight: 'bold', fontSize: 12, textTransform: 'uppercase', letterSpacing: 1 },
     editLayoutBtnSmall: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f0e6ff', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12 },

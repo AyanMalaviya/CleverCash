@@ -1,5 +1,5 @@
 // src/screens/AddScheduleScreen.tsx
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { View, StyleSheet, Alert, ScrollView, Keyboard, Linking } from 'react-native';
 import { TextInput as PaperInput, Button, SegmentedButtons, Text, Chip } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -8,7 +8,6 @@ import * as Notifications from 'expo-notifications';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { schedulePaymentNotification } from '../services/NotificationService';
 
-// --- NEW: Imported getCategories ---
 import { addScheduledPayment, updateScheduledPayment, getAccounts, getCategories } from '../database/services';
 import { Account, Category } from '../types/database';
 import { posthog } from '../config/posthog';
@@ -26,7 +25,6 @@ export default function AddScheduleScreen({ route, navigation }: any) {
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [selectedAccountId, setSelectedAccountId] = useState<number | null>(editingItem ? editingItem.account_id : null);
     
-    // --- NEW: Category State ---
     const [categories, setCategories] = useState<Category[]>([]);
     const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(editingItem ? editingItem.category_id : null);
     
@@ -34,6 +32,19 @@ export default function AddScheduleScreen({ route, navigation }: any) {
     const [startDate, setStartDate] = useState(editingItem ? new Date(editingItem.next_due_date) : new Date());
     const [showDatePicker, setShowDatePicker] = useState(false);
     const [showTimePicker, setShowTimePicker] = useState(false);
+
+    // --- OPTIMIZATION: Track mounted state to prevent memory leaks ---
+    const isMounted = useRef(true);
+    const timeoutRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+    useEffect(() => {
+        isMounted.current = true;
+        return () => {
+            isMounted.current = false;
+            // Cleanup all pending timeouts when screen unmounts
+            timeoutRefs.current.forEach(clearTimeout);
+        };
+    }, []);
 
     useFocusEffect(
         useCallback(() => {
@@ -69,16 +80,15 @@ export default function AddScheduleScreen({ route, navigation }: any) {
         setIsSaving(true);
         try {
             if (editingItem) {
-                // FIXED: Moved selectedCategoryId to the very end!
                 await updateScheduledPayment(
                     editingItem.id, numericAmount, type, selectedAccountId, title.trim(), frequency, startDate.toISOString(), null, editingItem.is_active, selectedCategoryId
                 );
             } else {
-                // FIXED: Moved selectedCategoryId to the very end!
                 await addScheduledPayment(
                     numericAmount, type, selectedAccountId, title.trim(), frequency, startDate.toISOString(), selectedCategoryId
                 );
             }
+            
             posthog?.capture('scheduled_payment_saved', {
                 action: editingItem ? 'updated' : 'created',
                 payment_type: type,
@@ -86,13 +96,18 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                 has_category: Boolean(selectedCategoryId),
             });
             
+            if (!isMounted.current) return;
+
             // Check native notifications
             const { status: existingStatus } = await Notifications.getPermissionsAsync();
             let finalStatus = existingStatus;
+            
             if (existingStatus !== 'granted') {
                 const { status } = await Notifications.requestPermissionsAsync();
                 finalStatus = status;
             }
+
+            if (!isMounted.current) return;
 
             if (finalStatus !== 'granted') {
                 setIsSaving(false);
@@ -100,22 +115,30 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                     "Schedule Saved!",
                     "Your notifications are disabled. You will NOT receive an alarm for this payment unless you enable them.",
                     [
-                        { text: "Skip", onPress: () => navigation.goBack() },
+                        { text: "Skip", onPress: () => { if (isMounted.current) navigation.goBack(); } },
                         { text: "Fix in Settings", onPress: () => {
                             Linking.openSettings();
-                            navigation.goBack();
+                            if (isMounted.current) navigation.goBack();
                         }}
                     ]
                 );
             } else {
                 await schedulePaymentNotification(title.trim(), numericAmount, startDate, frequency);
                 
-                setTimeout(() => { navigation.goBack(); }, 100);
+                if (!isMounted.current) return;
+                
+                const navDelay = setTimeout(() => { 
+                    if (isMounted.current) navigation.goBack(); 
+                }, 100);
+                
+                timeoutRefs.current.push(navDelay);
             }
         } catch (error: any) {
-            console.error(error);
-            setIsSaving(false);
-            Alert.alert('Error', error.message || 'Failed to save schedule.');
+            if (isMounted.current) {
+                console.error(error);
+                setIsSaving(false);
+                Alert.alert('Error', error.message || 'Failed to save schedule.');
+            }
         }
     };
 
@@ -210,7 +233,6 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                 />
             )}
 
-            {/* --- FIXED: Account Selection UI (Grid Layout) --- */}
             <Text variant="titleMedium" style={[styles.label, { marginTop: 12 }]}>Destination Account:</Text>
             
             {accounts.length === 0 ? (
@@ -239,7 +261,6 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                 </View>
             )}
 
-            {/* --- FIXED: Category Selection UI (Grid Layout) --- */}
             <Text variant="titleMedium" style={styles.label}>Category (Optional):</Text>
             
             {categories.length === 0 ? (

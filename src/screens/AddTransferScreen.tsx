@@ -1,5 +1,5 @@
 // src/screens/AddTransferScreen.tsx
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { View, StyleSheet, Alert, Keyboard, TouchableOpacity } from 'react-native';
 import { TextInput, Button, Text, Chip, HelperText, Card, Switch } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -21,7 +21,6 @@ export default function AddTransferScreen({ route, navigation }: any) {
     const [fromAccountId, setFromAccountId] = useState<number | null>(editingTransfer ? editingTransfer.account_id : null);
     const [toAccountId, setToAccountId] = useState<number | null>(editingTransfer ? editingTransfer.to_account_id : null);
     
-    // --- NEW: INDEPENDENT IOU TOGGLES ---
     const [isFromIouMode, setIsFromIouMode] = useState(false);
     const [isToIouMode, setIsToIouMode] = useState(false);
 
@@ -29,22 +28,33 @@ export default function AddTransferScreen({ route, navigation }: any) {
     const [showDatePicker, setShowDatePicker] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
 
+    // --- OPTIMIZATION: Track mounted state to prevent memory leaks ---
+    const isMounted = useRef(true);
+    const timeoutRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+    useEffect(() => {
+        isMounted.current = true;
+        return () => {
+            isMounted.current = false;
+            // Cleanup all pending timeouts when screen unmounts
+            timeoutRefs.current.forEach(clearTimeout);
+        };
+    }, []);
+
     useFocusEffect(
         useCallback(() => {
             let isActive = true;
             const loadData = async () => {
                 const fetchedAccounts = await getAccounts();
-                if (isActive) {
+                if (isActive && isMounted.current) {
                     setAccounts(fetchedAccounts);
                     
-                    // Auto-detect IOU modes if editing an existing transfer
                     if (editingTransfer) {
                         const fromAcc = fetchedAccounts.find(a => a.id === editingTransfer.account_id);
                         const toAcc = fetchedAccounts.find(a => a.id === editingTransfer.to_account_id);
                         if (fromAcc?.type === 'IOU') setIsFromIouMode(true);
                         if (toAcc?.type === 'IOU') setIsToIouMode(true);
                     } else if (fetchedAccounts.length >= 2) {
-                        // Smart defaults: Hides IOUs by default for a clean standard transfer
                         const standardAccounts = fetchedAccounts.filter(a => a.type !== 'IOU');
                         if (standardAccounts.length >= 2) {
                             if (!fromAccountId) setFromAccountId(standardAccounts[0].id);
@@ -60,7 +70,6 @@ export default function AddTransferScreen({ route, navigation }: any) {
         }, [])
     );
 
-    // Dynamic Lists based on toggles
     const fromVisibleAccounts = accounts.filter(a => isFromIouMode ? a.type === 'IOU' : a.type !== 'IOU');
     const toVisibleAccounts = accounts.filter(a => isToIouMode ? a.type === 'IOU' : a.type !== 'IOU');
 
@@ -113,6 +122,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
     };
 
     const executeTransfer = async (numericAmount: number) => {
+        if (!isMounted.current) return;
         setIsSaving(true);
         const finalNotes = notes.trim() || null;
         try {
@@ -121,22 +131,35 @@ export default function AddTransferScreen({ route, navigation }: any) {
             } else {
                 await addTransfer(numericAmount, fromAccountId!, toAccountId!, title.trim(), finalNotes);
             }
+            
             posthog?.capture('funds_transfer_saved', {
                 action: editingTransfer ? 'updated' : 'created',
                 has_notes: Boolean(finalNotes),
                 involves_iou: isFromIouMode || isToIouMode
             });
-            setTimeout(() => { navigation.goBack(); }, 100);
+            
+            if (!isMounted.current) return;
+            
+            const navDelay = setTimeout(() => { 
+                if (isMounted.current) navigation.goBack(); 
+            }, 100);
+            timeoutRefs.current.push(navDelay);
+            
         } catch (error: any) {
-            console.error("Transfer Error:", error);
-            Alert.alert('Error', error.message || 'Failed to execute transfer.');
-            setIsSaving(false);
+            if (isMounted.current) {
+                console.error("Transfer Error:", error);
+                Alert.alert('Error', error.message || 'Failed to execute transfer.');
+                setIsSaving(false);
+            }
         }
     };
 
     const navigateSafely = (screenName: string) => {
         Keyboard.dismiss();
-        setTimeout(() => { navigation.navigate(screenName); }, 50);
+        const navDelay = setTimeout(() => { 
+            if (isMounted.current) navigation.navigate(screenName); 
+        }, 50);
+        timeoutRefs.current.push(navDelay);
     };
 
     if (accounts.length < 2) {
@@ -160,8 +183,6 @@ export default function AddTransferScreen({ route, navigation }: any) {
             enableOnAndroid={true}
             extraScrollHeight={20}
         >
-            
-            {/* Amount & Date Card */}
             <Card style={styles.formCard}>
                 <Card.Content style={{ gap: 16 }}>
                     <TextInput 
@@ -191,7 +212,6 @@ export default function AddTransferScreen({ route, navigation }: any) {
                 />
             )}
 
-            {/* Visual Account Routing */}
             <View style={styles.routingContainer}>
                 
                 {/* --- FROM SECTION --- */}
@@ -281,7 +301,6 @@ export default function AddTransferScreen({ route, navigation }: any) {
 
             </View>
 
-            {/* Title & Notes Card */}
             <Card style={styles.formCard}>
                 <Card.Content style={{ gap: 16 }}>
                     <TextInput 
