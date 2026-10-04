@@ -1,5 +1,5 @@
 // src/screens/SettingsScreen.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { StyleSheet, Alert, ScrollView, View, TouchableOpacity } from 'react-native';
 import { List, Card, Text, Button, Divider, Dialog, Portal, TextInput as PaperInput, ActivityIndicator, Switch } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -24,13 +24,23 @@ const ensureAbsoluteUri = (path: string) => {
 };
 
 export default function SettingsScreen({ navigation }: any) {
+    // --- OPTIMIZATION: Track mounted state ---
+    const isMounted = useRef(true);
+
+    useEffect(() => {
+        isMounted.current = true;
+        return () => {
+            isMounted.current = false;
+        };
+    }, []);
+
     const [accessToken, setAccessToken] = useState<string | null>(null);
     const [appLockEnabled, setAppLockEnabled] = useState(false);
 
     useEffect(() => {
         const checkLockStatus = async () => {
             const enabled = await isAppLockEnabled();
-            setAppLockEnabled(enabled);
+            if (isMounted.current) setAppLockEnabled(enabled);
         };
         checkLockStatus();
     }, []);
@@ -46,6 +56,7 @@ export default function SettingsScreen({ navigation }: any) {
     const [feedback, setFeedback] = useState<{ visible: boolean; title: string; message: string; type: 'SUCCESS' | 'ERROR' | 'INFO' }>({ visible: false, title: '', message: '', type: 'INFO' });
 
     const showFeedback = (title: string, message: string, type: 'SUCCESS' | 'ERROR' | 'INFO') => {
+        if (!isMounted.current) return;
         setLoadingMessage(null); 
         setFeedback({ visible: true, title, message, type });
     };
@@ -76,8 +87,9 @@ export default function SettingsScreen({ navigation }: any) {
     const handleAppLockToggle = async () => {
         if (appLockEnabled) {
             const success = await triggerBiometricAuth();
-            if (success) {
+            if (success && isMounted.current) {
                 await disableAppLock();
+                if (!isMounted.current) return;
                 setAppLockEnabled(false);
                 showFeedback("Security", "App Lock has been disabled.", "INFO");
             }
@@ -92,6 +104,7 @@ export default function SettingsScreen({ navigation }: any) {
             return;
         }
         await enableAppLock(setupPin);
+        if (!isMounted.current) return;
         setAppLockEnabled(true);
         setShowPinSetupDialog(false);
         setSetupPin('');
@@ -107,10 +120,11 @@ export default function SettingsScreen({ navigation }: any) {
         const isOldPinValid = await verifyPin(oldPinEntry);
         if (!isOldPinValid) {
             showFeedback("Error", "Incorrect current PIN.", "ERROR");
-            setOldPinEntry('');
+            if (isMounted.current) setOldPinEntry('');
             return;
         }
         await enableAppLock(newPinEntry);
+        if (!isMounted.current) return;
         setShowChangePinDialog(false);
         setOldPinEntry('');
         setNewPinEntry('');
@@ -123,7 +137,7 @@ export default function SettingsScreen({ navigation }: any) {
             await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
             await GoogleSignin.signIn();
             const tokens = await GoogleSignin.getTokens(); 
-            if (tokens.accessToken) {
+            if (tokens.accessToken && isMounted.current) {
                 setAccessToken(tokens.accessToken);
                 showFeedback("Connected", "Successfully linked to Google Drive!", "SUCCESS");
             }
@@ -138,7 +152,8 @@ export default function SettingsScreen({ navigation }: any) {
             showFeedback("Error", "Passwords must match and be at least 4 characters.", "ERROR"); 
             return; 
         }
-        setShowManualExportDialog(false); setLoadingMessage("Encrypting & Preparing Local Backup...");
+        setShowManualExportDialog(false); 
+        setLoadingMessage("Encrypting & Preparing Local Backup...");
         try {
             const dbName = 'finance_tracker.db';
             const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
@@ -147,25 +162,42 @@ export default function SettingsScreen({ navigation }: any) {
             const encryptedData = await encryptBackup(dbBase64, exportPassword);
             const backupUri = ensureAbsoluteUri(`${documentDirectory}FinanceBackup_${new Date().getTime()}.enc`);
             await new FileSystem.File(backupUri).write(encryptedData);
+            
+            if (!isMounted.current) return;
             setLoadingMessage(null);
-            if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(backupUri, { mimeType: 'application/octet-stream', dialogTitle: 'Export Backup' });
-            else showFeedback("Error", "Sharing is not available on this device.", "ERROR");
-        } catch (error: any) { showFeedback("Backup Failed", error.message || "Could not export database.", "ERROR");
-        } finally { setLoadingMessage(null); setExportPassword(''); setConfirmExportPassword(''); }
+            
+            if (await Sharing.isAvailableAsync()) {
+                await Sharing.shareAsync(backupUri, { mimeType: 'application/octet-stream', dialogTitle: 'Export Backup' });
+            } else {
+                showFeedback("Error", "Sharing is not available on this device.", "ERROR");
+            }
+        } catch (error: any) { 
+            showFeedback("Backup Failed", error.message || "Could not export database.", "ERROR");
+        } finally { 
+            if (isMounted.current) {
+                setLoadingMessage(null); 
+                setExportPassword(''); 
+                setConfirmExportPassword(''); 
+            }
+        }
     };
 
     const handleSelectManualBackupFile = async () => {
         try {
             const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, type: '*/*' });
-            if (!result.canceled && result.assets && result.assets.length > 0) {
-                setSelectedBackupUri(result.assets[0].uri); setShowManualRestoreDialog(true);
+            if (!result.canceled && result.assets && result.assets.length > 0 && isMounted.current) {
+                setSelectedBackupUri(result.assets[0].uri); 
+                setShowManualRestoreDialog(true);
             }
-        } catch (error) { console.error("Document picking failed", error); }
+        } catch (error) { 
+            if (isMounted.current) console.error("Document picking failed", error); 
+        }
     };
 
     const executeManualRestore = async () => { 
         if (!restorePassword || !selectedBackupUri) { showFeedback("Error", "Password is required to restore.", "ERROR"); return; }
-        setShowManualRestoreDialog(false); setLoadingMessage("Decrypting & Restoring Local Data...");
+        setShowManualRestoreDialog(false); 
+        setLoadingMessage("Decrypting & Restoring Local Data...");
         try {
             const backupFile = new FileSystem.File(ensureAbsoluteUri(selectedBackupUri));
             const encryptedData = await backupFile.text();
@@ -177,8 +209,15 @@ export default function SettingsScreen({ navigation }: any) {
             const walFile = new FileSystem.File(`${absoluteDbPath}-wal`); if (walFile.exists) await walFile.delete();
             const shmFile = new FileSystem.File(`${absoluteDbPath}-shm`); if (shmFile.exists) await shmFile.delete();
             showFeedback("Restore Successful", "Data has been restored! Please force-close the app completely and reopen it.", "SUCCESS");
-        } catch (error: any) { showFeedback("Restore Failed", "Incorrect password or corrupted backup file.", "ERROR");
-        } finally { setLoadingMessage(null); setRestorePassword(''); setSelectedBackupUri(null); }
+        } catch (error: any) { 
+            showFeedback("Restore Failed", "Incorrect password or corrupted backup file.", "ERROR");
+        } finally { 
+            if (isMounted.current) {
+                setLoadingMessage(null); 
+                setRestorePassword(''); 
+                setSelectedBackupUri(null); 
+            }
+        }
     };
 
     const executeCloudExport = async () => { 
@@ -186,7 +225,8 @@ export default function SettingsScreen({ navigation }: any) {
             showFeedback("Error", "Passwords must match and be at least 4 characters.", "ERROR"); 
             return; 
         }
-        setShowCloudExportDialog(false); setLoadingMessage("Encrypting & Uploading to Google Drive...");
+        setShowCloudExportDialog(false); 
+        setLoadingMessage("Encrypting & Uploading to Google Drive...");
         const tempLocalPath = ensureAbsoluteUri(`${documentDirectory}Temp_Export.enc`);
         try {
             const dbName = 'finance_tracker.db';
@@ -197,15 +237,27 @@ export default function SettingsScreen({ navigation }: any) {
             await new FileSystem.File(tempLocalPath).write(encryptedData);
             const existingFileId = await findExistingBackup(accessToken!);
             const success = await uploadBackupToDrive(accessToken!, tempLocalPath, existingFileId);
+            
+            if (!isMounted.current) return;
             if (success) showFeedback("Backup Successful", "Your encrypted data is securely saved in Google Drive.", "SUCCESS");
             else showFeedback("Upload Failed", "Could not upload to Google Drive.", "ERROR");
-        } catch (error) { showFeedback("Backup Failed", "An error occurred during encryption.", "ERROR");
-        } finally { const tempFile = new FileSystem.File(tempLocalPath); if (tempFile.exists) await tempFile.delete(); setLoadingMessage(null); setExportPassword(''); setConfirmExportPassword(''); }
+        } catch (error) { 
+            showFeedback("Backup Failed", "An error occurred during encryption.", "ERROR");
+        } finally { 
+            const tempFile = new FileSystem.File(tempLocalPath); 
+            if (tempFile.exists) await tempFile.delete(); 
+            if (isMounted.current) {
+                setLoadingMessage(null); 
+                setExportPassword(''); 
+                setConfirmExportPassword(''); 
+            }
+        }
     };
 
     const executeCloudRestore = async () => { 
         if (!restorePassword) { showFeedback("Error", "Password is required to decrypt your backup.", "ERROR"); return; }
-        setShowCloudRestoreDialog(false); setLoadingMessage("Downloading & Decrypting from Google Drive...");
+        setShowCloudRestoreDialog(false); 
+        setLoadingMessage("Downloading & Decrypting from Google Drive...");
         let absoluteDownloadUri: string | null = null;
         try {
             const fileId = await findExistingBackup(accessToken!);
@@ -223,8 +275,18 @@ export default function SettingsScreen({ navigation }: any) {
             const walFile = new FileSystem.File(`${absoluteDbPath}-wal`); if (walFile.exists) await walFile.delete();
             const shmFile = new FileSystem.File(`${absoluteDbPath}-shm`); if (shmFile.exists) await shmFile.delete();
             showFeedback("Restore Successful", "Data has been restored! Please force-close the app completely and reopen it.", "SUCCESS");
-        } catch (error) { showFeedback("Restore Failed", "Incorrect password or corrupted backup file.", "ERROR");
-        } finally { if (absoluteDownloadUri) { const tempFile = new FileSystem.File(absoluteDownloadUri); if (tempFile.exists) await tempFile.delete(); } setLoadingMessage(null); setRestorePassword(''); }
+        } catch (error) { 
+            showFeedback("Restore Failed", "Incorrect password or corrupted backup file.", "ERROR");
+        } finally { 
+            if (absoluteDownloadUri) { 
+                const tempFile = new FileSystem.File(absoluteDownloadUri); 
+                if (tempFile.exists) await tempFile.delete(); 
+            } 
+            if (isMounted.current) {
+                setLoadingMessage(null); 
+                setRestorePassword(''); 
+            }
+        }
     };
 
     const handleCloudDelete = async () => {
@@ -236,23 +298,33 @@ export default function SettingsScreen({ navigation }: any) {
                 const fileId = await findExistingBackup(accessToken!); 
                 if (fileId) {
                     const success = await deleteBackupFromDrive(accessToken!, fileId);
+                    if (!isMounted.current) return;
                     if (success) showFeedback("Deleted", "Cloud backup removed successfully.", "SUCCESS");
                     else showFeedback("Error", "Failed to delete backup.", "ERROR");
-                } else showFeedback("Not Found", "No backup exists on your Drive.", "INFO");
+                } else {
+                    showFeedback("Not Found", "No backup exists on your Drive.", "INFO");
+                }
             }}
         ]);
     };
 
     const executeHardReset = async () => {
         if (resetConfirmText.trim().toLowerCase() !== 'confirm') { showFeedback("Action Cancelled", "You did not type 'confirm' correctly.", "INFO"); return; }
-        setShowResetDialog(false); setLoadingMessage("Wiping Database...");
+        setShowResetDialog(false); 
+        setLoadingMessage("Wiping Database...");
         try {
             await factoryResetDatabase();
             await initializeDatabase();
             await setupDefaultCategories();
             showFeedback("Success", "Your database has been wiped clean!", "SUCCESS");
-        } catch (e) { showFeedback("Error", "Failed to reset database.", "ERROR");
-        } finally { setLoadingMessage(null); setResetConfirmText(''); }
+        } catch (e) { 
+            showFeedback("Error", "Failed to reset database.", "ERROR");
+        } finally { 
+            if (isMounted.current) {
+                setLoadingMessage(null); 
+                setResetConfirmText(''); 
+            }
+        }
     };
 
     return (
@@ -440,7 +512,6 @@ export default function SettingsScreen({ navigation }: any) {
 
             <View style={{ height: 60 }} />
 
-            {/* --- MODALS / PORTALS --- */}
             <Portal>
                 <Dialog visible={!!loadingMessage} dismissable={false} style={styles.loadingDialog}>
                     <Dialog.Content style={styles.loadingContent}>
@@ -516,7 +587,6 @@ export default function SettingsScreen({ navigation }: any) {
                     </Dialog.Actions>
                 </Dialog>
 
-                {/* RESET DIALOG */}
                 <Dialog visible={showResetDialog} onDismiss={() => { setShowResetDialog(false); setResetConfirmText(''); }} style={styles.inputDialog}>
                     <Dialog.Title style={{ color: '#ff3b30', fontWeight: 'bold' }}>Factory Reset</Dialog.Title>
                     <Dialog.Content>

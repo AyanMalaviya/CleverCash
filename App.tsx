@@ -1,7 +1,8 @@
 // App.tsx
 import React, { Component, ErrorInfo, ReactNode, useEffect, useState } from 'react';
 import { StatusBar, View, ActivityIndicator, StyleSheet, Alert, Linking, AppState, AppStateStatus } from 'react-native'; 
-import { getScheduledPayments, setupDefaultCategories } from './src/database/services';
+// --- FIXED IMPORT: Added processScheduledPayments ---
+import { getScheduledPayments, setupDefaultCategories, getPendingApprovals, approvePendingPayment, processScheduledPayments } from './src/database/services';
 import * as Notifications from 'expo-notifications';
 import { DatabaseProvider, useDatabase } from './src/context/DatabaseContext';
 import AppNavigator from './src/navigation/AppNavigator';
@@ -43,7 +44,9 @@ class PostHogErrorBoundary extends Component<PostHogErrorBoundaryProps, PostHogE
     }
 
     componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-        posthog?.captureException(error, {
+        // --- POSTHOG FIX: Use capture with $exception ---
+        posthog?.capture('$exception', {
+            error_message: error.message,
             component_stack: errorInfo.componentStack ?? null,
         });
     }
@@ -84,8 +87,6 @@ const checkForUpdates = async () => {
 
 const RootHarness = () => {
     const { isDbReady, error } = useDatabase();
-    
-    // --- APP LOCK STATE ---
     const [isLocked, setIsLocked] = useState(false);
 
     useEffect(() => {
@@ -95,22 +96,18 @@ const RootHarness = () => {
         setupDefaultCategories();
         initializeSecuritySettings();
 
-        // --- NEW: APP LOCK LOGIC ---
-        // 1. Check if the app should be locked upon initial launch
         const checkInitialLock = async () => {
             const enabled = await isAppLockEnabled();
             if (enabled) setIsLocked(true);
         };
         checkInitialLock();
 
-        // 2. Listen for the app moving to the background (minimizing)
         const appStateSubscription = AppState.addEventListener('change', async (nextAppState: AppStateStatus) => {
             if (nextAppState === 'background' || nextAppState === 'inactive') {
                 const enabled = await isAppLockEnabled();
                 if (enabled) setIsLocked(true);
             }
         });
-        // ---------------------------
 
         const setupNotifications = async () => {
             try {
@@ -146,6 +143,7 @@ const RootHarness = () => {
         
         setupNotifications();
 
+        // --- FIXED NOTIFICATION LISTENER ---
         const responseListener = Notifications.addNotificationResponseReceivedListener(async (response) => {
             const action = response.actionIdentifier;
             const data = response.notification.request.content.data as { type?: string; title: string; amount: number };
@@ -154,17 +152,40 @@ const RootHarness = () => {
             if (!data || !data.title) return;
 
             if (action === 'ACCEPT') {
-                console.log(`Accepted payment for ${data.title} of ₹${data.amount}`);
                 await Notifications.dismissNotificationAsync(notificationId);
+                
+                try {
+                    // 1. THE MISSING LINK: Force due schedules into the Pending Approvals table first!
+                    await processScheduledPayments();
+                    
+                    // 2. Now fetch them
+                    const pending = await getPendingApprovals();
+                    
+                    // 3. Match flexibly using Number() to prevent string/float mismatch errors
+                    const match = pending.find(p => p.title === data.title && Number(p.amount) === Number(data.amount));
+                    
+                    if (match) {
+                        // 4. Auto-approve it without a prompt!
+                        await approvePendingPayment(match.id);
+                        posthog?.capture('notification_payment_approved', { title: data.title });
+                        
+                        // Just show a quick success message so they know it worked
+                        Alert.alert("Payment Logged! ✅", `Your payment for ${data.title} was successfully processed.`);
+                    } 
+                } catch (e) {
+                    console.error("Auto-approve failed:", e);
+                }
+
             } else if (action === 'DELAY_1H') {
                 await Notifications.dismissNotificationAsync(notificationId);
                 await scheduleDelayNotification(data.title, data.amount);
+                Alert.alert("Reminder Set ⏰", `We'll remind you about ${data.title} in 1 hour.`);
             }
         });
 
         return () => {
             responseListener.remove();
-            appStateSubscription.remove(); // Cleanup AppState listener
+            appStateSubscription.remove(); 
         };
     }, [isDbReady]);
 
@@ -187,9 +208,7 @@ const RootHarness = () => {
 
     return (
         <>
-            {/* --- NEW: RENDER THE APP LOCK OVERLAY IF LOCKED --- */}
             {isLocked && <AppLockOverlay onUnlock={() => setIsLocked(false)} />}
-            
             <AppNavigator />
             <StatusBar barStyle="light-content" backgroundColor="#6200ee" />
         </>

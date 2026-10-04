@@ -4,7 +4,6 @@ import { Platform } from 'react-native';
 
 // 1. REGISTER CHANNELS AND BUTTONS
 export const setupNotificationCategories = async () => {
-    // --- NEW: Force Android to allow loud, pop-up notifications ---
     if (Platform.OS === 'android') {
         await Notifications.setNotificationChannelAsync('payment-alarms', {
             name: 'Payment Schedules',
@@ -18,12 +17,14 @@ export const setupNotificationCategories = async () => {
         {
             identifier: 'ACCEPT',
             buttonTitle: 'Pay Now ✅',
-            options: { opensAppToForeground: false }, 
+            // --- CRITICAL FIX: Set to TRUE ---
+            // Forces the app to open so React Native can safely execute the SQLite transaction!
+            options: { opensAppToForeground: true }, 
         },
         {
             identifier: 'DELAY_1H',
             buttonTitle: 'Remind in 1 Hour ⏰',
-            options: { opensAppToForeground: false },
+            options: { opensAppToForeground: false }, // Delay can safely happen in background
         },
     ]);
 };
@@ -34,12 +35,10 @@ const getTrigger = (
     frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'ONCE'
 ): Notifications.NotificationTriggerInput => {
     
-    // --- NEW: Safety Check! If the user accidentally scheduled it in the past (even by 1 second), 
-    // force it to fire in exactly 1 minute so it doesn't fail silently. ---
     const now = new Date();
     let safeDate = date;
     if (frequency === 'ONCE' && date.getTime() <= now.getTime()) {
-        safeDate = new Date(now.getTime() + 60000); // Add 60 seconds
+        safeDate = new Date(now.getTime() + 60000); 
     }
 
     if (frequency === 'DAILY') return { seconds: 60 * 60 * 24, repeats: true, channelId: 'payment-alarms' };
@@ -67,18 +66,13 @@ export const schedulePaymentNotification = async (
     date: Date, 
     frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'ONCE'
 ) => {
-    // 1. Get exact raw milliseconds so Android can't mess up the timezone!
     let triggerTimestamp = date.getTime();
     const now = Date.now();
 
-    // 2. Safety Check: If it's even 1 millisecond in the past, Android will fire it instantly.
-    // Let's force it to fire in exactly 60 seconds if it's accidentally in the past.
     if (triggerTimestamp <= now) {
         triggerTimestamp = now + 60000; 
     }
 
-    // 3. We ALWAYS schedule it as a one-time exact date alarm. 
-    // Your SQLite database will handle calculating the *next* cycle when you approve this one!
     const identifier = await Notifications.scheduleNotificationAsync({
         content: {
             title: "Payment Due! 💸",
@@ -89,7 +83,7 @@ export const schedulePaymentNotification = async (
         },
         trigger: { 
             type: 'date',
-            date: triggerTimestamp, // Use raw timestamp
+            date: triggerTimestamp,
             channelId: 'payment-alarms' 
         } as Notifications.NotificationTriggerInput,
     });
@@ -99,7 +93,6 @@ export const schedulePaymentNotification = async (
 
 // 3. SCHEDULE A 1-HOUR DELAY
 export const scheduleDelayNotification = async (title: string, amount: number) => {
-    // 1. Calculate exactly 1 hour (3,600,000 milliseconds) into the future
     const oneHourFromNow = Date.now() + (60 * 60 * 1000);
 
     await Notifications.scheduleNotificationAsync({
@@ -110,7 +103,6 @@ export const scheduleDelayNotification = async (title: string, amount: number) =
             categoryIdentifier: 'PAYMENT_ACTION', 
             data: { type: 'SCHEDULED_PAYMENT', title, amount },
         },
-        // 2. Use the exact date trigger instead of the flaky seconds trigger
         trigger: {
             type: 'date',
             date: oneHourFromNow,

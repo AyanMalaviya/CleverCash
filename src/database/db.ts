@@ -49,6 +49,7 @@ export const initializeDatabase = async () => {
                 category_id INTEGER,
                 title TEXT NOT NULL,
                 notes TEXT,
+                image_uri TEXT,
                 date DATETIME DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY(account_id) REFERENCES accounts(id),
                 FOREIGN KEY(to_account_id) REFERENCES accounts(id),
@@ -90,6 +91,15 @@ export const initializeDatabase = async () => {
                 FOREIGN KEY(schedule_id) REFERENCES scheduled_payments(id)
             );
         `);
+        
+        // Migration to add image_uri to existing databases without losing data
+        try {
+            await db.execAsync(`ALTER TABLE transactions ADD COLUMN image_uri TEXT;`);
+            console.log("Migration: Added image_uri column to transactions table.");
+        } catch (e) {
+            // Column already exists, safe to ignore
+        }
+
         console.log("Database initialized successfully.");
     } catch (error: any) {
         console.error("Safe catch - DB Init Error:", error.message);

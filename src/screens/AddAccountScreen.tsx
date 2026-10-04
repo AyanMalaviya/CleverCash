@@ -1,6 +1,6 @@
 // src/screens/AddAccountScreen.tsx
-import React, { useState } from 'react';
-import { View, StyleSheet, Alert, Keyboard } from 'react-native';
+import React, { useState, useRef, useEffect } from 'react';
+import { StyleSheet, Alert, Keyboard } from 'react-native';
 import { TextInput, Button, SegmentedButtons } from 'react-native-paper';
 import { addAccount } from '../database/services';
 import { AccountType } from '../types/database';
@@ -12,6 +12,19 @@ export default function AddAccountScreen({ navigation }: any) {
     const [balance, setBalance] = useState('');
     const [type, setType] = useState<AccountType>('CASH');
     const [isSaving, setIsSaving] = useState(false);
+
+    // --- TS FIX: Safely types the timeout regardless of environment ---
+    const isMounted = useRef(true);
+    const timeoutRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+    useEffect(() => {
+        isMounted.current = true;
+        return () => {
+            isMounted.current = false;
+            // Cleanup all pending timeouts when screen unmounts
+            timeoutRefs.current.forEach(clearTimeout);
+        };
+    }, []);
 
     const handleSave = async () => {
         Keyboard.dismiss();
@@ -26,39 +39,49 @@ export default function AddAccountScreen({ navigation }: any) {
 
         setIsSaving(true);
 
-        // HACK TO BYPASS EXPO-SQLITE ANDROID BUG:
-        // We wait 300ms to allow the previous screen's native database statements to finalize. 
-        // This prevents the java.lang.NullPointerException crash.
-        setTimeout(async () => {
+        // Track this timeout so we can cancel it if the user leaves the screen
+        const dbDelay = setTimeout(async () => {
+            if (!isMounted.current) return; // Prevent executing if unmounted
+
             try {
                 await addAccount(name.trim(), type, safeBalance);
                 posthog?.capture('account_created', { account_type: type });
                 
-                // Success! Give it 100ms before navigating back to avoid further locks
-                setTimeout(() => {
-                    navigation.goBack();
+                if (!isMounted.current) return;
+
+                // Track navigation timeout
+                const navDelay = setTimeout(() => {
+                    if (isMounted.current) navigation.goBack();
                 }, 100);
+                timeoutRefs.current.push(navDelay);
                 
             } catch (error: any) {
-                setIsSaving(false);
-                Alert.alert(
-                    'Database Busy', 
-                    error.message || 'The database is currently busy. Please wait a second and press Save again.'
-                );
+                if (isMounted.current) {
+                    setIsSaving(false);
+                    Alert.alert(
+                        'Database Busy', 
+                        error.message || 'The database is currently busy. Please wait a second and press Save again.'
+                    );
+                }
             }
-        }, 300); 
+        }, 300);
+
+        timeoutRefs.current.push(dbDelay);
     };
 
     return (
-        <KeyboardAwareScrollView style={styles.container}>
+        <KeyboardAwareScrollView 
+            style={styles.container}
+            keyboardShouldPersistTaps="handled"
+        >
             <SegmentedButtons
                 value={type}
                 onValueChange={(val) => setType(val as AccountType)}
                 buttons={[
-                    { value: 'CASH', label: 'Cash' },
-                    { value: 'BANK', label: 'Bank' },
-                    { value: 'CREDIT', label: 'Credit' },
-                    { value: 'IOU', label: 'IOU' } 
+                    { value: 'CASH', label: 'Cash', disabled: isSaving },
+                    { value: 'BANK', label: 'Bank', disabled: isSaving },
+                    { value: 'CREDIT', label: 'Credit', disabled: isSaving },
+                    { value: 'IOU', label: 'IOU', disabled: isSaving } 
                 ]}
                 style={styles.segmented}
                 density="small"
