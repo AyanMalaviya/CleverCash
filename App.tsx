@@ -6,7 +6,7 @@ import * as Notifications from 'expo-notifications';
 import { DatabaseProvider, useDatabase } from './src/context/DatabaseContext';
 import AppNavigator from './src/navigation/AppNavigator';
 import { PaperProvider, Text, MD3LightTheme } from 'react-native-paper';
-import { isAppLockEnabled } from './src/services/SecurityLockService';
+import { isAppLockEnabled, initializeSecuritySettings } from './src/services/SecurityLockService';
 import AppLockOverlay from './src/components/AppLockOverlay';
 import { posthog } from './src/config/posthog';
 
@@ -93,6 +93,7 @@ const RootHarness = () => {
 
         checkForUpdates();
         setupDefaultCategories();
+        initializeSecuritySettings();
 
         // --- NEW: APP LOCK LOGIC ---
         // 1. Check if the app should be locked upon initial launch
