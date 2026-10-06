@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { StyleSheet, Alert, ScrollView, View, TouchableOpacity } from 'react-native';
 import { List, Card, Text, Button, Divider, Dialog, Portal, TextInput as PaperInput, ActivityIndicator, Switch } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage'; // --- ADDED IMPORT ---
 
 import * as FileSystem from 'expo-file-system';
 import { documentDirectory, readAsStringAsync, writeAsStringAsync, EncodingType } from 'expo-file-system/legacy';
@@ -24,7 +25,6 @@ const ensureAbsoluteUri = (path: string) => {
 };
 
 export default function SettingsScreen({ navigation }: any) {
-    // --- OPTIMIZATION: Track mounted state ---
     const isMounted = useRef(true);
 
     useEffect(() => {
@@ -36,6 +36,7 @@ export default function SettingsScreen({ navigation }: any) {
 
     const [accessToken, setAccessToken] = useState<string | null>(null);
     const [appLockEnabled, setAppLockEnabled] = useState(false);
+    const [userEmail, setUserEmail] = useState<string | null>(null); // --- NEW: Track connected email ---
 
     useEffect(() => {
         const checkLockStatus = async () => {
@@ -45,11 +46,38 @@ export default function SettingsScreen({ navigation }: any) {
         checkLockStatus();
     }, []);
 
+    // --- FIX: Silent Sign-In and Token Restoration ---
     useEffect(() => {
         GoogleSignin.configure({
             scopes: ['https://www.googleapis.com/auth/drive.file'], 
             webClientId: '153752179759-10t3pb2dpujmk4098lbj5k76dicl7k1v.apps.googleusercontent.com', 
+            offlineAccess: true, 
         });
+
+        const restoreDriveSession = async () => {
+            try {
+                const isSignedIn = await GoogleSignin.hasPlayServices();
+                if (!isSignedIn) return;
+
+                const hasPreviousSignIn = GoogleSignin.getCurrentUser();
+                
+                if (hasPreviousSignIn) {
+                    const userInfo = await GoogleSignin.signInSilently();
+                    const tokens = await GoogleSignin.getTokens();
+                    
+                    if (tokens.accessToken && isMounted.current) {
+                        setAccessToken(tokens.accessToken);
+                        setUserEmail(userInfo.user.email);
+                        // Save token for the background service
+                        await AsyncStorage.setItem('@google_drive_token', tokens.accessToken);
+                    }
+                }
+            } catch (error) {
+                console.log("No previous Google session found or silent sign-in failed.");
+            }
+        };
+
+        restoreDriveSession();
     }, []);
 
     const [loadingMessage, setLoadingMessage] = useState<string | null>(null);
@@ -66,10 +94,8 @@ export default function SettingsScreen({ navigation }: any) {
     const [showManualExportDialog, setShowManualExportDialog] = useState(false);
     const [showManualRestoreDialog, setShowManualRestoreDialog] = useState(false);
     const [showResetDialog, setShowResetDialog] = useState(false);
-
     const [selectedBackupUri, setSelectedBackupUri] = useState<string | null>(null);
     
-    // SECURITY DOUBLE-CHECK STATES
     const [exportPassword, setExportPassword] = useState('');
     const [confirmExportPassword, setConfirmExportPassword] = useState('');
     const [restorePassword, setRestorePassword] = useState('');
@@ -132,19 +158,53 @@ export default function SettingsScreen({ navigation }: any) {
         showFeedback("Success", "Your App Lock PIN has been updated!", "SUCCESS");
     };
 
-    const promptAsync = async () => {
+    // --- FIX: Explicit Sign-In with Persistence ---
+    const connectGoogleDrive = async () => {
         try {
             await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
-            await GoogleSignin.signIn();
+            const userInfo = await GoogleSignin.signIn();
             const tokens = await GoogleSignin.getTokens(); 
+            
             if (tokens.accessToken && isMounted.current) {
                 setAccessToken(tokens.accessToken);
+                setUserEmail(userInfo.user.email);
+                await AsyncStorage.setItem('@google_drive_token', tokens.accessToken);
                 showFeedback("Connected", "Successfully linked to Google Drive!", "SUCCESS");
             }
         } catch (error: any) {
             if (error.code === statusCodes.SIGN_IN_CANCELLED) return;
             showFeedback("Auth Error", "Failed to connect to Google.", "ERROR");
         }
+    };
+
+    // --- NEW: Disconnect/Change Account Handler ---
+    const disconnectGoogleDrive = async () => {
+        Alert.alert(
+            "Change Account",
+            "This will disconnect your current Google Drive account. You can sign in with a different account immediately after.",
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Disconnect",
+                    style: "destructive",
+                    onPress: async () => {
+                        try {
+                            await GoogleSignin.revokeAccess();
+                            await GoogleSignin.signOut();
+                            await AsyncStorage.removeItem('@google_drive_token');
+                            
+                            if (isMounted.current) {
+                                setAccessToken(null);
+                                setUserEmail(null);
+                                showFeedback("Disconnected", "Your Google Drive account has been removed.", "INFO");
+                            }
+                        } catch (error) {
+                            console.error("Disconnect Error", error);
+                        }
+                    }
+                }
+            ]
+        );
     };
 
     const executeManualExport = async () => { 
@@ -235,8 +295,13 @@ export default function SettingsScreen({ navigation }: any) {
             const dbBase64 = await readAsStringAsync(absoluteDbPath, { encoding: EncodingType.Base64 });
             const encryptedData = await encryptBackup(dbBase64, exportPassword);
             await new FileSystem.File(tempLocalPath).write(encryptedData);
-            const existingFileId = await findExistingBackup(accessToken!);
-            const success = await uploadBackupToDrive(accessToken!, tempLocalPath, existingFileId);
+            
+            // Re-fetch token just in case it expired while the app was open
+            const freshTokens = await GoogleSignin.getTokens();
+            const validToken = freshTokens.accessToken || accessToken!;
+            
+            const existingFileId = await findExistingBackup(validToken);
+            const success = await uploadBackupToDrive(validToken, tempLocalPath, existingFileId);
             
             if (!isMounted.current) return;
             if (success) showFeedback("Backup Successful", "Your encrypted data is securely saved in Google Drive.", "SUCCESS");
@@ -260,17 +325,24 @@ export default function SettingsScreen({ navigation }: any) {
         setLoadingMessage("Downloading & Decrypting from Google Drive...");
         let absoluteDownloadUri: string | null = null;
         try {
-            const fileId = await findExistingBackup(accessToken!);
+            const freshTokens = await GoogleSignin.getTokens();
+            const validToken = freshTokens.accessToken || accessToken!;
+
+            const fileId = await findExistingBackup(validToken);
             if (!fileId) { showFeedback("Not Found", "No backup file found in your Google Drive.", "ERROR"); return; }
-            const rawDownloadedUri = await downloadBackupFromDrive(accessToken!, fileId);
+            
+            const rawDownloadedUri = await downloadBackupFromDrive(validToken, fileId);
             if (!rawDownloadedUri) throw new Error("Download failed");
+            
             absoluteDownloadUri = ensureAbsoluteUri(rawDownloadedUri);
             const downloadFile = new FileSystem.File(absoluteDownloadUri);
             const encryptedData = await downloadFile.text();
+            
             const decryptedBase64 = await decryptBackup(encryptedData, restorePassword);
             const dbName = 'finance_tracker.db';
             const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
             const absoluteDbPath = ensureAbsoluteUri(`${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`);
+            
             await writeAsStringAsync(absoluteDbPath, decryptedBase64, { encoding: EncodingType.Base64 });
             const walFile = new FileSystem.File(`${absoluteDbPath}-wal`); if (walFile.exists) await walFile.delete();
             const shmFile = new FileSystem.File(`${absoluteDbPath}-shm`); if (shmFile.exists) await shmFile.delete();
@@ -290,14 +362,18 @@ export default function SettingsScreen({ navigation }: any) {
     };
 
     const handleCloudDelete = async () => {
-        if (!accessToken) return promptAsync();
+        if (!accessToken) return connectGoogleDrive();
         Alert.alert("Delete Backup", "Are you sure you want to delete your cloud backup from Google Drive?", [
             { text: "Cancel", style: "cancel" },
             { text: "Delete", style: "destructive", onPress: async () => {
                 setLoadingMessage("Deleting Backup...");
-                const fileId = await findExistingBackup(accessToken!); 
+                
+                const freshTokens = await GoogleSignin.getTokens();
+                const validToken = freshTokens.accessToken || accessToken!;
+
+                const fileId = await findExistingBackup(validToken); 
                 if (fileId) {
-                    const success = await deleteBackupFromDrive(accessToken!, fileId);
+                    const success = await deleteBackupFromDrive(validToken, fileId);
                     if (!isMounted.current) return;
                     if (success) showFeedback("Deleted", "Cloud backup removed successfully.", "SUCCESS");
                     else showFeedback("Error", "Failed to delete backup.", "ERROR");
@@ -421,6 +497,7 @@ export default function SettingsScreen({ navigation }: any) {
                 
                 <Divider style={{ height: 4, backgroundColor: '#f8f9fa' }} />
                 
+                {/* --- FIX: Updated Google Drive Auth Row UI --- */}
                 <View style={styles.authRow}>
                     <View style={styles.authLeftPropsStyle}>
                         <View style={[styles.iconBox, { backgroundColor: accessToken ? '#e8f5e9' : '#f5f5f5' }]}>
@@ -429,10 +506,15 @@ export default function SettingsScreen({ navigation }: any) {
                     </View>
                     <View style={{ flex: 1, paddingLeft: 8 }}>
                         <Text style={styles.listTitle}>Google Drive Sync</Text>
-                        <Text style={{ fontSize: 13, color: '#888', marginTop: 2 }}>{accessToken ? "Connected for secure cloud backups" : "Not linked"}</Text>
+                        <Text style={{ fontSize: 13, color: '#888', marginTop: 2 }}>
+                            {accessToken ? `Linked to ${userEmail || 'Google Drive'}` : "Not linked"}
+                        </Text>
                     </View>
-                    {!accessToken && (
-                        <Button mode="contained" buttonColor="#4285F4" compact onPress={promptAsync} style={{ borderRadius: 8, marginRight: 8 }}>Connect</Button>
+                    
+                    {accessToken ? (
+                        <Button mode="text" compact onPress={disconnectGoogleDrive} textColor="#ff3b30">Change</Button>
+                    ) : (
+                        <Button mode="contained" buttonColor="#4285F4" compact onPress={connectGoogleDrive} style={{ borderRadius: 8, marginRight: 8 }}>Connect</Button>
                     )}
                 </View>
                 
@@ -454,13 +536,13 @@ export default function SettingsScreen({ navigation }: any) {
                         title="Export to Google Drive" 
                         titleStyle={styles.dropdownTitle}
                         left={props => <List.Icon {...props} icon="cloud-upload" color="#4285F4" />}
-                        onPress={() => { if(!accessToken) promptAsync(); else setShowCloudExportDialog(true); }} 
+                        onPress={() => { if(!accessToken) connectGoogleDrive(); else setShowCloudExportDialog(true); }} 
                     />
                     <List.Item 
                         title="Restore from Google Drive" 
                         titleStyle={styles.dropdownTitle}
                         left={props => <List.Icon {...props} icon="cloud-download" color="#ff9800" />}
-                        onPress={() => { if(!accessToken) promptAsync(); else setShowCloudRestoreDialog(true); }} 
+                        onPress={() => { if(!accessToken) connectGoogleDrive(); else setShowCloudRestoreDialog(true); }} 
                     />
                     <Divider style={{ marginLeft: 64 }} />
                     <List.Item 
