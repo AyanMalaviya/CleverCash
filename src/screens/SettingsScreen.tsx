@@ -1,6 +1,6 @@
 // src/screens/SettingsScreen.tsx
 import React, { useState, useEffect, useRef } from 'react';
-import { StyleSheet, Alert, ScrollView, View, TouchableOpacity } from 'react-native';
+import { StyleSheet, Alert, ScrollView, View, TouchableOpacity, Linking } from 'react-native'; // --- ADDED: Linking ---
 import { List, Card, Text, Button, Divider, Dialog, Portal, TextInput as PaperInput, ActivityIndicator, Switch } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -90,9 +90,11 @@ export default function SettingsScreen({ navigation }: any) {
     }, []);
 
     const [loadingMessage, setLoadingMessage] = useState<string | null>(null);
-    const [feedback, setFeedback] = useState<{ visible: boolean; title: string; message: string; type: 'SUCCESS' | 'ERROR' | 'INFO' }>({ visible: false, title: '', message: '', type: 'INFO' });
+    
+    // --- FIX: Allow ReactNode so we can pass formatted Text components to the dialog ---
+    const [feedback, setFeedback] = useState<{ visible: boolean; title: string; message: string | React.ReactNode; type: 'SUCCESS' | 'ERROR' | 'INFO' }>({ visible: false, title: '', message: '', type: 'INFO' });
 
-    const showFeedback = (title: string, message: string, type: 'SUCCESS' | 'ERROR' | 'INFO') => {
+    const showFeedback = (title: string, message: string | React.ReactNode, type: 'SUCCESS' | 'ERROR' | 'INFO') => {
         if (!isMounted.current) return;
         setLoadingMessage(null); 
         setFeedback({ visible: true, title, message, type });
@@ -187,10 +189,19 @@ export default function SettingsScreen({ navigation }: any) {
             console.error("Google Auth Error:", error);
             if (error.code === statusCodes.SIGN_IN_CANCELLED) return;
             
-            // --- FIX: Provide instructions for unverified Testing Mode users ---
+            // --- FIX: Interactive clickable email prompt ---
             showFeedback(
                 "Access Denied", 
-                "Google blocked the login. If this app is in Testing Mode, your email must be whitelisted.\n\nPlease email ayanmalaviya111@gmail.com with your Gmail address to be added as a tester.", 
+                <Text>
+                    Currently the app is in Testing Mode.{'\n\n'}Please email{' '}
+                    <Text 
+                        style={{ color: '#4285F4', fontWeight: 'bold', textDecorationLine: 'underline' }} 
+                        onPress={() => Linking.openURL('mailto:ayanmalaviya111@gmail.com?subject=CleverCash%20Tester%20Request&body=Hi!%20Please%20add%20my%20email%20address%20to%20the%20CleverCash%20testing%20whitelist.%0A%0AMy%20Google%20account%20email%20is:%20')}
+                    >
+                        ayanmalaviya111@gmail.com
+                    </Text>
+                    {' '}with your Gmail address to be added as a tester.
+                </Text>, 
                 "ERROR"
             );
         }
