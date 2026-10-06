@@ -19,7 +19,7 @@ import { posthog } from '../config/posthog';
 
 type TimeFilter = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 type AccountFilter = "ALL" | "CASH" | "BANK";
-type WidgetId = 'PENDING' | 'BALANCES' | 'ACTIONS' | 'IOUS' | 'PERIOD_BALANCES' | 'LEDGER';
+type WidgetId = 'PENDING' | 'BALANCES' | 'ACTIONS' | 'IOUS' | 'LEDGER';
 
 interface WidgetConfig {
     id: WidgetId;
@@ -32,7 +32,6 @@ const DEFAULT_LAYOUT: WidgetConfig[] = [
     { id: 'BALANCES', title: 'Account Balances', visible: true },
     { id: 'ACTIONS', title: 'Quick Actions', visible: true },
     { id: 'IOUS', title: 'Active IOUs', visible: true },
-    { id: 'PERIOD_BALANCES', title: 'Period Balances', visible: true },
     { id: 'LEDGER', title: 'Recent Transactions', visible: true },
 ];
 
@@ -114,10 +113,6 @@ export default function DashboardScreen({ navigation }: any) {
                   const filtered = JSON.parse(savedLayout).filter((w: any) => w.id !== 'CHART');
                   if (!filtered.find((w: any) => w.id === 'ACTIONS')) {
                       filtered.splice(2, 0, { id: 'ACTIONS', title: 'Quick Actions', visible: true });
-                  }
-                  if (!filtered.find((w: any) => w.id === 'PERIOD_BALANCES')) {
-                      const ledgerIdx = filtered.findIndex((w: any) => w.id === 'LEDGER');
-                      filtered.splice(ledgerIdx !== -1 ? ledgerIdx : filtered.length, 0, { id: 'PERIOD_BALANCES', title: 'Period Balances', visible: true });
                   }
                   setLayout(filtered);
               }

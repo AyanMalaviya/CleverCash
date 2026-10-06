@@ -433,7 +433,7 @@ export const setupDefaultCategories = async (): Promise<void> => {
     if (categories.length === 0) {
         const defaults = [
             { name: 'Income & Allowance', icon: 'cash-multiple', color: '#4caf50' },
-            { name: 'Investments', icon: 'trending-up', color: '#3f51b5' },
+            { name: 'Investments', icon: 'trending-up', color: '#037507' },
             { name: 'Food', icon: 'silverware-fork-knife', color: '#ff5722' },
             { name: 'Groceries', icon: 'cart-outline', color: '#ff9800' },
             { name: 'Transport', icon: 'train-car', color: '#2196f3' },
