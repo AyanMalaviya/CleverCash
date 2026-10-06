@@ -1,5 +1,5 @@
 // src/screens/AnalyticsScreen.tsx
-import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { View, StyleSheet, ScrollView, Dimensions, TouchableOpacity, Modal, Pressable } from 'react-native';
 import { Text, Card, Divider, List, Button, Chip, IconButton, Switch, ActivityIndicator } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
@@ -39,11 +39,9 @@ export default function AnalyticsScreen({ navigation }: any) {
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     
-    // --- Layout State ---
     const [layout, setLayout] = useState<WidgetConfig[]>(DEFAULT_LAYOUT);
     const [isEditingLayout, setIsEditingLayout] = useState(false);
 
-    // --- Filters State ---
     const [timeFilter, setTimeFilter] = useState<TimeFilter>("MONTH");
     const [selectedDate, setSelectedDate] = useState(new Date()); 
     const [customStart, setCustomStart] = useState(new Date());
@@ -52,36 +50,42 @@ export default function AnalyticsScreen({ navigation }: any) {
     const [showEndPicker, setShowEndPicker] = useState(false);
     
     const [topExpensesLimit, setTopExpensesLimit] = useState<number>(5);
-
     const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+    // --- OPTIMIZATION: Track mounted state ---
+    const isMounted = useRef(true);
+
     useEffect(() => {
-        if (timeFilter !== 'CUSTOM') setSelectedDate(new Date());
-    }, [timeFilter]);
+        isMounted.current = true;
+        return () => {
+            isMounted.current = false;
+        };
+    }, []);
 
     // Load Layout
     useEffect(() => {
         const loadLayout = async () => {
             try {
                 const savedLayout = await AsyncStorage.getItem('@analytics_layout');
-                if (savedLayout) {
+                if (savedLayout && isMounted.current) {
                     const parsed = JSON.parse(savedLayout);
-                    // Ensure new widgets exist in legacy saves
                     if (!parsed.find((w: any) => w.id === 'PEAK_DAY')) {
                         parsed.splice(4, 0, { id: 'PEAK_DAY', title: 'Highest Spend Day', visible: true });
                     }
                     setLayout(parsed);
                 }
-            } catch (e) { console.error("Failed to load layout", e); }
+            } catch (e) { 
+                if (isMounted.current) console.error("Failed to load layout", e); 
+            }
         };
         loadLayout();
     }, []);
 
-    // Save Layout automatically
     useEffect(() => {
         AsyncStorage.setItem('@analytics_layout', JSON.stringify(layout));
     }, [layout]);
 
+    // --- OPTIMIZATION: Removed timeFilter dependency to stop N+1 database queries! ---
     useFocusEffect(
         useCallback(() => {
             let isActive = true;
@@ -90,24 +94,30 @@ export default function AnalyticsScreen({ navigation }: any) {
                     const fetchedTxs = await getAllTransactions();
                     const fetchedAccs = await getAccounts();
                     const fetchedCats = await getCategories();
-                    if (isActive) {
-                        if (timeFilter !== 'CUSTOM') {
-                            setSelectedDate(new Date());
-                        }
+                    
+                    if (isActive && isMounted.current) {
                         setTransactions(fetchedTxs);
                         setAccounts(fetchedAccs);
                         setCategories(fetchedCats);
                     }
                 } catch (error) {
-                    console.error("Analytics Load Error:", error);
+                    if (isMounted.current) console.error("Analytics Load Error:", error);
                 } finally {
-                    if (isActive) setIsLoading(false);
+                    if (isActive && isMounted.current) setIsLoading(false);
                 }
             };
             loadData();
             return () => { isActive = false; };
-        }, [timeFilter])
+        }, []) 
     );
+
+    // --- OPTIMIZATION: Consolidated State Update to prevent Double Renders ---
+    const handleTimeFilterChange = (type: TimeFilter) => {
+        setTimeFilter(type);
+        if (type !== 'CUSTOM') {
+            setSelectedDate(new Date());
+        }
+    };
 
     const shiftPeriod = useCallback((direction: number) => {
         setSelectedDate(prev => {
@@ -206,12 +216,20 @@ export default function AnalyticsScreen({ navigation }: any) {
         });
     }, [transactions, timeFilter, customStart, customEnd, selectedDate]);
 
-    const { incomeTotal, expenseTotal, netFlow, dailyAverage } = useMemo(() => {
+    // --- OPTIMIZATION: Single-Pass Array Calculation to stop 5x JS Thread Blocking! ---
+    const { expenseTransactions, incomeTotal, expenseTotal, netFlow, dailyAverage } = useMemo(() => {
         let income = 0; let expense = 0;
+        const expenses: Transaction[] = [];
+        
         filteredTransactions.forEach(t => {
-            if (t.type === 'INCOME') income += t.amount;
-            else if (t.type === 'EXPENSE') expense += t.amount;
+            if (t.type === 'INCOME') {
+                income += t.amount;
+            } else if (t.type === 'EXPENSE') {
+                expense += t.amount;
+                expenses.push(t);
+            }
         });
+
         let daysToAverage = 1; 
         const now = new Date();
         if (timeFilter === "WEEK") daysToAverage = 7;
@@ -225,7 +243,14 @@ export default function AnalyticsScreen({ navigation }: any) {
             const diffTime = Math.abs(customEnd.getTime() - customStart.getTime());
             daysToAverage = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) || 1;
         }
-        return { incomeTotal: income, expenseTotal: expense, netFlow: income - expense, dailyAverage: expense / daysToAverage };
+
+        return { 
+            expenseTransactions: expenses, 
+            incomeTotal: income, 
+            expenseTotal: expense, 
+            netFlow: income - expense, 
+            dailyAverage: expense / daysToAverage 
+        };
     }, [filteredTransactions, timeFilter, selectedDate, customStart, customEnd]);
 
     const { openingBalance, closingBalance, growthPercentage } = useMemo(() => {
@@ -264,10 +289,10 @@ export default function AnalyticsScreen({ navigation }: any) {
         return { openingBalance: openingBal, closingBalance: closingBal, growthPercentage: growth };
     }, [accounts, transactions, timeFilter, selectedDate, customStart, customEnd]);
 
+    // Now securely using the pre-filtered expense array!
     const categoryData = useMemo(() => {
-        const expenses = filteredTransactions.filter(t => t.type === 'EXPENSE');
         const totals: Record<number, number> = {};
-        expenses.forEach(t => {
+        expenseTransactions.forEach(t => {
             const catId = t.category_id || 0;
             totals[catId] = (totals[catId] || 0) + t.amount;
         });
@@ -278,13 +303,12 @@ export default function AnalyticsScreen({ navigation }: any) {
         }).sort((a, b) => b.value - a.value);
 
         return data.length > 0 ? data : [{ value: 1, color: '#f0f0f0', text: 'No Data' }];
-    }, [filteredTransactions, categories]);
+    }, [expenseTransactions, categories]);
 
     const trendData = useMemo(() => {
-        const expenses = filteredTransactions.filter(t => t.type === 'EXPENSE');
         if (timeFilter === 'DAY') {
             const hourlyData = Array.from({length: 24}, (_, i) => ({ label: `${i}h`, value: 0, dataPointText: '' }));
-            expenses.forEach(t => { const h = new Date(t.date).getHours(); hourlyData[h].value += t.amount; });
+            expenseTransactions.forEach(t => { const h = new Date(t.date).getHours(); hourlyData[h].value += t.amount; });
             hourlyData.forEach(pt => { if (pt.value > 0) pt.dataPointText = `₹${pt.value >= 1000 ? (pt.value/1000).toFixed(1)+'k' : pt.value.toFixed(0)}`; });
             hourlyData.forEach((pt, idx) => { if (idx % 6 !== 0 && idx !== 23) pt.label = ''; });
             return hourlyData;
@@ -303,7 +327,7 @@ export default function AnalyticsScreen({ navigation }: any) {
         startDate.setHours(0,0,0,0);
         
         const expensesByDate: Record<string, number> = {};
-        expenses.forEach(t => {
+        expenseTransactions.forEach(t => {
             const d = new Date(t.date); d.setHours(0,0,0,0);
             expensesByDate[d.toISOString()] = (expensesByDate[d.toISOString()] || 0) + t.amount;
         });
@@ -326,22 +350,21 @@ export default function AnalyticsScreen({ navigation }: any) {
             continuousData.forEach((pt, idx) => { if (idx % Math.ceil(continuousData.length / 6) !== 0) pt.label = ''; });
         }
         return continuousData.length > 0 ? continuousData : [{ label: 'N/A', value: 0 }];
-    }, [filteredTransactions, timeFilter, selectedDate, customStart, customEnd]);
+    }, [expenseTransactions, timeFilter, selectedDate, customStart, customEnd]);
 
     const chartMaxValue = useMemo(() => {
         const peak = Math.max(...trendData.map(d => d.value), 100); return peak * 1.3; 
     }, [trendData]);
 
     const topExpenses = useMemo(() => {
-        return filteredTransactions.filter(t => t.type === 'EXPENSE').sort((a, b) => b.amount - a.amount).slice(0, topExpensesLimit);
-    }, [filteredTransactions, topExpensesLimit]);
+        return [...expenseTransactions].sort((a, b) => b.amount - a.amount).slice(0, topExpensesLimit);
+    }, [expenseTransactions, topExpensesLimit]);
 
     const peakDayInfo = useMemo(() => {
-        const expenses = filteredTransactions.filter(t => t.type === 'EXPENSE');
-        if (expenses.length === 0) return null;
+        if (expenseTransactions.length === 0) return null;
 
         const grouped: Record<string, { total: number, transactions: Transaction[], dateStr: string }> = {};
-        expenses.forEach(t => {
+        expenseTransactions.forEach(t => {
             const d = new Date(t.date);
             const dKey = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; 
             if (!grouped[dKey]) grouped[dKey] = { total: 0, transactions: [], dateStr: t.date };
@@ -356,7 +379,7 @@ export default function AnalyticsScreen({ navigation }: any) {
         
         grouped[maxKey].transactions.sort((a,b) => b.amount - a.amount);
         return grouped[maxKey];
-    }, [filteredTransactions]);
+    }, [expenseTransactions]);
 
     if (isLoading) {
         return (
@@ -589,7 +612,6 @@ export default function AnalyticsScreen({ navigation }: any) {
         <View style={styles.container}>
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                 
-                {/* --- EDIT LAYOUT SUB-HEADER --- */}
                 <View style={styles.subHeaderArea}>
                     <Text style={styles.subHeaderText}>Your Analytics</Text>
                     <TouchableOpacity activeOpacity={0.7} style={styles.editLayoutBtnSmall} onPress={() => setIsEditingLayout(true)}>
@@ -602,7 +624,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                 <View style={[styles.filterSection, { paddingHorizontal: 16 }]}>
                     <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
                         {['DAY', 'WEEK', 'MONTH', 'CUSTOM'].map((type) => (
-                            <Chip key={type} selected={timeFilter === type} onPress={() => setTimeFilter(type as TimeFilter)}
+                            <Chip key={type} selected={timeFilter === type} onPress={() => handleTimeFilterChange(type as TimeFilter)}
                                 style={[styles.filterChip, timeFilter === type && { backgroundColor: '#6200ee' }]}
                                 textStyle={[styles.filterChipText, timeFilter === type && { color: '#fff' }]}>
                                 {type.charAt(0) + type.slice(1).toLowerCase()}

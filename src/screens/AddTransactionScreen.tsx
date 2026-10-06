@@ -5,6 +5,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { TextInput, Button, SegmentedButtons, Text, Chip, HelperText, IconButton, Card, Divider, Switch } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 import { addTransaction, updateTransaction, getAccounts, getCategories } from '../database/services';
 import { guessCategoryWithAI } from '../services/aiService';
 import { Account, TransactionType, Category } from '../types/database';
@@ -34,7 +36,6 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     const [imageUri, setImageUri] = useState<string | null>(editingTx?.image_uri || null);
     const [isImageModalVisible, setIsImageModalVisible] = useState(false);
     
-    // --- OPTIMIZATION: Track mounted state to prevent memory leaks ---
     const isMounted = useRef(true);
     const timeoutRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
 
@@ -45,6 +46,25 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             timeoutRefs.current.forEach(clearTimeout);
         };
     }, []);
+
+    const sortAccounts = async (rawAccounts: Account[]) => {
+        try {
+            const savedOrder = await AsyncStorage.getItem('@account_order');
+            if (savedOrder) {
+                const orderedIds: number[] = JSON.parse(savedOrder);
+                return [...rawAccounts].sort((a, b) => {
+                    const indexA = orderedIds.indexOf(a.id);
+                    const indexB = orderedIds.indexOf(b.id);
+                    if (indexA === -1) return 1;
+                    if (indexB === -1) return -1;
+                    return indexA - indexB;
+                });
+            }
+        } catch (e) {
+            console.error("Failed to load account order", e);
+        }
+        return rawAccounts;
+    };
 
     const pickImageFromGallery = async () => {
         const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -57,7 +77,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
 
         const result = await ImagePicker.launchImageLibraryAsync({
             mediaTypes: ['images'], 
-            allowsEditing: false, // Cropping Disabled
+            allowsEditing: false, 
             quality: 0.3,
         });
 
@@ -77,7 +97,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
         }
 
         const result = await ImagePicker.launchCameraAsync({
-            allowsEditing: false, // Cropping Disabled
+            allowsEditing: false, 
             quality: 0.3,
         });
 
@@ -97,15 +117,17 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                     const fetchedAccounts = await getAccounts();
                     const fetchedCategories = await getCategories();
                     
+                    const sortedAccounts = await sortAccounts(fetchedAccounts);
+                    
                     if (isActive && isMounted.current) {
-                        setAccounts(fetchedAccounts);
+                        setAccounts(sortedAccounts); 
                         setCategories(fetchedCategories);
                         
                         if (editingTx) {
-                            const acc = fetchedAccounts.find(a => a.id === editingTx.account_id);
+                            const acc = sortedAccounts.find(a => a.id === editingTx.account_id);
                             if (acc && acc.type === 'IOU') setIsIouMode(true);
                         } else {
-                            const standardAccounts = fetchedAccounts.filter(a => a.type !== 'IOU');
+                            const standardAccounts = sortedAccounts.filter(a => a.type !== 'IOU');
                             if (standardAccounts.length > 0 && !selectedAccountId) {
                                 setSelectedAccountId(standardAccounts[0].id);
                             }
@@ -171,7 +193,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                     action: editingTx ? 'updated' : 'created',
                     transaction_type: type,
                     is_iou: isIouMode,
-                    category_assignment: selectedCategoryId ? 'manual' : 'ai',
+                    category_assignment: finalCategoryId && !selectedCategoryId ? 'ai' : (finalCategoryId ? 'manual' : 'none'),
                     has_receipt: Boolean(imageUri),
                     has_notes: Boolean(finalNotes)
                 });
@@ -187,18 +209,44 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             }
         };
 
+        // 1. If user already picked a category, save immediately.
         if (selectedCategoryId) {
             await executeDatabaseWrite(selectedCategoryId);
             return;
         }
 
-        // Wait for AI response safely
+        // 2. Wait for AI response safely
         const aiGuessedId = await guessCategoryWithAI(title, categories);
         
-        // If user closed the screen while AI was thinking, abort immediately!
         if (!isMounted.current) return; 
         
-        await executeDatabaseWrite(aiGuessedId); 
+        // 3. --- FIX: Prompt user if AI fails ---
+        if (aiGuessedId !== null) {
+            // AI Succeeded, save immediately!
+            await executeDatabaseWrite(aiGuessedId); 
+        } else {
+            // AI Failed, prompt the user
+            Alert.alert(
+                "Category Unavailable",
+                "The AI couldn't automatically categorize this transaction (Network issue or unclear title).\n\nWould you like to pick a category manually or save it anyway?",
+                [
+                    { 
+                        text: "Pick Manually", 
+                        style: "cancel",
+                        onPress: () => {
+                            if (isMounted.current) setIsSaving(false); // Unlocks the UI so they can pick!
+                        }
+                    },
+                    { 
+                        text: "Save Anyway", 
+                        style: "default",
+                        onPress: async () => {
+                            await executeDatabaseWrite(null); // Saves it as uncategorized
+                        }
+                    }
+                ]
+            );
+        }
     };
 
     const navigateSafely = (screenName: string) => {
