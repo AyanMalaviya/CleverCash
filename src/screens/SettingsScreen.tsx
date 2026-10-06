@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { StyleSheet, Alert, ScrollView, View, TouchableOpacity } from 'react-native';
 import { List, Card, Text, Button, Divider, Dialog, Portal, TextInput as PaperInput, ActivityIndicator, Switch } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage'; // --- ADDED IMPORT ---
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import * as FileSystem from 'expo-file-system';
 import { documentDirectory, readAsStringAsync, writeAsStringAsync, EncodingType } from 'expo-file-system/legacy';
@@ -36,7 +36,19 @@ export default function SettingsScreen({ navigation }: any) {
 
     const [accessToken, setAccessToken] = useState<string | null>(null);
     const [appLockEnabled, setAppLockEnabled] = useState(false);
-    const [userEmail, setUserEmail] = useState<string | null>(null); // --- NEW: Track connected email ---
+    const [userEmail, setUserEmail] = useState<string | null>(null);
+
+    useEffect(() => {
+        const loadSavedCredentials = async () => {
+            const savedEmail = await AsyncStorage.getItem('@google_drive_email');
+            const savedToken = await AsyncStorage.getItem('@google_drive_token');
+            if (isMounted.current) {
+                if (savedEmail) setUserEmail(savedEmail);
+                if (savedToken) setAccessToken(savedToken);
+            }
+        };
+        loadSavedCredentials();
+    }, []);
 
     useEffect(() => {
         const checkLockStatus = async () => {
@@ -46,7 +58,6 @@ export default function SettingsScreen({ navigation }: any) {
         checkLockStatus();
     }, []);
 
-    // --- FIX: Silent Sign-In and Token Restoration ---
     useEffect(() => {
         GoogleSignin.configure({
             scopes: ['https://www.googleapis.com/auth/drive.file'], 
@@ -56,24 +67,22 @@ export default function SettingsScreen({ navigation }: any) {
 
         const restoreDriveSession = async () => {
             try {
-                const isSignedIn = await GoogleSignin.hasPlayServices();
-                if (!isSignedIn) return;
+                const hasPlayServices = await GoogleSignin.hasPlayServices();
+                if (!hasPlayServices) return;
 
-                const hasPreviousSignIn = GoogleSignin.getCurrentUser();
+                const userInfo = await GoogleSignin.signInSilently();
+                const tokens = await GoogleSignin.getTokens();
                 
-                if (hasPreviousSignIn) {
-                    const userInfo = await GoogleSignin.signInSilently();
-                    const tokens = await GoogleSignin.getTokens();
+                if (tokens.accessToken && isMounted.current) {
+                    setAccessToken(tokens.accessToken);
+                    const email = userInfo?.user?.email || userInfo?.data?.user?.email || 'Google Drive';
+                    setUserEmail(email);
                     
-                    if (tokens.accessToken && isMounted.current) {
-                        setAccessToken(tokens.accessToken);
-                        setUserEmail(userInfo.user.email);
-                        // Save token for the background service
-                        await AsyncStorage.setItem('@google_drive_token', tokens.accessToken);
-                    }
+                    await AsyncStorage.setItem('@google_drive_token', tokens.accessToken);
+                    await AsyncStorage.setItem('@google_drive_email', email);
                 }
             } catch (error) {
-                console.log("No previous Google session found or silent sign-in failed.");
+                console.log("No previous Google session found.");
             }
         };
 
@@ -158,7 +167,6 @@ export default function SettingsScreen({ navigation }: any) {
         showFeedback("Success", "Your App Lock PIN has been updated!", "SUCCESS");
     };
 
-    // --- FIX: Explicit Sign-In with Persistence ---
     const connectGoogleDrive = async () => {
         try {
             await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
@@ -167,17 +175,27 @@ export default function SettingsScreen({ navigation }: any) {
             
             if (tokens.accessToken && isMounted.current) {
                 setAccessToken(tokens.accessToken);
-                setUserEmail(userInfo.user.email);
+                const email = userInfo?.user?.email || userInfo?.data?.user?.email || 'Google Drive';
+                setUserEmail(email);
+                
                 await AsyncStorage.setItem('@google_drive_token', tokens.accessToken);
+                await AsyncStorage.setItem('@google_drive_email', email);
+                
                 showFeedback("Connected", "Successfully linked to Google Drive!", "SUCCESS");
             }
         } catch (error: any) {
+            console.error("Google Auth Error:", error);
             if (error.code === statusCodes.SIGN_IN_CANCELLED) return;
-            showFeedback("Auth Error", "Failed to connect to Google.", "ERROR");
+            
+            // --- FIX: Provide instructions for unverified Testing Mode users ---
+            showFeedback(
+                "Access Denied", 
+                "Google blocked the login. If this app is in Testing Mode, your email must be whitelisted.\n\nPlease email ayanmalaviya111@gmail.com with your Gmail address to be added as a tester.", 
+                "ERROR"
+            );
         }
     };
 
-    // --- NEW: Disconnect/Change Account Handler ---
     const disconnectGoogleDrive = async () => {
         Alert.alert(
             "Change Account",
@@ -191,7 +209,9 @@ export default function SettingsScreen({ navigation }: any) {
                         try {
                             await GoogleSignin.revokeAccess();
                             await GoogleSignin.signOut();
+                            
                             await AsyncStorage.removeItem('@google_drive_token');
+                            await AsyncStorage.removeItem('@google_drive_email');
                             
                             if (isMounted.current) {
                                 setAccessToken(null);
@@ -296,7 +316,6 @@ export default function SettingsScreen({ navigation }: any) {
             const encryptedData = await encryptBackup(dbBase64, exportPassword);
             await new FileSystem.File(tempLocalPath).write(encryptedData);
             
-            // Re-fetch token just in case it expired while the app was open
             const freshTokens = await GoogleSignin.getTokens();
             const validToken = freshTokens.accessToken || accessToken!;
             
@@ -497,7 +516,6 @@ export default function SettingsScreen({ navigation }: any) {
                 
                 <Divider style={{ height: 4, backgroundColor: '#f8f9fa' }} />
                 
-                {/* --- FIX: Updated Google Drive Auth Row UI --- */}
                 <View style={styles.authRow}>
                     <View style={styles.authLeftPropsStyle}>
                         <View style={[styles.iconBox, { backgroundColor: accessToken ? '#e8f5e9' : '#f5f5f5' }]}>
