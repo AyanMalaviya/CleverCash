@@ -7,28 +7,9 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:117552214252:android:2372e530322ee6e16135c9",
-        "android_client_info": {
-          "package_name": "com.ayanmalaviya.CleverCash"
-        }
-      },
-      "oauth_client": [],
-      "api_key": [
-        {
-          "current_key": "AIzaSyDLDpvr2dpE1r7IxSlqoheMlWvszxgViZo"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": []
-        }
-      }
-    },
-    {
-      "client_info": {
         "mobilesdk_app_id": "1:117552214252:android:763ba5c3b3d38e8c6135c9",
         "android_client_info": {
-          "package_name": "com.ayanmalaviya.CleverCash"
+          "package_name": "com.ayanmalaviya.CleverCash.prod"
         }
       },
       "oauth_client": [],
