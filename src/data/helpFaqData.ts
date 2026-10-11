@@ -433,7 +433,7 @@ export const HELP_FAQ_SECTIONS: FaqSection[] = [
         title: 'Transactions & Expense Tracking',
         icon: 'credit-card-plus-outline',
         color: '#10b981',
-        description: 'Adding income/expense, AI category suggestions, transfers, and ledger navigation.',
+        description: 'Adding income/expense, category tagging, transfers, and ledger navigation.',
         questions: [
             {
                 id: 'tx-add',
@@ -455,10 +455,10 @@ export const HELP_FAQ_SECTIONS: FaqSection[] = [
                         id: 'tx-add-2',
                         stepNumber: 2,
                         title: 'Enter Title & Select Category',
-                        summary: 'Type what you bought. CleverCash uses smart category prediction!',
+                        summary: 'Type what you bought and pick the matching category.',
                         detailedWalkthrough: [
-                            'When you type "Starbucks" or "Groceries", the app automatically highlights Food & Dining or Groceries.',
-                            'You can also tap any category icon to manually pick from your custom categories.'
+                            'Enter a title like "Coffee with friends" or "Supermarket run".',
+                            'Tap any category icon to assign it from your custom categories, or leave empty.'
                         ],
                         tip: 'Categories help power your visual analytics and spending breakdowns.'
                     },
@@ -740,24 +740,65 @@ export const HELP_FAQ_SECTIONS: FaqSection[] = [
         title: 'Split Groups & Shared Expenses',
         icon: 'account-group-outline',
         color: '#ec4899',
-        description: 'Shared group expense tracking for trips, flatmates, and events.',
+        description: 'Collaborative bill splitting and balance tracking for trips, roommates, and events.',
         questions: [
             {
                 id: 'split-groups-overview',
-                question: 'What is the Split Groups feature?',
-                summary: 'Split Groups allow you to manage shared expenses among multiple people for trips, house rent, or dinner parties.',
-                badge: 'Preview',
+                question: 'How does the Split Groups feature work?',
+                summary: 'Split Groups allow you and your friends to pool expenses together, calculate shared debts, and settle payments in real time.',
+                badge: 'Getting Started',
                 steps: [
                     {
                         id: 'split-groups-1',
                         stepNumber: 1,
-                        title: 'Upcoming Feature',
-                        summary: 'The Split Group feature is currently in preview.',
+                        title: 'Sign in with Google',
+                        summary: 'Split Groups use Google authentication to link you with your friends securely.',
                         detailedWalkthrough: [
-                            'You will be able to create groups, add multiple friends, log group bills, and compute net settlement transfers.',
-                            'Currently marked with a "Coming Soon" tag as final enhancements are being finalized.'
+                            'Open the Groups tab in the bottom bar.',
+                            'Tap "Sign in with Google" to connect your account.',
+                            'Your personal CleverCash transactions remain 100% offline and private. Only groups you create or join sync to the cloud.'
+                        ]
+                    },
+                    {
+                        id: 'split-groups-2',
+                        stepNumber: 2,
+                        title: 'Create or Join a Group',
+                        summary: 'Start a group for a trip or room, or join one with a 6-character code.',
+                        detailedWalkthrough: [
+                            'Tap "New Group", enter a name (e.g., "Goa Trip" or "Flat 402"), pick an emoji, and create.',
+                            'To join someone else\'s group, tap "Join Group" and enter the 6-character invite code.',
+                            'Share the invite code with other members by tapping the Info (ℹ️) button in group details.'
+                        ],
+                        tip: 'You can copy or share the invite code directly via WhatsApp or any messaging app.'
+                    },
+                    {
+                        id: 'split-groups-3',
+                        stepNumber: 3,
+                        title: 'Add Expenses & Split',
+                        summary: 'Log what you paid for, choose an icon category, and pick who shares the bill.',
+                        detailedWalkthrough: [
+                            'Open your group and tap the "+" button.',
+                            'Enter what it was for (e.g. Dinner, Groceries) and the total amount.',
+                            'Select which group members are included in this expense split.',
+                            'CleverCash divides the cost equally and calculates who owes what.'
+                        ],
+                        example: 'If you pay ₹1,200 for dinner among 4 members, each owes ₹300, and your net credit increases by ₹900.'
+                    },
+                    {
+                        id: 'split-groups-4',
+                        stepNumber: 4,
+                        title: 'Settling Group Splits',
+                        summary: 'Mark splits as paid when someone sends you their share.',
+                        detailedWalkthrough: [
+                            'In the group expenses list, each split shows who has paid.',
+                            'As the payer, simply tap on any unpaid split chip to mark it as settled (✓).',
+                            'The group balances update immediately across everyone\'s phones.'
                         ]
                     }
+                ],
+                additionalNotes: [
+                    'Group creators can delete the group when all expenses are cleared.',
+                    'Non-creator members can leave a group from the group info sheet.'
                 ]
             }
         ]

@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
     View, StyleSheet, ScrollView, TouchableOpacity, Alert, RefreshControl,
-    Modal, Pressable, TextInput, Share, ToastAndroid, Platform,
+    Modal, Pressable, TextInput, Share, ToastAndroid, Platform, Image,
 } from 'react-native';
 import { Text, Card, FAB, Button, Divider, ActivityIndicator } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -18,6 +18,7 @@ import {
     getCurrentUserId,
 } from '../services/GroupService';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
 
 // ─── Emoji palette for groups ────────────────────────────────────
 const GROUP_EMOJIS = ['👥', '🏠', '✈️', '🍕', '🎉', '💼', '🏖️', '🎓', '❤️', '⚽', '🛒', '🎬', '🏋️', '🚗', '🎵', '🍔'];
@@ -36,55 +37,148 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
     screenSubtitle: { fontSize: 11, color: colors.textSecondary, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' },
     screenTitle: { fontSize: 28, fontWeight: '900', color: colors.text, marginTop: 2 },
 
-    // Coming soon tag & banner
-    comingSoonPill: {
+    // User profile pill in header
+    userProfilePill: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: isDark ? 'rgba(251, 191, 36, 0.15)' : '#fef3c7',
-        paddingHorizontal: 8,
-        paddingVertical: 3,
-        borderRadius: 8,
+        backgroundColor: colors.surfaceVariant,
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 20,
         borderWidth: 1,
-        borderColor: isDark ? 'rgba(251, 191, 36, 0.3)' : '#fde68a',
+        borderColor: colors.border,
+        gap: 8,
     },
-    comingSoonPillText: {
-        fontSize: 10,
-        fontWeight: '900',
-        color: isDark ? '#fbbf24' : '#b45309',
-        letterSpacing: 0.8,
+    userHeaderAvatar: {
+        width: 26,
+        height: 26,
+        borderRadius: 13,
     },
-    comingSoonBanner: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginHorizontal: 12,
-        marginBottom: 16,
-        padding: 14,
-        borderRadius: 16,
-        backgroundColor: isDark ? 'rgba(251, 191, 36, 0.08)' : '#fffbeb',
-        borderWidth: 1,
-        borderColor: isDark ? 'rgba(251, 191, 36, 0.25)' : '#fef08a',
-    },
-    comingSoonIconBg: {
-        width: 40,
-        height: 40,
-        borderRadius: 12,
-        backgroundColor: isDark ? 'rgba(251, 191, 36, 0.15)' : '#fef3c7',
+    userHeaderAvatarFallback: {
+        width: 26,
+        height: 26,
+        borderRadius: 13,
         alignItems: 'center',
         justifyContent: 'center',
     },
-    comingSoonBannerTitle: {
+    userHeaderAvatarInitial: {
+        fontSize: 12,
+        fontWeight: '900',
+        color: '#ffffff',
+    },
+    userHeaderName: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: colors.text,
+        maxWidth: 110,
+    },
+
+    // Auth Screen
+    authScrollContent: {
+        paddingBottom: 40,
+    },
+    authHeroCard: {
+        marginHorizontal: 16,
+        marginTop: 12,
+        backgroundColor: colors.card,
+        borderRadius: 24,
+        padding: 24,
+        alignItems: 'center',
+        borderWidth: isDark ? 1 : 0,
+        borderColor: colors.border,
+        elevation: 2,
+    },
+    authIconCircle: {
+        width: 80,
+        height: 80,
+        borderRadius: 40,
+        backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff',
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: 16,
+    },
+    authHeroTitle: {
+        fontSize: 22,
+        fontWeight: '900',
+        color: colors.text,
+        textAlign: 'center',
+        marginBottom: 8,
+    },
+    authHeroSubtitle: {
+        fontSize: 13,
+        color: colors.textSecondary,
+        textAlign: 'center',
+        lineHeight: 19,
+        marginBottom: 24,
+    },
+    authFeatureList: {
+        width: '100%',
+        gap: 16,
+        marginBottom: 28,
+    },
+    authFeatureRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 14,
+    },
+    authFeatureIconBox: {
+        width: 42,
+        height: 42,
+        borderRadius: 12,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    authFeatureTitle: {
         fontSize: 14,
         fontWeight: '800',
-        color: isDark ? '#fbbf24' : '#92400e',
+        color: colors.text,
         marginBottom: 2,
     },
-    comingSoonBannerDesc: {
+    authFeatureDesc: {
         fontSize: 12,
-        color: isDark ? '#fde68a' : '#78350f',
-        lineHeight: 17,
+        color: colors.textSecondary,
+        lineHeight: 16,
     },
-    disabledBtn: {
-        opacity: 0.45,
+    authGoogleButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: isDark ? '#ffffff' : '#1f2937',
+        width: '100%',
+        paddingVertical: 14,
+        borderRadius: 14,
+        elevation: 2,
+        gap: 10,
+    },
+    googleIconBg: {
+        width: 24,
+        height: 24,
+        borderRadius: 12,
+        backgroundColor: '#ffffff',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    authGoogleButtonText: {
+        fontSize: 15,
+        fontWeight: '800',
+        color: isDark ? '#111827' : '#ffffff',
+    },
+    authPrivacyNote: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginHorizontal: 20,
+        marginTop: 20,
+        padding: 14,
+        borderRadius: 14,
+        backgroundColor: colors.surfaceVariant,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    authPrivacyText: {
+        flex: 1,
+        fontSize: 11,
+        color: colors.textSecondary,
+        lineHeight: 16,
     },
 
     // Summary row
@@ -301,10 +395,12 @@ const GroupExpenseItem = React.memo(function GroupExpenseItem({
   );
 });
 
+const toast = showToast;
+
 export default function GroupsScreen() {
     const { colors, isDark } = useAppTheme();
+    const { user, isSigningIn, signIn } = useAuth();
     const styles = useMemo(() => createGroupsStyles(colors, isDark), [colors, isDark]);
-    const toast = showToast;
     // ─── State ───────────────────────────────────────────────────
     const [groups, setGroups] = useState<Group[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -343,15 +439,21 @@ export default function GroupsScreen() {
     // ─── Subscribe to groups ─────────────────────────────────────
     useFocusEffect(
         useCallback(() => {
+            if (!user) {
+                setGroups([]);
+                setIsLoading(false);
+                setRefreshing(false);
+                return;
+            }
             const unsubscribe = subscribeToMyGroups((fetchedGroups) => {
                 if (isMounted.current) {
                     setGroups(fetchedGroups);
                     setIsLoading(false);
                     setRefreshing(false);
                 }
-            });
+            }, user.uid);
             return () => unsubscribe();
-        }, [])
+        }, [user])
     );
 
     // ─── Subscribe to expenses when a group is selected ──────────
@@ -371,14 +473,14 @@ export default function GroupsScreen() {
                 expenseUnsubRef.current = null;
             }
         };
-    }, [selectedGroup?.id]);
+    }, [selectedGroup]);
 
     // ─── Computed balances ───────────────────────────────────────
-    const currentUserId = getCurrentUserId();
+    const currentUserId = user?.uid || getCurrentUserId();
 
     const globalNetBalance = useMemo(() => {
-        return getMyNetBalance(groupExpenses);
-    }, [groupExpenses]);
+        return getMyNetBalance(groupExpenses, user?.uid);
+    }, [groupExpenses, user?.uid]);
 
     const groupBalances = useMemo(() => {
         if (!selectedGroup) return [];
@@ -395,7 +497,11 @@ export default function GroupsScreen() {
         }
         setIsSubmitting(true);
         try {
-            await createGroup(newGroupName.trim(), selectedEmoji);
+            await createGroup(
+                newGroupName.trim(),
+                selectedEmoji,
+                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+            );
             setShowCreateModal(false);
             setNewGroupName('');
             setSelectedEmoji('👥');
@@ -414,7 +520,10 @@ export default function GroupsScreen() {
         }
         setIsSubmitting(true);
         try {
-            await joinGroupByCode(joinCode);
+            await joinGroupByCode(
+                joinCode,
+                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+            );
             setShowJoinModal(false);
             setJoinCode('');
             toast('Joined group!');
@@ -431,7 +540,10 @@ export default function GroupsScreen() {
             {
                 text: 'Delete', style: 'destructive', onPress: async () => {
                     try {
-                        await deleteGroup(group.id);
+                        await deleteGroup(
+                            group.id,
+                            user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+                        );
                         setShowGroupDetail(false);
                         setShowGroupInfo(false);
                         setSelectedGroup(null);
@@ -448,7 +560,10 @@ export default function GroupsScreen() {
             {
                 text: 'Leave', style: 'destructive', onPress: async () => {
                     try {
-                        await leaveGroup(group.id);
+                        await leaveGroup(
+                            group.id,
+                            user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+                        );
                         setShowGroupDetail(false);
                         setShowGroupInfo(false);
                         setSelectedGroup(null);
@@ -479,7 +594,15 @@ export default function GroupsScreen() {
 
         setIsSubmitting(true);
         try {
-            await addGroupExpense(selectedGroup.id, expenseTitle, amount, membersToSplit, expenseCategory, expenseNote || undefined);
+            await addGroupExpense(
+                selectedGroup.id,
+                expenseTitle,
+                amount,
+                membersToSplit,
+                expenseCategory,
+                expenseNote || undefined,
+                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+            );
             setShowAddExpense(false);
             resetExpenseForm();
             toast('Expense added!');
@@ -569,6 +692,98 @@ export default function GroupsScreen() {
         );
     }
 
+    // ─── Unauthenticated / Google Login Screen ───────────────────
+    if (!user) {
+        return (
+            <View style={styles.container}>
+                <ScrollView contentContainerStyle={styles.authScrollContent} showsVerticalScrollIndicator={false}>
+                    {/* Header */}
+                    <View style={styles.headerSection}>
+                        <Text style={styles.screenSubtitle}>SPLIT EXPENSES</Text>
+                        <Text style={styles.screenTitle}>Groups</Text>
+                    </View>
+
+                    {/* Hero Card */}
+                    <View style={styles.authHeroCard}>
+                        <View style={styles.authIconCircle}>
+                            <MaterialCommunityIcons name="account-group" size={42} color={colors.primary} />
+                        </View>
+                        <Text style={styles.authHeroTitle}>Split Expenses with Anyone</Text>
+                        <Text style={styles.authHeroSubtitle}>
+                            {"Track shared bills with roommates, friends, trips & family. Balances sync live and update across everyone's devices."}
+                        </Text>
+
+                        {/* Feature Badges */}
+                        <View style={styles.authFeatureList}>
+                            <View style={styles.authFeatureRow}>
+                                <View style={[styles.authFeatureIconBox, { backgroundColor: isDark ? colors.primaryLight : '#f0e6ff' }]}>
+                                    <MaterialCommunityIcons name="layers-outline" size={20} color={colors.primary} />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                    <Text style={styles.authFeatureTitle}>Shared Group Ledgers</Text>
+                                    <Text style={styles.authFeatureDesc}>Create groups for trips or flatmates and invite with a simple 6-letter code.</Text>
+                                </View>
+                            </View>
+
+                            <View style={styles.authFeatureRow}>
+                                <View style={[styles.authFeatureIconBox, { backgroundColor: isDark ? '#064e3b' : '#ecfdf5' }]}>
+                                    <MaterialCommunityIcons name="scale-balance" size={20} color={isDark ? '#34d399' : '#059669'} />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                    <Text style={styles.authFeatureTitle}>Automatic Balance Settlement</Text>
+                                    <Text style={styles.authFeatureDesc}>Clear breakdown of who owes what and one-tap payment settlement.</Text>
+                                </View>
+                            </View>
+
+                            <View style={styles.authFeatureRow}>
+                                <View style={[styles.authFeatureIconBox, { backgroundColor: isDark ? '#172554' : '#eff6ff' }]}>
+                                    <MaterialCommunityIcons name="cloud-sync-outline" size={20} color={isDark ? '#60a5fa' : '#2563eb'} />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                    <Text style={styles.authFeatureTitle}>Real-time Cloud Sync</Text>
+                                    <Text style={styles.authFeatureDesc}>Stay updated whenever a friend adds or settles an expense.</Text>
+                                </View>
+                            </View>
+                        </View>
+
+                        {/* Sign In Button */}
+                        <TouchableOpacity
+                            activeOpacity={0.8}
+                            style={[styles.authGoogleButton, isSigningIn && { opacity: 0.7 }]}
+                            onPress={async () => {
+                                try {
+                                    await signIn();
+                                } catch (e: any) {
+                                    Alert.alert('Sign In', e.message || 'Could not sign in with Google');
+                                }
+                            }}
+                            disabled={isSigningIn}
+                        >
+                            {isSigningIn ? (
+                                <ActivityIndicator size="small" color={isDark ? '#111827' : '#ffffff'} />
+                            ) : (
+                                <>
+                                    <View style={styles.googleIconBg}>
+                                        <MaterialCommunityIcons name="google" size={18} color="#4285F4" />
+                                    </View>
+                                    <Text style={styles.authGoogleButtonText}>Sign in with Google</Text>
+                                </>
+                            )}
+                        </TouchableOpacity>
+                    </View>
+
+                    {/* Privacy Note */}
+                    <View style={styles.authPrivacyNote}>
+                        <MaterialCommunityIcons name="shield-lock-outline" size={16} color={colors.textSecondary} style={{ marginRight: 8 }} />
+                        <Text style={styles.authPrivacyText}>
+                            Your personal CleverCash transactions stay 100% offline and private on your phone. Only groups you create or join are shared in the cloud.
+                        </Text>
+                    </View>
+                </ScrollView>
+            </View>
+        );
+    }
+
     // ─── RENDER ──────────────────────────────────────────────────
     return (
         <View style={styles.container}>
@@ -579,25 +794,24 @@ export default function GroupsScreen() {
                 {/* ── Header Section ── */}
                 <View style={styles.headerSection}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <Text style={styles.screenSubtitle}>SPLIT EXPENSES</Text>
-                        <View style={styles.comingSoonPill}>
-                            <MaterialCommunityIcons name="clock-outline" size={12} color={isDark ? '#fbbf24' : '#b45309'} style={{ marginRight: 4 }} />
-                            <Text style={styles.comingSoonPillText}>COMING SOON</Text>
+                        <View>
+                            <Text style={styles.screenSubtitle}>SPLIT EXPENSES</Text>
+                            <Text style={styles.screenTitle}>Groups</Text>
                         </View>
-                    </View>
-                    <Text style={styles.screenTitle}>Groups</Text>
-                </View>
-
-                {/* ── Coming Soon Banner ── */}
-                <View style={styles.comingSoonBanner}>
-                    <View style={styles.comingSoonIconBg}>
-                        <MaterialCommunityIcons name="rocket-launch-outline" size={22} color={isDark ? '#fbbf24' : '#d97706'} />
-                    </View>
-                    <View style={{ flex: 1, marginLeft: 12 }}>
-                        <Text style={styles.comingSoonBannerTitle}>Split Groups Coming Soon</Text>
-                        <Text style={styles.comingSoonBannerDesc}>
-                            Automated bill splitting, shared group balances, and instant settlements will be available in an upcoming update!
-                        </Text>
+                        <View style={styles.userProfilePill}>
+                            {user.photoURL ? (
+                                <Image source={{ uri: user.photoURL }} style={styles.userHeaderAvatar} resizeMode="cover" />
+                            ) : (
+                                <View style={[styles.userHeaderAvatarFallback, { backgroundColor: colors.primary }]}>
+                                    <Text style={styles.userHeaderAvatarInitial}>
+                                        {(user.displayName || user.email || 'U')[0].toUpperCase()}
+                                    </Text>
+                                </View>
+                            )}
+                            <Text style={styles.userHeaderName} numberOfLines={1}>
+                                {user.displayName?.split(' ')[0] || 'User'}
+                            </Text>
+                        </View>
                     </View>
                 </View>
 
@@ -628,13 +842,14 @@ export default function GroupsScreen() {
                 {/* ── Action Buttons ── */}
                 <View style={styles.actionRow}>
                     <Button
-                        mode="outlined"
+                        mode="contained"
                         compact
                         icon="plus"
-                        disabled={true}
-                        style={[styles.actionBtn, styles.disabledBtn]}
-                        textColor={colors.textSecondary}
+                        buttonColor={colors.primary}
+                        style={styles.actionBtn}
+                        textColor={colors.text}
                         contentStyle={styles.actionBtnContent}
+                        onPress={() => setShowCreateModal(true)}
                     >
                         New Group
                     </Button>
@@ -642,10 +857,10 @@ export default function GroupsScreen() {
                         mode="outlined"
                         compact
                         icon="account-plus"
-                        disabled={true}
-                        style={[styles.actionBtn, styles.disabledBtn]}
-                        textColor={colors.textSecondary}
+                        style={styles.actionBtn}
+                        textColor={colors.text}
                         contentStyle={styles.actionBtnContent}
+                        onPress={() => setShowJoinModal(true)}
                     >
                         Join Group
                     </Button>
@@ -656,35 +871,31 @@ export default function GroupsScreen() {
                     <Card style={styles.emptyCard}>
                         <View style={{ padding: 24, alignItems: 'center' }}>
                             <MaterialCommunityIcons name="account-group-outline" size={48} color={colors.textMuted} style={{ marginBottom: 12 }} />
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                                <Text variant="labelLarge" style={{ fontWeight: 'bold', color: colors.text }}>Group Splitting</Text>
-                                <View style={styles.comingSoonPill}>
-                                    <Text style={styles.comingSoonPillText}>COMING SOON</Text>
-                                </View>
-                            </View>
-                            <Text variant="bodySmall" style={{ textAlign: 'center', color: colors.textSecondary, marginBottom: 16, lineHeight: 18 }}>
-                                Split expenses with friends, family, or roommates. Group splitting features are currently under active development and will be unlocked in our upcoming update.
+                            <Text variant="titleMedium" style={{ fontWeight: 'bold', color: colors.text, marginBottom: 6 }}>
+                                No Groups Yet
                             </Text>
-                            <View style={{ flexDirection: 'row', gap: 8 }}>
+                            <Text variant="bodySmall" style={{ textAlign: 'center', color: colors.textSecondary, marginBottom: 16, lineHeight: 18 }}>
+                                Split expenses with friends, family, or flatmates. Create your first group or join an existing group with an invite code.
+                            </Text>
+                            <View style={{ flexDirection: 'row', gap: 10 }}>
                                 <Button 
                                     mode="contained" 
                                     buttonColor={colors.primary} 
                                     compact 
-                                    disabled={true}
-                                    style={styles.disabledBtn}
                                     icon="plus"
+                                    onPress={() => setShowCreateModal(true)}
                                 >
-                                    Create
+                                    Create Group
                                 </Button>
                                 <Button 
                                     mode="outlined" 
                                     compact 
-                                    disabled={true}
-                                    style={[{ borderColor: colors.border }, styles.disabledBtn]} 
+                                    style={{ borderColor: colors.border }} 
                                     icon="account-plus" 
-                                    textColor={colors.textSecondary} 
+                                    textColor={colors.text} 
+                                    onPress={() => setShowJoinModal(true)}
                                 >
-                                    Join
+                                    Join Group
                                 </Button>
                             </View>
                         </View>
@@ -710,8 +921,8 @@ export default function GroupsScreen() {
                 <FAB 
                     icon="plus" 
                     color="#ffffff" 
-                    disabled={true}
-                    style={[styles.fab, styles.disabledBtn]} 
+                    style={styles.fab} 
+                    onPress={() => setShowCreateModal(true)}
                 />
             )}
 
@@ -760,11 +971,11 @@ export default function GroupsScreen() {
                             mode="contained"
                             buttonColor={colors.primary}
                             loading={isSubmitting}
-                            disabled={true}
+                            disabled={isSubmitting || !newGroupName.trim()}
                             onPress={handleCreateGroup}
-                            style={[styles.primaryBtn, styles.disabledBtn]}
+                            style={styles.primaryBtn}
                         >
-                            Create Group (Coming Soon)
+                            Create Group
                         </Button>
                     </KeyboardAwareScrollView>
                 </View>
@@ -803,11 +1014,11 @@ export default function GroupsScreen() {
                             mode="contained"
                             buttonColor={colors.primary}
                             loading={isSubmitting}
-                            disabled={true}
+                            disabled={isSubmitting || joinCode.trim().length < 4}
                             onPress={handleJoinGroup}
-                            style={[styles.primaryBtn, { marginTop: 20 }, styles.disabledBtn]}
+                            style={[styles.primaryBtn, { marginTop: 20 }]}
                         >
-                            Join Group (Coming Soon)
+                            Join Group
                         </Button>
                     </KeyboardAwareScrollView>
                 </View>
@@ -904,8 +1115,7 @@ export default function GroupsScreen() {
                         <FAB 
                             icon="plus" 
                             color="#fff" 
-                            disabled={true} 
-                            style={[styles.fab, styles.disabledBtn]} 
+                            style={styles.fab} 
                             onPress={openAddExpense} 
                         />
                     </View>
@@ -1002,11 +1212,12 @@ export default function GroupsScreen() {
                         <Button
                             mode="contained"
                             buttonColor={colors.primary}
-                            disabled={true}
+                            loading={isSubmitting}
+                            disabled={isSubmitting || !expenseTitle.trim() || !expenseAmount.trim()}
                             onPress={handleAddExpense}
-                            style={[styles.primaryBtn, { marginTop: 16 }, styles.disabledBtn]}
+                            style={[styles.primaryBtn, { marginTop: 16 }]}
                         >
-                            Add Expense (Coming Soon)
+                            Add Expense
                         </Button>
                     </KeyboardAwareScrollView>
                 </View>

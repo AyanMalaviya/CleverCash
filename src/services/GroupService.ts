@@ -18,6 +18,7 @@ import {
     arrayRemove,
 } from '@react-native-firebase/firestore';
 import { getDb, getFirebaseAuth } from '../config/firebase';
+import { getCachedUserProfile } from './AuthService';
 
 // ─── Types ───────────────────────────────────────────────────────
 
@@ -81,19 +82,29 @@ function generateInviteCode(): string {
     return code;
 }
 
-export const getCurrentUser = () => {
+export const getCurrentUser = (overrideUser?: { uid: string; displayName: string; email: string }) => {
+    if (overrideUser) return overrideUser;
+    const cached = getCachedUserProfile();
+    if (cached) {
+        return {
+            uid: cached.uid,
+            displayName: cached.displayName || 'You',
+            email: cached.email || '',
+        };
+    }
     const auth = getFirebaseAuth();
     const user = auth?.currentUser;
-    if (!user) throw new Error('You must be signed in.');
-    return user;
+    if (!user) throw new Error('Please sign in with Google to use Split Groups.');
+    return {
+        uid: user.uid,
+        displayName: user.displayName || user.email?.split('@')[0] || 'You',
+        email: user.email || '',
+    };
 };
 
-export const getCurrentUserId = (): string | undefined => {
-    try {
-        return getFirebaseAuth()?.currentUser?.uid;
-    } catch {
-        return undefined;
-    }
+export const getCurrentUserId = (overrideUid?: string): string | undefined => {
+    if (overrideUid) return overrideUid;
+    return getCachedUserProfile()?.uid || getFirebaseAuth()?.currentUser?.uid;
 };
 
 const getRequiredDb = () => {
@@ -104,9 +115,13 @@ const getRequiredDb = () => {
 
 // ─── Group CRUD ──────────────────────────────────────────────────
 
-export const createGroup = async (name: string, emoji: string = '👥'): Promise<Group> => {
+export const createGroup = async (
+    name: string, 
+    emoji: string = '👥',
+    creator?: { uid: string; displayName: string; email: string }
+): Promise<Group> => {
     const db = getRequiredDb();
-    const user = getCurrentUser();
+    const user = getCurrentUser(creator);
 
     const member: GroupMember = {
         uid: user.uid,
@@ -141,9 +156,12 @@ export const updateGroup = async (groupId: string, updates: { name?: string; emo
     });
 };
 
-export const deleteGroup = async (groupId: string) => {
+export const deleteGroup = async (
+    groupId: string,
+    creatorUser?: { uid: string; displayName: string; email: string }
+) => {
     const db = getRequiredDb();
-    const user = getCurrentUser();
+    const user = getCurrentUser(creatorUser);
     const groupRef = doc(db, 'groups', groupId);
     const groupSnap = await getDoc(groupRef);
     if (!groupSnap.exists()) throw new Error('Group not found.');
@@ -158,9 +176,12 @@ export const deleteGroup = async (groupId: string) => {
 
 // ─── Join / Leave ────────────────────────────────────────────────
 
-export const joinGroupByCode = async (code: string): Promise<Group> => {
+export const joinGroupByCode = async (
+    code: string,
+    memberUser?: { uid: string; displayName: string; email: string }
+): Promise<Group> => {
     const db = getRequiredDb();
-    const user = getCurrentUser();
+    const user = getCurrentUser(memberUser);
     const upperCode = code.trim().toUpperCase();
 
     const q = query(collection(db, 'groups'), where('inviteCode', '==', upperCode));
@@ -191,9 +212,12 @@ export const joinGroupByCode = async (code: string): Promise<Group> => {
     return { id: docSnap.id, ...data, memberUids: [...data.memberUids, user.uid], members: [...data.members, newMember] } as unknown as Group;
 };
 
-export const leaveGroup = async (groupId: string) => {
+export const leaveGroup = async (
+    groupId: string,
+    memberUser?: { uid: string; displayName: string; email: string }
+) => {
     const db = getRequiredDb();
-    const user = getCurrentUser();
+    const user = getCurrentUser(memberUser);
     const docRef = doc(db, 'groups', groupId);
     const docSnap = await getDoc(docRef);
     if (!docSnap.exists()) throw new Error('Group not found.');
@@ -214,18 +238,20 @@ export const leaveGroup = async (groupId: string) => {
 
 // ─── Real-time Listeners ─────────────────────────────────────────
 
-export const subscribeToMyGroups = (callback: (groups: Group[]) => void): (() => void) => {
+export const subscribeToMyGroups = (
+    callback: (groups: Group[]) => void,
+    overrideUid?: string
+): (() => void) => {
     try {
-        const auth = getFirebaseAuth();
-        const user = auth?.currentUser;
-        if (!user) { callback([]); return () => {}; }
+        const uid = overrideUid || getCachedUserProfile()?.uid || getFirebaseAuth()?.currentUser?.uid;
+        if (!uid) { callback([]); return () => {}; }
 
         const db = getDb();
         if (!db) { callback([]); return () => {}; }
 
         const q = query(
             collection(db, 'groups'),
-            where('memberUids', 'array-contains', user.uid),
+            where('memberUids', 'array-contains', uid),
             orderBy('updatedAt', 'desc')
         );
 
@@ -296,9 +322,10 @@ export const addGroupExpense = async (
     splitAmong: GroupMember[],
     category: string = '💰',
     note?: string,
+    paidByUser?: { uid: string; displayName: string; email: string },
 ): Promise<GroupExpense> => {
     const db = getRequiredDb();
-    const user = getCurrentUser();
+    const user = getCurrentUser(paidByUser);
     const perPersonAmount = parseFloat((amount / splitAmong.length).toFixed(2));
     const remainder = parseFloat((amount - perPersonAmount * splitAmong.length).toFixed(2));
 
@@ -399,8 +426,11 @@ export const calculateGroupBalances = (expenses: GroupExpense[]): MemberBalance[
     return balances.sort((a, b) => b.amount - a.amount);
 };
 
-export const getMyNetBalance = (expenses: GroupExpense[]): { youOwe: number; youAreOwed: number } => {
-    const myUid = getCurrentUserId();
+export const getMyNetBalance = (
+    expenses: GroupExpense[],
+    overrideUid?: string
+): { youOwe: number; youAreOwed: number } => {
+    const myUid = getCurrentUserId(overrideUid);
     if (!myUid) return { youOwe: 0, youAreOwed: 0 };
 
     let youOwe = 0;

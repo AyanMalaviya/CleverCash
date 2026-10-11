@@ -1,6 +1,6 @@
 // src/navigation/AppNavigator.tsx
-import React, { useRef } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { View, Text, Image, TouchableOpacity, StyleSheet, Modal, Pressable, Alert, ActivityIndicator } from 'react-native';
 import { NavigationContainer, getFocusedRouteNameFromRoute } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -10,6 +10,7 @@ import { IconButton } from 'react-native-paper';
 import { PostHogProvider } from 'posthog-react-native';
 import { posthog } from '../config/posthog';
 import { useAppTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
 
 // Screen Imports
 import DashboardScreen from '../screens/DashboardScreen';
@@ -66,13 +67,6 @@ function BottomTabs() {
                 component={GroupsScreen}
                 options={{ 
                     tabBarIcon: ({ color }) => <MaterialCommunityIcons name="account-group-outline" size={26} color={color} />,
-                    tabBarBadge: 'Soon',
-                    tabBarBadgeStyle: {
-                        fontSize: 9,
-                        fontWeight: '800',
-                        backgroundColor: '#f59e0b',
-                        color: '#ffffff',
-                    },
                 }}
             />
         </Tab.Navigator>
@@ -126,6 +120,8 @@ const DrawerItemRow = React.memo(function DrawerItemRow({
 function CustomDrawerContent(props: any) {
     const { navigation } = props;
     const { colors, isDark } = useAppTheme();
+    const { user, signIn, signOut, isSigningIn } = useAuth();
+    const [profileModalVisible, setProfileModalVisible] = useState(false);
 
     return (
         <DrawerContentScrollView 
@@ -133,24 +129,85 @@ function CustomDrawerContent(props: any) {
             contentContainerStyle={[styles.drawerScrollContainer, { backgroundColor: colors.drawerBg }]}
             showsVerticalScrollIndicator={false}
         >
-            {/* ── Brand Header with Official Logo ── */}
-            <View style={[styles.drawerHeader, { backgroundColor: colors.drawerBg }]}>
-                <View style={[styles.drawerLogoWrapper, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                    <Image
-                        source={require('../assets/images/icon.png')}
-                        style={styles.drawerLogoImage}
-                        resizeMode="cover"
-                    />
+            {/* ── Top Header / Profile Card ── */}
+            {user ? (
+                <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => setProfileModalVisible(true)}
+                    style={[styles.drawerProfileHeaderCard, { backgroundColor: isDark ? colors.surface : '#f8fafc', borderColor: colors.border }]}
+                >
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        {user.photoURL ? (
+                            <Image
+                                source={{ uri: user.photoURL }}
+                                style={styles.drawerAvatarImage}
+                                resizeMode="cover"
+                            />
+                        ) : (
+                            <View style={[styles.drawerAvatarFallback, { backgroundColor: colors.primary }]}>
+                                <Text style={styles.drawerAvatarInitial}>
+                                    {(user.displayName || user.email || 'U')[0].toUpperCase()}
+                                </Text>
+                            </View>
+                        )}
+                        <View style={{ flex: 1, marginLeft: 12 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                                <Text style={[styles.drawerProfileName, { color: colors.text }]} numberOfLines={1}>
+                                    {user.displayName || 'Google Account'}
+                                </Text>
+                                <MaterialCommunityIcons name="chevron-right" size={18} color={colors.textMuted} />
+                            </View>
+                            <Text style={[styles.drawerProfileEmail, { color: colors.textSecondary }]} numberOfLines={1}>
+                                {user.email}
+                            </Text>
+                        </View>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10, justifyContent: 'space-between' }}>
+                        <View style={[styles.securityBadge, { backgroundColor: isDark ? colors.successLight : '#ecfdf5', borderColor: isDark ? colors.success : '#d1fae5' }]}>
+                            <MaterialCommunityIcons name="google" size={12} color={colors.success} />
+                            <Text style={[styles.securityBadgeText, { color: colors.success }]}>Google Connected</Text>
+                        </View>
+                        <Text style={{ fontSize: 11, color: colors.primary, fontWeight: '700' }}>Manage ›</Text>
+                    </View>
+                </TouchableOpacity>
+            ) : (
+                <View style={[styles.drawerHeader, { backgroundColor: colors.drawerBg }]}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        <View style={[styles.drawerLogoWrapper, { backgroundColor: colors.surface, borderColor: colors.border, marginBottom: 0 }]}>
+                            <Image
+                                source={require('../assets/images/icon.png')}
+                                style={styles.drawerLogoImage}
+                                resizeMode="cover"
+                            />
+                        </View>
+                        <View style={[styles.drawerHeaderText, { marginLeft: 12, marginBottom: 0, flex: 1 }]}>
+                            <Text style={[styles.drawerAppTitle, { color: colors.text }]}>CleverCash</Text>
+                            <Text style={[styles.drawerAppSubtitle, { color: colors.textSecondary }]}>Smart Finance & Splits</Text>
+                        </View>
+                    </View>
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        onPress={async () => {
+                            try {
+                                await signIn();
+                            } catch (e: any) {
+                                Alert.alert('Sign-In', e.message || 'Unable to sign in with Google');
+                            }
+                        }}
+                        disabled={isSigningIn}
+                        style={[styles.drawerSignInBtn, { backgroundColor: isDark ? colors.surfaceVariant : '#f3f4f6', borderColor: colors.border }]}
+                    >
+                        {isSigningIn ? (
+                            <ActivityIndicator size="small" color={colors.primary} />
+                        ) : (
+                            <>
+                                <MaterialCommunityIcons name="google" size={16} color="#ea4335" style={{ marginRight: 8 }} />
+                                <Text style={[styles.drawerSignInBtnText, { color: colors.text }]}>Sign in with Google</Text>
+                            </>
+                        )}
+                    </TouchableOpacity>
                 </View>
-                <View style={styles.drawerHeaderText}>
-                    <Text style={[styles.drawerAppTitle, { color: colors.text }]}>CleverCash</Text>
-                    <Text style={[styles.drawerAppSubtitle, { color: colors.textSecondary }]}>Smart Finance & Splits</Text>
-                </View>
-                <View style={[styles.securityBadge, { backgroundColor: isDark ? colors.successLight : '#ecfdf5', borderColor: isDark ? colors.success : '#d1fae5' }]}>
-                    <MaterialCommunityIcons name="shield-check" size={13} color={colors.success} />
-                    <Text style={[styles.securityBadgeText, { color: colors.success }]}>Offline-First & Private</Text>
-                </View>
-            </View>
+            )}
 
             <View style={[styles.drawerDivider, { backgroundColor: colors.divider }]} />
 
@@ -179,10 +236,82 @@ function CustomDrawerContent(props: any) {
                     iconBg={isDark ? '#451a03' : '#fef3c7'}
                     title="Split Groups"
                     subtitle="Shared expenses with friends"
-                    badge="SOON"
                     onPress={() => navigation.navigate('MainTabs', { screen: 'Groups' })}
                 />
             </View>
+
+            {/* Profile Modal */}
+            <Modal visible={profileModalVisible} transparent animationType="fade" onRequestClose={() => setProfileModalVisible(false)}>
+                <Pressable style={styles.modalBackdrop} onPress={() => setProfileModalVisible(false)} />
+                <View style={[styles.profileModalContent, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                    <View style={{ alignItems: 'center', marginBottom: 16 }}>
+                        {user?.photoURL ? (
+                            <Image source={{ uri: user.photoURL }} style={styles.profileModalAvatar} resizeMode="cover" />
+                        ) : (
+                            <View style={[styles.profileModalAvatarFallback, { backgroundColor: colors.primary }]}>
+                                <Text style={{ fontSize: 32, fontWeight: '900', color: '#fff' }}>
+                                    {(user?.displayName || user?.email || 'U')[0].toUpperCase()}
+                                </Text>
+                            </View>
+                        )}
+                        <Text style={[styles.profileModalName, { color: colors.text }]}>{user?.displayName || 'Google Account'}</Text>
+                        <Text style={[styles.profileModalEmail, { color: colors.textSecondary }]}>{user?.email}</Text>
+                    </View>
+
+                    <View style={[styles.profileInfoBox, { backgroundColor: colors.surfaceVariant, borderColor: colors.border }]}>
+                        <View style={styles.profileInfoRow}>
+                            <MaterialCommunityIcons name="account-group" size={20} color={colors.primary} style={{ marginRight: 10 }} />
+                            <View style={{ flex: 1 }}>
+                                <Text style={[styles.profileInfoTitle, { color: colors.text }]}>Split Groups</Text>
+                                <Text style={[styles.profileInfoSubtitle, { color: colors.textSecondary }]}>Enabled & Real-time synced</Text>
+                            </View>
+                            <MaterialCommunityIcons name="check-circle" size={18} color={colors.success} />
+                        </View>
+                        <View style={[styles.infoDivider, { backgroundColor: colors.divider }]} />
+                        <View style={styles.profileInfoRow}>
+                            <MaterialCommunityIcons name="google-drive" size={20} color="#0f9d58" style={{ marginRight: 10 }} />
+                            <View style={{ flex: 1 }}>
+                                <Text style={[styles.profileInfoTitle, { color: colors.text }]}>Google Drive Backups</Text>
+                                <Text style={[styles.profileInfoSubtitle, { color: colors.textSecondary }]}>Auto-sync & restore available</Text>
+                            </View>
+                            <MaterialCommunityIcons name="check-circle" size={18} color={colors.success} />
+                        </View>
+                    </View>
+
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        style={[styles.signOutBtn, { backgroundColor: isDark ? '#450a0a' : '#fef2f2', borderColor: isDark ? '#7f1d1d' : '#fecaca' }]}
+                        onPress={() => {
+                            Alert.alert(
+                                'Sign Out',
+                                'Are you sure you want to sign out? You will need to sign in again to access Split Groups.',
+                                [
+                                    { text: 'Cancel', style: 'cancel' },
+                                    {
+                                        text: 'Sign Out',
+                                        style: 'destructive',
+                                        onPress: async () => {
+                                            setProfileModalVisible(false);
+                                            await signOut();
+                                        },
+                                    },
+                                ]
+                            );
+                        }}
+                    >
+                        <MaterialCommunityIcons name="logout" size={18} color={colors.error} style={{ marginRight: 8 }} />
+                        <Text style={[styles.signOutText, { color: colors.error }]}>Sign Out</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        style={[styles.closeModalBtn, { backgroundColor: colors.surfaceVariant, borderColor: colors.border }]}
+                        onPress={() => setProfileModalVisible(false)}
+                    >
+                        <Text style={[styles.closeModalBtnText, { color: colors.text }]}>Close</Text>
+                    </TouchableOpacity>
+                </View>
+            </Modal>
 
             <View style={[styles.drawerDivider, { backgroundColor: colors.divider }]} />
 
@@ -556,5 +685,142 @@ const styles = StyleSheet.create({
         fontSize: 11,
         color: '#9ca3af',
         marginTop: 2,
+    },
+
+    // Profile header
+    drawerProfileHeaderCard: {
+        marginHorizontal: 12,
+        marginTop: 12,
+        marginBottom: 8,
+        padding: 14,
+        borderRadius: 16,
+        borderWidth: 1,
+        elevation: 1,
+    },
+    drawerAvatarImage: {
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+    },
+    drawerAvatarFallback: {
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    drawerAvatarInitial: {
+        fontSize: 18,
+        fontWeight: '900',
+        color: '#ffffff',
+    },
+    drawerProfileName: {
+        fontSize: 15,
+        fontWeight: '800',
+    },
+    drawerProfileEmail: {
+        fontSize: 11,
+        marginTop: 1,
+    },
+    drawerSignInBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginTop: 12,
+        paddingVertical: 10,
+        paddingHorizontal: 14,
+        borderRadius: 12,
+        borderWidth: 1,
+    },
+    drawerSignInBtnText: {
+        fontSize: 13,
+        fontWeight: '700',
+    },
+
+    // Profile Modal
+    modalBackdrop: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        backgroundColor: 'rgba(0,0,0,0.6)',
+    },
+    profileModalContent: {
+        margin: 24,
+        marginTop: 'auto',
+        marginBottom: 'auto',
+        borderRadius: 20,
+        padding: 24,
+        elevation: 6,
+        borderWidth: 1,
+    },
+    profileModalAvatar: {
+        width: 72,
+        height: 72,
+        borderRadius: 36,
+        marginBottom: 10,
+    },
+    profileModalAvatarFallback: {
+        width: 72,
+        height: 72,
+        borderRadius: 36,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: 10,
+    },
+    profileModalName: {
+        fontSize: 18,
+        fontWeight: '900',
+        marginBottom: 2,
+    },
+    profileModalEmail: {
+        fontSize: 13,
+    },
+    profileInfoBox: {
+        borderRadius: 14,
+        borderWidth: 1,
+        padding: 14,
+        marginBottom: 16,
+    },
+    profileInfoRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    profileInfoTitle: {
+        fontSize: 13,
+        fontWeight: '700',
+    },
+    profileInfoSubtitle: {
+        fontSize: 11,
+        marginTop: 1,
+    },
+    infoDivider: {
+        height: 1,
+        marginVertical: 10,
+    },
+    signOutBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 12,
+        borderRadius: 12,
+        borderWidth: 1,
+        marginBottom: 10,
+    },
+    signOutText: {
+        fontSize: 14,
+        fontWeight: '800',
+    },
+    closeModalBtn: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 12,
+        borderRadius: 12,
+        borderWidth: 1,
+    },
+    closeModalBtnText: {
+        fontSize: 14,
+        fontWeight: '700',
     },
 });

@@ -16,6 +16,7 @@ import { setupNotificationCategories, scheduleDelayNotification } from './src/se
 import * as Application from 'expo-application';
 
 import { ThemeProvider, useAppTheme } from './src/context/ThemeContext';
+import { AuthProvider } from './src/context/AuthContext';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -233,7 +234,9 @@ export default function App() {
         <PostHogErrorBoundary>
             <ThemeProvider>
                 <DatabaseProvider>
-                    <AppRoot />
+                    <AuthProvider>
+                        <AppRoot />
+                    </AuthProvider>
                 </DatabaseProvider>
             </ThemeProvider>
         </PostHogErrorBoundary>
