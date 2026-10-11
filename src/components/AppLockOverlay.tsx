@@ -1,22 +1,19 @@
 // src/components/AppLockOverlay.tsx
 import React, { useEffect, useState } from 'react';
-import { View, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { Text, TextInput, Button, Surface } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { triggerBiometricAuth, verifyPin } from '../services/SecurityLockService';
+import { useAppTheme } from '../context/ThemeContext';
 
 interface AppLockOverlayProps {
     onUnlock: () => void;
 }
 
 export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
+    const { colors } = useAppTheme();
     const [pin, setPin] = useState('');
     const [error, setError] = useState(false);
-
-    useEffect(() => {
-        // As soon as this lock screen appears, trigger the biometric scanner
-        handleBiometric();
-    }, []);
 
     const handleBiometric = async () => {
         const success = await triggerBiometricAuth();
@@ -24,6 +21,11 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
             onUnlock();
         }
     };
+
+    useEffect(() => {
+        // As soon as this lock screen appears, trigger the biometric scanner
+        handleBiometric();
+    }, []);
 
     const handlePinEntry = async (text: string) => {
         // Only allow numbers, max 6 digits
@@ -44,9 +46,9 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
     };
 
     return (
-        <Surface style={styles.container}>
-            <MaterialCommunityIcons name="lock-outline" size={64} color="#6200ee" />
-            <Text variant="headlineSmall" style={styles.title}>App Locked</Text>
+        <Surface style={[styles.container, { backgroundColor: colors.background }]}>
+            <MaterialCommunityIcons name="lock-outline" size={64} color={colors.primary} />
+            <Text variant="headlineSmall" style={[styles.title, { color: colors.text }]}>App Locked</Text>
             
             <TextInput
                 mode="outlined"
@@ -56,12 +58,14 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
                 secureTextEntry
                 keyboardType="number-pad"
                 error={error}
-                style={styles.pinInput}
+                style={[styles.pinInput, { backgroundColor: colors.inputBg }]}
+                textColor={colors.text}
+                activeOutlineColor={colors.primary}
                 autoFocus
             />
-            {error && <Text style={styles.errorText}>Incorrect PIN</Text>}
+            {error && <Text style={[styles.errorText, { color: colors.error }]}>Incorrect PIN</Text>}
 
-            <Button mode="text" onPress={handleBiometric} icon="fingerprint" style={styles.bioButton}>
+            <Button mode="text" onPress={handleBiometric} icon="fingerprint" textColor={colors.primary} style={styles.bioButton}>
                 Use Fingerprint / Face ID
             </Button>
         </Surface>
@@ -71,14 +75,13 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
 const styles = StyleSheet.create({
     container: {
         ...StyleSheet.absoluteFill, // Covers the entire screen
-        backgroundColor: '#f5f5f5',
         zIndex: 9999, // Ensure it stays on top of everything
         justifyContent: 'center',
         alignItems: 'center',
         padding: 20,
     },
-    title: { fontWeight: 'bold', marginVertical: 20, color: '#333' },
+    title: { fontWeight: 'bold', marginVertical: 20 },
     pinInput: { width: '80%', textAlign: 'center', fontSize: 24, letterSpacing: 8 },
-    errorText: { color: '#B00020', marginTop: 10, fontWeight: 'bold' },
+    errorText: { marginTop: 10, fontWeight: 'bold' },
     bioButton: { marginTop: 30 }
 });

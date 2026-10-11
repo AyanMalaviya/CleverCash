@@ -1,13 +1,16 @@
 // src/screens/AddAccountScreen.tsx
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { StyleSheet, Alert, Keyboard } from 'react-native';
 import { TextInput, Button, SegmentedButtons } from 'react-native-paper';
 import { addAccount } from '../database/services';
 import { AccountType } from '../types/database';
-import { posthog } from '../config/posthog';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { useAppTheme, AppColors } from '../context/ThemeContext';
 
 export default function AddAccountScreen({ navigation }: any) {
+    const { colors, isDark } = useAppTheme();
+    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+
     const [name, setName] = useState('');
     const [balance, setBalance] = useState('');
     const [type, setType] = useState<AccountType>('CASH');
@@ -45,7 +48,6 @@ export default function AddAccountScreen({ navigation }: any) {
 
             try {
                 await addAccount(name.trim(), type, safeBalance);
-                posthog?.capture('account_created', { account_type: type });
                 
                 if (!isMounted.current) return;
 
@@ -73,6 +75,8 @@ export default function AddAccountScreen({ navigation }: any) {
         <KeyboardAwareScrollView 
             style={styles.container}
             keyboardShouldPersistTaps="handled"
+            enableOnAndroid={true}
+            extraScrollHeight={20}
         >
             <SegmentedButtons
                 value={type}
@@ -94,6 +98,9 @@ export default function AddAccountScreen({ navigation }: any) {
                 mode="outlined"
                 style={styles.input}
                 disabled={isSaving}
+                textColor={colors.text}
+                outlineColor={colors.border}
+                activeOutlineColor={colors.primary}
             />
 
             <TextInput
@@ -105,10 +112,15 @@ export default function AddAccountScreen({ navigation }: any) {
                 left={<TextInput.Affix text="₹" />}
                 style={styles.input}
                 disabled={isSaving}
+                textColor={colors.text}
+                outlineColor={colors.border}
+                activeOutlineColor={colors.primary}
             />
 
             <Button 
                 mode="contained" 
+                buttonColor={colors.primary}
+                textColor={colors.onPrimary}
                 onPress={handleSave} 
                 style={styles.button}
                 loading={isSaving}
@@ -120,9 +132,9 @@ export default function AddAccountScreen({ navigation }: any) {
     );
 }
 
-const styles = StyleSheet.create({
-    container: { flex: 1, padding: 16, backgroundColor: '#f5f5f5' },
+const createStyles = (colors: AppColors, _isDark: boolean) => StyleSheet.create({
+    container: { flex: 1, padding: 16, backgroundColor: colors.background },
     segmented: { marginBottom: 16 },
-    input: { marginBottom: 16, backgroundColor: '#fff' },
-    button: { marginTop: 8, paddingVertical: 6 }
+    input: { marginBottom: 16, backgroundColor: colors.surfaceVariant },
+    button: { marginTop: 8, paddingVertical: 6, borderRadius: 8 }
 });

@@ -1,14 +1,45 @@
 // src/screens/AddCategoryScreen.tsx
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { View, StyleSheet, Alert, ScrollView, TouchableOpacity, Keyboard } from 'react-native';
 import { TextInput, Button, Text, IconButton } from 'react-native-paper';
 import { addCategory } from '../database/services';
-import { posthog } from '../config/posthog';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { useAppTheme, AppColors } from '../context/ThemeContext';
 
-const ICONS = ['food', 'car', 'shopping', 'cash', 'home', 'medical-bag', 'gamepad-variant', 'plane', 'school', 'lightbulb', 'coffee', 'train'];
-const COLORS = ['#ff9800', '#2196f3', '#9c27b0', '#4caf50', '#f44336', '#009688', '#795548', '#607d8b', '#e91e63', '#3f51b5'];
+const ICONS = [
+    // Lifestyle, Beauty & Salon
+    'lipstick', 'content-cut', 'spa', 'hair-dryer', 'face-woman-shimmer',
+    // Shopping & Apparel
+    'shopping', 'shopping-outline', 'tshirt-crew', 'bag-personal', 'watch',
+    // Food & Dining
+    'food', 'coffee', 'silverware-fork-knife', 'cart-outline', 'cupcake',
+    // Travel & Transport
+    'car', 'train-car', 'plane', 'gas-station', 'bus',
+    // Fitness & Sports
+    'dumbbell', 'heart-pulse', 'yoga', 'bike',
+    // Education & Work
+    'school', 'book-open-page-variant', 'laptop', 'briefcase',
+    // Home & Living
+    'home', 'home-outline', 'lightning-bolt', 'wrench',
+    // Leisure & Fun
+    'gamepad-variant', 'movie-open-outline', 'music', 'ticket',
+    // Finance & Gifts
+    'cash-multiple', 'credit-card', 'trending-up', 'gift-outline',
+    // Health
+    'medical-bag', 'pill', 'hospital-box'
+];
+
+const COLORS = [
+    '#ec4899', '#e91e63', '#ff5722', '#ff9800', 
+    '#059669', '#4caf50', '#0284c7', '#2196f3', 
+    '#6366f1', '#673ab7', '#8b5cf6', '#9c27b0', 
+    '#d32f2f', '#009688', '#795548', '#607d8b'
+];
 
 export default function AddCategoryScreen({ navigation }: any) {
+    const { colors, isDark } = useAppTheme();
+    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+
     const [name, setName] = useState('');
     const [selectedIcon, setSelectedIcon] = useState(ICONS[0]);
     const [selectedColor, setSelectedColor] = useState(COLORS[0]);
@@ -37,7 +68,6 @@ export default function AddCategoryScreen({ navigation }: any) {
         setIsSaving(true);
         try {
             await addCategory(name.trim(), selectedIcon, selectedColor);
-            posthog?.capture('category_created');
             
             if (!isMounted.current) return;
 
@@ -61,7 +91,12 @@ export default function AddCategoryScreen({ navigation }: any) {
     };
 
     return (
-        <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
+        <KeyboardAwareScrollView 
+            style={styles.container} 
+            keyboardShouldPersistTaps="handled"
+            enableOnAndroid={true}
+            extraScrollHeight={20}
+        >
             <TextInput
                 label="Category Name (e.g., Entertainment)"
                 value={name}
@@ -69,6 +104,9 @@ export default function AddCategoryScreen({ navigation }: any) {
                 mode="outlined"
                 style={styles.input}
                 disabled={isSaving}
+                textColor={colors.text}
+                outlineColor={colors.border}
+                activeOutlineColor={colors.primary}
             />
 
             <Text variant="titleMedium" style={styles.sectionTitle}>Select Icon:</Text>
@@ -77,8 +115,8 @@ export default function AddCategoryScreen({ navigation }: any) {
                     <IconButton
                         key={icon}
                         icon={icon}
-                        iconColor={selectedIcon === icon ? '#fff' : '#666'}
-                        containerColor={selectedIcon === icon ? selectedColor : '#e0e0e0'}
+                        iconColor={selectedIcon === icon ? '#fff' : colors.textSecondary}
+                        containerColor={selectedIcon === icon ? selectedColor : (isDark ? colors.surfaceElevated : '#e0e0e0')}
                         size={24}
                         onPress={() => setSelectedIcon(icon)}
                         disabled={isSaving}
@@ -102,19 +140,27 @@ export default function AddCategoryScreen({ navigation }: any) {
                 ))}
             </View>
 
-            <Button mode="contained" onPress={handleSave} style={styles.button} loading={isSaving} disabled={isSaving}>
+            <Button 
+                mode="contained" 
+                buttonColor={colors.primary}
+                textColor={colors.onPrimary}
+                onPress={handleSave} 
+                style={styles.button} 
+                loading={isSaving} 
+                disabled={isSaving}
+            >
                 {isSaving ? 'Saving...' : 'Save Category'}
             </Button>
-        </ScrollView>
+        </KeyboardAwareScrollView>
     );
 }
 
-const styles = StyleSheet.create({
-    container: { flex: 1, padding: 16, backgroundColor: '#f5f5f5' },
-    input: { marginBottom: 20, backgroundColor: '#fff' },
-    sectionTitle: { marginBottom: 12, color: '#333', fontWeight: 'bold' },
+const createStyles = (colors: AppColors, _isDark: boolean) => StyleSheet.create({
+    container: { flex: 1, padding: 16, backgroundColor: colors.background },
+    input: { marginBottom: 20, backgroundColor: colors.surfaceVariant },
+    sectionTitle: { marginBottom: 12, color: colors.text, fontWeight: 'bold' },
     grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 24 },
     colorSwatch: { width: 40, height: 40, borderRadius: 20, margin: 4 },
-    selectedSwatch: { borderWidth: 3, borderColor: '#333' },
-    button: { marginTop: 10, marginBottom: 40, paddingVertical: 6 }
+    selectedSwatch: { borderWidth: 3, borderColor: colors.text },
+    button: { marginTop: 10, marginBottom: 40, paddingVertical: 6, borderRadius: 8 }
 });

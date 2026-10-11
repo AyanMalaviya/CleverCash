@@ -1,14 +1,18 @@
 // src/screens/ManageCategoriesScreen.tsx
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { View, StyleSheet, ScrollView, Alert, Keyboard } from 'react-native';
-import { List, Card, Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button } from 'react-native-paper';
+import { List, Card, Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, ActivityIndicator } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { getCategories, updateCategory, deleteCategory } from '../database/services';
 import { Category } from '../types/database';
-import { posthog } from '../config/posthog';
+import { useAppTheme, AppColors } from '../context/ThemeContext';
 
 export default function ManageCategoriesScreen({ navigation }: any) {
+    const { colors, isDark } = useAppTheme();
+    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+
     const [categories, setCategories] = useState<Category[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
     
     // UI State
     const [isDialogVisible, setIsDialogVisible] = useState(false);
@@ -21,26 +25,30 @@ export default function ManageCategoriesScreen({ navigation }: any) {
         useCallback(() => {
             let isActive = true;
             const loadData = async () => {
-                const fetched = await getCategories();
-                if (isActive) setCategories(fetched);
+                try {
+                    const fetched = await getCategories();
+                    if (isActive) setCategories(fetched);
+                } finally {
+                    if (isActive) setIsLoading(false);
+                }
             };
             loadData();
             return () => { isActive = false; };
         }, []) // <-- Empty array guarantees no random DB spam!
     );
 
-    const refreshData = async () => {
+    const refreshData = useCallback(async () => {
         const fetched = await getCategories();
         setCategories(fetched);
-    };
+    }, []);
 
-    const openEditDialog = (category: Category) => {
+    const openEditDialog = useCallback((category: Category) => {
         setEditingCategory(category);
         setEditName(category.name);
         setIsDialogVisible(true);
-    };
+    }, []);
 
-    const handleSaveEdit = async () => {
+    const handleSaveEdit = useCallback(async () => {
         Keyboard.dismiss();
         if (!editingCategory) return;
         if (!editName.trim()) {
@@ -51,7 +59,6 @@ export default function ManageCategoriesScreen({ navigation }: any) {
         setIsProcessing(true);
         try {
             await updateCategory(editingCategory.id, editName.trim());
-            posthog?.capture('category_updated');
             setIsDialogVisible(false);
             await refreshData();
         } catch (e: any) {
@@ -59,9 +66,9 @@ export default function ManageCategoriesScreen({ navigation }: any) {
         } finally {
             setIsProcessing(false);
         }
-    };
+    }, [editingCategory, editName, refreshData]);
 
-    const handleDelete = (id: number) => {
+    const handleDelete = useCallback((id: number) => {
         Alert.alert(
             "Delete Category",
             "Are you sure? Transactions using this category will be un-categorized.",
@@ -73,7 +80,6 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                     onPress: async () => {
                         try {
                             await deleteCategory(id);
-                            posthog?.capture('category_deleted');
                             await refreshData();
                         } catch (e: any) {
                             Alert.alert("Error", e.message || "Failed to delete category.");
@@ -82,7 +88,15 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                 }
             ]
         );
-    };
+    }, [refreshData]);
+
+    if (isLoading) {
+        return (
+            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+                <ActivityIndicator size="large" color={colors.primary} />
+            </View>
+        );
+    }
 
     return (
         <View style={styles.container}>
@@ -97,26 +111,33 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                             <View key={cat.id}>
                                 <List.Item
                                     title={cat.name}
-                                    left={props => <List.Icon {...props} icon={cat.icon || 'folder'} color={cat.color || "#6200ee"} />}
+                                    titleStyle={{ color: colors.text }}
+                                    left={props => <List.Icon {...props} icon={cat.icon || 'folder'} color={cat.color || colors.primary} />}
                                     right={() => (
                                         <View style={styles.actionRow}>
-                                            <IconButton icon="pencil-outline" iconColor="#6200ee" size={20} onPress={() => openEditDialog(cat)} disabled={isProcessing} />
-                                            <IconButton icon="trash-can-outline" iconColor="#ff3b30" size={20} onPress={() => handleDelete(cat.id)} disabled={isProcessing} />
+                                            <IconButton icon="pencil-outline" iconColor={colors.primary} size={20} onPress={() => openEditDialog(cat)} disabled={isProcessing} />
+                                            <IconButton icon="trash-can-outline" iconColor={colors.error} size={20} onPress={() => handleDelete(cat.id)} disabled={isProcessing} />
                                         </View>
                                     )}
                                 />
-                                {index < categories.length - 1 && <Divider />}
+                                {index < categories.length - 1 && <Divider style={{ backgroundColor: colors.divider }} />}
                             </View>
                         ))
                     )}
                 </Card>
             </ScrollView>
 
-            <FAB icon="plus" style={styles.fab} onPress={() => navigation.navigate('AddCategory')} label="Add Category" />
+            <FAB 
+                icon="plus" 
+                style={styles.fab} 
+                onPress={() => navigation.navigate('AddCategory')} 
+                label="Add Category" 
+                color={colors.onPrimary}
+            />
 
             <Portal>
-                <Dialog visible={isDialogVisible} onDismiss={() => !isProcessing && setIsDialogVisible(false)}>
-                    <Dialog.Title>Edit Category</Dialog.Title>
+                <Dialog visible={isDialogVisible} onDismiss={() => !isProcessing && setIsDialogVisible(false)} style={styles.dialogCard}>
+                    <Dialog.Title style={{ color: colors.text }}>Edit Category</Dialog.Title>
                     <Dialog.Content>
                         <PaperInput 
                             label="Category Name" 
@@ -124,11 +145,15 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                             onChangeText={setEditName} 
                             mode="outlined" 
                             disabled={isProcessing}
+                            textColor={colors.text}
+                            outlineColor={colors.border}
+                            activeOutlineColor={colors.primary}
+                            style={{ backgroundColor: colors.surfaceVariant }}
                         />
                     </Dialog.Content>
                     <Dialog.Actions>
-                        <Button onPress={() => setIsDialogVisible(false)} disabled={isProcessing}>Cancel</Button>
-                        <Button mode="contained" onPress={handleSaveEdit} loading={isProcessing} disabled={isProcessing}>Save</Button>
+                        <Button onPress={() => setIsDialogVisible(false)} disabled={isProcessing} textColor={colors.textSecondary}>Cancel</Button>
+                        <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSaveEdit} loading={isProcessing} disabled={isProcessing}>Save</Button>
                     </Dialog.Actions>
                 </Dialog>
             </Portal>
@@ -136,10 +161,11 @@ export default function ManageCategoriesScreen({ navigation }: any) {
     );
 }
 
-const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#f5f5f5' },
-    card: { margin: 16, backgroundColor: '#fff' },
-    noDataText: { color: '#999', fontStyle: 'italic', textAlign: 'center', marginVertical: 20 },
+const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    card: { margin: 16, backgroundColor: colors.card, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder, borderRadius: 16 },
+    noDataText: { color: colors.textMuted, fontStyle: 'italic', textAlign: 'center', marginVertical: 20 },
     actionRow: { flexDirection: 'row', alignItems: 'center' },
-    fab: { position: 'absolute', margin: 16, right: 0, bottom: 0, backgroundColor: '#6200ee' }
+    fab: { position: 'absolute', margin: 16, right: 0, bottom: 0, backgroundColor: colors.primary },
+    dialogCard: { backgroundColor: colors.card, borderRadius: 20, borderWidth: isDark ? 1 : 0, borderColor: colors.border }
 });

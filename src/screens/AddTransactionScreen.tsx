@@ -1,25 +1,32 @@
 // src/screens/AddTransactionScreen.tsx
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { View, StyleSheet, Alert, Keyboard, Image, TouchableOpacity, Modal } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { TextInput, Button, SegmentedButtons, Text, Chip, HelperText, IconButton, Card, Divider, Switch } from 'react-native-paper';
+import { TextInput, Button, SegmentedButtons, Text, Chip, HelperText, IconButton, Card, Divider, Switch, ActivityIndicator } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { addTransaction, updateTransaction, getAccounts, getCategories } from '../database/services';
+import { addTransaction, updateTransaction, getAccounts, getCategories, addIouTransaction, updateIouTransaction } from '../database/services';
 import { guessCategoryWithAI } from '../services/aiService';
 import { Account, TransactionType, Category } from '../types/database';
-import { posthog } from '../config/posthog';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { useAppTheme, AppColors } from '../context/ThemeContext';
 
 export default function AddTransactionScreen({ route, navigation }: any) {
+    const { colors, isDark } = useAppTheme();
+    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+
     const editingTx = route.params?.transactionToEdit;
+    const preselectedIouAccountId = route.params?.iouAccountId;
+    const isParamIou = !!route.params?.isIou;
 
     const [title, setTitle] = useState(editingTx ? editingTx.title : '');
     const [amount, setAmount] = useState(editingTx ? editingTx.amount.toString() : '');
-    const [type, setType] = useState<TransactionType>(editingTx ? editingTx.type : 'EXPENSE');
+    const [type, setType] = useState<TransactionType>(
+        editingTx ? (editingTx.type === 'TRANSFER' ? 'EXPENSE' : editingTx.type) : 'EXPENSE'
+    );
     const [date, setDate] = useState(editingTx ? new Date(editingTx.date) : new Date());
     const [notes, setNotes] = useState(editingTx ? (editingTx.notes || '') : ''); 
     
@@ -32,7 +39,8 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     const [isSaving, setIsSaving] = useState(false);
     const [isLoadingData, setIsLoadingData] = useState(true);
 
-    const [isIouMode, setIsIouMode] = useState(false);
+    const [isIouMode, setIsIouMode] = useState(!!preselectedIouAccountId || isParamIou);
+    const [iouSourceAccountId, setIouSourceAccountId] = useState<number | null>(null);
     const [imageUri, setImageUri] = useState<string | null>(editingTx?.image_uri || null);
     const [isImageModalVisible, setIsImageModalVisible] = useState(false);
     
@@ -124,8 +132,40 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                         setCategories(fetchedCategories);
                         
                         if (editingTx) {
-                            const acc = sortedAccounts.find(a => a.id === editingTx.account_id);
-                            if (acc && acc.type === 'IOU') setIsIouMode(true);
+                            const toAcc = editingTx.to_account_id ? sortedAccounts.find(a => a.id === editingTx.to_account_id) : null;
+                            const fromAcc = sortedAccounts.find(a => a.id === editingTx.account_id);
+                            const isIou = isParamIou || toAcc?.type === 'IOU' || fromAcc?.type === 'IOU';
+
+                            if (isIou) {
+                                setIsIouMode(true);
+                                if (toAcc?.type === 'IOU') {
+                                    setType('EXPENSE');
+                                    setSelectedAccountId(toAcc.id);
+                                    setIouSourceAccountId(editingTx.account_id);
+                                } else if (fromAcc?.type === 'IOU') {
+                                    setType('INCOME');
+                                    setSelectedAccountId(fromAcc.id);
+                                    const realAccounts = sortedAccounts.filter(a => a.type !== 'IOU');
+                                    if (realAccounts.length > 0) setIouSourceAccountId(realAccounts[0].id);
+                                }
+                                if (editingTx.category_id) {
+                                    setSelectedCategoryId(editingTx.category_id);
+                                }
+                            } else {
+                                setIsIouMode(false);
+                                setSelectedAccountId(editingTx.account_id);
+                                setType(editingTx.type);
+                                if (editingTx.category_id) {
+                                    setSelectedCategoryId(editingTx.category_id);
+                                }
+                            }
+                        } else if (preselectedIouAccountId) {
+                            // Coming from dashboard IOU pill
+                            setIsIouMode(true);
+                            setSelectedAccountId(preselectedIouAccountId);
+                            // Set default source account for "I Paid for Them"
+                            const realAccounts = sortedAccounts.filter(a => a.type !== 'IOU');
+                            if (realAccounts.length > 0) setIouSourceAccountId(realAccounts[0].id);
                         } else {
                             const standardAccounts = sortedAccounts.filter(a => a.type !== 'IOU');
                             if (standardAccounts.length > 0 && !selectedAccountId) {
@@ -145,30 +185,88 @@ export default function AddTransactionScreen({ route, navigation }: any) {
         }, []) 
     );
 
-    const visibleAccounts = accounts.filter(a => isIouMode ? a.type === 'IOU' : a.type !== 'IOU');
+    const { iouAccounts, realAccounts } = useMemo(() => {
+        const ious: Account[] = [];
+        const reals: Account[] = [];
+        accounts.forEach(a => {
+            if (a.type === 'IOU') ious.push(a);
+            else reals.push(a);
+        });
+        return { iouAccounts: ious, realAccounts: reals };
+    }, [accounts]);
+
+    const visibleAccounts = useMemo(() => isIouMode ? iouAccounts : realAccounts, [isIouMode, iouAccounts, realAccounts]);
 
     const handleIouToggle = (val: boolean) => {
         Keyboard.dismiss();
         setIsIouMode(val);
-        const newVisible = accounts.filter(a => val ? a.type === 'IOU' : a.type !== 'IOU');
-        if (newVisible.length > 0) {
-            setSelectedAccountId(newVisible[0].id);
+        if (val) {
+            // Switching to IOU mode
+            if (iouAccounts.length > 0 && !preselectedIouAccountId) {
+                setSelectedAccountId(iouAccounts[0].id);
+            }
+            if (realAccounts.length > 0) {
+                setIouSourceAccountId(realAccounts[0].id);
+            }
         } else {
-            setSelectedAccountId(null);
+            // Switching to normal mode
+            setIouSourceAccountId(null);
+            if (realAccounts.length > 0) {
+                setSelectedAccountId(realAccounts[0].id);
+            } else {
+                setSelectedAccountId(null);
+            }
         }
     };
 
     const handleSave = async () => {
         Keyboard.dismiss(); 
 
-        if (!title.trim() || !amount || !selectedAccountId) {
-            Alert.alert('Missing Info', 'Please fill in a title, amount, and select an account/person.');
+        if (!title.trim() || !amount) {
+            Alert.alert('Missing Info', 'Please fill in a title and amount.');
             return;
         }
 
         const numericAmount = parseFloat(amount);
         if (isNaN(numericAmount) || numericAmount <= 0) {
             Alert.alert('Invalid Amount', 'Please enter a valid number greater than zero.');
+            return;
+        }
+
+        // --- IOU Mode Save ---
+        if (isIouMode) {
+            if (!selectedAccountId) {
+                Alert.alert('Missing Info', 'Please select a person (IOU account).');
+                return;
+            }
+            if (type === 'EXPENSE' && !iouSourceAccountId) {
+                Alert.alert('Missing Info', 'Please select which of your accounts you paid from.');
+                return;
+            }
+
+            // Check source balance for "I Paid for Them"
+            if (type === 'EXPENSE' && iouSourceAccountId && !editingTx) {
+                const srcAcc = accounts.find(a => a.id === iouSourceAccountId);
+                if (srcAcc && numericAmount > srcAcc.balance) {
+                    Alert.alert(
+                        'Low Balance',
+                        `This exceeds your recorded balance for ${srcAcc.name} (₹${srcAcc.balance.toFixed(0)}). Proceed anyway?`,
+                        [
+                            { text: 'Cancel', style: 'cancel' },
+                            { text: 'Proceed', onPress: () => handleIouSaveFlow(numericAmount) }
+                        ]
+                    );
+                    return;
+                }
+            }
+
+            await handleIouSaveFlow(numericAmount);
+            return;
+        }
+
+        // --- Normal Mode Save ---
+        if (!selectedAccountId) {
+            Alert.alert('Missing Info', 'Please select an account.');
             return;
         }
 
@@ -181,22 +279,13 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             try {
                 if (editingTx) {
                     await updateTransaction(
-                        editingTx.id, numericAmount, type, selectedAccountId, title.trim(), date.toISOString(), finalCategoryId, imageUri, finalNotes
+                        editingTx.id, numericAmount, type, selectedAccountId!, title.trim(), date.toISOString(), finalCategoryId, imageUri, finalNotes
                     );
                 } else {
                     await addTransaction(
-                        numericAmount, type, selectedAccountId, title.trim(), finalCategoryId, finalNotes, imageUri
+                        numericAmount, type, selectedAccountId!, title.trim(), finalCategoryId, finalNotes, imageUri, date.toISOString()
                     );
                 }
-                
-                posthog?.capture('ledger_transaction_saved', {
-                    action: editingTx ? 'updated' : 'created',
-                    transaction_type: type,
-                    is_iou: isIouMode,
-                    category_assignment: finalCategoryId && !selectedCategoryId ? 'ai' : (finalCategoryId ? 'manual' : 'none'),
-                    has_receipt: Boolean(imageUri),
-                    has_notes: Boolean(finalNotes)
-                });
                 
                 if (isMounted.current) navigation.goBack();
                 
@@ -249,6 +338,62 @@ export default function AddTransactionScreen({ route, navigation }: any) {
         }
     };
 
+    const executeIouSave = async (numericAmount: number, overrideCategoryId?: number | null) => {
+        if (!isMounted.current) return;
+        setIsSaving(true);
+        const finalNotes = notes.trim() || null;
+        const catToSave = overrideCategoryId !== undefined ? overrideCategoryId : selectedCategoryId;
+
+        try {
+            const iouType = type === 'EXPENSE' ? 'I_PAID' : 'THEY_PAID';
+            if (editingTx) {
+                await updateIouTransaction(
+                    editingTx.id,
+                    numericAmount,
+                    iouType,
+                    selectedAccountId!,
+                    type === 'EXPENSE' ? iouSourceAccountId : null,
+                    title.trim(),
+                    date.toISOString(),
+                    finalNotes,
+                    imageUri,
+                    catToSave
+                );
+            } else {
+                await addIouTransaction(
+                    numericAmount,
+                    iouType,
+                    selectedAccountId!,
+                    type === 'EXPENSE' ? iouSourceAccountId : null,
+                    title.trim(),
+                    finalNotes,
+                    imageUri,
+                    date.toISOString(),
+                    catToSave
+                );
+            }
+            if (isMounted.current) navigation.goBack();
+        } catch (error: any) {
+            if (isMounted.current) {
+                console.error("IOU Save Error:", error);
+                Alert.alert('Error', error.message || 'Failed to save IOU transaction.');
+                setIsSaving(false);
+            }
+        }
+    };
+
+    const handleIouSaveFlow = async (numericAmount: number) => {
+        // If "They Paid for Me" and no category is selected, attempt AI auto-categorization
+        if (type === 'INCOME' && !selectedCategoryId && categories.length > 0) {
+            setIsSaving(true);
+            const aiGuessedId = await guessCategoryWithAI(title, categories);
+            if (!isMounted.current) return;
+            await executeIouSave(numericAmount, aiGuessedId);
+        } else {
+            await executeIouSave(numericAmount, selectedCategoryId);
+        }
+    };
+
     const navigateSafely = (screenName: string) => {
         Keyboard.dismiss();
         const navDelay = setTimeout(() => { 
@@ -256,6 +401,14 @@ export default function AddTransactionScreen({ route, navigation }: any) {
         }, 50);
         timeoutRefs.current.push(navDelay);
     };
+
+    if (isLoadingData) {
+        return (
+            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+                <ActivityIndicator size="large" color={colors.primary} />
+            </View>
+        );
+    }
 
     return (
         <KeyboardAwareScrollView 
@@ -273,27 +426,50 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                     buttons={[
                         { 
                             value: 'EXPENSE', 
-                            label: isIouMode ? 'I Lent Them' : 'Expense', 
+                            label: isIouMode ? 'I Paid for Them' : 'Expense', 
                             checkedColor: '#fff', 
-                            style: type === 'EXPENSE' ? { backgroundColor: '#ff3b30' } : {} 
+                            style: type === 'EXPENSE' ? { backgroundColor: isIouMode ? '#6366f1' : colors.error } : {},
+                            disabled: isSaving || isLoadingData,
                         },
                         { 
                             value: 'INCOME', 
-                            label: isIouMode ? 'They Paid Me' : 'Income', 
+                            label: isIouMode ? 'They Paid for Me' : 'Income', 
                             checkedColor: '#fff', 
-                            style: type === 'INCOME' ? { backgroundColor: '#34c759' } : {} 
+                            style: type === 'INCOME' ? { backgroundColor: isIouMode ? '#f59e0b' : colors.success } : {},
+                            disabled: isSaving || isLoadingData,
                         }
                     ]}
-                    disabled={isSaving || isLoadingData}
                 />
             </View>
+
+            {/* --- IOU Mode Banner --- */}
+            {isIouMode && (
+                <Card style={[styles.iouBanner, { backgroundColor: isDark ? '#1e1a38' : '#f5f3ff', borderColor: isDark ? '#3730a3' : '#e0e7ff' }]}>
+                    <View style={styles.iouBannerContent}>
+                        <MaterialCommunityIcons 
+                            name={type === 'EXPENSE' ? 'account-arrow-right' : 'account-arrow-left'} 
+                            size={20} 
+                            color={type === 'EXPENSE' ? '#6366f1' : '#f59e0b'} 
+                        />
+                        <Text style={[styles.iouBannerText, { color: isDark ? '#c7d2fe' : '#4338ca' }]}>
+                            {type === 'EXPENSE' 
+                                ? 'Your account will be debited. Their IOU balance will increase (they owe you).'
+                                : 'Your accounts are NOT affected. Their IOU balance will decrease (you owe them).'}
+                        </Text>
+                    </View>
+                </Card>
+            )}
 
             <Card style={styles.formCard}>
                 <Card.Content style={{ gap: 16 }}>
                     <TextInput 
                         label={isIouMode ? "Reason (e.g. Dinner, Movie Tickets)" : "Title (e.g. Starbucks, Salary)"} 
                         value={title} onChangeText={setTitle} 
-                        mode="outlined" activeOutlineColor={type === 'EXPENSE' ? '#ff3b30' : '#34c759'}
+                        mode="outlined" 
+                        textColor={colors.text}
+                        outlineColor={colors.border}
+                        activeOutlineColor={isIouMode ? '#6366f1' : (type === 'EXPENSE' ? colors.error : colors.success)}
+                        style={{ backgroundColor: colors.surfaceVariant }}
                         disabled={isSaving || isLoadingData}
                     />
                     
@@ -301,15 +477,20 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                         label="Amount" 
                         value={amount} onChangeText={setAmount} 
                         keyboardType="numeric" 
-                        mode="outlined" activeOutlineColor={type === 'EXPENSE' ? '#ff3b30' : '#34c759'}
+                        mode="outlined" 
+                        textColor={colors.text}
+                        outlineColor={colors.border}
+                        activeOutlineColor={isIouMode ? '#6366f1' : (type === 'EXPENSE' ? colors.error : colors.success)}
                         left={<TextInput.Affix text="₹" />} 
+                        style={{ backgroundColor: colors.surfaceVariant }}
                         disabled={isSaving || isLoadingData}
                     />
 
                     <Button 
                         mode="outlined" icon="calendar" 
                         onPress={() => { Keyboard.dismiss(); setShowDatePicker(true); }} 
-                        textColor="#333" style={{ borderColor: '#ccc', borderRadius: 8, paddingVertical: 4 }}
+                        textColor={colors.text} 
+                        style={{ borderColor: colors.border, borderRadius: 8, paddingVertical: 4, backgroundColor: colors.surfaceVariant }}
                         disabled={isSaving || isLoadingData}
                     >
                         {date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
@@ -320,36 +501,97 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             {showDatePicker && (
                 <DateTimePicker 
                     value={date} mode="date" display="default" 
-                    onValueChange={(event, selectedDate) => { setShowDatePicker(false); if (selectedDate) setDate(selectedDate); }} 
+                    onValueChange={(event, selectedDate) => { 
+                        setShowDatePicker(false); 
+                        if (selectedDate) {
+                            const newDate = new Date(selectedDate);
+                            newDate.setHours(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+                            setDate(newDate);
+                        }
+                    }} 
                 />
             )}
 
-            <View style={styles.sectionContainer}>
-                <View style={styles.headerRow}>
-                    <Text variant="titleMedium" style={styles.label}>{isIouMode ? 'Person (IOU)' : 'Account'}</Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <Text style={{ fontSize: 12, color: '#888', marginRight: 8, fontWeight: 'bold' }}>IOU MODE</Text>
-                        <Switch value={isIouMode} onValueChange={handleIouToggle} color="#6200ee" style={{ transform: [{ scale: 0.8 }] }} disabled={isSaving || isLoadingData} />
+            {/* --- PERSON (IOU) PICKER --- shown in IOU mode */}
+            {isIouMode && (
+                <View style={styles.sectionContainer}>
+                    <View style={styles.headerRow}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <MaterialCommunityIcons name="account-circle-outline" size={18} color="#6366f1" />
+                            <Text variant="titleMedium" style={[styles.label, { color: '#6366f1' }]}>Person (IOU)</Text>
+                        </View>
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <View style={[styles.iouBadge, { backgroundColor: isDark ? '#2e1c4a' : '#eef2ff' }]}>
+                                <MaterialCommunityIcons name="handshake-outline" size={12} color="#6366f1" />
+                                <Text style={styles.iouBadgeText}>IOU MODE</Text>
+                            </View>
+                            <Switch value={isIouMode} onValueChange={handleIouToggle} color="#6366f1" style={{ transform: [{ scale: 0.8 }] }} disabled={isSaving || isLoadingData} />
+                        </View>
                     </View>
+                    
+                    {iouAccounts.length === 0 ? (
+                        <View style={[styles.emptyAccountBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                            <MaterialCommunityIcons name="account-plus-outline" size={24} color={colors.textMuted} style={{ marginBottom: 4 }} />
+                            <Text style={{ color: colors.textSecondary, marginBottom: 8, textAlign: 'center' }}>No IOU people added yet. Create a person to track debts.</Text>
+                            <Button mode="contained" buttonColor="#6366f1" textColor="#fff" compact onPress={() => navigateSafely('AddAccount')}>+ Add Person</Button>
+                        </View>
+                    ) : (
+                        <>
+                            <View style={styles.wrapContainer}>
+                                {iouAccounts.map((acc: Account) => {
+                                    const isSelected = selectedAccountId === acc.id;
+                                    const balText = acc.balance > 0 ? `+₹${acc.balance.toFixed(0)}` : acc.balance < 0 ? `-₹${Math.abs(acc.balance).toFixed(0)}` : '₹0';
+                                    const balColor = acc.balance > 0 ? colors.success : acc.balance < 0 ? colors.error : colors.textMuted;
+                                    return (
+                                        <Chip 
+                                            key={acc.id} selected={isSelected} 
+                                            onPress={() => { Keyboard.dismiss(); setSelectedAccountId(acc.id); }} 
+                                            style={[styles.iouChip, { backgroundColor: isDark ? colors.surfaceElevated : '#eef2ff', borderColor: isDark ? colors.border : '#c7d2fe' }, isSelected && { backgroundColor: '#6366f1', borderColor: '#6366f1' }]} 
+                                            showSelectedOverlay
+                                            icon={() => <MaterialCommunityIcons name="account" size={16} color={isSelected ? '#fff' : '#6366f1'} />}
+                                            textStyle={[styles.chipText, { color: isSelected ? '#fff' : colors.text }, isSelected && { fontWeight: 'bold' }]}
+                                            disabled={isSaving}
+                                        >
+                                            {acc.name} <Text style={{ fontSize: 11, fontWeight: '700', color: isSelected ? '#e0e0ff' : balColor }}>{balText}</Text>
+                                        </Chip>
+                                    );
+                                })}
+                            </View>
+                            <TouchableOpacity style={{ marginTop: 12, alignSelf: 'flex-start' }} onPress={() => navigateSafely('AddAccount')} disabled={isSaving}>
+                                <Text style={{ color: '#6366f1', fontWeight: 'bold', fontSize: 13 }}>+ Add new person</Text>
+                            </TouchableOpacity>
+                        </>
+                    )}
                 </View>
-                
-                {visibleAccounts.length === 0 && !isLoadingData ? (
-                    <View style={{ alignItems: 'center', backgroundColor: '#fff', padding: 16, borderRadius: 12, borderWidth: 1, borderColor: '#eee' }}>
-                        <Text style={{ color: '#888', marginBottom: 8 }}>{isIouMode ? 'No IOU accounts found.' : 'No bank/cash accounts found.'}</Text>
-                        <Button mode="contained" buttonColor="#333" compact onPress={() => navigateSafely('AddAccount')}>+ Create {isIouMode ? 'Person' : 'Account'}</Button>
+            )}
+
+            {/* --- SOURCE ACCOUNT PICKER --- shown only in IOU mode + "I Paid for Them" */}
+            {isIouMode && type === 'EXPENSE' && (
+                <View style={styles.sectionContainer}>
+                    <View style={styles.headerRow}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <MaterialCommunityIcons name="wallet-outline" size={18} color={colors.error} />
+                            <Text variant="titleMedium" style={[styles.label, { color: colors.error }]}>Paid From</Text>
+                        </View>
                     </View>
-                ) : (
-                    <>
+                    
+                    {realAccounts.length === 0 ? (
+                        <View style={[styles.emptyAccountBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                            <Text style={{ color: colors.textSecondary, marginBottom: 8 }}>No bank/cash accounts found.</Text>
+                            <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} compact onPress={() => navigateSafely('AddAccount')}>+ Create Account</Button>
+                        </View>
+                    ) : (
                         <View style={styles.wrapContainer}>
-                            {visibleAccounts.map(acc => {
-                                const isSelected = selectedAccountId === acc.id;
+                            {realAccounts.map((acc: Account) => {
+                                const isSelected = iouSourceAccountId === acc.id;
                                 return (
                                     <Chip 
                                         key={acc.id} selected={isSelected} 
-                                        onPress={() => { Keyboard.dismiss(); setSelectedAccountId(acc.id); }} 
-                                        style={[styles.gridChip, isSelected && { backgroundColor: '#6200ee' }]} 
+                                        onPress={() => { Keyboard.dismiss(); setIouSourceAccountId(acc.id); }} 
+                                        style={[styles.gridChip, { backgroundColor: colors.chipBg }, isSelected && { backgroundColor: colors.error }]} 
                                         showSelectedOverlay
-                                        textStyle={[styles.chipText, isSelected && { color: '#fff', fontWeight: 'bold' }]}
+                                        icon={() => <MaterialCommunityIcons name={acc.type === 'BANK' ? 'bank' : 'cash-multiple'} size={14} color={isSelected ? '#fff' : colors.textSecondary} />}
+                                        textStyle={[styles.chipText, { color: isSelected ? '#fff' : colors.chipText }, isSelected && { fontWeight: 'bold' }]}
                                         disabled={isSaving}
                                     >
                                         {acc.name}
@@ -357,42 +599,99 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                 );
                             })}
                         </View>
-                        <TouchableOpacity style={{ marginTop: 12, alignSelf: 'flex-start' }} onPress={() => navigateSafely('AddAccount')} disabled={isSaving}>
-                            <Text style={{ color: '#6200ee', fontWeight: 'bold', fontSize: 13 }}>+ Add new {isIouMode ? 'person' : 'account'}</Text>
-                        </TouchableOpacity>
-                    </>
-                )}
-            </View>
+                    )}
+                </View>
+            )}
 
+            {/* --- NORMAL ACCOUNT PICKER --- shown in normal mode */}
+            {!isIouMode && (
+                <View style={styles.sectionContainer}>
+                    <View style={styles.headerRow}>
+                        <Text variant="titleMedium" style={styles.label}>Account</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <Text style={{ fontSize: 12, color: colors.textMuted, marginRight: 8, fontWeight: 'bold' }}>IOU MODE</Text>
+                            <Switch value={isIouMode} onValueChange={handleIouToggle} color={colors.primary} style={{ transform: [{ scale: 0.8 }] }} disabled={isSaving || isLoadingData} />
+                        </View>
+                    </View>
+                    
+                    {visibleAccounts.length === 0 && !isLoadingData ? (
+                        <View style={[styles.emptyAccountBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                            <Text style={{ color: colors.textSecondary, marginBottom: 8 }}>No bank/cash accounts found.</Text>
+                            <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} compact onPress={() => navigateSafely('AddAccount')}>+ Create Account</Button>
+                        </View>
+                    ) : (
+                        <>
+                            <View style={styles.wrapContainer}>
+                                {visibleAccounts.map((acc: Account) => {
+                                    const isSelected = selectedAccountId === acc.id;
+                                    return (
+                                        <Chip 
+                                            key={acc.id} selected={isSelected} 
+                                            onPress={() => { Keyboard.dismiss(); setSelectedAccountId(acc.id); }} 
+                                            style={[styles.gridChip, { backgroundColor: colors.chipBg }, isSelected && { backgroundColor: colors.primary }]} 
+                                            showSelectedOverlay
+                                            textStyle={[styles.chipText, { color: isSelected ? colors.onPrimary : colors.chipText }, isSelected && { fontWeight: 'bold' }]}
+                                            disabled={isSaving}
+                                        >
+                                            {acc.name}
+                                        </Chip>
+                                    );
+                                })}
+                            </View>
+                            <TouchableOpacity style={{ marginTop: 12, alignSelf: 'flex-start' }} onPress={() => navigateSafely('AddAccount')} disabled={isSaving}>
+                                <Text style={{ color: colors.primary, fontWeight: 'bold', fontSize: 13 }}>+ Add new account</Text>
+                            </TouchableOpacity>
+                        </>
+                    )}
+                </View>
+            )}
+
+            {/* --- CATEGORY PICKER --- available for normal transactions and IOU expenses ("They Paid for Me") */}
             <View style={styles.sectionContainer}>
                 <View style={styles.headerRow}>
-                    <Text variant="titleMedium" style={styles.label}>Category <Text style={{color: '#999', fontSize: 12}}>(Auto AI if empty)</Text></Text>
-                    <Button mode="text" compact onPress={() => navigateSafely('AddCategory')} textColor="#6200ee" disabled={isSaving}>+ New</Button>
+                    <Text variant="titleMedium" style={styles.label}>
+                        {isIouMode 
+                            ? (type === 'INCOME' ? 'Expense Category ' : 'Category ') 
+                            : 'Category '}
+                        <Text style={{color: isIouMode && type === 'INCOME' ? '#f59e0b' : colors.textMuted, fontSize: 12}}>
+                            {isIouMode && type === 'INCOME' 
+                                ? '(Auto AI • Included in Expense Analysis)' 
+                                : isIouMode 
+                                ? '(Optional)' 
+                                : '(Auto AI if empty)'}
+                        </Text>
+                    </Text>
+                    <Button mode="text" compact onPress={() => navigateSafely('AddCategory')} textColor={colors.primary} disabled={isSaving}>+ New</Button>
                 </View>
-                
-                {categories.length === 0 && !isLoadingData ? (
-                    <HelperText type="info" visible={true}>No categories found.</HelperText>
-                ) : (
-                    <View style={styles.wrapContainer}>
-                        {categories.map(cat => {
-                            const isSelected = selectedCategoryId === cat.id;
-                            return (
-                                <Chip 
-                                    key={cat.id} selected={isSelected} 
-                                    onPress={() => { Keyboard.dismiss(); setSelectedCategoryId(isSelected ? null : cat.id); }} 
-                                    style={[styles.gridChip, isSelected && { backgroundColor: cat.color || '#6200ee' }]} 
-                                    showSelectedOverlay 
-                                    icon={cat.icon || undefined}
-                                    textStyle={[styles.chipText, isSelected && { color: '#fff', fontWeight: 'bold' }]}
-                                    disabled={isSaving}
-                                >
-                                    {cat.name}
-                                </Chip>
-                            );
-                        })}
-                    </View>
+                {isIouMode && type === 'INCOME' && (
+                    <Text style={{ fontSize: 11, color: isDark ? '#fbbf24' : '#b45309', marginBottom: 8, fontStyle: 'italic' }}>
+                        Since they paid for you, this will count under your selected category in Expense Analysis while tracking your IOU debt.
+                    </Text>
                 )}
-            </View>
+                    
+                    {categories.length === 0 && !isLoadingData ? (
+                        <HelperText type="info" visible={true}>No categories found.</HelperText>
+                    ) : (
+                        <View style={styles.wrapContainer}>
+                            {categories.map(cat => {
+                                const isSelected = selectedCategoryId === cat.id;
+                                return (
+                                    <Chip 
+                                        key={cat.id} selected={isSelected} 
+                                        onPress={() => { Keyboard.dismiss(); setSelectedCategoryId(isSelected ? null : cat.id); }} 
+                                        style={[styles.gridChip, { backgroundColor: colors.chipBg }, isSelected && { backgroundColor: cat.color || colors.primary }]} 
+                                        showSelectedOverlay 
+                                        icon={cat.icon || undefined}
+                                        textStyle={[styles.chipText, { color: isSelected ? '#fff' : colors.chipText }, isSelected && { fontWeight: 'bold' }]}
+                                        disabled={isSaving}
+                                    >
+                                        {cat.name}
+                                    </Chip>
+                                );
+                            })}
+                        </View>
+                    )}
+                </View>
 
             <Card style={styles.formCard}>
                 <Card.Content style={{ gap: 16 }}>
@@ -400,26 +699,30 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                         label="Notes (Optional)" 
                         value={notes} onChangeText={setNotes} 
                         mode="outlined" multiline numberOfLines={3}
-                        activeOutlineColor="#ccc"
+                        textColor={colors.text}
+                        outlineColor={colors.border}
+                        activeOutlineColor={colors.primary}
                         placeholder="Add context to this transaction..."
+                        placeholderTextColor={colors.textMuted}
+                        style={{ backgroundColor: colors.surfaceVariant }}
                         disabled={isSaving}
                     />
                     
-                    <Divider />
+                    <Divider style={{ backgroundColor: colors.divider }} />
                     
-                    <Text variant="labelLarge" style={{ color: '#555', marginBottom: -8 }}>Attached Receipt</Text>
+                    <Text variant="labelLarge" style={{ color: colors.textSecondary, marginBottom: -8 }}>Attached Receipt</Text>
                     <View style={{ flexDirection: 'row', gap: 12 }}>
                         <Button 
                             mode="outlined" compact icon="camera" 
                             onPress={takePhotoWithCamera} 
-                            disabled={isSaving} style={{ flex: 1, borderColor: '#ccc' }} textColor="#555"
+                            disabled={isSaving} style={{ flex: 1, borderColor: colors.border, backgroundColor: colors.surfaceVariant }} textColor={colors.text}
                         >
                             Camera
                         </Button>
                         <Button 
                             mode="outlined" compact icon="image" 
                             onPress={pickImageFromGallery} 
-                            disabled={isSaving} style={{ flex: 1, borderColor: '#ccc' }} textColor="#555"
+                            disabled={isSaving} style={{ flex: 1, borderColor: colors.border, backgroundColor: colors.surfaceVariant }} textColor={colors.text}
                         >
                             Gallery
                         </Button>
@@ -428,11 +731,11 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                     {imageUri && (
                         <View style={{ position: 'relative', marginTop: 8 }}>
                             <TouchableOpacity activeOpacity={0.8} onPress={() => setIsImageModalVisible(true)}>
-                                <Image source={{ uri: imageUri }} style={{ width: '100%', height: 180, borderRadius: 12, backgroundColor: '#f0f0f0' }} resizeMode="cover" />
+                                <Image source={{ uri: imageUri }} style={{ width: '100%', height: 180, borderRadius: 12, backgroundColor: colors.surfaceVariant }} resizeMode="cover" />
                             </TouchableOpacity>
                             <IconButton 
-                                icon="close-circle" iconColor="#ff3b30" size={26} 
-                                style={{ position: 'absolute', top: -10, right: -10, backgroundColor: '#fff', elevation: 2 }} 
+                                icon="close-circle" iconColor={colors.error} size={26} 
+                                style={{ position: 'absolute', top: -10, right: -10, backgroundColor: colors.surface, elevation: 2 }} 
                                 onPress={() => setImageUri(null)} 
                             />
                         </View>
@@ -443,11 +746,12 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             <Button 
                 mode="contained" 
                 onPress={handleSave} 
-                style={[styles.button, { backgroundColor: type === 'EXPENSE' ? '#ff3b30' : '#34c759' }]}
+                style={[styles.button, { backgroundColor: isIouMode ? '#6366f1' : (type === 'EXPENSE' ? colors.error : colors.success) }]}
+                textColor="#fff"
                 loading={isSaving || isLoadingData}
                 disabled={isSaving || isLoadingData || accounts.length === 0} 
             >
-                {isSaving ? 'Processing...' : editingTx ? 'Save Changes' : 'Save Transaction'}
+                {isSaving ? 'Processing...' : editingTx ? 'Save Changes' : isIouMode ? 'Record IOU' : 'Save Transaction'}
             </Button>
             
             <View style={{ height: 60 }} />
@@ -470,19 +774,29 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     );
 }
 
-const styles = StyleSheet.create({
-    container: { flex: 1, padding: 16, backgroundColor: '#f5f5f5' },
-    formCard: { backgroundColor: '#fff', borderRadius: 16, marginBottom: 20, elevation: 1 },
+const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
+    container: { flex: 1, padding: 16, backgroundColor: colors.background },
+    formCard: { backgroundColor: colors.card, borderRadius: 16, marginBottom: 20, elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder },
     sectionContainer: { marginBottom: 24 },
-    label: { color: '#333', fontWeight: 'bold' },
+    label: { color: colors.text, fontWeight: 'bold' },
     headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-    gridChip: { backgroundColor: '#e0e0e0', margin: 4, borderRadius: 8 },
+    gridChip: { backgroundColor: colors.chipBg, margin: 4, borderRadius: 8 },
+    iouChip: { backgroundColor: isDark ? colors.surfaceElevated : '#eef2ff', margin: 4, borderRadius: 10, borderWidth: 1, borderColor: isDark ? colors.border : '#c7d2fe' },
     wrapContainer: { flexDirection: 'row', flexWrap: 'wrap', marginTop: -4, marginLeft: -4 },
     chipText: { fontSize: 13 },
     button: { marginTop: 8, paddingVertical: 8, borderRadius: 12 },
     
+    iouBanner: { backgroundColor: isDark ? '#1e1a38' : '#f5f3ff', borderRadius: 12, marginBottom: 20, elevation: 0, borderWidth: 1, borderColor: isDark ? '#3730a3' : '#e0e7ff' },
+    iouBannerContent: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 10 },
+    iouBannerText: { flex: 1, fontSize: 12, color: '#4338ca', lineHeight: 17 },
+
+    iouBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: isDark ? '#2e1c4a' : '#eef2ff', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, marginRight: 4 },
+    iouBadgeText: { fontSize: 10, color: '#6366f1', fontWeight: '800', letterSpacing: 0.5 },
+
+    emptyAccountBox: { alignItems: 'center', backgroundColor: colors.card, padding: 20, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
+    
     // Modal Styles
-    modalBackground: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.9)', justifyContent: 'center', alignItems: 'center' },
+    modalBackground: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.95)', justifyContent: 'center', alignItems: 'center' },
     fullScreenImage: { width: '100%', height: '80%' },
     closeModalArea: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 },
     closeModalButton: { position: 'absolute', top: 40, right: 20, backgroundColor: 'rgba(255,255,255,0.2)' }

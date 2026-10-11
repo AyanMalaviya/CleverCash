@@ -1,16 +1,19 @@
 // src/screens/AddTransferScreen.tsx
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { View, StyleSheet, Alert, Keyboard, TouchableOpacity } from 'react-native';
-import { TextInput, Button, Text, Chip, HelperText, Card, Switch } from 'react-native-paper';
+import { TextInput, Button, Text, Chip, HelperText, Card, Switch, ActivityIndicator } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
 import { getAccounts, addTransfer, updateTransfer } from '../database/services';
 import { Account } from '../types/database';
-import { posthog } from '../config/posthog';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { useAppTheme, AppColors } from '../context/ThemeContext';
 
 export default function AddTransferScreen({ route, navigation }: any) {
+    const { colors, isDark } = useAppTheme();
+    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+
     const editingTransfer = route.params?.transferToEdit;
 
     const [title, setTitle] = useState(editingTransfer ? editingTransfer.title : 'Account Transfer');
@@ -25,6 +28,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
     const [isToIouMode, setIsToIouMode] = useState(false);
 
     const [accounts, setAccounts] = useState<Account[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
     const [showDatePicker, setShowDatePicker] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
 
@@ -45,24 +49,28 @@ export default function AddTransferScreen({ route, navigation }: any) {
         useCallback(() => {
             let isActive = true;
             const loadData = async () => {
-                const fetchedAccounts = await getAccounts();
-                if (isActive && isMounted.current) {
-                    setAccounts(fetchedAccounts);
-                    
-                    if (editingTransfer) {
-                        const fromAcc = fetchedAccounts.find(a => a.id === editingTransfer.account_id);
-                        const toAcc = fetchedAccounts.find(a => a.id === editingTransfer.to_account_id);
-                        if (fromAcc?.type === 'IOU') setIsFromIouMode(true);
-                        if (toAcc?.type === 'IOU') setIsToIouMode(true);
-                    } else if (fetchedAccounts.length >= 2) {
-                        const standardAccounts = fetchedAccounts.filter(a => a.type !== 'IOU');
-                        if (standardAccounts.length >= 2) {
-                            if (!fromAccountId) setFromAccountId(standardAccounts[0].id);
-                            if (!toAccountId) setToAccountId(standardAccounts[1].id);
-                        } else if (fetchedAccounts.length > 0) {
-                            if (!fromAccountId) setFromAccountId(fetchedAccounts[0].id);
+                try {
+                    const fetchedAccounts = await getAccounts();
+                    if (isActive && isMounted.current) {
+                        setAccounts(fetchedAccounts);
+                        
+                        if (editingTransfer) {
+                            const fromAcc = fetchedAccounts.find(a => a.id === editingTransfer.account_id);
+                            const toAcc = fetchedAccounts.find(a => a.id === editingTransfer.to_account_id);
+                            if (fromAcc?.type === 'IOU') setIsFromIouMode(true);
+                            if (toAcc?.type === 'IOU') setIsToIouMode(true);
+                        } else if (fetchedAccounts.length >= 2) {
+                            const standardAccounts = fetchedAccounts.filter(a => a.type !== 'IOU');
+                            if (standardAccounts.length >= 2) {
+                                if (!fromAccountId) setFromAccountId(standardAccounts[0].id);
+                                if (!toAccountId) setToAccountId(standardAccounts[1].id);
+                            } else if (fetchedAccounts.length > 0) {
+                                if (!fromAccountId) setFromAccountId(fetchedAccounts[0].id);
+                            }
                         }
                     }
+                } finally {
+                    if (isActive && isMounted.current) setIsLoading(false);
                 }
             };
             loadData();
@@ -70,8 +78,8 @@ export default function AddTransferScreen({ route, navigation }: any) {
         }, [])
     );
 
-    const fromVisibleAccounts = accounts.filter(a => isFromIouMode ? a.type === 'IOU' : a.type !== 'IOU');
-    const toVisibleAccounts = accounts.filter(a => isToIouMode ? a.type === 'IOU' : a.type !== 'IOU');
+    const fromVisibleAccounts = useMemo(() => accounts.filter(a => isFromIouMode ? a.type === 'IOU' : a.type !== 'IOU'), [accounts, isFromIouMode]);
+    const toVisibleAccounts = useMemo(() => accounts.filter(a => isToIouMode ? a.type === 'IOU' : a.type !== 'IOU'), [accounts, isToIouMode]);
 
     const handleFromIouToggle = (val: boolean) => {
         Keyboard.dismiss();
@@ -127,16 +135,10 @@ export default function AddTransferScreen({ route, navigation }: any) {
         const finalNotes = notes.trim() || null;
         try {
             if (editingTransfer) {
-                await updateTransfer(editingTransfer.id, numericAmount, fromAccountId!, toAccountId!, title.trim(), date.toISOString());
+                await updateTransfer(editingTransfer.id, numericAmount, fromAccountId!, toAccountId!, title.trim(), date.toISOString(), finalNotes);
             } else {
-                await addTransfer(numericAmount, fromAccountId!, toAccountId!, title.trim(), finalNotes);
+                await addTransfer(numericAmount, fromAccountId!, toAccountId!, title.trim(), finalNotes, date.toISOString());
             }
-            
-            posthog?.capture('funds_transfer_saved', {
-                action: editingTransfer ? 'updated' : 'created',
-                has_notes: Boolean(finalNotes),
-                involves_iou: isFromIouMode || isToIouMode
-            });
             
             if (!isMounted.current) return;
             
@@ -162,13 +164,21 @@ export default function AddTransferScreen({ route, navigation }: any) {
         timeoutRefs.current.push(navDelay);
     };
 
+    if (isLoading) {
+        return (
+            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+                <ActivityIndicator size="large" color={colors.primary} />
+            </View>
+        );
+    }
+
     if (accounts.length < 2) {
         return (
             <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
                 <HelperText type="error" visible={true} style={{ textAlign: 'center', fontSize: 16 }}>
                     You need at least two accounts to make a transfer.
                 </HelperText>
-                <Button mode="contained" buttonColor="#333" onPress={() => navigateSafely('AddAccount')} style={{ marginTop: 20 }}>
+                <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={() => navigateSafely('AddAccount')} style={{ marginTop: 20 }}>
                     Add Another Account
                 </Button>
             </View>
@@ -190,14 +200,18 @@ export default function AddTransferScreen({ route, navigation }: any) {
                         value={amount} onChangeText={setAmount} 
                         keyboardType="numeric" mode="outlined" 
                         left={<TextInput.Affix text="₹" />} 
-                        activeOutlineColor="#6200ee"
+                        textColor={colors.text}
+                        outlineColor={colors.border}
+                        activeOutlineColor={colors.primary}
+                        style={{ backgroundColor: colors.surfaceVariant }}
                         disabled={isSaving}
                     />
 
                     <Button 
                         mode="outlined" icon="calendar" 
                         onPress={() => { Keyboard.dismiss(); setShowDatePicker(true); }} 
-                        textColor="#333" style={{ borderColor: '#ccc', borderRadius: 8, paddingVertical: 4 }}
+                        textColor={colors.text} 
+                        style={{ borderColor: colors.border, borderRadius: 8, paddingVertical: 4, backgroundColor: colors.surfaceVariant }}
                         disabled={isSaving}
                     >
                         {date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
@@ -208,7 +222,14 @@ export default function AddTransferScreen({ route, navigation }: any) {
             {showDatePicker && (
                 <DateTimePicker 
                     value={date} mode="date" display="default" 
-                    onValueChange={(event, selectedDate) => { setShowDatePicker(false); if (selectedDate) setDate(selectedDate); }} 
+                    onValueChange={(event, selectedDate) => { 
+                        setShowDatePicker(false); 
+                        if (selectedDate) {
+                            const newDate = new Date(selectedDate);
+                            newDate.setHours(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+                            setDate(newDate);
+                        }
+                    }} 
                 />
             )}
 
@@ -217,17 +238,17 @@ export default function AddTransferScreen({ route, navigation }: any) {
                 {/* --- FROM SECTION --- */}
                 <View style={styles.routingBox}>
                     <View style={styles.headerRow}>
-                        <Text variant="labelMedium" style={{ color: '#d32f2f', fontWeight: 'bold' }}>SENDER (FROM)</Text>
+                        <Text variant="labelMedium" style={{ color: colors.error, fontWeight: 'bold' }}>SENDER (FROM)</Text>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                            <Text style={{ fontSize: 10, color: '#888', marginRight: 6, fontWeight: 'bold' }}>IOU MODE</Text>
-                            <Switch value={isFromIouMode} onValueChange={handleFromIouToggle} color="#d32f2f" style={{ transform: [{ scale: 0.7 }] }} disabled={isSaving} />
+                            <Text style={{ fontSize: 10, color: colors.textMuted, marginRight: 6, fontWeight: 'bold' }}>IOU MODE</Text>
+                            <Switch value={isFromIouMode} onValueChange={handleFromIouToggle} color={colors.error} style={{ transform: [{ scale: 0.7 }] }} disabled={isSaving} />
                         </View>
                     </View>
                     
                     {fromVisibleAccounts.length === 0 ? (
                         <View style={styles.emptyBox}>
-                            <Text style={{ color: '#888', marginBottom: 8 }}>{isFromIouMode ? 'No IOU accounts found.' : 'No bank accounts found.'}</Text>
-                            <Button mode="contained" buttonColor="#333" compact onPress={() => navigateSafely('AddAccount')}>+ Create {isFromIouMode ? 'Person' : 'Account'}</Button>
+                            <Text style={{ color: colors.textSecondary, marginBottom: 8 }}>{isFromIouMode ? 'No IOU accounts found.' : 'No bank accounts found.'}</Text>
+                            <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} compact onPress={() => navigateSafely('AddAccount')}>+ Create {isFromIouMode ? 'Person' : 'Account'}</Button>
                         </View>
                     ) : (
                         <>
@@ -239,8 +260,8 @@ export default function AddTransferScreen({ route, navigation }: any) {
                                         <Chip 
                                             key={acc.id} selected={isSelected} disabled={isDisabled}
                                             onPress={() => { Keyboard.dismiss(); setFromAccountId(acc.id); }} 
-                                            style={[styles.gridChip, isSelected && { backgroundColor: '#d32f2f' }]} 
-                                            showSelectedOverlay textStyle={[styles.chipText, isSelected && { color: '#fff', fontWeight: 'bold' }]}
+                                            style={[styles.gridChip, { backgroundColor: colors.chipBg }, isSelected && { backgroundColor: colors.error }]} 
+                                            showSelectedOverlay textStyle={[styles.chipText, { color: isSelected ? '#fff' : colors.chipText }, isSelected && { fontWeight: 'bold' }]}
                                         >
                                             {acc.name}
                                         </Chip>
@@ -248,7 +269,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
                                 })}
                             </View>
                             <TouchableOpacity style={{ marginTop: 8 }} onPress={() => navigateSafely('AddAccount')} disabled={isSaving}>
-                                <Text style={{ color: '#6200ee', fontWeight: 'bold', fontSize: 12 }}>+ Add new {isFromIouMode ? 'person' : 'account'}</Text>
+                                <Text style={{ color: colors.primary, fontWeight: 'bold', fontSize: 12 }}>+ Add new {isFromIouMode ? 'person' : 'account'}</Text>
                             </TouchableOpacity>
                         </>
                     )}
@@ -256,23 +277,23 @@ export default function AddTransferScreen({ route, navigation }: any) {
 
                 {/* Arrow Divider */}
                 <View style={styles.arrowDivider}>
-                    <MaterialCommunityIcons name="arrow-down-circle" size={32} color="#ccc" />
+                    <MaterialCommunityIcons name="arrow-down-circle" size={32} color={isDark ? colors.textMuted : '#ccc'} />
                 </View>
 
                 {/* --- TO SECTION --- */}
                 <View style={styles.routingBox}>
                     <View style={styles.headerRow}>
-                        <Text variant="labelMedium" style={{ color: '#2e7d32', fontWeight: 'bold' }}>RECEIVER (TO)</Text>
+                        <Text variant="labelMedium" style={{ color: colors.success, fontWeight: 'bold' }}>RECEIVER (TO)</Text>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                            <Text style={{ fontSize: 10, color: '#888', marginRight: 6, fontWeight: 'bold' }}>IOU MODE</Text>
-                            <Switch value={isToIouMode} onValueChange={handleToIouToggle} color="#34c759" style={{ transform: [{ scale: 0.7 }] }} disabled={isSaving} />
+                            <Text style={{ fontSize: 10, color: colors.textMuted, marginRight: 6, fontWeight: 'bold' }}>IOU MODE</Text>
+                            <Switch value={isToIouMode} onValueChange={handleToIouToggle} color={colors.success} style={{ transform: [{ scale: 0.7 }] }} disabled={isSaving} />
                         </View>
                     </View>
                     
                     {toVisibleAccounts.length === 0 ? (
                         <View style={styles.emptyBox}>
-                            <Text style={{ color: '#888', marginBottom: 8 }}>{isToIouMode ? 'No IOU accounts found.' : 'No bank accounts found.'}</Text>
-                            <Button mode="contained" buttonColor="#333" compact onPress={() => navigateSafely('AddAccount')}>+ Create {isToIouMode ? 'Person' : 'Account'}</Button>
+                            <Text style={{ color: colors.textSecondary, marginBottom: 8 }}>{isToIouMode ? 'No IOU accounts found.' : 'No bank accounts found.'}</Text>
+                            <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} compact onPress={() => navigateSafely('AddAccount')}>+ Create {isToIouMode ? 'Person' : 'Account'}</Button>
                         </View>
                     ) : (
                         <>
@@ -284,8 +305,8 @@ export default function AddTransferScreen({ route, navigation }: any) {
                                         <Chip 
                                             key={acc.id} selected={isSelected} disabled={isDisabled}
                                             onPress={() => { Keyboard.dismiss(); setToAccountId(acc.id); }} 
-                                            style={[styles.gridChip, isSelected && { backgroundColor: '#34c759' }]} 
-                                            showSelectedOverlay textStyle={[styles.chipText, isSelected && { color: '#fff', fontWeight: 'bold' }]}
+                                            style={[styles.gridChip, { backgroundColor: colors.chipBg }, isSelected && { backgroundColor: colors.success }]} 
+                                            showSelectedOverlay textStyle={[styles.chipText, { color: isSelected ? '#fff' : colors.chipText }, isSelected && { fontWeight: 'bold' }]}
                                         >
                                             {acc.name}
                                         </Chip>
@@ -293,7 +314,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
                                 })}
                             </View>
                             <TouchableOpacity style={{ marginTop: 8 }} onPress={() => navigateSafely('AddAccount')} disabled={isSaving}>
-                                <Text style={{ color: '#6200ee', fontWeight: 'bold', fontSize: 12 }}>+ Add new {isToIouMode ? 'person' : 'account'}</Text>
+                                <Text style={{ color: colors.primary, fontWeight: 'bold', fontSize: 12 }}>+ Add new {isToIouMode ? 'person' : 'account'}</Text>
                             </TouchableOpacity>
                         </>
                     )}
@@ -306,7 +327,11 @@ export default function AddTransferScreen({ route, navigation }: any) {
                     <TextInput 
                         label={isFromIouMode || isToIouMode ? "Reason (e.g. Loan Repayment)" : "Transfer Title"} 
                         value={title} onChangeText={setTitle} 
-                        mode="outlined" activeOutlineColor="#ccc"
+                        mode="outlined" 
+                        textColor={colors.text}
+                        outlineColor={colors.border}
+                        activeOutlineColor={colors.primary}
+                        style={{ backgroundColor: colors.surfaceVariant }}
                         disabled={isSaving} 
                     />
                     
@@ -314,9 +339,13 @@ export default function AddTransferScreen({ route, navigation }: any) {
                         label="Internal Notes (Optional)" 
                         value={notes} onChangeText={setNotes} 
                         mode="outlined" multiline numberOfLines={3}
-                        activeOutlineColor="#ccc"
+                        textColor={colors.text}
+                        outlineColor={colors.border}
+                        activeOutlineColor={colors.primary}
                         placeholder="Add context to this transfer..."
-                        disabled={isSaving}
+                        placeholderTextColor={colors.textMuted}
+                        style={{ backgroundColor: colors.surfaceVariant }}
+                        disabled={isSaving} 
                     />
                 </Card.Content>
             </Card>
@@ -325,7 +354,8 @@ export default function AddTransferScreen({ route, navigation }: any) {
                 mode="contained" 
                 onPress={handleSave} 
                 style={styles.button}
-                buttonColor="#6200ee"
+                buttonColor={colors.primary}
+                textColor={colors.onPrimary}
                 loading={isSaving}
                 disabled={isSaving} 
             >
@@ -337,21 +367,21 @@ export default function AddTransferScreen({ route, navigation }: any) {
     );
 }
 
-const styles = StyleSheet.create({
-    container: { flex: 1, padding: 16, backgroundColor: '#f5f5f5' },
-    formCard: { backgroundColor: '#fff', borderRadius: 16, marginBottom: 20, elevation: 1 },
+const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
+    container: { flex: 1, padding: 16, backgroundColor: colors.background },
+    formCard: { backgroundColor: colors.card, borderRadius: 16, marginBottom: 20, elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder },
     
     routingContainer: { marginBottom: 20 },
-    routingBox: { backgroundColor: '#fff', padding: 16, borderRadius: 16, elevation: 1 },
+    routingBox: { backgroundColor: colors.card, padding: 16, borderRadius: 16, elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder },
     arrowDivider: { alignItems: 'center', marginVertical: -12, zIndex: 10 },
 
     headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
     wrapContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 4 },
     
-    gridChip: { backgroundColor: '#e0e0e0', borderRadius: 8 },
+    gridChip: { backgroundColor: colors.chipBg, borderRadius: 8 },
     chipText: { fontSize: 13 },
     
-    emptyBox: { alignItems: 'center', backgroundColor: '#f9f9f9', padding: 16, borderRadius: 12, borderWidth: 1, borderColor: '#eee' },
+    emptyBox: { alignItems: 'center', backgroundColor: colors.surfaceVariant, padding: 16, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
     
     button: { paddingVertical: 8, borderRadius: 12 },
 });
