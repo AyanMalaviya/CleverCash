@@ -15,6 +15,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 type TimeFilter = "ALL" | "MONTH" | "WEEK" | "DAY" | "CUSTOM";
 type WidgetId = 'WEALTH' | 'SUMMARY' | 'CHART' | 'TREND' | 'PEAK_DAY' | 'TOP_EXPENSES';
+export type BalanceDisplayMode = 'ACCOUNT' | 'TOTAL' | 'TYPE_TOTAL';
 
 interface WidgetConfig {
     id: WidgetId;
@@ -41,6 +42,7 @@ export default function AnalyticsScreen({ navigation }: any) {
     
     const [layout, setLayout] = useState<WidgetConfig[]>(DEFAULT_LAYOUT);
     const [isEditingLayout, setIsEditingLayout] = useState(false);
+    const [balanceDisplayMode, setBalanceDisplayMode] = useState<BalanceDisplayMode>('ACCOUNT');
 
     const [timeFilter, setTimeFilter] = useState<TimeFilter>("MONTH");
     const [selectedDate, setSelectedDate] = useState(new Date()); 
@@ -62,11 +64,17 @@ export default function AnalyticsScreen({ navigation }: any) {
         };
     }, []);
 
-    // Load Layout
+    // Load Layout & Balance Display Mode
     useEffect(() => {
         const loadLayout = async () => {
             try {
-                const savedLayout = await AsyncStorage.getItem('@analytics_layout');
+                const [savedLayout, savedMode] = await Promise.all([
+                    AsyncStorage.getItem('@analytics_layout'),
+                    AsyncStorage.getItem('@transaction_balance_mode')
+                ]);
+                if (savedMode && (savedMode === 'ACCOUNT' || savedMode === 'TOTAL' || savedMode === 'TYPE_TOTAL')) {
+                    if (isMounted.current) setBalanceDisplayMode(savedMode as BalanceDisplayMode);
+                }
                 if (savedLayout && isMounted.current) {
                     const parsed = JSON.parse(savedLayout);
                     if (!parsed.find((w: any) => w.id === 'PEAK_DAY')) {
@@ -85,10 +93,24 @@ export default function AnalyticsScreen({ navigation }: any) {
         AsyncStorage.setItem('@analytics_layout', JSON.stringify(layout));
     }, [layout]);
 
+    const handleBalanceDisplayModeChange = async (mode: BalanceDisplayMode) => {
+        setBalanceDisplayMode(mode);
+        try {
+            await AsyncStorage.setItem('@transaction_balance_mode', mode);
+        } catch (e) {
+            // ignore
+        }
+    };
+
     // --- OPTIMIZATION: Removed timeFilter dependency to stop N+1 database queries! ---
     useFocusEffect(
         useCallback(() => {
             let isActive = true;
+            AsyncStorage.getItem('@transaction_balance_mode').then(savedMode => {
+                if (isActive && isMounted.current && savedMode && (savedMode === 'ACCOUNT' || savedMode === 'TOTAL' || savedMode === 'TYPE_TOTAL')) {
+                    setBalanceDisplayMode(savedMode as BalanceDisplayMode);
+                }
+            }).catch(() => {});
             const loadData = async () => {
                 try {
                     const fetchedTxs = await getAllTransactions();
@@ -99,6 +121,24 @@ export default function AnalyticsScreen({ navigation }: any) {
                         setTransactions(fetchedTxs);
                         setAccounts(fetchedAccs);
                         setCategories(fetchedCats);
+
+                        // SMART INITIALIZATION: If user has recorded transactions but none in current month,
+                        // auto-select the latest month so restored transactions immediately populate the pie chart & graphs!
+                        if (fetchedTxs.length > 0) {
+                            const now = new Date();
+                            const currentMonthTxs = fetchedTxs.filter(t => {
+                                const d = parseTxDate(t.date);
+                                return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+                            });
+                            if (currentMonthTxs.length === 0) {
+                                let latest = parseTxDate(fetchedTxs[0].date);
+                                fetchedTxs.forEach(t => {
+                                    const d = parseTxDate(t.date);
+                                    if (d > latest) latest = d;
+                                });
+                                setSelectedDate(new Date(latest.getFullYear(), latest.getMonth(), 1));
+                            }
+                        }
                     }
                 } catch (error) {
                     if (isMounted.current) console.error("Analytics Load Error:", error);
@@ -114,7 +154,48 @@ export default function AnalyticsScreen({ navigation }: any) {
     // --- OPTIMIZATION: Consolidated State Update to prevent Double Renders ---
     const handleTimeFilterChange = (type: TimeFilter) => {
         setTimeFilter(type);
-        if (type !== 'CUSTOM' && type !== 'ALL') {
+        if (type === 'MONTH') {
+            const now = new Date();
+            const hasCurrentMonth = transactions.some(t => {
+                const d = parseTxDate(t.date);
+                return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+            });
+            if (!hasCurrentMonth && transactions.length > 0) {
+                let latest = parseTxDate(transactions[0].date);
+                transactions.forEach(t => {
+                    const d = parseTxDate(t.date);
+                    if (d > latest) latest = d;
+                });
+                setSelectedDate(new Date(latest.getFullYear(), latest.getMonth(), 1));
+            } else {
+                setSelectedDate(now);
+            }
+        } else if (type === 'WEEK' || type === 'DAY') {
+            const now = new Date();
+            let hasCurrentPeriod = false;
+            if (type === 'DAY') {
+                hasCurrentPeriod = transactions.some(t => {
+                    const d = parseTxDate(t.date);
+                    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+                });
+            } else if (type === 'WEEK') {
+                const start = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000); start.setHours(0,0,0,0);
+                hasCurrentPeriod = transactions.some(t => {
+                    const d = parseTxDate(t.date);
+                    return d >= start && d <= now;
+                });
+            }
+            if (!hasCurrentPeriod && transactions.length > 0) {
+                let latest = parseTxDate(transactions[0].date);
+                transactions.forEach(t => {
+                    const d = parseTxDate(t.date);
+                    if (d > latest) latest = d;
+                });
+                setSelectedDate(latest);
+            } else {
+                setSelectedDate(now);
+            }
+        } else if (type !== 'CUSTOM' && type !== 'ALL') {
             setSelectedDate(new Date());
         }
     };
@@ -124,7 +205,10 @@ export default function AnalyticsScreen({ navigation }: any) {
             const newDate = new Date(prev);
             if (timeFilter === 'DAY') newDate.setDate(newDate.getDate() + direction);
             else if (timeFilter === 'WEEK') newDate.setDate(newDate.getDate() + (direction * 7));
-            else if (timeFilter === 'MONTH') newDate.setMonth(newDate.getMonth() + direction);
+            else if (timeFilter === 'MONTH') {
+                newDate.setDate(1);
+                newDate.setMonth(newDate.getMonth() + direction);
+            }
             return newDate;
         });
     }, [timeFilter]);
@@ -136,6 +220,28 @@ export default function AnalyticsScreen({ navigation }: any) {
         const yyyy = d.getFullYear();
         return `${dd}/${mm}/${yyyy}`;
     }, []);
+
+    const getDateSeparatorLabel = useCallback((dateString: string) => {
+        const txDate = parseTxDate(dateString);
+        const now = new Date();
+        
+        const txDay = new Date(txDate.getFullYear(), txDate.getMonth(), txDate.getDate()).getTime();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        const oneDayMs = 24 * 60 * 60 * 1000;
+        
+        const diffDays = Math.round((today - txDay) / oneDayMs);
+        
+        if (diffDays === 0) return 'Today';
+        if (diffDays === 1) return 'Yesterday';
+        
+        const dd = String(txDate.getDate()).padStart(2, '0');
+        const mmm = monthNames[txDate.getMonth()];
+        const yyyy = txDate.getFullYear();
+        if (yyyy === now.getFullYear()) {
+            return `${dd} ${mmm}`;
+        }
+        return `${dd} ${mmm} ${yyyy}`;
+    }, [monthNames]);
 
     const { minDate, maxDate } = useMemo(() => {
         const now = new Date();
@@ -150,6 +256,106 @@ export default function AnalyticsScreen({ navigation }: any) {
         if (latest < now) latest = now;
         return { minDate: earliest, maxDate: latest };
     }, [transactions]);
+
+    const txBalanceMap = useMemo(() => {
+        if (transactions.length === 0 || accounts.length === 0) return {};
+
+        const sorted = [...transactions].sort((a, b) => {
+            const da = parseTxDate(a.date).getTime();
+            const db = parseTxDate(b.date).getTime();
+            if (db !== da) return db - da;
+            return (b.id || 0) - (a.id || 0);
+        });
+
+        const runningAcc: Record<number, number> = {};
+        accounts.forEach(a => {
+            runningAcc[a.id] = a.balance;
+        });
+
+        let runningTotal = 0;
+        let runningBankTotal = 0;
+        let runningCashTotal = 0;
+        accounts.forEach(a => {
+            if (a.type === 'BANK' || a.type === 'CASH') {
+                runningTotal += a.balance;
+            }
+            if (a.type === 'BANK') runningBankTotal += a.balance;
+            if (a.type === 'CASH') runningCashTotal += a.balance;
+        });
+
+        const map: Record<number, { 
+            accountBalance: number; 
+            accountName: string; 
+            shortAccountName: string;
+            totalBalance: number;
+            typeTotalBalance: number;
+            typeLabel: string;
+        }> = {};
+
+        sorted.forEach(t => {
+            const accId = t.account_id;
+            const acc = accounts.find(a => a.id === accId);
+            const accName = acc?.name || 'Account';
+            const shortName = accName.length > 10 ? accName.slice(0, 9) + '…' : accName;
+            const currentAccBal = runningAcc[accId] ?? 0;
+            const currentTotalBal = runningTotal;
+
+            let currentTypeTotal = currentAccBal;
+            let typeLabel = shortName;
+            if (acc?.type === 'BANK') {
+                currentTypeTotal = runningBankTotal;
+                typeLabel = 'Bank';
+            } else if (acc?.type === 'CASH') {
+                currentTypeTotal = runningCashTotal;
+                typeLabel = 'Cash';
+            } else if (acc?.type === 'CREDIT') {
+                typeLabel = 'Credit';
+            } else if (acc?.type === 'IOU') {
+                typeLabel = 'IOU';
+            }
+
+            map[t.id] = {
+                accountBalance: currentAccBal,
+                accountName: accName,
+                shortAccountName: shortName,
+                totalBalance: currentTotalBal,
+                typeTotalBalance: currentTypeTotal,
+                typeLabel: typeLabel,
+            };
+
+            const rawType = String(t.type || '').trim().toUpperCase();
+            const amt = Math.abs(Number(t.amount) || 0);
+            const isLiquidAcc = acc && (acc.type === 'BANK' || acc.type === 'CASH');
+            const toAcc = t.to_account_id ? accounts.find(a => a.id === t.to_account_id) : null;
+            const isToLiquid = toAcc && (toAcc.type === 'BANK' || toAcc.type === 'CASH');
+
+            if (rawType === 'EXPENSE' || rawType === 'DEBIT') {
+                runningAcc[accId] = currentAccBal + amt;
+                if (isLiquidAcc) runningTotal += amt;
+                if (acc?.type === 'BANK') runningBankTotal += amt;
+                if (acc?.type === 'CASH') runningCashTotal += amt;
+            } else if (rawType === 'INCOME' || rawType === 'CREDIT') {
+                runningAcc[accId] = currentAccBal - amt;
+                if (isLiquidAcc) runningTotal -= amt;
+                if (acc?.type === 'BANK') runningBankTotal -= amt;
+                if (acc?.type === 'CASH') runningCashTotal -= amt;
+            } else if (rawType === 'TRANSFER') {
+                runningAcc[accId] = currentAccBal + amt;
+                if (acc?.type === 'BANK') runningBankTotal += amt;
+                if (acc?.type === 'CASH') runningCashTotal += amt;
+                if (t.to_account_id) {
+                    const toBal = runningAcc[t.to_account_id] ?? 0;
+                    runningAcc[t.to_account_id] = toBal - amt;
+                    if (toAcc?.type === 'BANK') runningBankTotal -= amt;
+                    if (toAcc?.type === 'CASH') runningCashTotal -= amt;
+                }
+                if (isLiquidAcc && !isToLiquid) runningTotal += amt;
+                else if (!isLiquidAcc && isToLiquid) runningTotal -= amt;
+            }
+        });
+
+        return map;
+    }, [transactions, accounts]);
 
     const isPrevDisabled = useMemo(() => {
         if (timeFilter === 'ALL') return true;
@@ -228,11 +434,14 @@ export default function AnalyticsScreen({ navigation }: any) {
         const expenses: Transaction[] = [];
         
         filteredTransactions.forEach(t => {
-            if (t.type === 'INCOME') {
-                income += t.amount;
-            } else if (t.type === 'EXPENSE') {
-                expense += t.amount;
-                expenses.push(t);
+            const rawType = String(t.type || '').trim().toUpperCase();
+            const safeAmount = Math.abs(Number(t.amount) || 0);
+
+            if (rawType === 'INCOME' || rawType === 'CREDIT') {
+                income += safeAmount;
+            } else if (rawType === 'EXPENSE' || rawType === 'DEBIT') {
+                expense += safeAmount;
+                expenses.push({ ...t, amount: safeAmount, type: 'EXPENSE' });
             }
         });
 
@@ -287,9 +496,11 @@ export default function AnalyticsScreen({ navigation }: any) {
         let futureImpact = 0; let periodImpact = 0;
         transactions.forEach(t => {
             const tDate = parseTxDate(t.date);
+            const rawType = String(t.type || '').trim().toUpperCase();
+            const safeAmount = Math.abs(Number(t.amount) || 0);
             let affectedBalance = 0;
-            if (t.type === 'INCOME') affectedBalance += t.amount;
-            if (t.type === 'EXPENSE') affectedBalance -= t.amount;
+            if (rawType === 'INCOME' || rawType === 'CREDIT') affectedBalance += safeAmount;
+            if (rawType === 'EXPENSE' || rawType === 'DEBIT') affectedBalance -= safeAmount;
 
             if (tDate > endOfPeriod) futureImpact += affectedBalance;
             else if (tDate >= startOfPeriod && tDate <= endOfPeriod) periodImpact += affectedBalance;
@@ -301,18 +512,33 @@ export default function AnalyticsScreen({ navigation }: any) {
         return { openingBalance: openingBal, closingBalance: closingBal, growthPercentage: growth };
     }, [accounts, transactions, timeFilter, selectedDate, customStart, customEnd, minDate, maxDate]);
 
+    const VIBRANT_PALETTE = [
+        '#6200ee', '#ff3b30', '#ff9500', '#34c759', '#007aff', 
+        '#af52de', '#ff2d55', '#5ac8fa', '#ffcc00', '#5856d6',
+        '#00c7be', '#e91e63', '#795548', '#607d8b'
+    ];
+
     // Now securely using the pre-filtered expense array!
     const categoryData = useMemo(() => {
         const totals: Record<number, number> = {};
         expenseTransactions.forEach(t => {
-            const catId = t.category_id || 0;
-            totals[catId] = (totals[catId] || 0) + t.amount;
+            const catId = t.category_id ? Number(t.category_id) : 0;
+            const safeAmount = Math.abs(Number(t.amount) || 0);
+            if (safeAmount > 0) {
+                totals[catId] = (totals[catId] || 0) + safeAmount;
+            }
         });
-        const data = Object.keys(totals).map(key => {
+        const data = Object.keys(totals).map((key, idx) => {
             const catId = Number(key);
-            const cat = categories.find(c => c.id === catId);
-            return { value: totals[catId], color: cat?.color || '#999', text: cat?.name || 'Other', icon: cat?.icon || 'help-circle' };
-        }).sort((a, b) => b.value - a.value);
+            const cat = categories.find(c => Number(c.id) === catId);
+            const fallbackColor = VIBRANT_PALETTE[idx % VIBRANT_PALETTE.length];
+            return { 
+                value: totals[catId], 
+                color: cat?.color || fallbackColor, 
+                text: cat?.name || (catId === 0 ? 'Uncategorized' : `Category ${catId}`), 
+                icon: cat?.icon || 'folder-outline' 
+            };
+        }).filter(d => d.value > 0).sort((a, b) => b.value - a.value);
 
         return data.length > 0 ? data : [{ value: 1, color: '#f0f0f0', text: 'No Data' }];
     }, [expenseTransactions, categories]);
@@ -353,7 +579,10 @@ export default function AnalyticsScreen({ navigation }: any) {
         } else if (timeFilter === "MONTH") {
             startDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
             endDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0);
-            if (endDate > new Date()) endDate = new Date(); 
+            const now = new Date();
+            if (selectedDate.getFullYear() === now.getFullYear() && selectedDate.getMonth() === now.getMonth()) {
+                if (endDate > now) endDate = now;
+            }
         } else if (timeFilter === "CUSTOM") {
             startDate = new Date(customStart); endDate = new Date(customEnd);
         }
@@ -499,37 +728,58 @@ export default function AnalyticsScreen({ navigation }: any) {
         </View>
     );
 
-    const renderChart = () => (
-        <View key="CHART">
-            <Text variant="labelSmall" style={styles.sectionTitle}>Where did your money go?</Text>
-            <Card style={styles.chartCard}>
-                <Card.Content style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12 }}>
-                    <View style={{ flex: 0.45, alignItems: 'center' }}>
-                        <PieChart 
-                            data={categoryData} donut radius={55} innerRadius={35} 
-                            centerLabelComponent={() => (
-                                <View style={{justifyContent: 'center', alignItems: 'center'}}>
-                                    <Text style={{fontSize: 9, color: '#999'}}>Total</Text>
-                                    <Text style={{fontSize: 14, fontWeight: '900', color: '#333'}}>₹{expenseTotal >= 1000 ? (expenseTotal/1000).toFixed(1) + 'k' : expenseTotal.toFixed(0)}</Text>
+    const renderChart = () => {
+        const hasExpenses = expenseTransactions.length > 0 && expenseTotal > 0;
+        return (
+            <View key="CHART">
+                <Text variant="labelSmall" style={styles.sectionTitle}>Where did your money go?</Text>
+                <Card style={styles.chartCard}>
+                    <Card.Content style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12 }}>
+                        <View style={{ flex: 0.45, alignItems: 'center' }}>
+                            <PieChart 
+                                data={categoryData} donut radius={55} innerRadius={35} 
+                                centerLabelComponent={() => (
+                                    <View style={{justifyContent: 'center', alignItems: 'center'}}>
+                                        <Text style={{fontSize: 9, color: '#999'}}>Total</Text>
+                                        <Text style={{fontSize: 14, fontWeight: '900', color: '#333'}}>
+                                            {hasExpenses ? `₹${expenseTotal >= 1000 ? (expenseTotal/1000).toFixed(1) + 'k' : expenseTotal.toFixed(0)}` : '₹0'}
+                                        </Text>
+                                    </View>
+                                )}
+                            />
+                        </View>
+                        <View style={{ flex: 0.55, paddingLeft: 8 }}>
+                            {!hasExpenses ? (
+                                <View style={{ alignItems: 'center', paddingVertical: 12 }}>
+                                    <MaterialCommunityIcons name="information-outline" size={20} color="#999" />
+                                    <Text variant="labelSmall" style={{ color: '#888', marginTop: 4, textAlign: 'center' }}>
+                                        No expenses in this period
+                                    </Text>
                                 </View>
+                            ) : (
+                                <>
+                                    {categoryData.slice(0, 5).map((item, idx) => (
+                                        <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 3 }}>
+                                            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: item.color, marginRight: 8 }} />
+                                            <View style={{ flex: 1 }}>
+                                                <Text variant="labelSmall" numberOfLines={1} style={{ color: '#555' }}>{item.text}</Text>
+                                            </View>
+                                            <Text variant="labelMedium" style={{ fontWeight: 'bold', color: '#333' }}>₹{item.value.toFixed(0)}</Text>
+                                        </View>
+                                    ))}
+                                    {categoryData.length > 5 && (
+                                        <Text variant="labelSmall" style={{ color: '#888', fontStyle: 'italic', marginTop: 2, paddingLeft: 18 }}>
+                                            +{categoryData.length - 5} more categories
+                                        </Text>
+                                    )}
+                                </>
                             )}
-                        />
-                    </View>
-                    <View style={{ flex: 0.55, paddingLeft: 8 }}>
-                        {categoryData.slice(0, 4).map((item, idx) => (
-                            <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 4 }}>
-                                <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: item.color, marginRight: 8 }} />
-                                <View style={{ flex: 1 }}>
-                                    <Text variant="labelSmall" numberOfLines={1} style={{ color: '#555' }}>{item.text}</Text>
-                                </View>
-                                <Text variant="labelMedium" style={{ fontWeight: 'bold', color: '#333' }}>₹{item.value.toFixed(0)}</Text>
-                            </View>
-                        ))}
-                    </View>
-                </Card.Content>
-            </Card>
-        </View>
-    );
+                        </View>
+                    </Card.Content>
+                </Card>
+            </View>
+        );
+    };
 
     const renderTrend = () => (
         <View key="TREND">
@@ -578,7 +828,23 @@ export default function AnalyticsScreen({ navigation }: any) {
                                               <MaterialCommunityIcons name={(cat?.icon || "receipt") as any} size={18} color={cat?.color || "#999"} />
                                           </View>
                                         )}
-                                        right={() => <Text style={{ alignSelf: 'center', fontWeight: '900', color: '#ff3b30', fontSize: 14 }}>-₹{t.amount.toFixed(0)}</Text>}
+                                        right={() => {
+                                            const balInfo = txBalanceMap[t.id];
+                                            return (
+                                                <View style={{ alignItems: 'flex-end', justifyContent: 'center', maxWidth: 130 }}>
+                                                    <Text style={{ fontWeight: '900', color: '#ff3b30', fontSize: 14 }}>-₹{t.amount.toFixed(0)}</Text>
+                                                    {balInfo !== undefined && (
+                                                        <Text style={styles.txBalanceSubtext} numberOfLines={1}>
+                                                            {balanceDisplayMode === 'ACCOUNT' 
+                                                                ? `${balInfo.shortAccountName}: ₹${balInfo.accountBalance.toFixed(0)}` 
+                                                                : balanceDisplayMode === 'TOTAL'
+                                                                ? `Total: ₹${balInfo.totalBalance.toFixed(0)}`
+                                                                : `${balInfo.typeLabel}: ₹${balInfo.typeTotalBalance.toFixed(0)}`}
+                                                        </Text>
+                                                    )}
+                                                </View>
+                                            );
+                                        }}
                                     />
                                     {idx < peakDayInfo.transactions.length - 1 && <Divider style={{ marginLeft: 64, backgroundColor: '#f0f0f0' }} />}
                                 </View>
@@ -622,7 +888,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                             <View key={t.id}>
                                 <List.Item
                                     title={t.title} titleStyle={{ fontSize: 14, fontWeight: '700', color: '#333' }}
-                                    description={`${formatDateStr(t.date)} • ${cat?.name || 'Uncategorized'}`} 
+                                    description={`${getDateSeparatorLabel(t.date)} • ${cat?.name || 'Uncategorized'}`} 
                                     descriptionStyle={{ fontSize: 11, color: '#888' }}
                                     style={{ paddingVertical: 6, paddingHorizontal: 12 }}
                                     left={() => (
@@ -630,7 +896,23 @@ export default function AnalyticsScreen({ navigation }: any) {
                                           <MaterialCommunityIcons name={(cat?.icon || "receipt") as any} size={18} color={cat?.color || "#999"} />
                                       </View>
                                     )}
-                                    right={() => <Text style={{ alignSelf: 'center', fontWeight: '900', color: '#ff3b30', fontSize: 14 }}>-₹{t.amount.toFixed(0)}</Text>}
+                                    right={() => {
+                                        const balInfo = txBalanceMap[t.id];
+                                        return (
+                                            <View style={{ alignItems: 'flex-end', justifyContent: 'center', maxWidth: 130 }}>
+                                                <Text style={{ fontWeight: '900', color: '#ff3b30', fontSize: 14 }}>-₹{t.amount.toFixed(0)}</Text>
+                                                {balInfo !== undefined && (
+                                                    <Text style={styles.txBalanceSubtext} numberOfLines={1}>
+                                                        {balanceDisplayMode === 'ACCOUNT' 
+                                                            ? `${balInfo.shortAccountName}: ₹${balInfo.accountBalance.toFixed(0)}` 
+                                                            : balanceDisplayMode === 'TOTAL'
+                                                            ? `Total: ₹${balInfo.totalBalance.toFixed(0)}`
+                                                            : `${balInfo.typeLabel}: ₹${balInfo.typeTotalBalance.toFixed(0)}`}
+                                                    </Text>
+                                                )}
+                                            </View>
+                                        );
+                                    }}
                                 />
                                 {index < topExpenses.length - 1 && <Divider style={{ marginLeft: 56, backgroundColor: '#f0f0f0' }} />}
                             </View>
@@ -748,7 +1030,53 @@ export default function AnalyticsScreen({ navigation }: any) {
                             <Text variant="labelSmall" style={{ color: '#666', marginTop: 2 }}>Drag to reorder. Toggle to hide sections.</Text>
                         </View>
                         
-                        <View style={{ height: 350 }}>
+                        {/* Balance Display Mode Selector */}
+                        <View style={styles.balanceModeContainer}>
+                            <Text variant="labelSmall" style={styles.balanceModeTitle}>TRANSACTION BALANCE SUBTEXT</Text>
+                            <View style={styles.balanceModeRow}>
+                                <TouchableOpacity 
+                                    activeOpacity={0.7}
+                                    style={[styles.balanceModeBtn, balanceDisplayMode === 'ACCOUNT' && styles.balanceModeBtnActive]}
+                                    onPress={() => handleBalanceDisplayModeChange('ACCOUNT')}
+                                >
+                                    <MaterialCommunityIcons name="wallet-outline" size={14} color={balanceDisplayMode === 'ACCOUNT' ? '#fff' : '#666'} />
+                                    <Text style={[styles.balanceModeText, balanceDisplayMode === 'ACCOUNT' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
+                                        Account
+                                    </Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity 
+                                    activeOpacity={0.7}
+                                    style={[styles.balanceModeBtn, balanceDisplayMode === 'TOTAL' && styles.balanceModeBtnActive]}
+                                    onPress={() => handleBalanceDisplayModeChange('TOTAL')}
+                                >
+                                    <MaterialCommunityIcons name="scale-balance" size={14} color={balanceDisplayMode === 'TOTAL' ? '#fff' : '#666'} />
+                                    <Text style={[styles.balanceModeText, balanceDisplayMode === 'TOTAL' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
+                                        Bank + Cash
+                                    </Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity 
+                                    activeOpacity={0.7}
+                                    style={[styles.balanceModeBtn, balanceDisplayMode === 'TYPE_TOTAL' && styles.balanceModeBtnActive]}
+                                    onPress={() => handleBalanceDisplayModeChange('TYPE_TOTAL')}
+                                >
+                                    <MaterialCommunityIcons name="bank-transfer" size={14} color={balanceDisplayMode === 'TYPE_TOTAL' ? '#fff' : '#666'} />
+                                    <Text style={[styles.balanceModeText, balanceDisplayMode === 'TYPE_TOTAL' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
+                                        Bank / Cash
+                                    </Text>
+                                </TouchableOpacity>
+                            </View>
+                            <Text style={styles.balanceModeHint}>
+                                {balanceDisplayMode === 'ACCOUNT' 
+                                    ? "Shows affected account & balance (e.g. HDFC: ₹12,500)" 
+                                    : balanceDisplayMode === 'TOTAL' 
+                                    ? "Shows total liquid balance (e.g. Total: ₹45,200)" 
+                                    : "Shows total for Bank or Cash (e.g. Bank: ₹38,000 / Cash: ₹7,200)"}
+                            </Text>
+                        </View>
+
+                        <View style={{ height: 250 }}>
                             <DraggableFlatList
                                 data={layout}
                                 onDragEnd={({ data }) => setLayout(data)}
@@ -826,6 +1154,7 @@ const styles = StyleSheet.create({
     
     listCard: { backgroundColor: '#fff', borderRadius: 20, marginBottom: 24, overflow: 'hidden', elevation: 1 },
     transactionIconBox: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginRight: 10, alignSelf: 'center' },
+    txBalanceSubtext: { fontSize: 11, color: '#888', marginTop: 2, fontWeight: '500' },
     
     emptyStateContainer: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff', borderRadius: 20, padding: 32, marginTop: 12, elevation: 1, marginHorizontal: 16 },
     emptyIconCircle: { width: 80, height: 80, borderRadius: 40, backgroundColor: '#f5f5f5', alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
@@ -837,5 +1166,14 @@ const styles = StyleSheet.create({
     modalHandleBar: { width: 40, height: 4, backgroundColor: '#ddd', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
     editLayoutHeader: { marginBottom: 16, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
     editRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 8, marginBottom: 4 },
-    dragHandle: { paddingRight: 12, paddingVertical: 4, justifyContent: 'center' }
+    dragHandle: { paddingRight: 12, paddingVertical: 4, justifyContent: 'center' },
+
+    balanceModeContainer: { marginBottom: 16, backgroundColor: '#f9f9fb', padding: 12, borderRadius: 12, borderWidth: 1, borderColor: '#eee' },
+    balanceModeTitle: { color: '#888', fontWeight: 'bold', fontSize: 11, letterSpacing: 0.5, marginBottom: 8 },
+    balanceModeRow: { flexDirection: 'row', gap: 6 },
+    balanceModeBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 8, paddingHorizontal: 4, borderRadius: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e0e0e0', gap: 4 },
+    balanceModeBtnActive: { backgroundColor: '#6200ee', borderColor: '#6200ee' },
+    balanceModeText: { fontSize: 11, fontWeight: '600', color: '#555' },
+    balanceModeTextActive: { color: '#fff', fontWeight: 'bold' },
+    balanceModeHint: { fontSize: 10, color: '#888', marginTop: 8, fontStyle: 'italic', textAlign: 'center' },
 });

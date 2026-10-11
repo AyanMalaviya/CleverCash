@@ -23,11 +23,21 @@ export const parseTxDate = (val: any): Date => {
     if (val instanceof Date) return isNaN(val.getTime()) ? new Date() : val;
     if (typeof val === 'number') return new Date(val);
     if (typeof val === 'string') {
-        const num = Number(val);
+        const trimmed = val.trim();
+        const num = Number(trimmed);
         if (!isNaN(num) && num > 1000000000) {
             return new Date(num > 1000000000000 ? num : num * 1000);
         }
-        const normalized = val.includes(' ') && !val.includes('T') ? val.replace(' ', 'T') : val;
+        // Match DD/MM/YYYY or DD-MM-YYYY
+        const dmyMatch = trimmed.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+        if (dmyMatch) {
+            const day = parseInt(dmyMatch[1], 10);
+            const month = parseInt(dmyMatch[2], 10) - 1;
+            const year = parseInt(dmyMatch[3], 10);
+            const parsedDmy = new Date(year, month, day);
+            if (!isNaN(parsedDmy.getTime())) return parsedDmy;
+        }
+        const normalized = trimmed.includes(' ') && !trimmed.includes('T') ? trimmed.replace(' ', 'T') : trimmed;
         const parsed = new Date(normalized);
         if (!isNaN(parsed.getTime())) return parsed;
     }
