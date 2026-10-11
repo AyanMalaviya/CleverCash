@@ -1,14 +1,14 @@
 // src/screens/ManageCategoriesScreen.tsx
 import React, { useState, useCallback } from 'react';
 import { View, StyleSheet, ScrollView, Alert, Keyboard } from 'react-native';
-import { List, Card, Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button } from 'react-native-paper';
+import { List, Card, Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, ActivityIndicator } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { getCategories, updateCategory, deleteCategory } from '../database/services';
 import { Category } from '../types/database';
-import { posthog } from '../config/posthog';
 
 export default function ManageCategoriesScreen({ navigation }: any) {
     const [categories, setCategories] = useState<Category[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
     
     // UI State
     const [isDialogVisible, setIsDialogVisible] = useState(false);
@@ -21,8 +21,12 @@ export default function ManageCategoriesScreen({ navigation }: any) {
         useCallback(() => {
             let isActive = true;
             const loadData = async () => {
-                const fetched = await getCategories();
-                if (isActive) setCategories(fetched);
+                try {
+                    const fetched = await getCategories();
+                    if (isActive) setCategories(fetched);
+                } finally {
+                    if (isActive) setIsLoading(false);
+                }
             };
             loadData();
             return () => { isActive = false; };
@@ -51,7 +55,6 @@ export default function ManageCategoriesScreen({ navigation }: any) {
         setIsProcessing(true);
         try {
             await updateCategory(editingCategory.id, editName.trim());
-            posthog?.capture('category_updated');
             setIsDialogVisible(false);
             await refreshData();
         } catch (e: any) {
@@ -73,7 +76,6 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                     onPress: async () => {
                         try {
                             await deleteCategory(id);
-                            posthog?.capture('category_deleted');
                             await refreshData();
                         } catch (e: any) {
                             Alert.alert("Error", e.message || "Failed to delete category.");
@@ -83,6 +85,14 @@ export default function ManageCategoriesScreen({ navigation }: any) {
             ]
         );
     };
+
+    if (isLoading) {
+        return (
+            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+                <ActivityIndicator size="large" color="#6200ee" />
+            </View>
+        );
+    }
 
     return (
         <View style={styles.container}>

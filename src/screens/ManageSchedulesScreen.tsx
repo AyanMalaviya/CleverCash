@@ -1,22 +1,26 @@
 // src/screens/ManageSchedulesScreen.tsx
 import React, { useState, useCallback } from 'react';
 import { View, StyleSheet, Alert, ScrollView } from 'react-native';
-import { List, Card, Text, FAB, IconButton, Divider } from 'react-native-paper';
+import { List, Card, Text, FAB, IconButton, Divider, ActivityIndicator } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { getScheduledPayments, deleteScheduledPayment } from '../database/services';
 import { ScheduledPayment } from '../types/database';
-import { posthog } from '../config/posthog';
 
 export default function ManageSchedulesScreen({ navigation }: any) {
     const [scheduledItems, setScheduledItems] = useState<ScheduledPayment[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
     const [isProcessing, setIsProcessing] = useState(false);
 
     useFocusEffect(
         useCallback(() => {
             let isActive = true;
             const loadData = async () => {
-                const data = await getScheduledPayments();
-                if (isActive) setScheduledItems(data);
+                try {
+                    const data = await getScheduledPayments();
+                    if (isActive) setScheduledItems(data);
+                } finally {
+                    if (isActive) setIsLoading(false);
+                }
             };
             loadData();
             return () => { isActive = false; };
@@ -38,7 +42,6 @@ export default function ManageSchedulesScreen({ navigation }: any) {
                     setIsProcessing(true);
                     try {
                         await deleteScheduledPayment(id);
-                        posthog?.capture('scheduled_payment_deleted');
                         await refreshData();
                     } catch (error: any) {
                         Alert.alert('Error', error.message || 'Failed to delete schedule.');
@@ -49,6 +52,14 @@ export default function ManageSchedulesScreen({ navigation }: any) {
             }
         ]);
     };
+
+    if (isLoading) {
+        return (
+            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+                <ActivityIndicator size="large" color="#6200ee" />
+            </View>
+        );
+    }
 
     return (
         <View style={styles.container}>

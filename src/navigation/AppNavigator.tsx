@@ -1,7 +1,7 @@
 // src/navigation/AppNavigator.tsx
 import React, { useRef } from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, getFocusedRouteNameFromRoute } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createDrawerNavigator, DrawerContentScrollView } from '@react-navigation/drawer';
@@ -238,33 +238,38 @@ function DrawerNavigator() {
     return (
         <Drawer.Navigator
             drawerContent={(props) => <CustomDrawerContent {...props} />}
-            screenOptions={({ navigation }) => ({
-                headerStyle: { backgroundColor: '#f8f9fa' },
-                headerShadowVisible: false,
-                headerTintColor: '#111111',
-                // Branded left: hamburger + logo + title
-                headerLeft: () => (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingLeft: 16 }}>
-                        <TouchableOpacity onPress={() => navigation.toggleDrawer()} style={{ marginRight: 12 }}>
-                            <MaterialCommunityIcons name="menu" size={28} color="#111" />
-                        </TouchableOpacity>
-                        <View style={{ width: 44, height: 44, borderRadius: 14, marginRight: 12, overflow: 'hidden', borderWidth: 1, borderColor: '#eee', backgroundColor: '#fff', elevation: 1 }}>
-                            <Image source={require('../assets/images/icon.png')} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+            screenOptions={({ navigation, route }) => {
+                const routeName = getFocusedRouteNameFromRoute(route) ?? 'Dashboard';
+                const screenTitle = routeName === 'Analytics' ? 'Analytics' : routeName === 'Groups' ? 'Groups' : 'Dashboard';
+
+                return {
+                    headerStyle: { backgroundColor: '#f8f9fa' },
+                    headerShadowVisible: false,
+                    headerTintColor: '#111111',
+                    // Branded left: hamburger + logo + title
+                    headerLeft: () => (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingLeft: 16 }}>
+                            <TouchableOpacity onPress={() => navigation.toggleDrawer()} style={{ marginRight: 12 }}>
+                                <MaterialCommunityIcons name="menu" size={28} color="#111" />
+                            </TouchableOpacity>
+                            <View style={{ width: 44, height: 44, borderRadius: 14, marginRight: 12, overflow: 'hidden', borderWidth: 1, borderColor: '#eee', backgroundColor: '#fff', elevation: 1 }}>
+                                <Image source={require('../assets/images/icon.png')} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                            </View>
+                            <View>
+                                <Text style={{ fontSize: 11, color: '#888', fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' }}>CleverCash</Text>
+                                <Text style={{ fontSize: 24, color: '#111', fontWeight: '900', letterSpacing: -0.5, marginTop: -2 }}>{screenTitle}</Text>
+                            </View>
                         </View>
-                        <View>
-                            <Text style={{ fontSize: 11, color: '#888', fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' }}>CleverCash</Text>
-                            <Text style={{ fontSize: 24, color: '#111', fontWeight: '900', letterSpacing: -0.5, marginTop: -2 }}>Dashboard</Text>
+                    ),
+                    headerTitle: () => null,
+                    headerRight: () => (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 4 }}>
+                            <IconButton icon="help-circle-outline" iconColor="#888" size={24} onPress={() => navigation.navigate('Help')} style={{ margin: 0 }} />
                         </View>
-                    </View>
-                ),
-                headerTitle: () => null,
-                headerRight: () => (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 4 }}>
-                        <IconButton icon="help-circle-outline" iconColor="#888" size={24} onPress={() => navigation.navigate('Help')} style={{ margin: 0 }} />
-                    </View>
-                ),
-                drawerStyle: { width: '80%' },
-            })}
+                    ),
+                    drawerStyle: { width: '80%' },
+                };
+            }}
         >
             {/* Main tabs screen — no separate header needed */}
             <Drawer.Screen name="MainTabs" component={BottomTabs} />

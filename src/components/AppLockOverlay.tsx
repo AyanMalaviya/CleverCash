@@ -13,17 +13,17 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
     const [pin, setPin] = useState('');
     const [error, setError] = useState(false);
 
-    useEffect(() => {
-        // As soon as this lock screen appears, trigger the biometric scanner
-        handleBiometric();
-    }, []);
-
     const handleBiometric = async () => {
         const success = await triggerBiometricAuth();
         if (success) {
             onUnlock();
         }
     };
+
+    useEffect(() => {
+        // As soon as this lock screen appears, trigger the biometric scanner
+        handleBiometric();
+    }, []);
 
     const handlePinEntry = async (text: string) => {
         // Only allow numbers, max 6 digits

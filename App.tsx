@@ -167,7 +167,6 @@ const RootHarness = () => {
                     if (match) {
                         // 4. Auto-approve it without a prompt!
                         await approvePendingPayment(match.id);
-                        posthog?.capture('notification_payment_approved', { title: data.title });
                         
                         // Just show a quick success message so they know it worked
                         Alert.alert("Payment Logged! ✅", `Your payment for ${data.title} was successfully processed.`);
@@ -210,7 +209,7 @@ const RootHarness = () => {
         <>
             {isLocked && <AppLockOverlay onUnlock={() => setIsLocked(false)} />}
             <AppNavigator />
-            <StatusBar barStyle="light-content" backgroundColor="#6200ee" />
+            <StatusBar barStyle="dark-content" backgroundColor="#f8f9fa" />
         </>
     );
 };

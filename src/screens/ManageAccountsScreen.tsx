@@ -1,7 +1,7 @@
 // src/screens/ManageAccountsScreen.tsx
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { View, StyleSheet, Alert, Keyboard, TouchableOpacity } from 'react-native';
-import { List, Card, Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, SegmentedButtons } from 'react-native-paper';
+import { Card, Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, SegmentedButtons, ActivityIndicator } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DraggableFlatList, { ScaleDecorator } from 'react-native-draggable-flatlist';
@@ -10,26 +10,16 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { getAccounts, updateAccount, deleteAccount } from '../database/services';
 import { Account, AccountType } from '../types/database';
-import { posthog } from '../config/posthog';
 
 const EditAccountDialog = ({ 
     visible, account, onDismiss, onSave 
 }: { 
     visible: boolean, account: Account | null, onDismiss: () => void, onSave: (name: string, type: AccountType, balance: number) => Promise<void> 
 }) => {
-    const [name, setName] = useState('');
-    const [type, setType] = useState<AccountType>('CASH');
-    const [balance, setBalance] = useState('');
+    const [name, setName] = useState(account?.name ?? '');
+    const [type, setType] = useState<AccountType>(account?.type ?? 'CASH');
+    const [balance, setBalance] = useState(account ? account.balance.toString() : '');
     const [isProcessing, setIsProcessing] = useState(false);
-
-    React.useEffect(() => {
-        if (account && visible) {
-            setName(account.name);
-            setType(account.type);
-            setBalance(account.balance.toString());
-            setIsProcessing(false);
-        }
-    }, [account, visible]);
 
     const handleSave = async () => {
         Keyboard.dismiss();
@@ -91,6 +81,7 @@ const EditAccountDialog = ({
 
 export default function ManageAccountsScreen({ navigation }: any) {
     const [accounts, setAccounts] = useState<Account[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
     
     const [isDialogVisible, setIsDialogVisible] = useState(false);
     const [editingAccount, setEditingAccount] = useState<Account | null>(null);
@@ -134,6 +125,8 @@ export default function ManageAccountsScreen({ navigation }: any) {
             if (isMounted.current) setAccounts(sorted);
         } catch (e) {
             if (isMounted.current) console.error("Error loading accounts", e);
+        } finally {
+            if (isMounted.current) setIsLoading(false);
         }
     };
 
@@ -165,7 +158,6 @@ export default function ManageAccountsScreen({ navigation }: any) {
         if (!editingAccount) return;
         try {
             await updateAccount(editingAccount.id, name, type, balance);
-            posthog?.capture('account_updated', { account_type: type });
             if (isMounted.current) {
                 setIsDialogVisible(false);
                 await loadData();
@@ -187,7 +179,6 @@ export default function ManageAccountsScreen({ navigation }: any) {
                     onPress: async () => {
                         try {
                             await deleteAccount(id);
-                            posthog?.capture('account_deleted');
                             
                             // Remove from saved order
                             const savedOrder = await AsyncStorage.getItem('@account_order');
@@ -206,6 +197,14 @@ export default function ManageAccountsScreen({ navigation }: any) {
             ]
         );
     };
+
+    if (isLoading) {
+        return (
+            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+                <ActivityIndicator size="large" color="#6200ee" />
+            </View>
+        );
+    }
 
     return (
         <GestureHandlerRootView style={styles.container}>
@@ -273,12 +272,15 @@ export default function ManageAccountsScreen({ navigation }: any) {
 
             <FAB icon="plus" style={styles.fab} onPress={() => navigation.navigate('AddAccount')} label="Add Account" color="#fff" />
 
-            <EditAccountDialog 
-                visible={isDialogVisible}
-                account={editingAccount}
-                onDismiss={() => setIsDialogVisible(false)}
-                onSave={handleSaveEdit}
-            />
+            {isDialogVisible && editingAccount && (
+                <EditAccountDialog 
+                    key={editingAccount.id}
+                    visible={isDialogVisible}
+                    account={editingAccount}
+                    onDismiss={() => setIsDialogVisible(false)}
+                    onSave={handleSaveEdit}
+                />
+            )}
         </GestureHandlerRootView>
     );
 }
