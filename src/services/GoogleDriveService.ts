@@ -19,9 +19,11 @@ export const getAccessToken = async (): Promise<string | null> => {
 };
 
 // 1. LIST BACKUPS (Find existing backup)
-export const findExistingBackup = async (accessToken: string, fileName: string = 'CleverCash_Backup.enc'): Promise<string | null> => {
-    const query = encodeURIComponent(`name='${fileName}' and trashed=false`);
-    const response = await fetch(`${DRIVE_API_URL}?q=${query}&spaces=drive`, {
+export const findExistingBackup = async (accessToken: string, fileName?: string): Promise<string | null> => {
+    const query = fileName 
+        ? encodeURIComponent(`name='${fileName}' and trashed=false`)
+        : encodeURIComponent(`name contains 'CleverCash_Backup' and trashed=false`);
+    const response = await fetch(`${DRIVE_API_URL}?q=${query}&spaces=drive&orderBy=createdTime desc`, {
         method: 'GET',
         headers: { Authorization: `Bearer ${accessToken}` },
     });
@@ -34,7 +36,12 @@ export const findExistingBackup = async (accessToken: string, fileName: string =
 };
 
 // 2. CREATE / UPLOAD (Export to Drive)
-export const uploadBackupToDrive = async (accessToken: string, fileUri: string, existingFileId?: string | null): Promise<boolean> => {
+export const uploadBackupToDrive = async (
+    accessToken: string, 
+    fileUri: string, 
+    existingFileId?: string | null,
+    fileName: string = 'CleverCash_Backup.enc'
+): Promise<boolean> => {
     try {
         const absoluteUri = ensureAbsoluteUri(fileUri);
 
@@ -43,7 +50,7 @@ export const uploadBackupToDrive = async (accessToken: string, fileUri: string, 
         
         // Metadata for Google Drive
         const metadata = {
-            name: 'CleverCash_Backup.enc',
+            name: fileName,
             mimeType: 'application/octet-stream',
         };
 
@@ -117,5 +124,75 @@ export const deleteBackupFromDrive = async (accessToken: string, fileId: string)
     } catch (error) {
         console.error("Delete Error:", error);
         return false;
+    }
+};
+
+export interface DriveBackupFile {
+    id: string;
+    name: string;
+    createdTime: string;
+    size?: string;
+}
+
+// 5. LIST ALL BACKUPS (Sorted newest first)
+export const listDriveBackups = async (accessToken: string): Promise<DriveBackupFile[]> => {
+    try {
+        const query = encodeURIComponent(`name contains 'CleverCash_Backup' and trashed=false`);
+        const response = await fetch(
+            `${DRIVE_API_URL}?q=${query}&spaces=drive&fields=files(id,name,createdTime,modifiedTime,size)&orderBy=createdTime desc`,
+            {
+                method: 'GET',
+                headers: { Authorization: `Bearer ${accessToken}` },
+            }
+        );
+
+        if (!response.ok) return [];
+        const data = await response.json();
+        return (data.files || []).map((f: any) => ({
+            id: f.id,
+            name: f.name,
+            createdTime: f.createdTime || f.modifiedTime || new Date().toISOString(),
+            size: f.size,
+        }));
+    } catch (e) {
+        console.error("Failed to list backups from Drive:", e);
+        return [];
+    }
+};
+
+// 6. CLEANUP OLD BACKUPS (Retention Policy)
+// Permanently deletes backups older than retentionDays ONLY IF more than 2 backups exist.
+// At least 2 newest backups are always kept safely.
+export const cleanupOldBackups = async (
+    accessToken: string,
+    retentionDays: number = 7
+): Promise<{ deletedCount: number; keptCount: number }> => {
+    try {
+        const files = await listDriveBackups(accessToken);
+        // Requirement: "older than 7 days would be deleted permanently if more than 2 backups exists"
+        if (files.length <= 2) {
+            return { deletedCount: 0, keptCount: files.length };
+        }
+
+        const now = Date.now();
+        const msPerDay = 24 * 60 * 60 * 1000;
+        let deletedCount = 0;
+
+        // The first 2 files (index 0 and 1) are the newest backups -> NEVER delete them
+        for (let i = 2; i < files.length; i++) {
+            const file = files[i];
+            const fileTime = new Date(file.createdTime).getTime();
+            const ageInDays = (now - fileTime) / msPerDay;
+
+            if (ageInDays > retentionDays) {
+                const deleted = await deleteBackupFromDrive(accessToken, file.id);
+                if (deleted) deletedCount++;
+            }
+        }
+
+        return { deletedCount, keptCount: files.length - deletedCount };
+    } catch (error) {
+        console.error("Cleanup old backups error:", error);
+        return { deletedCount: 0, keptCount: 0 };
     }
 };

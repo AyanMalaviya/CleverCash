@@ -8,11 +8,14 @@ import { DatabaseProvider, useDatabase } from './src/context/DatabaseContext';
 import AppNavigator from './src/navigation/AppNavigator';
 import { PaperProvider, Text, MD3LightTheme } from 'react-native-paper';
 import { isAppLockEnabled, initializeSecuritySettings } from './src/services/SecurityLockService';
+import { checkAndRunAutoBackup } from './src/services/AutoBackupService';
 import AppLockOverlay from './src/components/AppLockOverlay';
 import { posthog } from './src/config/posthog';
 
 import { setupNotificationCategories, scheduleDelayNotification } from './src/services/NotificationService';
 import * as Application from 'expo-application';
+
+import { ThemeProvider, useAppTheme } from './src/context/ThemeContext';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -22,11 +25,6 @@ Notifications.setNotificationHandler({
     shouldSetBadge: true,
   }),
 });
-
-const brandTheme = {
-    ...MD3LightTheme,
-    colors: { ...MD3LightTheme.colors, primary: '#6200ee', secondary: '#03dac6' },
-};
 
 interface PostHogErrorBoundaryProps {
     children: ReactNode;
@@ -95,6 +93,7 @@ const RootHarness = () => {
         checkForUpdates();
         setupDefaultCategories();
         initializeSecuritySettings();
+        checkAndRunAutoBackup();
 
         const checkInitialLock = async () => {
             const enabled = await isAppLockEnabled();
@@ -106,6 +105,8 @@ const RootHarness = () => {
             if (nextAppState === 'background' || nextAppState === 'inactive') {
                 const enabled = await isAppLockEnabled();
                 if (enabled) setIsLocked(true);
+            } else if (nextAppState === 'active') {
+                checkAndRunAutoBackup();
             }
         });
 
@@ -209,19 +210,32 @@ const RootHarness = () => {
         <>
             {isLocked && <AppLockOverlay onUnlock={() => setIsLocked(false)} />}
             <AppNavigator />
-            <StatusBar barStyle="dark-content" backgroundColor="#f8f9fa" />
         </>
     );
 };
 
+function AppRoot() {
+    const { paperTheme, isDark, colors } = useAppTheme();
+
+    return (
+        <PaperProvider theme={paperTheme}>
+            <RootHarness />
+            <StatusBar
+                barStyle={isDark ? 'light-content' : 'dark-content'}
+                backgroundColor={colors.headerBg}
+            />
+        </PaperProvider>
+    );
+}
+
 export default function App() {
     return (
         <PostHogErrorBoundary>
-            <DatabaseProvider>
-                <PaperProvider theme={brandTheme}>
-                    <RootHarness />
-                </PaperProvider>
-            </DatabaseProvider>
+            <ThemeProvider>
+                <DatabaseProvider>
+                    <AppRoot />
+                </DatabaseProvider>
+            </ThemeProvider>
         </PostHogErrorBoundary>
     );
 }
