@@ -17,6 +17,24 @@ const deleteOldImageSafely = async (imageUri: string | null) => {
     }
 };
 
+// --- HELPER: ROBUST DATE PARSER FOR SQLITE & EXPORTED/RESTORED DATES ---
+export const parseTxDate = (val: any): Date => {
+    if (!val) return new Date();
+    if (val instanceof Date) return isNaN(val.getTime()) ? new Date() : val;
+    if (typeof val === 'number') return new Date(val);
+    if (typeof val === 'string') {
+        const num = Number(val);
+        if (!isNaN(num) && num > 1000000000) {
+            return new Date(num > 1000000000000 ? num : num * 1000);
+        }
+        const normalized = val.includes(' ') && !val.includes('T') ? val.replace(' ', 'T') : val;
+        const parsed = new Date(normalized);
+        if (!isNaN(parsed.getTime())) return parsed;
+    }
+    const fallback = new Date(val);
+    return isNaN(fallback.getTime()) ? new Date() : fallback;
+};
+
 // ==========================================
 // --- ACCOUNT OPERATIONS ---
 // ==========================================
@@ -223,7 +241,7 @@ export const getTransactionsByAccount = async (accountId: number): Promise<Trans
 export const getAllTransactions = async (): Promise<Transaction[]> => {
     try {
         const db = await openDatabase();
-        return await db.getAllAsync<Transaction>('SELECT * FROM transactions ORDER BY date DESC LIMIT 500');
+        return await db.getAllAsync<Transaction>('SELECT * FROM transactions ORDER BY date DESC');
     } catch (error) { return []; }
 };
 
