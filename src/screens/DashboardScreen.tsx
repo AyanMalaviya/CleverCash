@@ -11,7 +11,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useDatabase } from "../context/DatabaseContext";
 import { 
     getAccounts, getAllTransactions, deleteTransaction, getCategories,
-    processScheduledPayments, getPendingApprovals, approvePendingPayment, rejectPendingPayment
+    processScheduledPayments, getPendingApprovals, approvePendingPayment, rejectPendingPayment,
+    parseTxDate
 } from '../database/services';
 import { Account, Transaction, Category, PendingApproval } from "../types/database";
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -19,7 +20,8 @@ import { posthog } from '../config/posthog';
 
 type TimeFilter = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 type AccountFilter = "ALL" | "CASH" | "BANK";
-type WidgetId = 'PENDING' | 'BALANCES' | 'ACTIONS' | 'IOUS' | 'LEDGER';
+type WidgetId = 'BALANCES' | 'ACTIONS' | 'IOUS' | 'LEDGER';
+export type BalanceDisplayMode = 'ACCOUNT' | 'TOTAL' | 'TYPE_TOTAL';
 
 interface WidgetConfig {
     id: WidgetId;
@@ -28,7 +30,6 @@ interface WidgetConfig {
 }
 
 const DEFAULT_LAYOUT: WidgetConfig[] = [
-    { id: 'PENDING', title: 'Pending Approvals', visible: true },
     { id: 'BALANCES', title: 'Account Balances', visible: true },
     { id: 'ACTIONS', title: 'Quick Actions', visible: true },
     { id: 'IOUS', title: 'Active IOUs', visible: true },
@@ -44,6 +45,7 @@ export default function DashboardScreen({ navigation }: any) {
 
   const [layout, setLayout] = useState<WidgetConfig[]>(DEFAULT_LAYOUT);
   const [isEditingLayout, setIsEditingLayout] = useState(false);
+  const [balanceDisplayMode, setBalanceDisplayMode] = useState<BalanceDisplayMode>('ACCOUNT');
 
   const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
   const [accountFilter, setAccountFilter] = useState<AccountFilter>("ALL");
@@ -108,9 +110,15 @@ export default function DashboardScreen({ navigation }: any) {
   useEffect(() => {
       const loadLayout = async () => {
           try {
-              const savedLayout = await AsyncStorage.getItem('@dashboard_layout');
+              const [savedLayout, savedMode] = await Promise.all([
+                  AsyncStorage.getItem('@dashboard_layout'),
+                  AsyncStorage.getItem('@transaction_balance_mode')
+              ]);
+              if (savedMode && (savedMode === 'ACCOUNT' || savedMode === 'TOTAL' || savedMode === 'TYPE_TOTAL')) {
+                  if (isMounted.current) setBalanceDisplayMode(savedMode as BalanceDisplayMode);
+              }
               if (savedLayout && isMounted.current) {
-                  const filtered = JSON.parse(savedLayout).filter((w: any) => w.id !== 'CHART');
+                  const filtered = JSON.parse(savedLayout).filter((w: any) => w.id !== 'CHART' && w.id !== 'PENDING');
                   if (!filtered.find((w: any) => w.id === 'ACTIONS')) {
                       filtered.splice(2, 0, { id: 'ACTIONS', title: 'Quick Actions', visible: true });
                   }
@@ -127,22 +135,56 @@ export default function DashboardScreen({ navigation }: any) {
       AsyncStorage.setItem('@dashboard_layout', JSON.stringify(layout));
   }, [layout]);
 
+  const handleBalanceDisplayModeChange = async (mode: BalanceDisplayMode) => {
+      setBalanceDisplayMode(mode);
+      try {
+          await AsyncStorage.setItem('@transaction_balance_mode', mode);
+      } catch (e) {
+          // ignore
+      }
+  };
+
   const shiftPeriod = useCallback((direction: number) => {
       setSelectedDate(prev => {
           const newDate = new Date(prev);
           if (timeFilter === 'DAY') newDate.setDate(newDate.getDate() + direction);
           else if (timeFilter === 'WEEK') newDate.setDate(newDate.getDate() + (direction * 7));
-          else if (timeFilter === 'MONTH') newDate.setMonth(newDate.getMonth() + direction);
+          else if (timeFilter === 'MONTH') {
+              newDate.setDate(1);
+              newDate.setMonth(newDate.getMonth() + direction);
+          }
           return newDate;
       });
   }, [timeFilter]);
 
   const formatDate = useCallback((dateString: string) => {
-    const d = new Date(dateString);
+    const d = parseTxDate(dateString);
     const dd = String(d.getDate()).padStart(2, "0");
     const mm = String(d.getMonth() + 1).padStart(2, "0");
     const yyyy = d.getFullYear();
     return `${dd}/${mm}/${yyyy}`;
+  }, []);
+
+  const getDateSeparatorLabel = useCallback((dateString: string) => {
+    const txDate = parseTxDate(dateString);
+    const now = new Date();
+    
+    const txDay = new Date(txDate.getFullYear(), txDate.getMonth(), txDate.getDate()).getTime();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const oneDayMs = 24 * 60 * 60 * 1000;
+    
+    const diffDays = Math.round((today - txDay) / oneDayMs);
+    
+    if (diffDays === 0) return 'Today';
+    if (diffDays === 1) return 'Yesterday';
+    
+    const dd = String(txDate.getDate()).padStart(2, '0');
+    const mmm = monthNames[txDate.getMonth()];
+    const yyyy = txDate.getFullYear();
+    if (yyyy === now.getFullYear()) {
+        return `${dd} ${mmm}`;
+    }
+    return `${dd} ${mmm} ${yyyy}`;
   }, []);
 
   const loadDashboardData = useCallback(async () => {
@@ -159,6 +201,22 @@ export default function DashboardScreen({ navigation }: any) {
             setAccounts(fetchedAccounts);
             setTransactions(fetchedTransactions);
             setCategories(fetchedCategories);
+
+            if (fetchedTransactions.length > 0 && timeFilter === 'MONTH') {
+                const now = new Date();
+                const currentMonthTxs = fetchedTransactions.filter(t => {
+                    const d = parseTxDate(t.date);
+                    return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+                });
+                if (currentMonthTxs.length === 0) {
+                    let latest = parseTxDate(fetchedTransactions[0].date);
+                    fetchedTransactions.forEach(t => {
+                        const d = parseTxDate(t.date);
+                        if (d > latest) latest = d;
+                    });
+                    setSelectedDate(new Date(latest.getFullYear(), latest.getMonth(), 1));
+                }
+            }
         }
     } catch (error) {
         if (isMounted.current) console.error("Dashboard Load Error:", error);
@@ -176,6 +234,11 @@ export default function DashboardScreen({ navigation }: any) {
   useFocusEffect(
     useCallback(() => {
       if (isMounted.current) {
+          AsyncStorage.getItem('@transaction_balance_mode').then(savedMode => {
+              if (isMounted.current && savedMode && (savedMode === 'ACCOUNT' || savedMode === 'TOTAL' || savedMode === 'TYPE_TOTAL')) {
+                  setBalanceDisplayMode(savedMode as BalanceDisplayMode);
+              }
+          }).catch(() => {});
           if (timeFilter !== 'CUSTOM') {
               setSelectedDate(new Date()); 
           }
@@ -230,11 +293,11 @@ export default function DashboardScreen({ navigation }: any) {
       const now = new Date();
       if (transactions.length === 0) return { minDate: now, maxDate: now };
 
-      let earliest = new Date(transactions[0].date);
-      let latest = new Date(transactions[0].date);
+      let earliest = parseTxDate(transactions[0].date);
+      let latest = parseTxDate(transactions[0].date);
 
       transactions.forEach(t => {
-          const d = new Date(t.date);
+          const d = parseTxDate(t.date);
           if (d < earliest) earliest = d;
           if (d > latest) latest = d;
       });
@@ -242,6 +305,107 @@ export default function DashboardScreen({ navigation }: any) {
       if (latest < now) latest = now;
       return { minDate: earliest, maxDate: latest };
   }, [transactions]);
+
+  const txBalanceMap = useMemo(() => {
+    if (transactions.length === 0 || accounts.length === 0) return {};
+
+    const sorted = [...transactions].sort((a, b) => {
+        const da = parseTxDate(a.date).getTime();
+        const db = parseTxDate(b.date).getTime();
+        if (db !== da) return db - da;
+        return (b.id || 0) - (a.id || 0);
+    });
+
+    const runningAcc: Record<number, number> = {};
+    accounts.forEach(a => {
+        runningAcc[a.id] = a.balance;
+    });
+
+    let runningTotal = 0;
+    let runningBankTotal = 0;
+    let runningCashTotal = 0;
+    accounts.forEach(a => {
+        if (a.type === 'BANK' || a.type === 'CASH') {
+            runningTotal += a.balance;
+        }
+        if (a.type === 'BANK') runningBankTotal += a.balance;
+        if (a.type === 'CASH') runningCashTotal += a.balance;
+    });
+
+    const map: Record<number, { 
+        accountBalance: number; 
+        accountName: string; 
+        shortAccountName: string;
+        totalBalance: number;
+        typeTotalBalance: number;
+        typeLabel: string;
+    }> = {};
+
+    sorted.forEach(t => {
+        const accId = t.account_id;
+        const acc = accounts.find(a => a.id === accId);
+        const accName = acc?.name || 'Account';
+        const shortName = accName.length > 10 ? accName.slice(0, 9) + '…' : accName;
+        const currentAccBal = runningAcc[accId] ?? 0;
+        const currentTotalBal = runningTotal;
+
+        let currentTypeTotal = currentAccBal;
+        let typeLabel = shortName;
+        if (acc?.type === 'BANK') {
+            currentTypeTotal = runningBankTotal;
+            typeLabel = 'Bank';
+        } else if (acc?.type === 'CASH') {
+            currentTypeTotal = runningCashTotal;
+            typeLabel = 'Cash';
+        } else if (acc?.type === 'CREDIT') {
+            typeLabel = 'Credit';
+        } else if (acc?.type === 'IOU') {
+            typeLabel = 'IOU';
+        }
+
+        map[t.id] = {
+            accountBalance: currentAccBal,
+            accountName: accName,
+            shortAccountName: shortName,
+            totalBalance: currentTotalBal,
+            typeTotalBalance: currentTypeTotal,
+            typeLabel: typeLabel,
+        };
+
+        const rawType = String(t.type || '').trim().toUpperCase();
+        const amt = Math.abs(Number(t.amount) || 0);
+        const isLiquidAcc = acc && (acc.type === 'BANK' || acc.type === 'CASH');
+        const toAcc = t.to_account_id ? accounts.find(a => a.id === t.to_account_id) : null;
+        const isToLiquid = toAcc && (toAcc.type === 'BANK' || toAcc.type === 'CASH');
+
+        if (rawType === 'EXPENSE' || rawType === 'DEBIT') {
+            runningAcc[accId] = currentAccBal + amt;
+            if (isLiquidAcc) runningTotal += amt;
+            if (acc?.type === 'BANK') runningBankTotal += amt;
+            if (acc?.type === 'CASH') runningCashTotal += amt;
+        } else if (rawType === 'INCOME' || rawType === 'CREDIT') {
+            runningAcc[accId] = currentAccBal - amt;
+            if (isLiquidAcc) runningTotal -= amt;
+            if (acc?.type === 'BANK') runningBankTotal -= amt;
+            if (acc?.type === 'CASH') runningCashTotal -= amt;
+        } else if (rawType === 'TRANSFER') {
+            runningAcc[accId] = currentAccBal + amt;
+            if (acc?.type === 'BANK') runningBankTotal += amt;
+            if (acc?.type === 'CASH') runningCashTotal += amt;
+
+            if (t.to_account_id) {
+                const toBal = runningAcc[t.to_account_id] ?? 0;
+                runningAcc[t.to_account_id] = toBal - amt;
+                if (toAcc?.type === 'BANK') runningBankTotal -= amt;
+                if (toAcc?.type === 'CASH') runningCashTotal -= amt;
+            }
+            if (isLiquidAcc && !isToLiquid) runningTotal += amt;
+            else if (!isLiquidAcc && isToLiquid) runningTotal -= amt;
+        }
+    });
+
+    return map;
+  }, [transactions, accounts]);
 
   const isPrevDisabled = useMemo(() => {
       const minD = new Date(minDate); minD.setHours(0,0,0,0);
@@ -317,7 +481,7 @@ export default function DashboardScreen({ navigation }: any) {
       let periodImpact = 0;
       
       transactions.forEach(t => {
-          const tDate = new Date(t.date);
+          const tDate = parseTxDate(t.date);
           let affectedBalance = 0;
           const isFromFiltered = accountFilter === 'ALL' || accounts.find(a => a.id === t.account_id)?.type === accountFilter;
           const isToFiltered = t.to_account_id ? (accountFilter === 'ALL' || accounts.find(a => a.id === t.to_account_id)?.type === accountFilter) : false;
@@ -344,7 +508,7 @@ export default function DashboardScreen({ navigation }: any) {
 
   const filteredTransactions = useMemo(() => {
     return transactions.filter((t) => {
-      const tDate = new Date(t.date);
+      const tDate = parseTxDate(t.date);
       if (accountFilter !== "ALL") {
         const account = accounts.find((a) => a.id === t.account_id);
         if (!account || account.type !== accountFilter) return false;
@@ -507,6 +671,22 @@ export default function DashboardScreen({ navigation }: any) {
                   </TouchableOpacity>
               </View>
 
+              {['DAY', 'WEEK', 'MONTH'].includes(timeFilter) && (
+                  <View style={styles.dashboardDateControlRow}>
+                      <IconButton 
+                          icon="chevron-left" size={20} iconColor={isPrevDisabled ? "#ccc" : "#333"} disabled={isPrevDisabled}
+                          onPress={() => shiftPeriod(-1)} style={{ margin: 0 }}
+                      />
+                      <Text variant="labelMedium" style={styles.dashboardDateText} numberOfLines={1} adjustsFontSizeToFit>
+                          {getPeriodLabel()}
+                      </Text>
+                      <IconButton 
+                          icon="chevron-right" size={20} iconColor={isNextDisabled ? "#ccc" : "#333"} disabled={isNextDisabled}
+                          onPress={() => shiftPeriod(1)} style={{ margin: 0 }}
+                      />
+                  </View>
+              )}
+
               <Card style={styles.ledgerCard}>
                   {filteredTransactions.length === 0 ? (
                     <View style={{ padding: 24, alignItems: 'center' }}>
@@ -535,13 +715,40 @@ export default function DashboardScreen({ navigation }: any) {
                           }
                       }
 
+                      const txDate = parseTxDate(t.date);
+                      const txKey = `${txDate.getFullYear()}-${txDate.getMonth()}-${txDate.getDate()}`;
+                      const prevTx = index > 0 ? filteredTransactions[index - 1] : null;
+                      const prevKey = prevTx ? (() => {
+                          const pd = parseTxDate(prevTx.date);
+                          return `${pd.getFullYear()}-${pd.getMonth()}-${pd.getDate()}`;
+                      })() : null;
+                      const showDateSeparator = index === 0 || txKey !== prevKey;
+
+                      const nextTx = index < filteredTransactions.length - 1 ? filteredTransactions[index + 1] : null;
+                      const nextKey = nextTx ? (() => {
+                          const nd = parseTxDate(nextTx.date);
+                          return `${nd.getFullYear()}-${nd.getMonth()}-${nd.getDate()}`;
+                      })() : null;
+                      const isNextDifferentDay = nextKey !== null && nextKey !== txKey;
+
+                      const balInfo = txBalanceMap[t.id];
+                      const acc = accounts.find(a => a.id === t.account_id);
+                      const descText = acc ? `${acc.name} • ${catName}` : catName;
+
                       return (
                         <View key={t.id}>
+                          {showDateSeparator && (
+                            <View style={styles.dateSeparatorHeader}>
+                              <Text style={styles.dateSeparatorText}>
+                                {getDateSeparatorLabel(t.date)}
+                              </Text>
+                            </View>
+                          )}
                           <List.Item
                             title={t.title}
                             onPress={() => { setSelectedTxDetails(t); setAnimatingTx(t); setIsTxDialogVisible(true); }}
                             titleStyle={styles.txTitle}
-                            description={`${formatDate(t.date)} • ${catName}`}
+                            description={descText}
                             descriptionStyle={styles.txDesc}
                             style={styles.txItem}
                             left={() => (
@@ -550,14 +757,25 @@ export default function DashboardScreen({ navigation }: any) {
                               </View>
                             )}
                             right={() => (
-                              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                              <View style={{ alignItems: 'flex-end', justifyContent: 'center', maxWidth: 130 }}>
                                 <Text style={[styles.transactionAmount, { color: t.type === 'TRANSFER' ? '#333' : t.type === 'EXPENSE' ? '#ff3b30' : '#34c759' }]}>
                                     {t.type === 'EXPENSE' ? '-' : '+'}₹{t.amount.toFixed(0)}
                                 </Text>
-                            </View>
+                                {balInfo !== undefined && (
+                                  <Text style={styles.txBalanceSubtext} numberOfLines={1}>
+                                    {balanceDisplayMode === 'ACCOUNT' 
+                                      ? `${balInfo.shortAccountName}: ₹${balInfo.accountBalance.toFixed(0)}`
+                                      : balanceDisplayMode === 'TOTAL'
+                                      ? `Total: ₹${balInfo.totalBalance.toFixed(0)}`
+                                      : `${balInfo.typeLabel}: ₹${balInfo.typeTotalBalance.toFixed(0)}`}
+                                  </Text>
+                                )}
+                              </View>
                             )}
                           />
-                          {index < filteredTransactions.length - 1 && <Divider style={{ marginLeft: 56, backgroundColor: '#f0f0f0' }} />}
+                          {index < filteredTransactions.length - 1 && !isNextDifferentDay && (
+                            <Divider style={{ marginLeft: 56, backgroundColor: '#f0f0f0' }} />
+                          )}
                         </View>
                       );
                     })
@@ -574,6 +792,8 @@ export default function DashboardScreen({ navigation }: any) {
         refreshControl={ <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#6200ee']} /> }
       >
         
+        {renderPending()}
+
         <View style={styles.subHeaderArea}>
             <Text style={styles.subHeaderText}>Your Summary</Text>
             <TouchableOpacity activeOpacity={0.7} style={styles.editLayoutBtnSmall} onPress={() => setIsEditingLayout(true)}>
@@ -584,7 +804,6 @@ export default function DashboardScreen({ navigation }: any) {
 
         {layout.filter(w => w.visible).map(widget => {
             switch(widget.id) {
-                case 'PENDING': return renderPending();
                 case 'BALANCES': return renderBalances();
                 case 'ACTIONS': return renderActions();
                 case 'IOUS': return renderIOUs();                
@@ -620,7 +839,53 @@ export default function DashboardScreen({ navigation }: any) {
                     <Text variant="labelSmall" style={{ color: '#666', marginTop: 2 }}>Drag to reorder. Toggle to hide sections.</Text>
                 </View>
                 
-                <View style={{ height: 320 }}>
+                {/* Balance Display Mode Selector */}
+                <View style={styles.balanceModeContainer}>
+                    <Text variant="labelSmall" style={styles.balanceModeTitle}>TRANSACTION BALANCE SUBTEXT</Text>
+                    <View style={styles.balanceModeRow}>
+                        <TouchableOpacity 
+                            activeOpacity={0.7}
+                            style={[styles.balanceModeBtn, balanceDisplayMode === 'ACCOUNT' && styles.balanceModeBtnActive]}
+                            onPress={() => handleBalanceDisplayModeChange('ACCOUNT')}
+                        >
+                            <MaterialCommunityIcons name="wallet-outline" size={14} color={balanceDisplayMode === 'ACCOUNT' ? '#fff' : '#666'} />
+                            <Text style={[styles.balanceModeText, balanceDisplayMode === 'ACCOUNT' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
+                                Account
+                            </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity 
+                            activeOpacity={0.7}
+                            style={[styles.balanceModeBtn, balanceDisplayMode === 'TOTAL' && styles.balanceModeBtnActive]}
+                            onPress={() => handleBalanceDisplayModeChange('TOTAL')}
+                        >
+                            <MaterialCommunityIcons name="scale-balance" size={14} color={balanceDisplayMode === 'TOTAL' ? '#fff' : '#666'} />
+                            <Text style={[styles.balanceModeText, balanceDisplayMode === 'TOTAL' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
+                                Bank + Cash
+                            </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity 
+                            activeOpacity={0.7}
+                            style={[styles.balanceModeBtn, balanceDisplayMode === 'TYPE_TOTAL' && styles.balanceModeBtnActive]}
+                            onPress={() => handleBalanceDisplayModeChange('TYPE_TOTAL')}
+                        >
+                            <MaterialCommunityIcons name="bank-transfer" size={14} color={balanceDisplayMode === 'TYPE_TOTAL' ? '#fff' : '#666'} />
+                            <Text style={[styles.balanceModeText, balanceDisplayMode === 'TYPE_TOTAL' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
+                                Bank / Cash
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
+                    <Text style={styles.balanceModeHint}>
+                        {balanceDisplayMode === 'ACCOUNT' 
+                            ? "Shows affected account & balance (e.g. HDFC: ₹12,500)" 
+                            : balanceDisplayMode === 'TOTAL' 
+                            ? "Shows total liquid balance (e.g. Total: ₹45,200)" 
+                            : "Shows total for Bank or Cash (e.g. Bank: ₹38,000 / Cash: ₹7,200)"}
+                    </Text>
+                </View>
+
+                <View style={{ height: 250 }}>
                     <DraggableFlatList
                         data={layout}
                         onDragEnd={({ data }) => setLayout(data)}
@@ -699,7 +964,29 @@ export default function DashboardScreen({ navigation }: any) {
             <Text variant="labelMedium" style={{ color: '#888', marginBottom: 8 }}>TIME PERIOD</Text>
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 20 }}>
                 {['DAY', 'WEEK', 'MONTH', 'CUSTOM'].map((type) => (
-                    <Chip key={type} selected={timeFilter === type} onPress={() => setTimeFilter(type as TimeFilter)}
+                    <Chip key={type} selected={timeFilter === type} onPress={() => {
+                        const nextType = type as TimeFilter;
+                        setTimeFilter(nextType);
+                        if (nextType === 'MONTH') {
+                            const now = new Date();
+                            const hasCurrentMonth = transactions.some(t => {
+                                const d = parseTxDate(t.date);
+                                return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+                            });
+                            if (!hasCurrentMonth && transactions.length > 0) {
+                                let latest = parseTxDate(transactions[0].date);
+                                transactions.forEach(t => {
+                                    const d = parseTxDate(t.date);
+                                    if (d > latest) latest = d;
+                                });
+                                setSelectedDate(new Date(latest.getFullYear(), latest.getMonth(), 1));
+                            } else {
+                                setSelectedDate(now);
+                            }
+                        } else if (nextType !== 'CUSTOM') {
+                            setSelectedDate(new Date());
+                        }
+                    }}
                         style={[styles.filterChip, timeFilter === type && { backgroundColor: '#6200ee' }]}
                         textStyle={[styles.filterChipText, timeFilter === type && { color: '#fff' }]}>
                         {type.charAt(0) + type.slice(1).toLowerCase()}
@@ -707,21 +994,6 @@ export default function DashboardScreen({ navigation }: any) {
                 ))}
             </View>
 
-            {['DAY', 'WEEK', 'MONTH'].includes(timeFilter) && (
-                <View style={styles.dateControlRow}>
-                    <IconButton 
-                        icon="chevron-left" size={20} iconColor={isPrevDisabled ? "#ccc" : "#333"} disabled={isPrevDisabled}
-                        onPress={() => shiftPeriod(-1)} style={{ margin: 0 }}
-                    />
-                    <Text variant="labelLarge" style={{ fontWeight: 'bold', width: 150, textAlign: 'center', color: '#333' }} numberOfLines={1} adjustsFontSizeToFit>
-                        {getPeriodLabel()}
-                    </Text>
-                    <IconButton 
-                        icon="chevron-right" size={20} iconColor={isNextDisabled ? "#ccc" : "#333"} disabled={isNextDisabled}
-                        onPress={() => shiftPeriod(1)} style={{ margin: 0 }}
-                    />
-                </View>
-            )}
 
             {timeFilter === 'CUSTOM' && (
               <View style={styles.customDateRow}>
@@ -791,13 +1063,30 @@ export default function DashboardScreen({ navigation }: any) {
                             </View>
                         </>
                     )}
+
+                    {animatingTx && txBalanceMap[animatingTx.id] && (
+                        <>
+                            <Divider />
+                            <View style={styles.txDetailRow}>
+                                <Text variant="labelSmall" style={styles.txDetailLabel}>Balance After</Text>
+                                <View style={{ alignItems: 'flex-end' }}>
+                                    <Text variant="bodySmall" style={[styles.txDetailValue, { fontWeight: '700' }]}>
+                                        {txBalanceMap[animatingTx.id].accountName}: ₹{txBalanceMap[animatingTx.id].accountBalance.toFixed(0)}
+                                    </Text>
+                                    <Text style={{ fontSize: 10, color: '#888', marginTop: 2 }}>
+                                        Total (Bank+Cash): ₹{txBalanceMap[animatingTx.id].totalBalance.toFixed(0)}
+                                    </Text>
+                                </View>
+                            </View>
+                        </>
+                    )}
                     
                     {animatingTx?.notes && animatingTx.notes.trim() !== '' && (
                         <>
                             <Divider />
                             <View>
                                 <Text variant="labelSmall" style={[styles.txDetailLabel, {marginBottom: 4}]}>Notes</Text>
-                                <Text variant="bodyMedium" style={{ color: '#333', fontStyle: 'italic' }}>"{animatingTx.notes}"</Text>
+                                <Text variant="bodyMedium" style={{ color: '#333', fontStyle: 'italic' }}>{`"${animatingTx.notes}"`}</Text>
                             </View>
                         </>
                     )}
@@ -911,7 +1200,10 @@ const styles = StyleSheet.create({
   txTitle: { fontSize: 14, fontWeight: '700', color: '#333', marginBottom: 2 },
   txDesc: { fontSize: 11, color: '#888' },
   transactionIconBox: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginRight: 10, alignSelf: 'center' },
-  transactionAmount: { alignSelf: "center", fontWeight: "900", fontSize: 14 },
+  transactionAmount: { fontWeight: "900", fontSize: 14 },
+  txBalanceSubtext: { fontSize: 11, color: '#888', marginTop: 2, fontWeight: '500' },
+  dateSeparatorHeader: { backgroundColor: '#f8f9fa', paddingVertical: 5, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#eee' },
+  dateSeparatorText: { fontSize: 11, fontWeight: '700', color: '#777', textTransform: 'uppercase', letterSpacing: 0.6 },
   
   bottomPadding: { height: 90 },
   fab: { position: "absolute", margin: 16, right: 0, bottom: 0, backgroundColor: "#111", borderRadius: 12 },
@@ -926,11 +1218,22 @@ const styles = StyleSheet.create({
   editRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 8, marginBottom: 4 },
   dragHandle: { paddingRight: 12, paddingVertical: 4, justifyContent: 'center' },
 
+  balanceModeContainer: { marginBottom: 16, backgroundColor: '#f9f9fb', padding: 12, borderRadius: 12, borderWidth: 1, borderColor: '#eee' },
+  balanceModeTitle: { color: '#888', fontWeight: 'bold', fontSize: 11, letterSpacing: 0.5, marginBottom: 8 },
+  balanceModeRow: { flexDirection: 'row', gap: 6 },
+  balanceModeBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 8, paddingHorizontal: 4, borderRadius: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e0e0e0', gap: 4 },
+  balanceModeBtnActive: { backgroundColor: '#6200ee', borderColor: '#6200ee' },
+  balanceModeText: { fontSize: 11, fontWeight: '600', color: '#555' },
+  balanceModeTextActive: { color: '#fff', fontWeight: 'bold' },
+  balanceModeHint: { fontSize: 10, color: '#888', marginTop: 8, fontStyle: 'italic', textAlign: 'center' },
+
   modalTitle: { color: '#111', fontWeight: '900', marginBottom: 16, textAlign: 'center' },
   modalIconBg: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#f0f0f0', alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
   
   filterChip: { backgroundColor: '#f0f0f0', borderRadius: 8 },
   filterChipText: { color: '#555', fontSize: 12, fontWeight: 'bold' },
+  dashboardDateControlRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff', borderRadius: 14, marginBottom: 10, paddingHorizontal: 8, paddingVertical: 2, borderWidth: 1, borderColor: '#eee', elevation: 1, alignSelf: 'center' },
+  dashboardDateText: { fontWeight: 'bold', width: 150, textAlign: 'center', color: '#333' },
   dateControlRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 20, backgroundColor: '#f9f9f9', borderRadius: 12, alignSelf: 'center', paddingHorizontal: 8 },
   customDateRow: { flexDirection: 'row', marginBottom: 20, justifyContent: 'center' },
 

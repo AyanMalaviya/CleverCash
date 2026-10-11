@@ -301,6 +301,7 @@ export default function SettingsScreen({ navigation }: any) {
             const walFile = new FileSystem.File(`${absoluteDbPath}-wal`); if (walFile.exists) await walFile.delete();
             const shmFile = new FileSystem.File(`${absoluteDbPath}-shm`); if (shmFile.exists) await shmFile.delete();
             await initializeDatabase();
+            await setupDefaultCategories();
             showFeedback("Restore Successful", "Your data has been restored and loaded successfully!", "SUCCESS");
         } catch (error: any) { 
             showFeedback("Restore Failed", "Incorrect password or corrupted backup file.", "ERROR");
@@ -380,6 +381,7 @@ export default function SettingsScreen({ navigation }: any) {
             const walFile = new FileSystem.File(`${absoluteDbPath}-wal`); if (walFile.exists) await walFile.delete();
             const shmFile = new FileSystem.File(`${absoluteDbPath}-shm`); if (shmFile.exists) await shmFile.delete();
             await initializeDatabase();
+            await setupDefaultCategories();
             showFeedback("Restore Successful", "Your cloud data has been restored and loaded successfully!", "SUCCESS");
         } catch (error) { 
             showFeedback("Restore Failed", "Incorrect password or corrupted backup file.", "ERROR");
