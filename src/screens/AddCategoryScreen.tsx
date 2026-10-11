@@ -3,7 +3,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { View, StyleSheet, Alert, ScrollView, TouchableOpacity, Keyboard } from 'react-native';
 import { TextInput, Button, Text, IconButton } from 'react-native-paper';
 import { addCategory } from '../database/services';
-import { posthog } from '../config/posthog';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 
 const ICONS = ['food', 'car', 'shopping', 'cash', 'home', 'medical-bag', 'gamepad-variant', 'plane', 'school', 'lightbulb', 'coffee', 'train'];
 const COLORS = ['#ff9800', '#2196f3', '#9c27b0', '#4caf50', '#f44336', '#009688', '#795548', '#607d8b', '#e91e63', '#3f51b5'];
@@ -37,7 +37,6 @@ export default function AddCategoryScreen({ navigation }: any) {
         setIsSaving(true);
         try {
             await addCategory(name.trim(), selectedIcon, selectedColor);
-            posthog?.capture('category_created');
             
             if (!isMounted.current) return;
 
@@ -61,7 +60,12 @@ export default function AddCategoryScreen({ navigation }: any) {
     };
 
     return (
-        <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
+        <KeyboardAwareScrollView 
+            style={styles.container} 
+            keyboardShouldPersistTaps="handled"
+            enableOnAndroid={true}
+            extraScrollHeight={20}
+        >
             <TextInput
                 label="Category Name (e.g., Entertainment)"
                 value={name}
@@ -105,7 +109,7 @@ export default function AddCategoryScreen({ navigation }: any) {
             <Button mode="contained" onPress={handleSave} style={styles.button} loading={isSaving} disabled={isSaving}>
                 {isSaving ? 'Saving...' : 'Save Category'}
             </Button>
-        </ScrollView>
+        </KeyboardAwareScrollView>
     );
 }
 

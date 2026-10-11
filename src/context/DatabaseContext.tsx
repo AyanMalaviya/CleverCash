@@ -1,8 +1,6 @@
-// src/context/DatabaseContext.tsx
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { initializeDatabase } from '../database/db';
 import { processScheduledPayments, setupDefaultCategories } from '../database/services'; // FIXED IMPORT
-import { posthogLog } from '../config/posthogLogs';
 
 interface DatabaseContextProps {
     isDbReady: boolean;
@@ -24,17 +22,8 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 await initializeDatabase();
                 await setupDefaultCategories(); 
                 await processScheduledPayments(); // FIXED FUNCTION CALL
-                posthogLog.info('local_database_initialized', {
-                    operation: 'database_initialization',
-                    status: 'success',
-                });
                 setIsDbReady(true);
             } catch (e) {
-                posthogLog.error('local_database_initialization_failed', {
-                    operation: 'database_initialization',
-                    status: 'failed',
-                    error_type: e instanceof Error ? e.name : 'unknown',
-                });
                 setError(e instanceof Error ? e : new Error('Failed to initialize local database'));
             }
         };

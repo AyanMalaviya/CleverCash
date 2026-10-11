@@ -16,7 +16,6 @@ import {
 } from '../database/services';
 import { Account, Transaction, Category, PendingApproval } from "../types/database";
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { posthog } from '../config/posthog';
 
 type TimeFilter = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 type AccountFilter = "ALL" | "CASH" | "BANK";
@@ -165,6 +164,18 @@ export default function DashboardScreen({ navigation }: any) {
     return `${dd}/${mm}/${yyyy}`;
   }, []);
 
+  const formatDateTime = useCallback((dateString: string) => {
+    const d = parseTxDate(dateString);
+    const dd = String(d.getDate()).padStart(2, "0");
+    const mmm = monthNames[d.getMonth()];
+    const yyyy = d.getFullYear();
+    const hours = d.getHours();
+    const minutes = String(d.getMinutes()).padStart(2, "0");
+    const ampm = hours >= 12 ? 'PM' : 'AM';
+    const formattedHours = hours % 12 === 0 ? 12 : hours % 12;
+    return `${dd} ${mmm} ${yyyy}, ${formattedHours}:${minutes} ${ampm}`;
+  }, [monthNames]);
+
   const getDateSeparatorLabel = useCallback((dateString: string) => {
     const txDate = parseTxDate(dateString);
     const now = new Date();
@@ -250,7 +261,6 @@ export default function DashboardScreen({ navigation }: any) {
   const handleApprove = async (id: number) => {
       try {
           await approvePendingPayment(id);
-          posthog?.capture('scheduled_payment_approved');
           if (isMounted.current) await loadDashboardData();
       } catch (error) {
           if (isMounted.current) Alert.alert("Error", "Could not approve payment.");
@@ -263,7 +273,6 @@ export default function DashboardScreen({ navigation }: any) {
           { text: "Skip", style: "destructive", onPress: async () => {
               try {
                   await rejectPendingPayment(id);
-                  posthog?.capture('scheduled_payment_rejected');
                   if (isMounted.current) await loadDashboardData();
               } catch (error) {
                   if (isMounted.current) Alert.alert("Error", "Could not reject payment.");
@@ -334,9 +343,13 @@ export default function DashboardScreen({ navigation }: any) {
 
     const map: Record<number, { 
         accountBalance: number; 
+        accountBalanceBefore: number;
+        toAccountBalance?: number;
+        toAccountBalanceBefore?: number;
         accountName: string; 
         shortAccountName: string;
         totalBalance: number;
+        totalBalanceBefore: number;
         typeTotalBalance: number;
         typeLabel: string;
     }> = {};
@@ -363,20 +376,46 @@ export default function DashboardScreen({ navigation }: any) {
             typeLabel = 'IOU';
         }
 
-        map[t.id] = {
-            accountBalance: currentAccBal,
-            accountName: accName,
-            shortAccountName: shortName,
-            totalBalance: currentTotalBal,
-            typeTotalBalance: currentTypeTotal,
-            typeLabel: typeLabel,
-        };
-
         const rawType = String(t.type || '').trim().toUpperCase();
         const amt = Math.abs(Number(t.amount) || 0);
         const isLiquidAcc = acc && (acc.type === 'BANK' || acc.type === 'CASH');
         const toAcc = t.to_account_id ? accounts.find(a => a.id === t.to_account_id) : null;
         const isToLiquid = toAcc && (toAcc.type === 'BANK' || toAcc.type === 'CASH');
+
+        let accBalBefore = currentAccBal;
+        let totBalBefore = currentTotalBal;
+        let toAccBalBefore: number | undefined;
+        let toAccBalAfter: number | undefined;
+
+        if (rawType === 'EXPENSE' || rawType === 'DEBIT') {
+            accBalBefore = currentAccBal + amt;
+            if (isLiquidAcc) totBalBefore = currentTotalBal + amt;
+        } else if (rawType === 'INCOME' || rawType === 'CREDIT') {
+            accBalBefore = currentAccBal - amt;
+            if (isLiquidAcc) totBalBefore = currentTotalBal - amt;
+        } else if (rawType === 'TRANSFER') {
+            accBalBefore = currentAccBal + amt;
+            if (t.to_account_id) {
+                const toBal = runningAcc[t.to_account_id] ?? 0;
+                toAccBalAfter = toBal;
+                toAccBalBefore = toBal - amt;
+            }
+            if (isLiquidAcc && !isToLiquid) totBalBefore = currentTotalBal + amt;
+            else if (!isLiquidAcc && isToLiquid) totBalBefore = currentTotalBal - amt;
+        }
+
+        map[t.id] = {
+            accountBalance: currentAccBal,
+            accountBalanceBefore: accBalBefore,
+            toAccountBalance: toAccBalAfter,
+            toAccountBalanceBefore: toAccBalBefore,
+            accountName: accName,
+            shortAccountName: shortName,
+            totalBalance: currentTotalBal,
+            totalBalanceBefore: totBalBefore,
+            typeTotalBalance: currentTypeTotal,
+            typeLabel: typeLabel,
+        };
 
         if (rawType === 'EXPENSE' || rawType === 'DEBIT') {
             runningAcc[accId] = currentAccBal + amt;
@@ -400,7 +439,7 @@ export default function DashboardScreen({ navigation }: any) {
                 if (toAcc?.type === 'CASH') runningCashTotal -= amt;
             }
             if (isLiquidAcc && !isToLiquid) runningTotal += amt;
-            else if (!isLiquidAcc && isToLiquid) runningTotal -= amt;
+            else if (!isLiquidAcc && isToLiquid) runningTotal += amt;
         }
     });
 
@@ -556,13 +595,20 @@ export default function DashboardScreen({ navigation }: any) {
   const modalData = useMemo(() => {
       if (!animatingTx) return null;
       const activeCategory = animatingTx.category_id ? categories.find(c => c.id === animatingTx.category_id) : null;
+      const fromAccObj = accounts.find(a => a.id === animatingTx.account_id);
+      const toAccObj = animatingTx.to_account_id ? accounts.find(a => a.id === animatingTx.to_account_id) : null;
       return {
           headerBgColor: animatingTx.type === 'TRANSFER' ? '#ede7f6' : (activeCategory?.color ? activeCategory.color + '15' : '#f5f5f5'),
           iconName: animatingTx.type === 'TRANSFER' ? 'swap-horizontal' : (activeCategory?.icon || 'receipt'),
           primaryColor: animatingTx.type === 'TRANSFER' ? '#6200ee' : (activeCategory?.color || (animatingTx.type === 'EXPENSE' ? '#ff3b30' : '#34c759')),
           activeCategoryName: activeCategory?.name || 'Uncategorized',
-          fromAccount: accounts.find(a => a.id === animatingTx.account_id)?.name || 'Unknown',
-          toAccount: accounts.find(a => a.id === animatingTx.to_account_id)?.name || 'Unknown'
+          fromAccount: fromAccObj?.name || 'Unknown',
+          fromAccountType: fromAccObj?.type || 'CASH',
+          toAccount: toAccObj?.name || 'Unknown',
+          toAccountType: toAccObj?.type || 'CASH',
+          typeBadgeText: animatingTx.type === 'EXPENSE' ? 'EXPENSE' : animatingTx.type === 'INCOME' ? 'INCOME' : 'TRANSFER',
+          typeBadgeBg: animatingTx.type === 'EXPENSE' ? '#ffebee' : animatingTx.type === 'INCOME' ? '#e8f5e9' : '#ede7f6',
+          typeBadgeColor: animatingTx.type === 'EXPENSE' ? '#ff3b30' : animatingTx.type === 'INCOME' ? '#34c759' : '#6200ee',
       };
   }, [animatingTx, categories, accounts]);
 
@@ -732,8 +778,7 @@ export default function DashboardScreen({ navigation }: any) {
                       const isNextDifferentDay = nextKey !== null && nextKey !== txKey;
 
                       const balInfo = txBalanceMap[t.id];
-                      const acc = accounts.find(a => a.id === t.account_id);
-                      const descText = acc ? `${acc.name} • ${catName}` : catName;
+                      const descText = catName;
 
                       return (
                         <View key={t.id}>
@@ -1013,11 +1058,16 @@ export default function DashboardScreen({ navigation }: any) {
       <Modal visible={isTxDialogVisible} animationType="fade" transparent={true} onRequestClose={() => setIsTxDialogVisible(false)}>
         <Pressable style={styles.modalBackdrop} onPress={() => setIsTxDialogVisible(false)} />
         <View style={styles.centerModalContainer}>
-            <View style={{ backgroundColor: modalData?.headerBgColor, padding: 24, alignItems: 'center', borderTopLeftRadius: 20, borderTopRightRadius: 20, marginHorizontal: -20, marginTop: -20, marginBottom: 16 }}>
-                <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center', marginBottom: 12, borderWidth: 1, borderColor: '#eee' }}>
-                    <MaterialCommunityIcons name={modalData?.iconName as any} size={24} color={modalData?.primaryColor} />
+            <View style={{ backgroundColor: modalData?.headerBgColor, padding: 20, alignItems: 'center', borderTopLeftRadius: 20, borderTopRightRadius: 20, marginHorizontal: -20, marginTop: -20, marginBottom: 12 }}>
+                <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center', marginBottom: 8, borderWidth: 1, borderColor: '#eee' }}>
+                    <MaterialCommunityIcons name={modalData?.iconName as any} size={22} color={modalData?.primaryColor} />
                 </View>
-                <Text variant="titleSmall" style={{ color: '#555', marginBottom: 4, textAlign: 'center' }}>
+                <View style={{ backgroundColor: modalData?.typeBadgeBg, paddingHorizontal: 10, paddingVertical: 2, borderRadius: 10, marginBottom: 6 }}>
+                    <Text style={{ fontSize: 10, fontWeight: 'bold', color: modalData?.typeBadgeColor, letterSpacing: 0.5 }}>
+                        {modalData?.typeBadgeText}
+                    </Text>
+                </View>
+                <Text variant="titleSmall" style={{ color: '#333', fontWeight: 'bold', marginBottom: 2, textAlign: 'center' }}>
                     {animatingTx?.title}
                 </Text>
                 <Text variant="headlineMedium" style={{ color: modalData?.primaryColor, fontWeight: '900' }}>
@@ -1025,11 +1075,19 @@ export default function DashboardScreen({ navigation }: any) {
                 </Text>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 300 }}>
-                <View style={{ gap: 12 }}>
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 380 }}>
+                <View style={{ gap: 10 }}>
                     <View style={styles.txDetailRow}>
                         <Text variant="labelSmall" style={styles.txDetailLabel}>Date & Time</Text>
-                        <Text variant="bodySmall" style={styles.txDetailValue}>{animatingTx ? formatDate(animatingTx.date) : ''}</Text>
+                        <Text variant="bodySmall" style={styles.txDetailValue}>{animatingTx ? formatDateTime(animatingTx.date) : ''}</Text>
+                    </View>
+                    <Divider />
+
+                    <View style={styles.txDetailRow}>
+                        <Text variant="labelSmall" style={styles.txDetailLabel}>Transaction ID</Text>
+                        <Text variant="bodySmall" style={[styles.txDetailValue, { fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace', color: '#888' }]}>
+                            #{animatingTx?.id}
+                        </Text>
                     </View>
                     <Divider />
                     
@@ -1049,7 +1107,7 @@ export default function DashboardScreen({ navigation }: any) {
 
                     <View style={styles.txDetailRow}>
                         <Text variant="labelSmall" style={styles.txDetailLabel}>
-                            {animatingTx?.type === 'TRANSFER' ? 'From' : 'Account'}
+                            {animatingTx?.type === 'TRANSFER' ? 'From Account' : 'Account'}
                         </Text>
                         <Text variant="bodySmall" style={styles.txDetailValue}>{modalData?.fromAccount}</Text>
                     </View>
@@ -1058,27 +1116,90 @@ export default function DashboardScreen({ navigation }: any) {
                         <>
                             <Divider />
                             <View style={styles.txDetailRow}>
-                                <Text variant="labelSmall" style={styles.txDetailLabel}>To</Text>
+                                <Text variant="labelSmall" style={styles.txDetailLabel}>To Account</Text>
                                 <Text variant="bodySmall" style={styles.txDetailValue}>{modalData?.toAccount}</Text>
                             </View>
                         </>
                     )}
 
+                    {/* BALANCE IMPACT SECTION (Before & After) */}
                     {animatingTx && txBalanceMap[animatingTx.id] && (
-                        <>
-                            <Divider />
-                            <View style={styles.txDetailRow}>
-                                <Text variant="labelSmall" style={styles.txDetailLabel}>Balance After</Text>
-                                <View style={{ alignItems: 'flex-end' }}>
-                                    <Text variant="bodySmall" style={[styles.txDetailValue, { fontWeight: '700' }]}>
-                                        {txBalanceMap[animatingTx.id].accountName}: ₹{txBalanceMap[animatingTx.id].accountBalance.toFixed(0)}
-                                    </Text>
-                                    <Text style={{ fontSize: 10, color: '#888', marginTop: 2 }}>
-                                        Total (Bank+Cash): ₹{txBalanceMap[animatingTx.id].totalBalance.toFixed(0)}
-                                    </Text>
+                        <View style={{ marginTop: 6, backgroundColor: '#f9f9fb', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#eee' }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+                                <MaterialCommunityIcons name="scale-balance" size={14} color="#6200ee" style={{ marginRight: 6 }} />
+                                <Text style={{ fontSize: 11, fontWeight: 'bold', color: '#6200ee', letterSpacing: 0.5, textTransform: 'uppercase' }}>
+                                    Balance Before & After
+                                </Text>
+                            </View>
+
+                            {/* Affected Account Balance */}
+                            <View style={{ marginBottom: animatingTx.type === 'TRANSFER' ? 8 : 4 }}>
+                                <Text style={{ fontSize: 11, color: '#666', fontWeight: '600', marginBottom: 4 }}>
+                                    {modalData?.fromAccount}
+                                </Text>
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <View>
+                                        <Text style={{ fontSize: 10, color: '#999' }}>Before</Text>
+                                        <Text style={{ fontSize: 13, fontWeight: '700', color: '#444' }}>
+                                            ₹{txBalanceMap[animatingTx.id].accountBalanceBefore.toFixed(0)}
+                                        </Text>
+                                    </View>
+                                    <View style={{ alignItems: 'center', paddingHorizontal: 6 }}>
+                                        <MaterialCommunityIcons 
+                                            name="arrow-right-thin" 
+                                            size={20} 
+                                            color={animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER' ? '#ff3b30' : '#34c759'} 
+                                        />
+                                        <Text style={{ fontSize: 9, fontWeight: 'bold', color: animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER' ? '#ff3b30' : '#34c759' }}>
+                                            {animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER' ? '-' : '+'}₹{animatingTx.amount.toFixed(0)}
+                                        </Text>
+                                    </View>
+                                    <View style={{ alignItems: 'flex-end' }}>
+                                        <Text style={{ fontSize: 10, color: '#999' }}>After</Text>
+                                        <Text style={{ fontSize: 13, fontWeight: '700', color: '#111' }}>
+                                            ₹{txBalanceMap[animatingTx.id].accountBalance.toFixed(0)}
+                                        </Text>
+                                    </View>
                                 </View>
                             </View>
-                        </>
+
+                            {/* To Account Balance if Transfer */}
+                            {animatingTx.type === 'TRANSFER' && txBalanceMap[animatingTx.id].toAccountBalance !== undefined && (
+                                <View style={{ marginTop: 6, paddingTop: 6, borderTopWidth: 1, borderTopColor: '#e8e8e8' }}>
+                                    <Text style={{ fontSize: 11, color: '#666', fontWeight: '600', marginBottom: 4 }}>
+                                        {modalData?.toAccount}
+                                    </Text>
+                                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <View>
+                                            <Text style={{ fontSize: 10, color: '#999' }}>Before</Text>
+                                            <Text style={{ fontSize: 13, fontWeight: '700', color: '#444' }}>
+                                                ₹{(txBalanceMap[animatingTx.id].toAccountBalanceBefore ?? 0).toFixed(0)}
+                                            </Text>
+                                        </View>
+                                        <View style={{ alignItems: 'center', paddingHorizontal: 6 }}>
+                                            <MaterialCommunityIcons name="arrow-right-thin" size={20} color="#34c759" />
+                                            <Text style={{ fontSize: 9, fontWeight: 'bold', color: '#34c759' }}>
+                                                +₹{animatingTx.amount.toFixed(0)}
+                                            </Text>
+                                        </View>
+                                        <View style={{ alignItems: 'flex-end' }}>
+                                            <Text style={{ fontSize: 10, color: '#999' }}>After</Text>
+                                            <Text style={{ fontSize: 13, fontWeight: '700', color: '#111' }}>
+                                                ₹{(txBalanceMap[animatingTx.id].toAccountBalance ?? 0).toFixed(0)}
+                                            </Text>
+                                        </View>
+                                    </View>
+                                </View>
+                            )}
+
+                            {/* Total Liquid Balance */}
+                            <View style={{ marginTop: 8, paddingTop: 6, borderTopWidth: 1, borderTopColor: '#e8e8e8', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                <Text style={{ fontSize: 10, color: '#888', fontWeight: '500' }}>Total (Bank+Cash)</Text>
+                                <Text style={{ fontSize: 11, color: '#555', fontWeight: '600' }}>
+                                    ₹{txBalanceMap[animatingTx.id].totalBalanceBefore.toFixed(0)} → ₹{txBalanceMap[animatingTx.id].totalBalance.toFixed(0)}
+                                </Text>
+                            </View>
+                        </View>
                     )}
                     
                     {animatingTx?.notes && animatingTx.notes.trim() !== '' && (
@@ -1086,7 +1207,7 @@ export default function DashboardScreen({ navigation }: any) {
                             <Divider />
                             <View>
                                 <Text variant="labelSmall" style={[styles.txDetailLabel, {marginBottom: 4}]}>Notes</Text>
-                                <Text variant="bodyMedium" style={{ color: '#333', fontStyle: 'italic' }}>{`"${animatingTx.notes}"`}</Text>
+                                <Text variant="bodyMedium" style={{ color: '#333', fontStyle: 'italic', backgroundColor: '#f8f8f8', padding: 8, borderRadius: 8 }}>{`"${animatingTx.notes}"`}</Text>
                             </View>
                         </>
                     )}

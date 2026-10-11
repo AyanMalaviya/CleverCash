@@ -24,7 +24,7 @@ interface WidgetConfig {
 }
 
 const DEFAULT_LAYOUT: WidgetConfig[] = [
-    { id: 'WEALTH', title: 'Period Wealth Flow', visible: true },
+    { id: 'WEALTH', title: 'Cash Flow & Balances', visible: true },
     { id: 'SUMMARY', title: 'Summary Stats', visible: true },
     { id: 'CHART', title: 'Category Breakdown', visible: true },
     { id: 'TREND', title: 'Spending Trend', visible: true },
@@ -43,6 +43,8 @@ export default function AnalyticsScreen({ navigation }: any) {
     const [layout, setLayout] = useState<WidgetConfig[]>(DEFAULT_LAYOUT);
     const [isEditingLayout, setIsEditingLayout] = useState(false);
     const [balanceDisplayMode, setBalanceDisplayMode] = useState<BalanceDisplayMode>('ACCOUNT');
+    const [isBankExpanded, setIsBankExpanded] = useState(false);
+    const [isCashExpanded, setIsCashExpanded] = useState(false);
 
     const [timeFilter, setTimeFilter] = useState<TimeFilter>("MONTH");
     const [selectedDate, setSelectedDate] = useState(new Date()); 
@@ -80,6 +82,9 @@ export default function AnalyticsScreen({ navigation }: any) {
                     if (!parsed.find((w: any) => w.id === 'PEAK_DAY')) {
                         parsed.splice(4, 0, { id: 'PEAK_DAY', title: 'Highest Spend Day', visible: true });
                     }
+                    parsed.forEach((w: any) => {
+                        if (w.id === 'WEALTH') w.title = 'Cash Flow & Balances';
+                    });
                     setLayout(parsed);
                 }
             } catch (e) { 
@@ -471,7 +476,13 @@ export default function AnalyticsScreen({ navigation }: any) {
         };
     }, [filteredTransactions, timeFilter, selectedDate, customStart, customEnd, minDate, maxDate]);
 
-    const { openingBalance, closingBalance, growthPercentage } = useMemo(() => {
+    const { 
+        openingBalance, 
+        closingBalance, 
+        growthPercentage,
+        bankSummary,
+        cashSummary,
+    } = useMemo(() => {
         let currentTotalBal = 0;
         accounts.forEach(a => currentTotalBal += a.balance);
 
@@ -493,23 +504,144 @@ export default function AnalyticsScreen({ navigation }: any) {
             endOfPeriod = new Date(customEnd); endOfPeriod.setHours(23,59,59,999);
         }
 
-        let futureImpact = 0; let periodImpact = 0;
+        const futureImpacts: Record<number, number> = {};
+        const accountFlow: Record<number, {
+            account: Account;
+            opening: number;
+            closing: number;
+            cashIn: number;
+            cashOut: number;
+            net: number;
+            isAffected: boolean;
+            txCount: number;
+        }> = {};
+
+        accounts.forEach(a => {
+            futureImpacts[a.id] = 0;
+            accountFlow[a.id] = {
+                account: a,
+                opening: a.balance,
+                closing: a.balance,
+                cashIn: 0,
+                cashOut: 0,
+                net: 0,
+                isAffected: false,
+                txCount: 0,
+            };
+        });
+
+        let totalFutureImpact = 0; 
+        let totalPeriodImpact = 0;
+
         transactions.forEach(t => {
             const tDate = parseTxDate(t.date);
             const rawType = String(t.type || '').trim().toUpperCase();
             const safeAmount = Math.abs(Number(t.amount) || 0);
-            let affectedBalance = 0;
-            if (rawType === 'INCOME' || rawType === 'CREDIT') affectedBalance += safeAmount;
-            if (rawType === 'EXPENSE' || rawType === 'DEBIT') affectedBalance -= safeAmount;
 
-            if (tDate > endOfPeriod) futureImpact += affectedBalance;
-            else if (tDate >= startOfPeriod && tDate <= endOfPeriod) periodImpact += affectedBalance;
+            let affectedTotal = 0;
+            if (rawType === 'INCOME' || rawType === 'CREDIT') affectedTotal += safeAmount;
+            if (rawType === 'EXPENSE' || rawType === 'DEBIT') affectedTotal -= safeAmount;
+
+            if (tDate > endOfPeriod) {
+                totalFutureImpact += affectedTotal;
+
+                if (rawType === 'INCOME' || rawType === 'CREDIT') {
+                    if (futureImpacts[t.account_id] !== undefined) futureImpacts[t.account_id] += safeAmount;
+                } else if (rawType === 'EXPENSE' || rawType === 'DEBIT') {
+                    if (futureImpacts[t.account_id] !== undefined) futureImpacts[t.account_id] -= safeAmount;
+                } else if (rawType === 'TRANSFER') {
+                    if (futureImpacts[t.account_id] !== undefined) futureImpacts[t.account_id] -= safeAmount;
+                    if (t.to_account_id && futureImpacts[t.to_account_id] !== undefined) {
+                        futureImpacts[t.to_account_id] += safeAmount;
+                    }
+                }
+            } else if (tDate >= startOfPeriod && tDate <= endOfPeriod) {
+                totalPeriodImpact += affectedTotal;
+
+                if (rawType === 'INCOME' || rawType === 'CREDIT') {
+                    if (accountFlow[t.account_id]) {
+                        accountFlow[t.account_id].cashIn += safeAmount;
+                        accountFlow[t.account_id].txCount += 1;
+                        accountFlow[t.account_id].isAffected = true;
+                    }
+                } else if (rawType === 'EXPENSE' || rawType === 'DEBIT') {
+                    if (accountFlow[t.account_id]) {
+                        accountFlow[t.account_id].cashOut += safeAmount;
+                        accountFlow[t.account_id].txCount += 1;
+                        accountFlow[t.account_id].isAffected = true;
+                    }
+                } else if (rawType === 'TRANSFER') {
+                    if (accountFlow[t.account_id]) {
+                        accountFlow[t.account_id].cashOut += safeAmount;
+                        accountFlow[t.account_id].txCount += 1;
+                        accountFlow[t.account_id].isAffected = true;
+                    }
+                    if (t.to_account_id && accountFlow[t.to_account_id]) {
+                        accountFlow[t.to_account_id].cashIn += safeAmount;
+                        accountFlow[t.to_account_id].txCount += 1;
+                        accountFlow[t.to_account_id].isAffected = true;
+                    }
+                }
+            }
         });
 
-        const closingBal = currentTotalBal - futureImpact;
-        const openingBal = closingBal - periodImpact; 
+        accounts.forEach(a => {
+            const item = accountFlow[a.id];
+            const futureImp = futureImpacts[a.id] || 0;
+            item.closing = a.balance - futureImp;
+            item.net = item.cashIn - item.cashOut;
+            item.opening = item.closing - item.net;
+        });
+
+        const closingBal = currentTotalBal - totalFutureImpact;
+        const openingBal = closingBal - totalPeriodImpact; 
         const growth = openingBal !== 0 ? ((closingBal - openingBal) / Math.abs(openingBal)) * 100 : 0;
-        return { openingBalance: openingBal, closingBalance: closingBal, growthPercentage: growth };
+
+        const bankAccountsList = accounts
+            .filter(a => a.type === 'BANK')
+            .map(a => accountFlow[a.id])
+            .filter(Boolean);
+
+        const cashAccountsList = accounts
+            .filter(a => a.type === 'CASH')
+            .map(a => accountFlow[a.id])
+            .filter(Boolean);
+
+        const bankOpening = bankAccountsList.reduce((sum, item) => sum + item.opening, 0);
+        const bankClosing = bankAccountsList.reduce((sum, item) => sum + item.closing, 0);
+        const bankCashIn = bankAccountsList.reduce((sum, item) => sum + item.cashIn, 0);
+        const bankCashOut = bankAccountsList.reduce((sum, item) => sum + item.cashOut, 0);
+        const bankAffectedCount = bankAccountsList.filter(item => item.isAffected).length;
+
+        const cashOpening = cashAccountsList.reduce((sum, item) => sum + item.opening, 0);
+        const cashClosing = cashAccountsList.reduce((sum, item) => sum + item.closing, 0);
+        const cashIn = cashAccountsList.reduce((sum, item) => sum + item.cashIn, 0);
+        const cashOut = cashAccountsList.reduce((sum, item) => sum + item.cashOut, 0);
+        const cashAffectedCount = cashAccountsList.filter(item => item.isAffected).length;
+
+        return { 
+            openingBalance: openingBal, 
+            closingBalance: closingBal, 
+            growthPercentage: growth,
+            bankSummary: {
+                opening: bankOpening,
+                closing: bankClosing,
+                cashIn: bankCashIn,
+                cashOut: bankCashOut,
+                net: bankClosing - bankOpening,
+                accounts: bankAccountsList,
+                affectedCount: bankAffectedCount
+            },
+            cashSummary: {
+                opening: cashOpening,
+                closing: cashClosing,
+                cashIn: cashIn,
+                cashOut: cashOut,
+                net: cashClosing - cashOpening,
+                accounts: cashAccountsList,
+                affectedCount: cashAffectedCount
+            }
+        };
     }, [accounts, transactions, timeFilter, selectedDate, customStart, customEnd, minDate, maxDate]);
 
     const VIBRANT_PALETTE = [
@@ -656,7 +788,7 @@ export default function AnalyticsScreen({ navigation }: any) {
         return (
             <Card style={styles.wealthCard} key="WEALTH">
                 <View style={styles.wealthHeader}>
-                    <Text variant="labelSmall" style={styles.wealthTitle}>PERIOD WEALTH FLOW</Text>
+                    <Text variant="labelSmall" style={styles.wealthTitle}>CASH FLOW & BALANCES</Text>
                     <View style={[styles.growthPill, { backgroundColor: growthPercentage >= 0 ? '#e8f5e9' : '#ffebee' }]}>
                         <MaterialCommunityIcons name={growthPercentage >= 0 ? "trending-up" : "trending-down"} size={14} color={growthPercentage >= 0 ? "#34c759" : "#ff3b30"} />
                         <Text style={[styles.growthText, { color: growthPercentage >= 0 ? "#34c759" : "#ff3b30" }]}>
@@ -664,9 +796,44 @@ export default function AnalyticsScreen({ navigation }: any) {
                         </Text>
                     </View>
                 </View>
+
+                {/* --- 1. TOTAL CASH IN, TOTAL CASH OUT, NET BALANCE ROW --- */}
+                <View style={styles.cashFlowTopRow}>
+                    <View style={[styles.cashFlowPill, { backgroundColor: '#e8f5e9' }]}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <MaterialCommunityIcons name="arrow-bottom-left" size={14} color="#34c759" style={{ marginRight: 2 }} />
+                            <Text style={styles.cashFlowPillLabel}>CASH IN</Text>
+                        </View>
+                        <Text style={[styles.cashFlowPillValue, { color: '#2e7d32' }]} numberOfLines={1} adjustsFontSizeToFit>
+                            +₹{incomeTotal.toFixed(0)}
+                        </Text>
+                    </View>
+
+                    <View style={[styles.cashFlowPill, { backgroundColor: '#ffebee' }]}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <MaterialCommunityIcons name="arrow-top-right" size={14} color="#ff3b30" style={{ marginRight: 2 }} />
+                            <Text style={styles.cashFlowPillLabel}>CASH OUT</Text>
+                        </View>
+                        <Text style={[styles.cashFlowPillValue, { color: '#c62828' }]} numberOfLines={1} adjustsFontSizeToFit>
+                            -₹{expenseTotal.toFixed(0)}
+                        </Text>
+                    </View>
+
+                    <View style={[styles.cashFlowPill, { backgroundColor: netFlow >= 0 ? '#f0f4ff' : '#fff3e0' }]}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <MaterialCommunityIcons name="scale-balance" size={14} color={netFlow >= 0 ? '#6200ee' : '#e65100'} style={{ marginRight: 2 }} />
+                            <Text style={styles.cashFlowPillLabel}>BALANCE</Text>
+                        </View>
+                        <Text style={[styles.cashFlowPillValue, { color: netFlow >= 0 ? '#6200ee' : '#e65100' }]} numberOfLines={1} adjustsFontSizeToFit>
+                            {netFlow >= 0 ? '+' : '-'}₹{Math.abs(netFlow).toFixed(0)}
+                        </Text>
+                    </View>
+                </View>
+
+                {/* --- 2. TOTAL OPENING AND CLOSING BALANCES --- */}
                 <View style={styles.wealthRow}>
                     <View style={styles.wealthCol}>
-                        <Text variant="bodySmall" style={styles.wealthLabel}>Opening</Text>
+                        <Text variant="bodySmall" style={styles.wealthLabel}>Total Opening</Text>
                         <Text variant="titleMedium" style={styles.wealthValue}>₹{openingBalance.toFixed(0)}</Text>
                     </View>
                     <View style={styles.wealthArrowCol}>
@@ -676,9 +843,161 @@ export default function AnalyticsScreen({ navigation }: any) {
                         </Text>
                     </View>
                     <View style={styles.wealthColRight}>
-                        <Text variant="bodySmall" style={styles.wealthLabel}>Closing</Text>
+                        <Text variant="bodySmall" style={styles.wealthLabel}>Total Closing</Text>
                         <Text variant="titleMedium" style={styles.wealthValue}>₹{closingBalance.toFixed(0)}</Text>
                     </View>
+                </View>
+
+                <Divider style={{ marginVertical: 14, backgroundColor: '#f0f0f0' }} />
+
+                {/* --- 3. BANK BALANCE DROPDOWN --- */}
+                <View style={styles.accountTypeContainer}>
+                    <TouchableOpacity 
+                        activeOpacity={0.7} 
+                        style={styles.accountTypeHeader}
+                        onPress={() => setIsBankExpanded(prev => !prev)}
+                    >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                            <View style={[styles.typeIconCircle, { backgroundColor: '#ede7f6' }]}>
+                                <MaterialCommunityIcons name="bank" size={18} color="#6200ee" />
+                            </View>
+                            <View style={{ marginLeft: 10, flex: 1 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                    <Text style={styles.accountTypeName}>Bank Balance</Text>
+                                    {bankSummary.affectedCount > 0 && (
+                                        <View style={styles.affectedTag}>
+                                            <Text style={styles.affectedTagText}>
+                                                {bankSummary.affectedCount} active
+                                            </Text>
+                                        </View>
+                                    )}
+                                </View>
+                                <Text style={styles.accountTypeSubtext}>
+                                    Open: ₹{bankSummary.opening.toFixed(0)} → Close: ₹{bankSummary.closing.toFixed(0)}
+                                </Text>
+                            </View>
+                        </View>
+                        <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
+                            <Text style={[styles.accountTypeNet, { color: bankSummary.net >= 0 ? '#34c759' : '#ff3b30' }]}>
+                                {bankSummary.net >= 0 ? '+' : ''}₹{bankSummary.net.toFixed(0)}
+                            </Text>
+                            <MaterialCommunityIcons 
+                                name={isBankExpanded ? "chevron-up" : "chevron-down"} 
+                                size={18} 
+                                color="#888" 
+                            />
+                        </View>
+                    </TouchableOpacity>
+
+                    {/* EXPANDED BANK ACCOUNTS LIST */}
+                    {isBankExpanded && (
+                        <View style={styles.dropdownContent}>
+                            {bankSummary.accounts.length === 0 ? (
+                                <Text style={styles.noAccountsText}>No bank accounts found</Text>
+                            ) : (
+                                bankSummary.accounts.map((item, idx) => (
+                                    <View key={item.account.id} style={[styles.dropdownItem, idx > 0 && styles.dropdownItemBorder]}>
+                                        <View style={{ flex: 1 }}>
+                                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                                <Text style={styles.accountDetailName}>{item.account.name}</Text>
+                                                {item.isAffected && (
+                                                    <View style={styles.activePill}>
+                                                        <Text style={styles.activePillText}>{item.txCount} tx</Text>
+                                                    </View>
+                                                )}
+                                            </View>
+                                            <Text style={styles.accountDetailBalances}>
+                                                Opening: ₹{item.opening.toFixed(0)}  →  Closing: ₹{item.closing.toFixed(0)}
+                                            </Text>
+                                        </View>
+                                        <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
+                                            <Text style={[styles.accountDetailNet, { color: item.net >= 0 ? '#34c759' : '#ff3b30' }]}>
+                                                {item.net >= 0 ? '+' : ''}₹{item.net.toFixed(0)}
+                                            </Text>
+                                            <Text style={styles.accountDetailFlow}>
+                                                +{item.cashIn.toFixed(0)} / -{item.cashOut.toFixed(0)}
+                                            </Text>
+                                        </View>
+                                    </View>
+                                ))
+                            )}
+                        </View>
+                    )}
+                </View>
+
+                {/* --- 4. CASH BALANCE DROPDOWN --- */}
+                <View style={[styles.accountTypeContainer, { marginTop: 10 }]}>
+                    <TouchableOpacity 
+                        activeOpacity={0.7} 
+                        style={styles.accountTypeHeader}
+                        onPress={() => setIsCashExpanded(prev => !prev)}
+                    >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                            <View style={[styles.typeIconCircle, { backgroundColor: '#e8f5e9' }]}>
+                                <MaterialCommunityIcons name="cash-multiple" size={18} color="#34c759" />
+                            </View>
+                            <View style={{ marginLeft: 10, flex: 1 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                    <Text style={styles.accountTypeName}>Cash Balance</Text>
+                                    {cashSummary.affectedCount > 0 && (
+                                        <View style={[styles.affectedTag, { backgroundColor: '#e8f5e9' }]}>
+                                            <Text style={[styles.affectedTagText, { color: '#34c759' }]}>
+                                                {cashSummary.affectedCount} active
+                                            </Text>
+                                        </View>
+                                    )}
+                                </View>
+                                <Text style={styles.accountTypeSubtext}>
+                                    Open: ₹{cashSummary.opening.toFixed(0)} → Close: ₹{cashSummary.closing.toFixed(0)}
+                                </Text>
+                            </View>
+                        </View>
+                        <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
+                            <Text style={[styles.accountTypeNet, { color: cashSummary.net >= 0 ? '#34c759' : '#ff3b30' }]}>
+                                {cashSummary.net >= 0 ? '+' : ''}₹{cashSummary.net.toFixed(0)}
+                            </Text>
+                            <MaterialCommunityIcons 
+                                name={isCashExpanded ? "chevron-up" : "chevron-down"} 
+                                size={18} 
+                                color="#888" 
+                            />
+                        </View>
+                    </TouchableOpacity>
+
+                    {/* EXPANDED CASH ACCOUNTS LIST */}
+                    {isCashExpanded && (
+                        <View style={styles.dropdownContent}>
+                            {cashSummary.accounts.length === 0 ? (
+                                <Text style={styles.noAccountsText}>No cash accounts found</Text>
+                            ) : (
+                                cashSummary.accounts.map((item, idx) => (
+                                    <View key={item.account.id} style={[styles.dropdownItem, idx > 0 && styles.dropdownItemBorder]}>
+                                        <View style={{ flex: 1 }}>
+                                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                                <Text style={styles.accountDetailName}>{item.account.name}</Text>
+                                                {item.isAffected && (
+                                                    <View style={[styles.activePill, { backgroundColor: '#e8f5e9' }]}>
+                                                        <Text style={[styles.activePillText, { color: '#34c759' }]}>{item.txCount} tx</Text>
+                                                    </View>
+                                                )}
+                                            </View>
+                                            <Text style={styles.accountDetailBalances}>
+                                                Opening: ₹{item.opening.toFixed(0)}  →  Closing: ₹{item.closing.toFixed(0)}
+                                            </Text>
+                                        </View>
+                                        <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
+                                            <Text style={[styles.accountDetailNet, { color: item.net >= 0 ? '#34c759' : '#ff3b30' }]}>
+                                                {item.net >= 0 ? '+' : ''}₹{item.net.toFixed(0)}
+                                            </Text>
+                                            <Text style={styles.accountDetailFlow}>
+                                                +{item.cashIn.toFixed(0)} / -{item.cashOut.toFixed(0)}
+                                            </Text>
+                                        </View>
+                                    </View>
+                                ))
+                            )}
+                        </View>
+                    )}
                 </View>
             </Card>
         );
@@ -1140,6 +1459,31 @@ const styles = StyleSheet.create({
     wealthColRight: { flex: 1, alignItems: 'flex-end' },
     wealthLabel: { color: '#888', marginBottom: 2 },
     wealthValue: { fontWeight: '900', color: '#111', fontSize: 18 },
+
+    cashFlowTopRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
+    cashFlowPill: { flex: 1, paddingVertical: 8, paddingHorizontal: 8, borderRadius: 12, alignItems: 'center' },
+    cashFlowPillLabel: { fontSize: 9, fontWeight: 'bold', color: '#666', letterSpacing: 0.5 },
+    cashFlowPillValue: { fontSize: 13, fontWeight: '900', marginTop: 2 },
+
+    accountTypeContainer: { backgroundColor: '#f9f9fb', borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: '#eee' },
+    accountTypeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 12 },
+    typeIconCircle: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+    accountTypeName: { fontSize: 13, fontWeight: '700', color: '#333' },
+    accountTypeSubtext: { fontSize: 10, color: '#888', marginTop: 2 },
+    accountTypeNet: { fontSize: 13, fontWeight: '800' },
+    affectedTag: { backgroundColor: '#ede7f6', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, marginLeft: 6 },
+    affectedTagText: { fontSize: 9, fontWeight: 'bold', color: '#6200ee' },
+
+    dropdownContent: { borderTopWidth: 1, borderTopColor: '#eee', backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 4 },
+    dropdownItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8 },
+    dropdownItemBorder: { borderTopWidth: 1, borderTopColor: '#f0f0f0' },
+    accountDetailName: { fontSize: 12, fontWeight: '600', color: '#333' },
+    accountDetailBalances: { fontSize: 10, color: '#888', marginTop: 2 },
+    accountDetailNet: { fontSize: 12, fontWeight: '700' },
+    accountDetailFlow: { fontSize: 9, color: '#999', marginTop: 1 },
+    activePill: { backgroundColor: '#ede7f6', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 6, marginLeft: 6 },
+    activePillText: { fontSize: 8, fontWeight: 'bold', color: '#6200ee' },
+    noAccountsText: { fontSize: 11, color: '#999', fontStyle: 'italic', paddingVertical: 8, textAlign: 'center' },
 
     summaryGrid: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginBottom: 16 },
     gridCard: { flex: 1, borderRadius: 20, elevation: 1 },

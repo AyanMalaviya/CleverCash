@@ -1,12 +1,11 @@
 // src/screens/AddTransferScreen.tsx
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { View, StyleSheet, Alert, Keyboard, TouchableOpacity } from 'react-native';
-import { TextInput, Button, Text, Chip, HelperText, Card, Switch } from 'react-native-paper';
+import { TextInput, Button, Text, Chip, HelperText, Card, Switch, ActivityIndicator } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
 import { getAccounts, addTransfer, updateTransfer } from '../database/services';
 import { Account } from '../types/database';
-import { posthog } from '../config/posthog';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 
@@ -25,6 +24,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
     const [isToIouMode, setIsToIouMode] = useState(false);
 
     const [accounts, setAccounts] = useState<Account[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
     const [showDatePicker, setShowDatePicker] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
 
@@ -45,24 +45,28 @@ export default function AddTransferScreen({ route, navigation }: any) {
         useCallback(() => {
             let isActive = true;
             const loadData = async () => {
-                const fetchedAccounts = await getAccounts();
-                if (isActive && isMounted.current) {
-                    setAccounts(fetchedAccounts);
-                    
-                    if (editingTransfer) {
-                        const fromAcc = fetchedAccounts.find(a => a.id === editingTransfer.account_id);
-                        const toAcc = fetchedAccounts.find(a => a.id === editingTransfer.to_account_id);
-                        if (fromAcc?.type === 'IOU') setIsFromIouMode(true);
-                        if (toAcc?.type === 'IOU') setIsToIouMode(true);
-                    } else if (fetchedAccounts.length >= 2) {
-                        const standardAccounts = fetchedAccounts.filter(a => a.type !== 'IOU');
-                        if (standardAccounts.length >= 2) {
-                            if (!fromAccountId) setFromAccountId(standardAccounts[0].id);
-                            if (!toAccountId) setToAccountId(standardAccounts[1].id);
-                        } else if (fetchedAccounts.length > 0) {
-                            if (!fromAccountId) setFromAccountId(fetchedAccounts[0].id);
+                try {
+                    const fetchedAccounts = await getAccounts();
+                    if (isActive && isMounted.current) {
+                        setAccounts(fetchedAccounts);
+                        
+                        if (editingTransfer) {
+                            const fromAcc = fetchedAccounts.find(a => a.id === editingTransfer.account_id);
+                            const toAcc = fetchedAccounts.find(a => a.id === editingTransfer.to_account_id);
+                            if (fromAcc?.type === 'IOU') setIsFromIouMode(true);
+                            if (toAcc?.type === 'IOU') setIsToIouMode(true);
+                        } else if (fetchedAccounts.length >= 2) {
+                            const standardAccounts = fetchedAccounts.filter(a => a.type !== 'IOU');
+                            if (standardAccounts.length >= 2) {
+                                if (!fromAccountId) setFromAccountId(standardAccounts[0].id);
+                                if (!toAccountId) setToAccountId(standardAccounts[1].id);
+                            } else if (fetchedAccounts.length > 0) {
+                                if (!fromAccountId) setFromAccountId(fetchedAccounts[0].id);
+                            }
                         }
                     }
+                } finally {
+                    if (isActive && isMounted.current) setIsLoading(false);
                 }
             };
             loadData();
@@ -132,12 +136,6 @@ export default function AddTransferScreen({ route, navigation }: any) {
                 await addTransfer(numericAmount, fromAccountId!, toAccountId!, title.trim(), finalNotes);
             }
             
-            posthog?.capture('funds_transfer_saved', {
-                action: editingTransfer ? 'updated' : 'created',
-                has_notes: Boolean(finalNotes),
-                involves_iou: isFromIouMode || isToIouMode
-            });
-            
             if (!isMounted.current) return;
             
             const navDelay = setTimeout(() => { 
@@ -161,6 +159,14 @@ export default function AddTransferScreen({ route, navigation }: any) {
         }, 50);
         timeoutRefs.current.push(navDelay);
     };
+
+    if (isLoading) {
+        return (
+            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+                <ActivityIndicator size="large" color="#6200ee" />
+            </View>
+        );
+    }
 
     if (accounts.length < 2) {
         return (

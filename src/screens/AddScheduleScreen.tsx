@@ -1,7 +1,7 @@
 // src/screens/AddScheduleScreen.tsx
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { View, StyleSheet, Alert, ScrollView, Keyboard, Linking } from 'react-native';
-import { TextInput as PaperInput, Button, SegmentedButtons, Text, Chip } from 'react-native-paper';
+import { TextInput as PaperInput, Button, SegmentedButtons, Text, Chip, ActivityIndicator } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
 import * as Notifications from 'expo-notifications';
@@ -10,7 +10,7 @@ import { schedulePaymentNotification } from '../services/NotificationService';
 
 import { addScheduledPayment, updateScheduledPayment, getAccounts, getCategories } from '../database/services';
 import { Account, Category } from '../types/database';
-import { posthog } from '../config/posthog';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 
 type FrequencyType = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'ONCE';
 
@@ -23,6 +23,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
     const [frequency, setFrequency] = useState<FrequencyType>(editingItem ? editingItem.frequency : 'MONTHLY');
     
     const [accounts, setAccounts] = useState<Account[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
     const [selectedAccountId, setSelectedAccountId] = useState<number | null>(editingItem ? editingItem.account_id : null);
     
     const [categories, setCategories] = useState<Category[]>([]);
@@ -50,13 +51,17 @@ export default function AddScheduleScreen({ route, navigation }: any) {
         useCallback(() => {
             let isActive = true;
             const loadFormData = async () => {
-                const fetchedAccounts = await getAccounts();
-                const fetchedCategories = await getCategories();
-                
-                if (isActive) {
-                    setAccounts(fetchedAccounts);
-                    setCategories(fetchedCategories);
-                    if (fetchedAccounts.length > 0 && !selectedAccountId) setSelectedAccountId(fetchedAccounts[0].id);
+                try {
+                    const fetchedAccounts = await getAccounts();
+                    const fetchedCategories = await getCategories();
+                    
+                    if (isActive) {
+                        setAccounts(fetchedAccounts);
+                        setCategories(fetchedCategories);
+                        if (fetchedAccounts.length > 0 && !selectedAccountId) setSelectedAccountId(fetchedAccounts[0].id);
+                    }
+                } finally {
+                    if (isActive) setIsLoading(false);
                 }
             };
             loadFormData();
@@ -88,13 +93,6 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                     numericAmount, type, selectedAccountId, title.trim(), frequency, startDate.toISOString(), selectedCategoryId
                 );
             }
-            
-            posthog?.capture('scheduled_payment_saved', {
-                action: editingItem ? 'updated' : 'created',
-                payment_type: type,
-                frequency,
-                has_category: Boolean(selectedCategoryId),
-            });
             
             if (!isMounted.current) return;
 
@@ -145,8 +143,21 @@ export default function AddScheduleScreen({ route, navigation }: any) {
     const formattedDate = startDate.toLocaleDateString();
     const formattedTime = startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
+    if (isLoading) {
+        return (
+            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+                <ActivityIndicator size="large" color="#6200ee" />
+            </View>
+        );
+    }
+
     return (
-        <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
+        <KeyboardAwareScrollView 
+            style={styles.container} 
+            keyboardShouldPersistTaps="handled"
+            enableOnAndroid={true}
+            extraScrollHeight={20}
+        >
             <SegmentedButtons
                 value={type}
                 onValueChange={(val) => {
@@ -304,7 +315,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                 {isSaving ? 'Processing...' : editingItem ? 'Update Schedule' : 'Save Schedule'}
             </Button>
             <View style={styles.bottomPadding} />
-        </ScrollView>
+        </KeyboardAwareScrollView>
     );
 }
 

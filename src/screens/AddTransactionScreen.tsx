@@ -2,7 +2,7 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { View, StyleSheet, Alert, Keyboard, Image, TouchableOpacity, Modal } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { TextInput, Button, SegmentedButtons, Text, Chip, HelperText, IconButton, Card, Divider, Switch } from 'react-native-paper';
+import { TextInput, Button, SegmentedButtons, Text, Chip, HelperText, IconButton, Card, Divider, Switch, ActivityIndicator } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -10,7 +10,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { addTransaction, updateTransaction, getAccounts, getCategories } from '../database/services';
 import { guessCategoryWithAI } from '../services/aiService';
 import { Account, TransactionType, Category } from '../types/database';
-import { posthog } from '../config/posthog';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 
@@ -189,15 +188,6 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                     );
                 }
                 
-                posthog?.capture('ledger_transaction_saved', {
-                    action: editingTx ? 'updated' : 'created',
-                    transaction_type: type,
-                    is_iou: isIouMode,
-                    category_assignment: finalCategoryId && !selectedCategoryId ? 'ai' : (finalCategoryId ? 'manual' : 'none'),
-                    has_receipt: Boolean(imageUri),
-                    has_notes: Boolean(finalNotes)
-                });
-                
                 if (isMounted.current) navigation.goBack();
                 
             } catch (error: any) {
@@ -256,6 +246,14 @@ export default function AddTransactionScreen({ route, navigation }: any) {
         }, 50);
         timeoutRefs.current.push(navDelay);
     };
+
+    if (isLoadingData) {
+        return (
+            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+                <ActivityIndicator size="large" color="#6200ee" />
+            </View>
+        );
+    }
 
     return (
         <KeyboardAwareScrollView 

@@ -99,9 +99,9 @@ export default function HelpScreen({ navigation }: any) {
                         titleStyle={{ fontWeight: '600' }}
                     >
                         <View style={styles.accordionContent}>
-                            <Text style={styles.helpText}>1. Tap the big floating "+" button on the Dashboard.</Text>
+                            <Text style={styles.helpText}>{'1. Tap the big floating "+" button on the Dashboard.'}</Text>
                             <Text style={styles.helpText}>2. Choose whether it is an Income or Expense at the top.</Text>
-                            <Text style={styles.helpText}>3. Enter the amount and a title (e.g., "Starbucks").</Text>
+                            <Text style={styles.helpText}>{'3. Enter the amount and a title (e.g., "Starbucks").'}</Text>
                             <Text style={styles.helpText}>4. Select an account. Our AI will automatically guess the category for you!</Text>
                         </View>
                     </List.Accordion>
@@ -113,8 +113,8 @@ export default function HelpScreen({ navigation }: any) {
                         titleStyle={{ fontWeight: '600' }}
                     >
                         <View style={styles.accordionContent}>
-                            <Text style={styles.helpText}>1. Go to the "Manage" or "Accounts" tab.</Text>
-                            <Text style={styles.helpText}>2. Tap "Add Account".</Text>
+                            <Text style={styles.helpText}>{'1. Go to the "Manage" or "Accounts" tab.'}</Text>
+                            <Text style={styles.helpText}>{'2. Tap "Add Account".'}</Text>
                             <Text style={styles.helpText}>3. Choose a type (Bank, Cash, Credit, or IOU).</Text>
                             <Text style={styles.helpText}>4. Enter the current starting balance of that account to keep your records accurate.</Text>
                         </View>
@@ -128,9 +128,9 @@ export default function HelpScreen({ navigation }: any) {
                     >
                         <View style={styles.accordionContent}>
                             <Text style={styles.helpText}>Use a Transfer when moving money between your own accounts (like withdrawing ATM cash from your Bank).</Text>
-                            <Text style={styles.helpText}>1. Tap the "Transfer" button on the Dashboard.</Text>
-                            <Text style={styles.helpText}>2. Select the "From" account and the "To" account.</Text>
-                            <Text style={styles.helpText}>3. Enter the amount. This automatically deducts from one and adds to the other without treating it as a true "Expense" in your analytics!</Text>
+                            <Text style={styles.helpText}>{'1. Tap the "Transfer" button on the Dashboard.'}</Text>
+                            <Text style={styles.helpText}>{'2. Select the "From" account and the "To" account.'}</Text>
+                            <Text style={styles.helpText}>{'3. Enter the amount. This automatically deducts from one and adds to the other without treating it as a true "Expense" in your analytics!'}</Text>
                         </View>
                     </List.Accordion>
                     <Divider />
@@ -142,7 +142,7 @@ export default function HelpScreen({ navigation }: any) {
                     >
                         <View style={styles.accordionContent}>
                             <Text style={styles.helpText}>1. Navigate to the Analytics screen.</Text>
-                            <Text style={styles.helpText}>2. Tap the input box under "Analyze the last X days".</Text>
+                            <Text style={styles.helpText}>{'2. Tap the input box under "Analyze the last X days".'}</Text>
                             <Text style={styles.helpText}>3. Type any number (like 7, 30, or 365) to instantly generate charts strictly for that time period.</Text>
                         </View>
                     </List.Accordion>

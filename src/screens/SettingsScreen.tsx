@@ -1,7 +1,7 @@
 // src/screens/SettingsScreen.tsx
 import React, { useState, useEffect, useRef } from 'react';
 import { StyleSheet, Alert, ScrollView, View, TouchableOpacity, Linking } from 'react-native'; // --- ADDED: Linking ---
-import { List, Card, Text, Button, Divider, Dialog, Portal, TextInput as PaperInput, ActivityIndicator, Switch } from 'react-native-paper';
+import { List, Card, Text, Button, Divider, Dialog, Portal, TextInput as PaperInput, ActivityIndicator, Switch, RadioButton } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -48,6 +48,33 @@ export default function SettingsScreen({ navigation }: any) {
             }
         };
         loadSavedCredentials();
+    }, []);
+
+    const [themeMode, setThemeMode] = useState<'LIGHT' | 'DARK' | 'SYSTEM'>('LIGHT');
+    const [showThemeDialog, setShowThemeDialog] = useState(false);
+    const [balanceMode, setBalanceMode] = useState<'ACCOUNT' | 'TOTAL' | 'TYPE_TOTAL'>('ACCOUNT');
+    const [showBalanceModeDialog, setShowBalanceModeDialog] = useState(false);
+
+    useEffect(() => {
+        const loadPreferences = async () => {
+            try {
+                const [savedTheme, savedBalanceMode] = await Promise.all([
+                    AsyncStorage.getItem('@app_theme'),
+                    AsyncStorage.getItem('@transaction_balance_mode')
+                ]);
+                if (isMounted.current) {
+                    if (savedTheme === 'LIGHT' || savedTheme === 'DARK' || savedTheme === 'SYSTEM') {
+                        setThemeMode(savedTheme);
+                    }
+                    if (savedBalanceMode === 'ACCOUNT' || savedBalanceMode === 'TOTAL' || savedBalanceMode === 'TYPE_TOTAL') {
+                        setBalanceMode(savedBalanceMode);
+                    }
+                }
+            } catch (e) {
+                // ignore
+            }
+        };
+        loadPreferences();
     }, []);
 
     useEffect(() => {
@@ -167,6 +194,33 @@ export default function SettingsScreen({ navigation }: any) {
         setNewPinEntry('');
         setConfirmNewPinEntry('');
         showFeedback("Success", "Your App Lock PIN has been updated!", "SUCCESS");
+    };
+
+    const handleThemeChange = async (newTheme: 'LIGHT' | 'DARK' | 'SYSTEM') => {
+        setThemeMode(newTheme);
+        setShowThemeDialog(false);
+        try {
+            await AsyncStorage.setItem('@app_theme', newTheme);
+            if (newTheme === 'DARK') {
+                showFeedback("Theme Selected", "Dark theme preference saved. The full dark theme engine across the entire app will activate in the next update!", "INFO");
+            } else if (newTheme === 'SYSTEM') {
+                showFeedback("Theme Selected", "System theme preference saved.", "INFO");
+            } else {
+                showFeedback("Theme Selected", "Light theme is active.", "SUCCESS");
+            }
+        } catch (e) {
+            // ignore
+        }
+    };
+
+    const handleBalanceModeSettingChange = async (newMode: 'ACCOUNT' | 'TOTAL' | 'TYPE_TOTAL') => {
+        setBalanceMode(newMode);
+        setShowBalanceModeDialog(false);
+        try {
+            await AsyncStorage.setItem('@transaction_balance_mode', newMode);
+        } catch (e) {
+            // ignore
+        }
     };
 
     const connectGoogleDrive = async () => {
@@ -448,48 +502,48 @@ export default function SettingsScreen({ navigation }: any) {
 
             <Card style={styles.card}>
                 <List.Item
-                    title="Manage Accounts"
-                    description="Edit names or adjust starting balances"
+                    title="App Theme"
+                    description={themeMode === 'LIGHT' ? 'Light Theme (Active)' : themeMode === 'DARK' ? 'Dark Theme (Selected)' : 'System Default'}
                     titleStyle={styles.listTitle}
                     left={props => (
                         <View style={props.style}>
-                            <View style={[styles.iconBox, { backgroundColor: '#e8f5e9' }]}>
-                                <MaterialCommunityIcons name="wallet-outline" size={24} color="#4caf50" />
+                            <View style={[styles.iconBox, { backgroundColor: '#f0e6ff' }]}>
+                                <MaterialCommunityIcons name="palette-outline" size={24} color="#6200ee" />
                             </View>
                         </View>
                     )}
-                    right={props => <List.Icon {...props} icon="chevron-right" color="#ccc" />}
-                    onPress={() => navigation.navigate('ManageAccounts')}
+                    right={props => (
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <View style={[styles.themePill, themeMode === 'LIGHT' && { backgroundColor: '#e8f5e9' }]}>
+                                <Text style={[styles.themePillText, themeMode === 'LIGHT' && { color: '#2e7d32' }]}>
+                                    {themeMode === 'LIGHT' ? 'Light' : themeMode === 'DARK' ? 'Dark' : 'System'}
+                                </Text>
+                            </View>
+                            <List.Icon {...props} icon="chevron-right" color="#ccc" />
+                        </View>
+                    )}
+                    onPress={() => setShowThemeDialog(true)}
                 />
                 <Divider style={styles.divider} />
                 <List.Item
-                    title="Manage Categories"
-                    description="Add or edit transaction categories"
+                    title="Transaction Balance Subtext"
+                    description={
+                        balanceMode === 'ACCOUNT' 
+                            ? 'Affected Account (e.g. HDFC: ₹12,500)' 
+                            : balanceMode === 'TOTAL' 
+                            ? 'Liquid Net Worth (e.g. Total: ₹45,200)' 
+                            : 'Type Total (e.g. Bank / Cash)'
+                    }
                     titleStyle={styles.listTitle}
                     left={props => (
                         <View style={props.style}>
-                            <View style={[styles.iconBox, { backgroundColor: '#e3f2fd' }]}>
-                                <MaterialCommunityIcons name="shape-outline" size={24} color="#2196f3" />
+                            <View style={[styles.iconBox, { backgroundColor: '#e8eaf6' }]}>
+                                <MaterialCommunityIcons name="scale-balance" size={24} color="#3f51b5" />
                             </View>
                         </View>
                     )}
                     right={props => <List.Icon {...props} icon="chevron-right" color="#ccc" />}
-                    onPress={() => navigation.navigate('ManageCategories')}
-                />
-                <Divider style={styles.divider} />
-                <List.Item
-                    title="Scheduled Payments"
-                    description="Set up and manage recurring transactions"
-                    titleStyle={styles.listTitle}
-                    left={props => (
-                        <View style={props.style}>
-                            <View style={[styles.iconBox, { backgroundColor: '#fff3e0' }]}>
-                                <MaterialCommunityIcons name="calendar-clock" size={24} color="#ff9800" />
-                            </View>
-                        </View>
-                    )}
-                    right={props => <List.Icon {...props} icon="chevron-right" color="#ccc" />}
-                    onPress={() => navigation.navigate('ManageSchedules')}
+                    onPress={() => setShowBalanceModeDialog(true)}
                 />
             </Card>
 
@@ -757,6 +811,48 @@ export default function SettingsScreen({ navigation }: any) {
                         <Button mode="contained" buttonColor="#333" style={{ borderRadius: 8 }} onPress={executePinChange} disabled={oldPinEntry.length !== 6 || newPinEntry.length !== 6 || newPinEntry !== confirmNewPinEntry}>Update PIN</Button>
                     </Dialog.Actions>
                 </Dialog>
+
+                {/* THEME PREFERENCE DIALOG */}
+                <Dialog visible={showThemeDialog} onDismiss={() => setShowThemeDialog(false)} style={styles.inputDialog}>
+                    <Dialog.Title style={styles.dialogTitleText}>Select App Theme</Dialog.Title>
+                    <Dialog.Content>
+                        <RadioButton.Group onValueChange={(val) => handleThemeChange(val as any)} value={themeMode}>
+                            <TouchableOpacity activeOpacity={0.7} onPress={() => handleThemeChange('LIGHT')} style={styles.radioRow}>
+                                <RadioButton.Item label="Light Theme" value="LIGHT" mode="android" position="leading" labelStyle={styles.radioLabel} style={{ paddingVertical: 4 }} color="#6200ee" />
+                            </TouchableOpacity>
+                            <TouchableOpacity activeOpacity={0.7} onPress={() => handleThemeChange('DARK')} style={styles.radioRow}>
+                                <RadioButton.Item label="Dark Theme (Coming Soon)" value="DARK" mode="android" position="leading" labelStyle={styles.radioLabel} style={{ paddingVertical: 4 }} color="#6200ee" />
+                            </TouchableOpacity>
+                            <TouchableOpacity activeOpacity={0.7} onPress={() => handleThemeChange('SYSTEM')} style={styles.radioRow}>
+                                <RadioButton.Item label="System Default" value="SYSTEM" mode="android" position="leading" labelStyle={styles.radioLabel} style={{ paddingVertical: 4 }} color="#6200ee" />
+                            </TouchableOpacity>
+                        </RadioButton.Group>
+                    </Dialog.Content>
+                    <Dialog.Actions>
+                        <Button onPress={() => setShowThemeDialog(false)} textColor="#888">Cancel</Button>
+                    </Dialog.Actions>
+                </Dialog>
+
+                {/* TRANSACTION BALANCE SUBTEXT DIALOG */}
+                <Dialog visible={showBalanceModeDialog} onDismiss={() => setShowBalanceModeDialog(false)} style={styles.inputDialog}>
+                    <Dialog.Title style={styles.dialogTitleText}>Transaction Balance Subtext</Dialog.Title>
+                    <Dialog.Content>
+                        <RadioButton.Group onValueChange={(val) => handleBalanceModeSettingChange(val as any)} value={balanceMode}>
+                            <TouchableOpacity activeOpacity={0.7} onPress={() => handleBalanceModeSettingChange('ACCOUNT')} style={styles.radioRow}>
+                                <RadioButton.Item label="Affected Account (e.g. HDFC: ₹12,500)" value="ACCOUNT" mode="android" position="leading" labelStyle={styles.radioLabel} style={{ paddingVertical: 4 }} color="#6200ee" />
+                            </TouchableOpacity>
+                            <TouchableOpacity activeOpacity={0.7} onPress={() => handleBalanceModeSettingChange('TOTAL')} style={styles.radioRow}>
+                                <RadioButton.Item label="Liquid Total (e.g. Total: ₹45,200)" value="TOTAL" mode="android" position="leading" labelStyle={styles.radioLabel} style={{ paddingVertical: 4 }} color="#6200ee" />
+                            </TouchableOpacity>
+                            <TouchableOpacity activeOpacity={0.7} onPress={() => handleBalanceModeSettingChange('TYPE_TOTAL')} style={styles.radioRow}>
+                                <RadioButton.Item label="Bank / Cash Total (e.g. Bank: ₹38,000)" value="TYPE_TOTAL" mode="android" position="leading" labelStyle={styles.radioLabel} style={{ paddingVertical: 4 }} color="#6200ee" />
+                            </TouchableOpacity>
+                        </RadioButton.Group>
+                    </Dialog.Content>
+                    <Dialog.Actions>
+                        <Button onPress={() => setShowBalanceModeDialog(false)} textColor="#888">Cancel</Button>
+                    </Dialog.Actions>
+                </Dialog>
             </Portal>
         </ScrollView>
     );
@@ -787,5 +883,10 @@ const styles = StyleSheet.create({
     feedbackMessage: { textAlign: 'center', color: '#666', lineHeight: 20 },
 
     inputDialog: { backgroundColor: '#fff', borderRadius: 24 },
-    dialogTitleText: { fontWeight: 'bold', color: '#111' }
+    dialogTitleText: { fontWeight: 'bold', color: '#111' },
+
+    themePill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, backgroundColor: '#f0f0f0', marginRight: 4 },
+    themePillText: { fontSize: 12, fontWeight: '700', color: '#666' },
+    radioRow: { marginVertical: 2 },
+    radioLabel: { fontSize: 14, color: '#333', fontWeight: '500', textAlign: 'left' },
 });

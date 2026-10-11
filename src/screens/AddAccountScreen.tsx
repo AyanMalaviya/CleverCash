@@ -4,7 +4,6 @@ import { StyleSheet, Alert, Keyboard } from 'react-native';
 import { TextInput, Button, SegmentedButtons } from 'react-native-paper';
 import { addAccount } from '../database/services';
 import { AccountType } from '../types/database';
-import { posthog } from '../config/posthog';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 
 export default function AddAccountScreen({ navigation }: any) {
@@ -45,7 +44,6 @@ export default function AddAccountScreen({ navigation }: any) {
 
             try {
                 await addAccount(name.trim(), type, safeBalance);
-                posthog?.capture('account_created', { account_type: type });
                 
                 if (!isMounted.current) return;
 
@@ -73,6 +71,8 @@ export default function AddAccountScreen({ navigation }: any) {
         <KeyboardAwareScrollView 
             style={styles.container}
             keyboardShouldPersistTaps="handled"
+            enableOnAndroid={true}
+            extraScrollHeight={20}
         >
             <SegmentedButtons
                 value={type}

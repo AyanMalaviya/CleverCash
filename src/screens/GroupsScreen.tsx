@@ -7,6 +7,7 @@ import {
 import { Text, Card, FAB, Button, Divider, IconButton, ActivityIndicator, Chip } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 
 import {
     Group, GroupExpense, GroupMember,
@@ -319,7 +320,7 @@ export default function GroupsScreen() {
                         <View style={[styles.summaryCard, { backgroundColor: '#fff', borderWidth: 1, borderColor: '#e0e0e0' }]}>
                             <View style={styles.summaryHeader}>
                                 <MaterialCommunityIcons name="arrow-bottom-left" size={14} color="#34c759" />
-                                <Text style={styles.summaryLabelDark}>YOU'RE OWED</Text>
+                                <Text style={styles.summaryLabelDark}>{"YOU'RE OWED"}</Text>
                             </View>
                             <Text style={[styles.summaryAmountDark, { color: globalNetBalance.youAreOwed > 0 ? '#34c759' : '#111' }]}>
                                 ₹{globalNetBalance.youAreOwed.toFixed(0)}
@@ -415,45 +416,52 @@ export default function GroupsScreen() {
             <Modal visible={showCreateModal} animationType="slide" transparent onRequestClose={() => setShowCreateModal(false)}>
                 <Pressable style={styles.modalBackdrop} onPress={() => setShowCreateModal(false)} />
                 <View style={styles.bottomSheet}>
-                    <View style={styles.handleBar} />
-                    <Text variant="titleMedium" style={styles.modalTitle}>Create Group</Text>
-
-                    <Text style={styles.inputLabel}>GROUP NAME</Text>
-                    <TextInput
-                        style={styles.textInput}
-                        placeholder="e.g. Goa Trip, Flatmates..."
-                        placeholderTextColor="#bbb"
-                        value={newGroupName}
-                        onChangeText={setNewGroupName}
-                        maxLength={40}
-                        autoFocus
-                    />
-
-                    <Text style={[styles.inputLabel, { marginTop: 16 }]}>PICK AN ICON</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 20 }}>
-                        <View style={{ flexDirection: 'row', gap: 8 }}>
-                            {GROUP_EMOJIS.map(emoji => (
-                                <TouchableOpacity
-                                    key={emoji}
-                                    onPress={() => setSelectedEmoji(emoji)}
-                                    style={[styles.emojiPick, selectedEmoji === emoji && styles.emojiPickActive]}
-                                >
-                                    <Text style={{ fontSize: 22 }}>{emoji}</Text>
-                                </TouchableOpacity>
-                            ))}
-                        </View>
-                    </ScrollView>
-
-                    <Button
-                        mode="contained"
-                        buttonColor="#111"
-                        loading={isSubmitting}
-                        disabled={isSubmitting}
-                        onPress={handleCreateGroup}
-                        style={styles.primaryBtn}
+                    <KeyboardAwareScrollView
+                        showsVerticalScrollIndicator={false}
+                        keyboardShouldPersistTaps="handled"
+                        enableOnAndroid={true}
+                        extraScrollHeight={Platform.OS === 'ios' ? 40 : 20}
                     >
-                        Create Group
-                    </Button>
+                        <View style={styles.handleBar} />
+                        <Text variant="titleMedium" style={styles.modalTitle}>Create Group</Text>
+
+                        <Text style={styles.inputLabel}>GROUP NAME</Text>
+                        <TextInput
+                            style={styles.textInput}
+                            placeholder="e.g. Goa Trip, Flatmates..."
+                            placeholderTextColor="#bbb"
+                            value={newGroupName}
+                            onChangeText={setNewGroupName}
+                            maxLength={40}
+                            autoFocus
+                        />
+
+                        <Text style={[styles.inputLabel, { marginTop: 16 }]}>PICK AN ICON</Text>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 20 }}>
+                            <View style={{ flexDirection: 'row', gap: 8 }}>
+                                {GROUP_EMOJIS.map(emoji => (
+                                    <TouchableOpacity
+                                        key={emoji}
+                                        onPress={() => setSelectedEmoji(emoji)}
+                                        style={[styles.emojiPick, selectedEmoji === emoji && styles.emojiPickActive]}
+                                    >
+                                        <Text style={{ fontSize: 22 }}>{emoji}</Text>
+                                    </TouchableOpacity>
+                                ))}
+                            </View>
+                        </ScrollView>
+
+                        <Button
+                            mode="contained"
+                            buttonColor="#111"
+                            loading={isSubmitting}
+                            disabled={isSubmitting}
+                            onPress={handleCreateGroup}
+                            style={styles.primaryBtn}
+                        >
+                            Create Group
+                        </Button>
+                    </KeyboardAwareScrollView>
                 </View>
             </Modal>
 
@@ -463,33 +471,40 @@ export default function GroupsScreen() {
             <Modal visible={showJoinModal} animationType="slide" transparent onRequestClose={() => setShowJoinModal(false)}>
                 <Pressable style={styles.modalBackdrop} onPress={() => setShowJoinModal(false)} />
                 <View style={styles.bottomSheet}>
-                    <View style={styles.handleBar} />
-                    <Text variant="titleMedium" style={styles.modalTitle}>Join a Group</Text>
-                    <Text style={{ color: '#888', fontSize: 13, marginBottom: 16 }}>
-                        Ask the group creator for the 6-character invite code.
-                    </Text>
-
-                    <TextInput
-                        style={[styles.textInput, { textAlign: 'center', fontSize: 20, letterSpacing: 6, fontWeight: '900' }]}
-                        placeholder="ABCD12"
-                        placeholderTextColor="#ccc"
-                        value={joinCode}
-                        onChangeText={(t) => setJoinCode(t.toUpperCase())}
-                        maxLength={6}
-                        autoCapitalize="characters"
-                        autoFocus
-                    />
-
-                    <Button
-                        mode="contained"
-                        buttonColor="#111"
-                        loading={isSubmitting}
-                        disabled={isSubmitting || joinCode.length < 4}
-                        onPress={handleJoinGroup}
-                        style={[styles.primaryBtn, { marginTop: 20 }]}
+                    <KeyboardAwareScrollView
+                        showsVerticalScrollIndicator={false}
+                        keyboardShouldPersistTaps="handled"
+                        enableOnAndroid={true}
+                        extraScrollHeight={Platform.OS === 'ios' ? 40 : 20}
                     >
-                        Join Group
-                    </Button>
+                        <View style={styles.handleBar} />
+                        <Text variant="titleMedium" style={styles.modalTitle}>Join a Group</Text>
+                        <Text style={{ color: '#888', fontSize: 13, marginBottom: 16 }}>
+                            Ask the group creator for the 6-character invite code.
+                        </Text>
+
+                        <TextInput
+                            style={[styles.textInput, { textAlign: 'center', fontSize: 20, letterSpacing: 6, fontWeight: '900' }]}
+                            placeholder="ABCD12"
+                            placeholderTextColor="#ccc"
+                            value={joinCode}
+                            onChangeText={(t) => setJoinCode(t.toUpperCase())}
+                            maxLength={6}
+                            autoCapitalize="characters"
+                            autoFocus
+                        />
+
+                        <Button
+                            mode="contained"
+                            buttonColor="#111"
+                            loading={isSubmitting}
+                            disabled={isSubmitting || joinCode.length < 4}
+                            onPress={handleJoinGroup}
+                            style={[styles.primaryBtn, { marginTop: 20 }]}
+                        >
+                            Join Group
+                        </Button>
+                    </KeyboardAwareScrollView>
                 </View>
             </Modal>
 
@@ -637,90 +652,98 @@ export default function GroupsScreen() {
             <Modal visible={showAddExpense} animationType="slide" transparent onRequestClose={() => setShowAddExpense(false)}>
                 <Pressable style={styles.modalBackdrop} onPress={() => setShowAddExpense(false)} />
                 <View style={styles.bottomSheetTall}>
-                    <View style={styles.handleBar} />
-                    <Text variant="titleMedium" style={styles.modalTitle}>Add Expense</Text>
-
-                    <Text style={styles.inputLabel}>WHAT FOR?</Text>
-                    <TextInput
-                        style={styles.textInput}
-                        placeholder="e.g. Dinner, Uber, Groceries..."
-                        placeholderTextColor="#bbb"
-                        value={expenseTitle}
-                        onChangeText={setExpenseTitle}
-                        maxLength={60}
-                    />
-
-                    <Text style={[styles.inputLabel, { marginTop: 12 }]}>AMOUNT (₹)</Text>
-                    <TextInput
-                        style={[styles.textInput, { fontSize: 24, fontWeight: '900' }]}
-                        placeholder="0"
-                        placeholderTextColor="#ccc"
-                        value={expenseAmount}
-                        onChangeText={setExpenseAmount}
-                        keyboardType="numeric"
-                    />
-
-                    <Text style={[styles.inputLabel, { marginTop: 12 }]}>CATEGORY</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-                        <View style={{ flexDirection: 'row', gap: 6 }}>
-                            {EXPENSE_CATEGORIES.map(cat => (
-                                <TouchableOpacity
-                                    key={cat}
-                                    onPress={() => setExpenseCategory(cat)}
-                                    style={[styles.emojiPick, { width: 40, height: 40 }, expenseCategory === cat && styles.emojiPickActive]}
-                                >
-                                    <Text style={{ fontSize: 18 }}>{cat}</Text>
-                                </TouchableOpacity>
-                            ))}
-                        </View>
-                    </ScrollView>
-
-                    <Text style={[styles.inputLabel, { marginTop: 4 }]}>SPLIT AMONG</Text>
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-                        {selectedGroup?.members.map(member => {
-                            const isSelected = selectedSplitMembers.includes(member.uid);
-                            return (
-                                <TouchableOpacity key={member.uid} onPress={() => toggleSplitMember(member.uid)}>
-                                    <View style={[styles.memberChip, isSelected && styles.memberChipActive]}>
-                                        <MaterialCommunityIcons
-                                            name={isSelected ? 'checkbox-marked-circle' : 'checkbox-blank-circle-outline'}
-                                            size={16}
-                                            color={isSelected ? '#fff' : '#888'}
-                                        />
-                                        <Text style={[styles.memberChipText, isSelected && { color: '#fff' }]}>
-                                            {member.uid === currentUserId ? 'You' : member.displayName.split(' ')[0]}
-                                        </Text>
-                                    </View>
-                                </TouchableOpacity>
-                            );
-                        })}
-                    </View>
-
-                    {selectedSplitMembers.length > 0 && expenseAmount && parseFloat(expenseAmount) > 0 && (
-                        <Text style={{ color: '#6200ee', fontSize: 12, fontWeight: '700', marginBottom: 12, textAlign: 'center' }}>
-                            ₹{(parseFloat(expenseAmount) / selectedSplitMembers.length).toFixed(2)} per person
-                        </Text>
-                    )}
-
-                    <TextInput
-                        style={[styles.textInput, { height: 44 }]}
-                        placeholder="Note (optional)"
-                        placeholderTextColor="#bbb"
-                        value={expenseNote}
-                        onChangeText={setExpenseNote}
-                        maxLength={120}
-                    />
-
-                    <Button
-                        mode="contained"
-                        buttonColor="#111"
-                        loading={isSubmitting}
-                        disabled={isSubmitting}
-                        onPress={handleAddExpense}
-                        style={[styles.primaryBtn, { marginTop: 16 }]}
+                    <KeyboardAwareScrollView
+                        showsVerticalScrollIndicator={false}
+                        keyboardShouldPersistTaps="handled"
+                        enableOnAndroid={true}
+                        extraScrollHeight={Platform.OS === 'ios' ? 40 : 20}
+                        contentContainerStyle={{ paddingBottom: 24 }}
                     >
-                        Add Expense
-                    </Button>
+                        <View style={styles.handleBar} />
+                        <Text variant="titleMedium" style={styles.modalTitle}>Add Expense</Text>
+
+                        <Text style={styles.inputLabel}>WHAT FOR?</Text>
+                        <TextInput
+                            style={styles.textInput}
+                            placeholder="e.g. Dinner, Uber, Groceries..."
+                            placeholderTextColor="#bbb"
+                            value={expenseTitle}
+                            onChangeText={setExpenseTitle}
+                            maxLength={60}
+                        />
+
+                        <Text style={[styles.inputLabel, { marginTop: 12 }]}>AMOUNT (₹)</Text>
+                        <TextInput
+                            style={[styles.textInput, { fontSize: 24, fontWeight: '900' }]}
+                            placeholder="0"
+                            placeholderTextColor="#ccc"
+                            value={expenseAmount}
+                            onChangeText={setExpenseAmount}
+                            keyboardType="numeric"
+                        />
+
+                        <Text style={[styles.inputLabel, { marginTop: 12 }]}>CATEGORY</Text>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+                            <View style={{ flexDirection: 'row', gap: 6 }}>
+                                {EXPENSE_CATEGORIES.map(cat => (
+                                    <TouchableOpacity
+                                        key={cat}
+                                        onPress={() => setExpenseCategory(cat)}
+                                        style={[styles.emojiPick, { width: 40, height: 40 }, expenseCategory === cat && styles.emojiPickActive]}
+                                    >
+                                        <Text style={{ fontSize: 18 }}>{cat}</Text>
+                                    </TouchableOpacity>
+                                ))}
+                            </View>
+                        </ScrollView>
+
+                        <Text style={[styles.inputLabel, { marginTop: 4 }]}>SPLIT AMONG</Text>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                            {selectedGroup?.members.map(member => {
+                                const isSelected = selectedSplitMembers.includes(member.uid);
+                                return (
+                                    <TouchableOpacity key={member.uid} onPress={() => toggleSplitMember(member.uid)}>
+                                        <View style={[styles.memberChip, isSelected && styles.memberChipActive]}>
+                                            <MaterialCommunityIcons
+                                                name={isSelected ? 'checkbox-marked-circle' : 'checkbox-blank-circle-outline'}
+                                                size={16}
+                                                color={isSelected ? '#fff' : '#888'}
+                                            />
+                                            <Text style={[styles.memberChipText, isSelected && { color: '#fff' }]}>
+                                                {member.uid === currentUserId ? 'You' : member.displayName.split(' ')[0]}
+                                            </Text>
+                                        </View>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </View>
+
+                        {selectedSplitMembers.length > 0 && expenseAmount && parseFloat(expenseAmount) > 0 && (
+                            <Text style={{ color: '#6200ee', fontSize: 12, fontWeight: '700', marginBottom: 12, textAlign: 'center' }}>
+                                ₹{(parseFloat(expenseAmount) / selectedSplitMembers.length).toFixed(2)} per person
+                            </Text>
+                        )}
+
+                        <TextInput
+                            style={[styles.textInput, { height: 44 }]}
+                            placeholder="Note (optional)"
+                            placeholderTextColor="#bbb"
+                            value={expenseNote}
+                            onChangeText={setExpenseNote}
+                            maxLength={120}
+                        />
+
+                        <Button
+                            mode="contained"
+                            buttonColor="#111"
+                            loading={isSubmitting}
+                            disabled={isSubmitting}
+                            onPress={handleAddExpense}
+                            style={[styles.primaryBtn, { marginTop: 16 }]}
+                        >
+                            Add Expense
+                        </Button>
+                    </KeyboardAwareScrollView>
                 </View>
             </Modal>
 
