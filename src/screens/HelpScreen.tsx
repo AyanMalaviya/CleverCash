@@ -1,9 +1,10 @@
 // src/screens/HelpScreen.tsx
-import React, { useState, useMemo } from 'react';
-import { View, StyleSheet, ScrollView, Modal, Image, Dimensions, SafeAreaView } from 'react-native';
-import { Text, List, Divider, Button, Card, Chip } from 'react-native-paper';
+import React, { useState, useMemo, useCallback } from 'react';
+import { View, StyleSheet, ScrollView, Modal, Image, Dimensions, SafeAreaView, TouchableOpacity } from 'react-native';
+import { Text, Divider, Button, Card, Chip, TextInput as PaperInput } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { HELP_FAQ_SECTIONS, FaqSection, FaqQuestion, DetailedStep } from '../data/helpFaqData';
 
 const { width, height } = Dimensions.get('window');
 
@@ -25,12 +26,293 @@ const tutorialSteps = [
     }
 ];
 
+// --- Sub-component: Step with nested dropdown for details & notes ---
+interface StepItemProps {
+    step: DetailedStep;
+    colors: AppColors;
+    isDark: boolean;
+    styles: ReturnType<typeof createStyles>;
+}
+
+const StepItem = React.memo(function StepItem({ step, colors, isDark, styles }: StepItemProps) {
+    const [isStepExpanded, setIsStepExpanded] = useState(false);
+    const hasDetails = !!(step.detailedWalkthrough?.length || step.note || step.tip || step.example);
+
+    return (
+        <View style={styles.stepContainer}>
+            {/* Step Header */}
+            <View style={styles.stepHeaderRow}>
+                <View style={styles.stepNumberBadge}>
+                    <Text style={styles.stepNumberText}>{step.stepNumber}</Text>
+                </View>
+                <View style={{ flex: 1, paddingLeft: 10 }}>
+                    <Text style={styles.stepTitle}>{step.title}</Text>
+                    <Text style={styles.stepSummary}>{step.summary}</Text>
+                </View>
+            </View>
+
+            {/* Toggle Dropdown for Detailed Walkthrough, Notes & Tips */}
+            {hasDetails && (
+                <View style={{ marginTop: 8, paddingLeft: 34 }}>
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        onPress={() => setIsStepExpanded(!isStepExpanded)}
+                        style={[styles.stepDropdownBtn, isStepExpanded && styles.stepDropdownBtnActive]}
+                    >
+                        <MaterialCommunityIcons 
+                            name={isStepExpanded ? "chevron-up" : "chevron-down"} 
+                            size={16} 
+                            color={colors.primary} 
+                            style={{ marginRight: 6 }}
+                        />
+                        <Text style={styles.stepDropdownBtnText}>
+                            {isStepExpanded ? "Hide Detailed Steps & Tips" : "Show Detailed Steps & Tips"}
+                        </Text>
+                    </TouchableOpacity>
+
+                    {isStepExpanded && (
+                        <View style={styles.stepDetailsCard}>
+                            {/* Detailed Walkthrough */}
+                            {step.detailedWalkthrough && step.detailedWalkthrough.length > 0 && (
+                                <View style={styles.stepSectionBlock}>
+                                    <Text style={styles.stepSectionHeader}>Detailed Walkthrough:</Text>
+                                    {step.detailedWalkthrough.map((point, idx) => (
+                                        <View key={idx} style={styles.bulletRow}>
+                                            <MaterialCommunityIcons name="check-circle-outline" size={14} color={colors.success} style={{ marginTop: 3, marginRight: 6 }} />
+                                            <Text style={styles.bulletText}>{point}</Text>
+                                        </View>
+                                    ))}
+                                </View>
+                            )}
+
+                            {/* Real-life Example */}
+                            {step.example && (
+                                <View style={styles.exampleBox}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                                        <MaterialCommunityIcons name="calculator-variant-outline" size={16} color={isDark ? '#38bdf8' : '#0284c7'} style={{ marginRight: 6 }} />
+                                        <Text style={styles.exampleHeader}>Example Scenario</Text>
+                                    </View>
+                                    <Text style={styles.exampleText}>{step.example}</Text>
+                                </View>
+                            )}
+
+                            {/* Important Note / Caution */}
+                            {step.note && (
+                                <View style={styles.noteBox}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                                        <MaterialCommunityIcons name="alert-circle-outline" size={16} color={isDark ? '#fb923c' : '#ea580c'} style={{ marginRight: 6 }} />
+                                        <Text style={styles.noteHeader}>Important Note</Text>
+                                    </View>
+                                    <Text style={styles.noteText}>{step.note}</Text>
+                                </View>
+                            )}
+
+                            {/* Pro-Tip */}
+                            {step.tip && (
+                                <View style={styles.tipBox}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                                        <MaterialCommunityIcons name="lightbulb-on-outline" size={16} color={colors.primary} style={{ marginRight: 6 }} />
+                                        <Text style={styles.tipHeader}>Pro Tip</Text>
+                                    </View>
+                                    <Text style={styles.tipText}>{step.tip}</Text>
+                                </View>
+                            )}
+                        </View>
+                    )}
+                </View>
+            )}
+        </View>
+    );
+});
+
+// --- Sub-component: Question Accordion Card ---
+interface QuestionItemProps {
+    question: FaqQuestion;
+    colors: AppColors;
+    isDark: boolean;
+    styles: ReturnType<typeof createStyles>;
+    isExpanded: boolean;
+    onToggle: () => void;
+}
+
+const QuestionItem = React.memo(function QuestionItem({
+    question,
+    colors,
+    isDark,
+    styles,
+    isExpanded,
+    onToggle,
+}: QuestionItemProps) {
+    return (
+        <View style={[styles.questionCard, isExpanded && styles.questionCardExpanded]}>
+            <TouchableOpacity 
+                activeOpacity={0.7} 
+                onPress={onToggle}
+                style={styles.questionHeader}
+            >
+                <View style={{ flex: 1, paddingRight: 8 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginBottom: 4 }}>
+                        {question.badge && (
+                            <Chip 
+                                compact 
+                                style={[styles.questionBadge, { backgroundColor: isDark ? colors.surfaceVariant : '#f0f4ff' }]}
+                                textStyle={{ fontSize: 10, fontWeight: '700', color: colors.primary }}
+                            >
+                                {question.badge}
+                            </Chip>
+                        )}
+                    </View>
+                    <Text style={styles.questionTitle}>{question.question}</Text>
+                </View>
+                <MaterialCommunityIcons 
+                    name={isExpanded ? "chevron-up" : "chevron-down"} 
+                    size={22} 
+                    color={colors.textSecondary} 
+                />
+            </TouchableOpacity>
+
+            {isExpanded && (
+                <View style={styles.questionContent}>
+                    {/* Summary Callout */}
+                    <View style={styles.summaryCallout}>
+                        <MaterialCommunityIcons name="information-outline" size={18} color={colors.primary} style={{ marginRight: 8, marginTop: 1 }} />
+                        <Text style={styles.summaryCalloutText}>{question.summary}</Text>
+                    </View>
+
+                    {/* Step-by-Step Walkthrough */}
+                    <Text style={styles.stepsSectionLabel}>Step-by-Step Guide:</Text>
+                    {question.steps.map((step) => (
+                        <StepItem 
+                            key={step.id} 
+                            step={step} 
+                            colors={colors} 
+                            isDark={isDark} 
+                            styles={styles} 
+                        />
+                    ))}
+
+                    {/* Additional Notes if any */}
+                    {question.additionalNotes && question.additionalNotes.length > 0 && (
+                        <View style={styles.additionalNotesBox}>
+                            <Text style={styles.additionalNotesLabel}>Additional Information:</Text>
+                            {question.additionalNotes.map((note, nIdx) => (
+                                <Text key={nIdx} style={styles.additionalNoteText}>• {note}</Text>
+                            ))}
+                        </View>
+                    )}
+                </View>
+            )}
+        </View>
+    );
+});
+
+// --- Main HelpScreen Component ---
 export default function HelpScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const [isTutorialVisible, setIsTutorialVisible] = useState(false);
     const [currentStepIndex, setCurrentStepIndex] = useState(0);
+
+    // Search and filter states
+    const [searchQuery, setSearchQuery] = useState('');
+    const [selectedSectionFilter, setSelectedSectionFilter] = useState<string>('ALL');
+
+    // Section expanded state (default first section expanded)
+    const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['iou']));
+    
+    // Question expanded state
+    const [expandedQuestions, setExpandedQuestions] = useState<Set<string>>(new Set(['iou-concept']));
+
+    const toggleSection = useCallback((sectionId: string) => {
+        setExpandedSections((prev) => {
+            const next = new Set(prev);
+            if (next.has(sectionId)) {
+                next.delete(sectionId);
+            } else {
+                next.add(sectionId);
+            }
+            return next;
+        });
+    }, []);
+
+    const toggleQuestion = useCallback((questionId: string) => {
+        setExpandedQuestions((prev) => {
+            const next = new Set(prev);
+            if (next.has(questionId)) {
+                next.delete(questionId);
+            } else {
+                next.add(questionId);
+            }
+            return next;
+        });
+    }, []);
+
+    // Filtered sections and questions logic
+    const filteredSections = useMemo(() => {
+        const query = searchQuery.trim().toLowerCase();
+
+        return HELP_FAQ_SECTIONS.map((section) => {
+            if (selectedSectionFilter !== 'ALL' && section.id !== selectedSectionFilter) {
+                return null;
+            }
+
+            if (!query) {
+                return section;
+            }
+
+            const sectionMatches = section.title.toLowerCase().includes(query) || section.description.toLowerCase().includes(query);
+
+            const matchedQuestions = section.questions.filter((q) => {
+                const qMatches = q.question.toLowerCase().includes(query) || q.summary.toLowerCase().includes(query) || q.badge?.toLowerCase().includes(query);
+                const stepMatches = q.steps.some((s) => 
+                    s.title.toLowerCase().includes(query) || 
+                    s.summary.toLowerCase().includes(query) || 
+                    s.detailedWalkthrough?.some(w => w.toLowerCase().includes(query)) ||
+                    s.note?.toLowerCase().includes(query) ||
+                    s.example?.toLowerCase().includes(query)
+                );
+                return qMatches || stepMatches;
+            });
+
+            if (sectionMatches || matchedQuestions.length > 0) {
+                return {
+                    ...section,
+                    questions: sectionMatches ? section.questions : matchedQuestions
+                };
+            }
+
+            return null;
+        }).filter(Boolean) as FaqSection[];
+    }, [searchQuery, selectedSectionFilter]);
+
+    // Expand all matching when searching
+    const handleSearchChange = (text: string) => {
+        setSearchQuery(text);
+        if (text.trim().length > 1) {
+            // Expand all matched sections and questions automatically for convenience
+            const matchedSecIds = new Set<string>();
+            const matchedQIds = new Set<string>();
+            const qLower = text.trim().toLowerCase();
+
+            HELP_FAQ_SECTIONS.forEach((s) => {
+                s.questions.forEach((q) => {
+                    const match = q.question.toLowerCase().includes(qLower) || 
+                        q.summary.toLowerCase().includes(qLower) ||
+                        q.steps.some(st => st.title.toLowerCase().includes(qLower) || st.summary.toLowerCase().includes(qLower));
+                    if (match) {
+                        matchedSecIds.add(s.id);
+                        matchedQIds.add(q.id);
+                    }
+                });
+            });
+
+            if (matchedSecIds.size > 0) {
+                setExpandedSections(matchedSecIds);
+                setExpandedQuestions(matchedQIds);
+            }
+        }
+    };
 
     const handleNextStep = () => {
         if (currentStepIndex < tutorialSteps.length - 1) {
@@ -54,30 +336,85 @@ export default function HelpScreen({ navigation }: any) {
 
     return (
         <SafeAreaView style={styles.container}>
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                 
+                {/* Header Area */}
                 <View style={styles.header}>
                     <Text variant="headlineMedium" style={{ fontWeight: 'bold', color: colors.text }}>Help Center</Text>
-                    <Text variant="bodyMedium" style={{ color: colors.textSecondary, marginTop: 4 }}>Everything you need to master your finances.</Text>
+                    <Text variant="bodyMedium" style={{ color: colors.textSecondary, marginTop: 4 }}>
+                        Everything you need to master your personal finances & IOU debts.
+                    </Text>
                 </View>
 
-                {/* --- 1. THE VISUAL TUTORIAL TRIGGER (WITH COMING SOON LOGIC) --- */}
+                {/* Search Bar */}
+                <View style={styles.searchContainer}>
+                    <PaperInput
+                        placeholder="Search features, IOU, backups, etc..."
+                        placeholderTextColor={colors.textMuted}
+                        value={searchQuery}
+                        onChangeText={handleSearchChange}
+                        mode="outlined"
+                        dense
+                        left={<PaperInput.Icon icon="magnify" color={colors.textMuted} />}
+                        right={searchQuery ? <PaperInput.Icon icon="close-circle-outline" onPress={() => handleSearchChange('')} color={colors.textMuted} /> : undefined}
+                        outlineColor={colors.border}
+                        activeOutlineColor={colors.primary}
+                        style={styles.searchInput}
+                        textColor={colors.text}
+                    />
+                </View>
+
+                {/* Quick Section Filter Chips */}
+                <ScrollView 
+                    horizontal 
+                    showsHorizontalScrollIndicator={false} 
+                    contentContainerStyle={styles.filterChipScroll}
+                >
+                    <Chip
+                        selected={selectedSectionFilter === 'ALL'}
+                        onPress={() => setSelectedSectionFilter('ALL')}
+                        style={[styles.filterChip, selectedSectionFilter === 'ALL' && styles.filterChipSelected]}
+                        textStyle={[styles.filterChipText, selectedSectionFilter === 'ALL' && styles.filterChipTextSelected]}
+                    >
+                        All Topics
+                    </Chip>
+                    {HELP_FAQ_SECTIONS.map((sec) => {
+                        const isSelected = selectedSectionFilter === sec.id;
+                        return (
+                            <Chip
+                                key={sec.id}
+                                selected={isSelected}
+                                onPress={() => {
+                                    setSelectedSectionFilter(sec.id);
+                                    setExpandedSections(new Set([sec.id]));
+                                }}
+                                style={[styles.filterChip, isSelected && styles.filterChipSelected]}
+                                textStyle={[styles.filterChipText, isSelected && styles.filterChipTextSelected]}
+                                icon={() => <MaterialCommunityIcons name={sec.icon as any} size={14} color={isSelected ? colors.onPrimary : sec.color} />}
+                            >
+                                {sec.title.split(' ')[0]}
+                            </Chip>
+                        );
+                    })}
+                </ScrollView>
+
+                {/* Visual Tutorial Card */}
                 <Card 
                     style={[styles.tutorialCard, !TUTORIAL_READY && { opacity: 0.7, elevation: 0, backgroundColor: isDark ? colors.surfaceElevated : '#f9f9f9' }]} 
                     onPress={() => { if (TUTORIAL_READY) setIsTutorialVisible(true); }}
                 >
                     <Card.Content style={styles.tutorialCardContent}>
                         <View style={[styles.tutorialIconBg, !TUTORIAL_READY && { backgroundColor: isDark ? colors.surfaceVariant : '#e0e0e0' }]}>
-                            <MaterialCommunityIcons name="cellphone-play" size={32} color={TUTORIAL_READY ? colors.primary : colors.textMuted} />
+                            <MaterialCommunityIcons name="cellphone-play" size={30} color={TUTORIAL_READY ? colors.primary : colors.textMuted} />
                         </View>
-                        <View style={{ flex: 1, marginLeft: 16 }}>
+                        <View style={{ flex: 1, marginLeft: 14 }}>
                             <Text variant="titleMedium" style={{ fontWeight: 'bold', color: TUTORIAL_READY ? colors.text : colors.textSecondary }}>
                                 Visual App Tour
                             </Text>
                             <Text variant="bodySmall" style={{ color: colors.textMuted, marginTop: 2 }}>
                                 {TUTORIAL_READY 
                                     ? (currentStepIndex > 0 ? `Resume tour (Step ${currentStepIndex + 1})` : "A quick, screenshot-guided tour of the app's features.")
-                                    : "We are putting the final touches on our interactive tour!"
+                                    : "Interactive screenshot tour is in preparation!"
                                 }
                             </Text>
                         </View>
@@ -92,84 +429,79 @@ export default function HelpScreen({ navigation }: any) {
                     </Card.Content>
                 </Card>
 
-                {/* --- 2. FAQ ACCORDIONS --- */}
-                <Text variant="titleMedium" style={styles.sectionTitle}>Frequently Asked Questions</Text>
-                
-                <List.Section style={styles.accordionSection}>
-                    
-                    <List.Accordion 
-                        title="How to add a transaction" 
-                        left={props => <List.Icon {...props} icon="plus-circle-outline" color="#34c759" />}
-                        titleStyle={{ fontWeight: '600', color: colors.text }}
-                        style={{ backgroundColor: colors.card }}
-                    >
-                        <View style={styles.accordionContent}>
-                            <Text style={styles.helpText}>{'1. Tap the big floating "+" button on the Dashboard.'}</Text>
-                            <Text style={styles.helpText}>2. Choose whether it is an Income or Expense at the top.</Text>
-                            <Text style={styles.helpText}>{'3. Enter the amount and a title (e.g., "Starbucks").'}</Text>
-                            <Text style={styles.helpText}>4. Select an account. Our AI will automatically guess the category for you!</Text>
-                        </View>
-                    </List.Accordion>
-                    <Divider style={{ backgroundColor: colors.divider }} />
+                {/* FAQ Sections Header */}
+                <View style={styles.sectionHeaderRow}>
+                    <Text variant="titleMedium" style={styles.sectionTitle}>
+                        {searchQuery ? `Search Results (${filteredSections.reduce((acc, s) => acc + s.questions.length, 0)} questions)` : "Feature Guides & FAQs"}
+                    </Text>
+                </View>
 
-                    <List.Accordion 
-                        title="How to add a new account" 
-                        left={props => <List.Icon {...props} icon="wallet-outline" color="#6200ee" />}
-                        titleStyle={{ fontWeight: '600', color: colors.text }}
-                        style={{ backgroundColor: colors.card }}
-                    >
-                        <View style={styles.accordionContent}>
-                            <Text style={styles.helpText}>{'1. Go to the "Manage" or "Accounts" tab.'}</Text>
-                            <Text style={styles.helpText}>{'2. Tap "Add Account".'}</Text>
-                            <Text style={styles.helpText}>3. Choose a type (Bank, Cash, Credit, or IOU).</Text>
-                            <Text style={styles.helpText}>4. Enter the current starting balance of that account to keep your records accurate.</Text>
-                        </View>
-                    </List.Accordion>
-                    <Divider style={{ backgroundColor: colors.divider }} />
+                {/* Broader Sections List */}
+                {filteredSections.length === 0 ? (
+                    <View style={styles.noResultsBox}>
+                        <MaterialCommunityIcons name="text-search" size={40} color={colors.textMuted} style={{ marginBottom: 10 }} />
+                        <Text style={{ color: colors.text, fontWeight: '700', fontSize: 16 }}>No help topics found</Text>
+                        <Text style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 4 }}>
+                            Try searching for something else like &quot;IOU&quot;, &quot;lend&quot;, &quot;borrow&quot;, &quot;backup&quot;, or &quot;transfer&quot;.
+                        </Text>
+                    </View>
+                ) : (
+                    filteredSections.map((section) => {
+                        const isSectionExpanded = expandedSections.has(section.id);
+                        return (
+                            <View key={section.id} style={styles.sectionCard}>
+                                {/* Section Header Accordion Trigger */}
+                                <TouchableOpacity 
+                                    activeOpacity={0.7}
+                                    onPress={() => toggleSection(section.id)}
+                                    style={styles.sectionCardHeader}
+                                >
+                                    <View style={[styles.sectionIconBox, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : `${section.color}15` }]}>
+                                        <MaterialCommunityIcons name={section.icon as any} size={24} color={section.color} />
+                                    </View>
+                                    <View style={{ flex: 1, paddingHorizontal: 12 }}>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                                            <Text style={styles.sectionCardTitle}>{section.title}</Text>
+                                        </View>
+                                        <Text style={styles.sectionCardDesc} numberOfLines={isSectionExpanded ? undefined : 2}>
+                                            {section.description}
+                                        </Text>
+                                    </View>
+                                    <View style={{ alignItems: 'center' }}>
+                                        <View style={[styles.questionCountBadge, { backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9' }]}>
+                                            <Text style={styles.questionCountText}>{section.questions.length}</Text>
+                                        </View>
+                                        <MaterialCommunityIcons 
+                                            name={isSectionExpanded ? "chevron-up" : "chevron-down"} 
+                                            size={20} 
+                                            color={colors.textMuted} 
+                                            style={{ marginTop: 4 }}
+                                        />
+                                    </View>
+                                </TouchableOpacity>
 
-                    <List.Accordion 
-                        title="How to transfer money" 
-                        left={props => <List.Icon {...props} icon="swap-horizontal" color="#ff9800" />}
-                        titleStyle={{ fontWeight: '600', color: colors.text }}
-                        style={{ backgroundColor: colors.card }}
-                    >
-                        <View style={styles.accordionContent}>
-                            <Text style={styles.helpText}>Use a Transfer when moving money between your own accounts (like withdrawing ATM cash from your Bank).</Text>
-                            <Text style={styles.helpText}>{'1. Tap the "Transfer" button on the Dashboard.'}</Text>
-                            <Text style={styles.helpText}>{'2. Select the "From" account and the "To" account.'}</Text>
-                            <Text style={styles.helpText}>{'3. Enter the amount. This automatically deducts from one and adds to the other without treating it as a true "Expense" in your analytics!'}</Text>
-                        </View>
-                    </List.Accordion>
-                    <Divider style={{ backgroundColor: colors.divider }} />
+                                {/* Questions inside this Section */}
+                                {isSectionExpanded && (
+                                    <View style={styles.sectionCardBody}>
+                                        <Divider style={{ backgroundColor: colors.divider, marginBottom: 12 }} />
+                                        {section.questions.map((question) => (
+                                            <QuestionItem
+                                                key={question.id}
+                                                question={question}
+                                                colors={colors}
+                                                isDark={isDark}
+                                                styles={styles}
+                                                isExpanded={expandedQuestions.has(question.id)}
+                                                onToggle={() => toggleQuestion(question.id)}
+                                            />
+                                        ))}
+                                    </View>
+                                )}
+                            </View>
+                        );
+                    })
+                )}
 
-                    <List.Accordion 
-                        title="How to filter analytics data" 
-                        left={props => <List.Icon {...props} icon="filter-variant" color="#03dac6" />}
-                        titleStyle={{ fontWeight: '600', color: colors.text }}
-                        style={{ backgroundColor: colors.card }}
-                    >
-                        <View style={styles.accordionContent}>
-                            <Text style={styles.helpText}>1. Navigate to the Analytics screen.</Text>
-                            <Text style={styles.helpText}>{'2. Tap the input box under "Analyze the last X days".'}</Text>
-                            <Text style={styles.helpText}>3. Type any number (like 7, 30, or 365) to instantly generate charts strictly for that time period.</Text>
-                        </View>
-                    </List.Accordion>
-                    <Divider style={{ backgroundColor: colors.divider }} />
-
-                    <List.Accordion 
-                        title="Managing, editing, or deleting" 
-                        left={props => <List.Icon {...props} icon="pencil-outline" color="#ff3b30" />}
-                        titleStyle={{ fontWeight: '600', color: colors.text }}
-                        style={{ backgroundColor: colors.card }}
-                    >
-                        <View style={styles.accordionContent}>
-                            <Text style={styles.helpText}>• <Text style={{ fontWeight: 'bold' }}>Transactions</Text>: Tap any transaction on the Dashboard ledger to open its details, then click Edit or the Trash Can icon.</Text>
-                            <Text style={styles.helpText}>• <Text style={{ fontWeight: 'bold' }}>Accounts</Text>: Go to the Accounts management screen, tap an account, and edit its balance or delete it entirely.</Text>
-                            <Text style={styles.helpText}>• <Text style={{ fontWeight: 'bold' }}>Categories</Text>: Go to Settings → Manage Categories to create custom colors, icons, or delete old ones.</Text>
-                        </View>
-                    </List.Accordion>
-
-                </List.Section>
                 <View style={{ height: 60 }} />
             </ScrollView>
 
@@ -231,16 +563,79 @@ export default function HelpScreen({ navigation }: any) {
 
 const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    header: { padding: 24, paddingBottom: 16 },
+    header: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 12 },
     
-    tutorialCard: { marginHorizontal: 16, marginBottom: 24, backgroundColor: colors.card, borderRadius: 16, elevation: 2, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder },
-    tutorialCardContent: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
-    tutorialIconBg: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center' },
+    searchContainer: { paddingHorizontal: 16, marginBottom: 12 },
+    searchInput: { backgroundColor: colors.surfaceVariant, borderRadius: 12, fontSize: 14 },
     
-    sectionTitle: { paddingHorizontal: 20, marginBottom: 8, fontWeight: 'bold', color: colors.textSecondary },
-    accordionSection: { backgroundColor: colors.card, marginHorizontal: 16, borderRadius: 16, overflow: 'hidden', elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder },
-    accordionContent: { padding: 16, backgroundColor: colors.surfaceVariant, borderTopWidth: 1, borderTopColor: colors.border },
-    helpText: { fontSize: 14, color: colors.textSecondary, marginBottom: 12, lineHeight: 22 },
+    filterChipScroll: { paddingHorizontal: 16, paddingBottom: 16, gap: 8 },
+    filterChip: { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, height: 34 },
+    filterChipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+    filterChipText: { fontSize: 12, color: colors.textSecondary },
+    filterChipTextSelected: { color: colors.onPrimary, fontWeight: '700' },
+
+    tutorialCard: { marginHorizontal: 16, marginBottom: 20, backgroundColor: colors.card, borderRadius: 16, elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder },
+    tutorialCardContent: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
+    tutorialIconBg: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center' },
+    
+    sectionHeaderRow: { paddingHorizontal: 20, marginBottom: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    sectionTitle: { fontWeight: '700', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.8, fontSize: 12 },
+
+    sectionCard: { marginHorizontal: 16, marginBottom: 14, backgroundColor: colors.card, borderRadius: 16, elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder, overflow: 'hidden' },
+    sectionCardHeader: { flexDirection: 'row', alignItems: 'center', padding: 14 },
+    sectionIconBox: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+    sectionCardTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+    sectionCardDesc: { fontSize: 12, color: colors.textSecondary, marginTop: 2, lineHeight: 16 },
+    questionCountBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 12 },
+    questionCountText: { fontSize: 11, fontWeight: '700', color: colors.textMuted },
+    sectionCardBody: { paddingHorizontal: 14, paddingBottom: 14 },
+
+    questionCard: { backgroundColor: colors.surfaceVariant, borderRadius: 12, marginBottom: 10, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
+    questionCardExpanded: { borderColor: colors.primary, borderWidth: 1.5 },
+    questionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 12 },
+    questionBadge: { height: 22, alignSelf: 'flex-start', marginBottom: 2 },
+    questionTitle: { fontSize: 14, fontWeight: '700', color: colors.text, lineHeight: 20 },
+    questionContent: { paddingHorizontal: 12, paddingBottom: 14 },
+
+    summaryCallout: { flexDirection: 'row', backgroundColor: isDark ? 'rgba(99, 102, 241, 0.12)' : '#f0f4ff', padding: 10, borderRadius: 10, borderWidth: 1, borderColor: isDark ? 'rgba(99, 102, 241, 0.25)' : '#dbeafe', marginBottom: 14 },
+    summaryCalloutText: { flex: 1, fontSize: 12.5, color: colors.text, lineHeight: 18 },
+
+    stepsSectionLabel: { fontSize: 12, fontWeight: '700', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 },
+
+    stepContainer: { marginBottom: 12 },
+    stepHeaderRow: { flexDirection: 'row', alignItems: 'flex-start' },
+    stepNumberBadge: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+    stepNumberText: { color: colors.onPrimary, fontSize: 12, fontWeight: 'bold' },
+    stepTitle: { fontSize: 13, fontWeight: '700', color: colors.text },
+    stepSummary: { fontSize: 12, color: colors.textSecondary, marginTop: 2, lineHeight: 17 },
+
+    stepDropdownBtn: { flexDirection: 'row', alignItems: 'center', paddingVertical: 5, paddingHorizontal: 10, borderRadius: 8, backgroundColor: isDark ? colors.surface : '#fff', borderWidth: 1, borderColor: colors.border, alignSelf: 'flex-start', marginTop: 4 },
+    stepDropdownBtnActive: { borderColor: colors.primary, backgroundColor: isDark ? 'rgba(99, 102, 241, 0.15)' : '#f5f3ff' },
+    stepDropdownBtnText: { fontSize: 11, fontWeight: '600', color: colors.primary },
+
+    stepDetailsCard: { marginTop: 8, padding: 10, borderRadius: 10, backgroundColor: isDark ? colors.surface : '#ffffff', borderWidth: 1, borderColor: colors.border },
+    stepSectionBlock: { marginBottom: 8 },
+    stepSectionHeader: { fontSize: 11, fontWeight: '700', color: colors.textSecondary, marginBottom: 4 },
+    bulletRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 4 },
+    bulletText: { flex: 1, fontSize: 12, color: colors.text, lineHeight: 17 },
+
+    exampleBox: { backgroundColor: isDark ? 'rgba(56, 189, 248, 0.1)' : '#f0f9ff', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: isDark ? '#0284c7' : '#bae6fd', marginTop: 6 },
+    exampleHeader: { fontSize: 11, fontWeight: '700', color: isDark ? '#38bdf8' : '#0369a1' },
+    exampleText: { fontSize: 11.5, color: colors.text, lineHeight: 16 },
+
+    noteBox: { backgroundColor: isDark ? 'rgba(251, 146, 60, 0.1)' : '#fff7ed', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: isDark ? '#ea580c' : '#fed7aa', marginTop: 6 },
+    noteHeader: { fontSize: 11, fontWeight: '700', color: isDark ? '#fb923c' : '#c2410c' },
+    noteText: { fontSize: 11.5, color: colors.text, lineHeight: 16 },
+
+    tipBox: { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.1)' : '#f5f3ff', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: isDark ? '#6366f1' : '#ddd6fe', marginTop: 6 },
+    tipHeader: { fontSize: 11, fontWeight: '700', color: colors.primary },
+    tipText: { fontSize: 11.5, color: colors.text, lineHeight: 16 },
+
+    additionalNotesBox: { marginTop: 8, padding: 10, borderRadius: 8, backgroundColor: isDark ? colors.surface : '#fafafa', borderWidth: 1, borderColor: colors.border },
+    additionalNotesLabel: { fontSize: 11, fontWeight: '700', color: colors.textSecondary, marginBottom: 4 },
+    additionalNoteText: { fontSize: 11.5, color: colors.textSecondary, lineHeight: 17, marginBottom: 2 },
+
+    noResultsBox: { padding: 32, alignItems: 'center', justifyContent: 'center' },
 
     modalContainer: { flex: 1, backgroundColor: colors.background }, 
     modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 50, paddingBottom: 10, zIndex: 10 },

@@ -202,27 +202,36 @@ export const clearAccountTransactions = async (id: number, rollbackOtherAccounts
     }
 };
 
-export interface AccountsByTypeSummary {
+export interface SelectedAccountsSummary {
     accounts: Account[];
     totalTransactions: number;
     externalTransferCount: number;
     externalAccountNames: string[];
 }
 
-export const getAccountsByTypeSummary = async (type: AccountType): Promise<AccountsByTypeSummary> => {
+export type AccountsByTypeSummary = SelectedAccountsSummary;
+
+export const getSelectedAccountsSummary = async (accountIds: number[]): Promise<SelectedAccountsSummary> => {
+    if (!accountIds || accountIds.length === 0) {
+        return { accounts: [], totalTransactions: 0, externalTransferCount: 0, externalAccountNames: [] };
+    }
     try {
         const db = await openDatabase();
-        const accounts = await db.getAllAsync<Account>('SELECT * FROM accounts WHERE type = ?', [type]);
+        const placeholders = accountIds.map(() => '?').join(',');
+        const accounts = await db.getAllAsync<Account>(
+            `SELECT * FROM accounts WHERE id IN (${placeholders})`,
+            accountIds
+        );
         if (accounts.length === 0) {
             return { accounts: [], totalTransactions: 0, externalTransferCount: 0, externalAccountNames: [] };
         }
 
-        const accountIds = accounts.map(a => a.id);
-        const placeholders = accountIds.map(() => '?').join(',');
+        const validIds = accounts.map(a => a.id);
+        const validPlaceholders = validIds.map(() => '?').join(',');
 
         const txs = await db.getAllAsync<Transaction>(
-            `SELECT * FROM transactions WHERE account_id IN (${placeholders}) OR to_account_id IN (${placeholders})`,
-            [...accountIds, ...accountIds]
+            `SELECT * FROM transactions WHERE account_id IN (${validPlaceholders}) OR to_account_id IN (${validPlaceholders})`,
+            [...validIds, ...validIds]
         );
 
         const allAccounts = await db.getAllAsync<Account>('SELECT * FROM accounts');
@@ -233,8 +242,8 @@ export const getAccountsByTypeSummary = async (type: AccountType): Promise<Accou
 
         for (const tx of txs) {
             if (tx.type === 'TRANSFER') {
-                const isFromInList = accountIds.includes(tx.account_id);
-                const isToInList = tx.to_account_id ? accountIds.includes(tx.to_account_id) : false;
+                const isFromInList = validIds.includes(tx.account_id);
+                const isToInList = tx.to_account_id ? validIds.includes(tx.to_account_id) : false;
                 if (isFromInList && tx.to_account_id && !isToInList) {
                     externalTransferCount++;
                     const name = accMap.get(tx.to_account_id);
@@ -254,31 +263,52 @@ export const getAccountsByTypeSummary = async (type: AccountType): Promise<Accou
             externalAccountNames: Array.from(externalNames)
         };
     } catch (e) {
+        console.error("Failed to get selected accounts summary:", e);
+        return { accounts: [], totalTransactions: 0, externalTransferCount: 0, externalAccountNames: [] };
+    }
+};
+
+export const getAccountsByTypeSummary = async (type: AccountType): Promise<AccountsByTypeSummary> => {
+    try {
+        const db = await openDatabase();
+        const accounts = await db.getAllAsync<Account>('SELECT * FROM accounts WHERE type = ?', [type]);
+        if (accounts.length === 0) {
+            return { accounts: [], totalTransactions: 0, externalTransferCount: 0, externalAccountNames: [] };
+        }
+        return await getSelectedAccountsSummary(accounts.map(a => a.id));
+    } catch (e) {
         console.error("Failed to get accounts by type summary:", e);
         return { accounts: [], totalTransactions: 0, externalTransferCount: 0, externalAccountNames: [] };
     }
 };
 
-export const purgeAccountsByType = async (
-    type: AccountType,
+export const purgeSelectedAccounts = async (
+    accountIds: number[],
     deleteAccounts: boolean = false,
     rollbackOtherAccounts: boolean = false
 ): Promise<{ affectedAccountsCount: number, deletedTransactionsCount: number }> => {
+    if (!accountIds || accountIds.length === 0) {
+        return { affectedAccountsCount: 0, deletedTransactionsCount: 0 };
+    }
     const db = await openDatabase();
     await db.execAsync('BEGIN TRANSACTION;');
     try {
-        const accounts = await db.getAllAsync<Account>('SELECT * FROM accounts WHERE type = ?', [type]);
+        const placeholders = accountIds.map(() => '?').join(',');
+        const accounts = await db.getAllAsync<Account>(
+            `SELECT * FROM accounts WHERE id IN (${placeholders})`,
+            accountIds
+        );
         if (accounts.length === 0) {
             await db.execAsync('COMMIT;');
             return { affectedAccountsCount: 0, deletedTransactionsCount: 0 };
         }
 
-        const accountIds = accounts.map(a => a.id);
-        const placeholders = accountIds.map(() => '?').join(',');
+        const validIds = accounts.map(a => a.id);
+        const validPlaceholders = validIds.map(() => '?').join(',');
 
         const txs = await db.getAllAsync<Transaction>(
-            `SELECT * FROM transactions WHERE account_id IN (${placeholders}) OR to_account_id IN (${placeholders})`,
-            [...accountIds, ...accountIds]
+            `SELECT * FROM transactions WHERE account_id IN (${validPlaceholders}) OR to_account_id IN (${validPlaceholders})`,
+            [...validIds, ...validIds]
         );
 
         for (const tx of txs) {
@@ -288,8 +318,8 @@ export const purgeAccountsByType = async (
         if (rollbackOtherAccounts) {
             for (const tx of txs) {
                 if (tx.type === 'TRANSFER') {
-                    const isFromInList = accountIds.includes(tx.account_id);
-                    const isToInList = tx.to_account_id ? accountIds.includes(tx.to_account_id) : false;
+                    const isFromInList = validIds.includes(tx.account_id);
+                    const isToInList = tx.to_account_id ? validIds.includes(tx.to_account_id) : false;
 
                     if (isFromInList && tx.to_account_id && !isToInList) {
                         await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [tx.amount, tx.to_account_id]);
@@ -301,16 +331,16 @@ export const purgeAccountsByType = async (
         }
 
         await db.runAsync(
-            `DELETE FROM transactions WHERE account_id IN (${placeholders}) OR to_account_id IN (${placeholders})`,
-            [...accountIds, ...accountIds]
+            `DELETE FROM transactions WHERE account_id IN (${validPlaceholders}) OR to_account_id IN (${validPlaceholders})`,
+            [...validIds, ...validIds]
         );
-        await db.runAsync(`DELETE FROM scheduled_payments WHERE account_id IN (${placeholders})`, accountIds);
-        await db.runAsync(`DELETE FROM pending_approvals WHERE account_id IN (${placeholders})`, accountIds);
+        await db.runAsync(`DELETE FROM scheduled_payments WHERE account_id IN (${validPlaceholders})`, validIds);
+        await db.runAsync(`DELETE FROM pending_approvals WHERE account_id IN (${validPlaceholders})`, validIds);
 
         if (deleteAccounts) {
-            await db.runAsync(`DELETE FROM accounts WHERE id IN (${placeholders})`, accountIds);
+            await db.runAsync(`DELETE FROM accounts WHERE id IN (${validPlaceholders})`, validIds);
         } else {
-            await db.runAsync(`UPDATE accounts SET balance = 0.0 WHERE id IN (${placeholders})`, accountIds);
+            await db.runAsync(`UPDATE accounts SET balance = 0.0 WHERE id IN (${validPlaceholders})`, validIds);
         }
 
         await db.execAsync('COMMIT;');
@@ -318,6 +348,32 @@ export const purgeAccountsByType = async (
     } catch (error) {
         await db.execAsync('ROLLBACK;');
         throw error;
+    }
+};
+
+export const purgeAccountsByType = async (
+    type: AccountType,
+    deleteAccounts: boolean = false,
+    rollbackOtherAccounts: boolean = false
+): Promise<{ affectedAccountsCount: number, deletedTransactionsCount: number }> => {
+    const db = await openDatabase();
+    const accounts = await db.getAllAsync<Account>('SELECT * FROM accounts WHERE type = ?', [type]);
+    if (accounts.length === 0) {
+        return { affectedAccountsCount: 0, deletedTransactionsCount: 0 };
+    }
+    return await purgeSelectedAccounts(accounts.map(a => a.id), deleteAccounts, rollbackOtherAccounts);
+};
+
+export const hasExistingAppData = async (): Promise<boolean> => {
+    try {
+        const db = await openDatabase();
+        const txCount = await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) as count FROM transactions');
+        if (txCount && txCount.count > 0) return true;
+        const accCount = await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) as count FROM accounts');
+        if (accCount && accCount.count > 0) return true;
+        return false;
+    } catch {
+        return false;
     }
 };
 
