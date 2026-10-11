@@ -14,9 +14,9 @@ import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-si
 
 import { encryptBackup, decryptBackup } from '../database/security';
 import { 
-    factoryResetDatabase, setupDefaultCategories, 
-    getAccountsByTypeSummary, purgeAccountsByType, AccountsByTypeSummary 
+    factoryResetDatabase, setupDefaultCategories, hasExistingAppData 
 } from '../database/services';
+import { DeleteAccountDataDialog } from '../components/DeleteAccountDataDialog';
 import { initializeDatabase, resetDatabaseConnection } from '../database/db'; 
 import { 
     uploadBackupToDriveDetailed, downloadBackupFromDrive, findExistingBackup, 
@@ -163,13 +163,8 @@ export default function SettingsScreen({ navigation }: any) {
     const [confirmExportPassword, setConfirmExportPassword] = useState('');
     const [restorePassword, setRestorePassword] = useState('');
     const [resetConfirmText, setResetConfirmText] = useState('');
-
-    const [showPurgeCashDialog, setShowPurgeCashDialog] = useState(false);
-    const [purgeCashSummary, setPurgeCashSummary] = useState<AccountsByTypeSummary | null>(null);
-    const [isLoadingCashSummary, setIsLoadingCashSummary] = useState(false);
-    const [purgeCashDeleteAccounts, setPurgeCashDeleteAccounts] = useState(false);
-    const [purgeCashRollbackOthers, setPurgeCashRollbackOthers] = useState(true);
-    const [isPurgingCash, setIsPurgingCash] = useState(false);
+    const [hasExistingDataForRestore, setHasExistingDataForRestore] = useState(false);
+    const [showDeleteAccountDataDialog, setShowDeleteAccountDataDialog] = useState(false);
 
     // --- AUTO-BACKUP & RETENTION STATES ---
     const [autoBackupConfig, setAutoBackupConfig] = useState<AutoBackupConfig>({
@@ -415,8 +410,12 @@ export default function SettingsScreen({ navigation }: any) {
         try {
             const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, type: '*/*' });
             if (!result.canceled && result.assets && result.assets.length > 0 && isMounted.current) {
-                setSelectedBackupUri(result.assets[0].uri); 
-                setShowManualRestoreDialog(true);
+                const dataExists = await hasExistingAppData();
+                if (isMounted.current) {
+                    setHasExistingDataForRestore(dataExists);
+                    setSelectedBackupUri(result.assets[0].uri); 
+                    setShowManualRestoreDialog(true);
+                }
             }
         } catch (error) { 
             if (isMounted.current) console.error("Document picking failed", error); 
@@ -425,10 +424,30 @@ export default function SettingsScreen({ navigation }: any) {
 
     const executeManualRestore = async () => { 
         if (!restorePassword || !selectedBackupUri) { showFeedback("Error", "Password is required to restore.", "ERROR"); return; }
+        const dataExists = await hasExistingAppData();
+        if (dataExists) {
+            Alert.alert(
+                "Replace Current Data?",
+                "Existing data was found on this device. Restoring this backup will replace all current accounts and transactions, and you will permanently lose access to them.\n\nDo you want to proceed?",
+                [
+                    { text: "Cancel", style: "cancel" },
+                    { 
+                        text: "Replace & Restore", 
+                        style: "destructive", 
+                        onPress: () => performActualManualRestore() 
+                    }
+                ]
+            );
+        } else {
+            await performActualManualRestore();
+        }
+    };
+
+    const performActualManualRestore = async () => {
         setShowManualRestoreDialog(false); 
         setLoadingMessage("Decrypting & Restoring Local Data...");
         try {
-            const backupFile = new FileSystem.File(ensureAbsoluteUri(selectedBackupUri));
+            const backupFile = new FileSystem.File(ensureAbsoluteUri(selectedBackupUri!));
             const encryptedData = await backupFile.text();
             const decryptedBase64 = await decryptBackup(encryptedData, restorePassword);
             const dbName = 'finance_tracker.db';
@@ -569,6 +588,10 @@ export default function SettingsScreen({ navigation }: any) {
                 showFeedback("No Backups Found", "No CleverCash backups were found in your Google Drive.", "INFO");
                 return;
             }
+            const dataExists = await hasExistingAppData();
+            if (!isMounted.current) return;
+            setHasExistingDataForRestore(dataExists);
+
             if (backups.length === 1) {
                 setSelectedCloudBackupFileId(backups[0].id);
                 setRestorePassword('');
@@ -634,6 +657,26 @@ export default function SettingsScreen({ navigation }: any) {
 
     const executeCloudRestore = async () => { 
         if (!restorePassword) { showFeedback("Error", "Password is required to decrypt your backup.", "ERROR"); return; }
+        const dataExists = await hasExistingAppData();
+        if (dataExists) {
+            Alert.alert(
+                "Replace Current Data?",
+                "Existing data was found on this device. Restoring this cloud backup will replace all current accounts and transactions, and you will permanently lose access to them.\n\nDo you want to proceed?",
+                [
+                    { text: "Cancel", style: "cancel" },
+                    { 
+                        text: "Replace & Restore", 
+                        style: "destructive", 
+                        onPress: () => performActualCloudRestore() 
+                    }
+                ]
+            );
+        } else {
+            await performActualCloudRestore();
+        }
+    };
+
+    const performActualCloudRestore = async () => {
         setShowCloudRestoreDialog(false); 
         setLoadingMessage("Downloading & Decrypting from Google Drive...");
         let absoluteDownloadUri: string | null = null;
@@ -726,43 +769,7 @@ export default function SettingsScreen({ navigation }: any) {
         }
     };
 
-    const openPurgeCashDialog = async () => {
-        setShowPurgeCashDialog(true);
-        setIsLoadingCashSummary(true);
-        setPurgeCashRollbackOthers(true);
-        setPurgeCashDeleteAccounts(false);
-        try {
-            const summary = await getAccountsByTypeSummary('CASH');
-            if (isMounted.current) {
-                setPurgeCashSummary(summary);
-                setIsLoadingCashSummary(false);
-            }
-        } catch (e) {
-            if (isMounted.current) setIsLoadingCashSummary(false);
-        }
-    };
 
-    const executePurgeCash = async () => {
-        setIsPurgingCash(true);
-        try {
-            const res = await purgeAccountsByType('CASH', purgeCashDeleteAccounts, purgeCashRollbackOthers);
-            if (purgeCashDeleteAccounts && purgeCashSummary) {
-                const savedOrder = await AsyncStorage.getItem('@account_order');
-                if (savedOrder) {
-                    const deletedIds = purgeCashSummary.accounts.map(a => a.id);
-                    const orderedIds: number[] = JSON.parse(savedOrder);
-                    const newOrder = orderedIds.filter(id => !deletedIds.includes(id));
-                    await AsyncStorage.setItem('@account_order', JSON.stringify(newOrder));
-                }
-            }
-            setShowPurgeCashDialog(false);
-            showFeedback("Success", `Purged ${res.deletedTransactionsCount} cash transaction(s) across ${res.affectedAccountsCount} cash account(s).${purgeCashRollbackOthers ? ' Connected account balances were rolled back.' : ''}`, "SUCCESS");
-        } catch (e: any) {
-            showFeedback("Error", e.message || "Failed to purge cash accounts.", "ERROR");
-        } finally {
-            if (isMounted.current) setIsPurgingCash(false);
-        }
-    };
 
     return (
         <ScrollView style={styles.container} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
@@ -1099,19 +1106,19 @@ export default function SettingsScreen({ navigation }: any) {
             
             <Card style={[styles.card, { borderColor: isDark ? '#7f1d1d' : '#ffebee', borderWidth: 1 }]}>
                 <List.Item
-                    title="Purge Cash Accounts Data"
-                    description="Delete all cash transactions and data with rollback options."
+                    title="Delete Account Data"
+                    description="Delete transactions and data for selected accounts with rollback options."
                     descriptionStyle={{ color: colors.textSecondary }}
                     titleStyle={[styles.listTitle, { color: isDark ? '#fb923c' : '#e65100' }]}
                     left={props => (
                         <View style={props.style}>
                             <View style={[styles.iconBox, { backgroundColor: isDark ? 'rgba(230, 81, 0, 0.15)' : '#fff3e0' }]}>
-                                <MaterialCommunityIcons name="cash-remove" size={24} color={isDark ? '#fb923c' : '#e65100'} />
+                                <MaterialCommunityIcons name="wallet-outline" size={24} color={isDark ? '#fb923c' : '#e65100'} />
                             </View>
                         </View>
                     )}
                     right={props => <List.Icon {...props} icon="chevron-right" color={colors.textMuted} />}
-                    onPress={openPurgeCashDialog}
+                    onPress={() => setShowDeleteAccountDataDialog(true)}
                 />
                 <Divider style={{ marginLeft: 64, backgroundColor: colors.divider }} />
                 <List.Item
@@ -1194,6 +1201,14 @@ export default function SettingsScreen({ navigation }: any) {
                 <Dialog visible={showCloudRestoreDialog} onDismiss={() => { setShowCloudRestoreDialog(false); setRestorePassword(''); }} style={styles.inputDialog}>
                     <Dialog.Title style={styles.dialogTitleText}>Restore from Cloud</Dialog.Title>
                     <Dialog.Content>
+                        {hasExistingDataForRestore && (
+                            <View style={{ backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : '#fef2f2', borderColor: isDark ? '#dc2626' : '#f87171', borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 16, flexDirection: 'row', alignItems: 'center' }}>
+                                <MaterialCommunityIcons name="alert-outline" size={22} color={colors.error} style={{ marginRight: 10 }} />
+                                <Text style={{ flex: 1, fontSize: 12, color: colors.error, fontWeight: '500', lineHeight: 16 }}>
+                                    Warning: Existing data was found on this device. Restoring this cloud backup will replace current accounts and transactions, and you will lose access if you continue.
+                                </Text>
+                            </View>
+                        )}
                         <Text variant="bodyMedium" style={{ marginBottom: 16, color: colors.textSecondary }}>Enter the password you used to encrypt your Google Drive backup.</Text>
                         <PaperInput 
                             label="Decryption Password" 
@@ -1249,6 +1264,14 @@ export default function SettingsScreen({ navigation }: any) {
                 <Dialog visible={showManualRestoreDialog} onDismiss={() => { setShowManualRestoreDialog(false); setSelectedBackupUri(null); setRestorePassword(''); }} style={styles.inputDialog}>
                     <Dialog.Title style={styles.dialogTitleText}>Manual Restore</Dialog.Title>
                     <Dialog.Content>
+                        {hasExistingDataForRestore && (
+                            <View style={{ backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : '#fef2f2', borderColor: isDark ? '#dc2626' : '#f87171', borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 16, flexDirection: 'row', alignItems: 'center' }}>
+                                <MaterialCommunityIcons name="alert-outline" size={22} color={colors.error} style={{ marginRight: 10 }} />
+                                <Text style={{ flex: 1, fontSize: 12, color: colors.error, fontWeight: '500', lineHeight: 16 }}>
+                                    Warning: Existing data was found on this device. Restoring this backup will replace current accounts and transactions, and you will lose access if you continue.
+                                </Text>
+                            </View>
+                        )}
                         <Text variant="bodyMedium" style={{ marginBottom: 16, color: colors.textSecondary }}>Enter the password you used to encrypt this backup file.</Text>
                         <PaperInput 
                             label="Decryption Password" 
@@ -1291,71 +1314,12 @@ export default function SettingsScreen({ navigation }: any) {
                     </Dialog.Actions>
                 </Dialog>
 
-                {/* PURGE CASH DIALOG */}
-                <Dialog visible={showPurgeCashDialog} onDismiss={() => !isPurgingCash && setShowPurgeCashDialog(false)} style={styles.inputDialog}>
-                    <Dialog.Title style={[styles.dialogTitleText, { color: isDark ? '#fb923c' : '#e65100' }]}>Purge All Cash Data</Dialog.Title>
-                    <Dialog.Content>
-                        {isLoadingCashSummary ? (
-                            <View style={{ paddingVertical: 20, alignItems: 'center' }}>
-                                <ActivityIndicator size="small" color={isDark ? '#fb923c' : '#e65100'} />
-                                <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 8 }}>Scanning cash accounts...</Text>
-                            </View>
-                        ) : purgeCashSummary && purgeCashSummary.accounts.length === 0 ? (
-                            <View style={{ paddingVertical: 12, alignItems: 'center' }}>
-                                <MaterialCommunityIcons name="information-outline" size={32} color={colors.textMuted} style={{ marginBottom: 8 }} />
-                                <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>No Cash accounts found in your database.</Text>
-                            </View>
-                        ) : (
-                            <View>
-                                <View style={{ backgroundColor: colors.surfaceVariant, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, marginBottom: 12 }}>
-                                    <Text style={{ fontSize: 13, color: colors.textSecondary, marginBottom: 4 }}>
-                                        <Text style={{ fontWeight: '700', color: colors.text }}>{purgeCashSummary?.accounts.length}</Text> Cash account(s): {purgeCashSummary?.accounts.map(a => a.name).join(', ')}
-                                    </Text>
-                                    <Text style={{ fontSize: 13, color: colors.textSecondary, marginBottom: 4 }}>
-                                        <Text style={{ fontWeight: '700', color: colors.text }}>{purgeCashSummary?.totalTransactions}</Text> cash transaction(s) to be permanently deleted
-                                    </Text>
-                                    {(purgeCashSummary?.externalTransferCount ?? 0) > 0 && (
-                                        <Text style={{ fontSize: 13, color: isDark ? '#818cf8' : '#6366f1' }}>
-                                            <Text style={{ fontWeight: '700' }}>{purgeCashSummary?.externalTransferCount}</Text> transfer(s) connected with {purgeCashSummary?.externalAccountNames.join(', ')}
-                                        </Text>
-                                    )}
-                                </View>
-
-                                {(purgeCashSummary?.externalTransferCount ?? 0) > 0 && (
-                                    <View style={{ backgroundColor: isDark ? 'rgba(99, 102, 241, 0.15)' : '#f0f4ff', padding: 12, borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(99, 102, 241, 0.3)' : '#d0dcff', marginBottom: 12 }}>
-                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                                            <View style={{ flex: 1, paddingRight: 8 }}>
-                                                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text, marginBottom: 2 }}>Rollback Connected Accounts</Text>
-                                                <Text style={{ fontSize: 11, color: colors.textSecondary }}>
-                                                    {purgeCashRollbackOthers ? 'Restores transferred funds to Bank/other accounts.' : 'Leaves other accounts unchanged.'}
-                                                </Text>
-                                            </View>
-                                            <Switch value={purgeCashRollbackOthers} onValueChange={setPurgeCashRollbackOthers} color={colors.primary} disabled={isPurgingCash} />
-                                        </View>
-                                    </View>
-                                )}
-
-                                <View style={{ backgroundColor: isDark ? 'rgba(230, 81, 0, 0.15)' : '#fff3e0', padding: 12, borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(230, 81, 0, 0.3)' : '#ffe0b2' }}>
-                                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                                        <View style={{ flex: 1, paddingRight: 8 }}>
-                                            <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text, marginBottom: 2 }}>Delete Cash Accounts</Text>
-                                            <Text style={{ fontSize: 11, color: colors.textSecondary }}>
-                                                {purgeCashDeleteAccounts ? 'Completely deletes cash accounts from app.' : 'Keeps cash accounts, sets balance to ₹0, clears transactions.'}
-                                            </Text>
-                                        </View>
-                                        <Switch value={purgeCashDeleteAccounts} onValueChange={setPurgeCashDeleteAccounts} color={isDark ? '#fb923c' : '#e65100'} disabled={isPurgingCash} />
-                                    </View>
-                                </View>
-                            </View>
-                        )}
-                    </Dialog.Content>
-                    <Dialog.Actions>
-                        <Button onPress={() => setShowPurgeCashDialog(false)} disabled={isPurgingCash} textColor={colors.textSecondary}>Cancel</Button>
-                        {purgeCashSummary && purgeCashSummary.accounts.length > 0 && (
-                            <Button mode="contained" buttonColor={isDark ? '#ea580c' : '#e65100'} textColor="#fff" style={{ borderRadius: 8 }} onPress={executePurgeCash} loading={isPurgingCash} disabled={isPurgingCash || isLoadingCashSummary}>Purge Cash Data</Button>
-                        )}
-                    </Dialog.Actions>
-                </Dialog>
+                {/* DELETE ACCOUNT DATA DIALOG */}
+                <DeleteAccountDataDialog
+                    visible={showDeleteAccountDataDialog}
+                    onDismiss={() => setShowDeleteAccountDataDialog(false)}
+                    onComplete={() => {}}
+                />
                 
                 {/* PIN DIALOGS */}
                 <Dialog visible={showPinSetupDialog} onDismiss={() => { setShowPinSetupDialog(false); setSetupPin(''); setConfirmSetupPin(''); }} style={styles.inputDialog}>
@@ -1721,13 +1685,17 @@ export default function SettingsScreen({ navigation }: any) {
                             buttonColor={colors.success}
                             textColor={colors.onPrimary}
                             style={{ borderRadius: 8 }}
-                            onPress={() => {
+                            onPress={async () => {
                                 const chosenId = selectedCloudBackupFileId || availableCloudBackups[0]?.id;
                                 if (!chosenId) return;
                                 setSelectedCloudBackupFileId(chosenId);
-                                setShowSelectCloudBackupDialog(false);
-                                setRestorePassword('');
-                                setShowCloudRestoreDialog(true);
+                                const dataExists = await hasExistingAppData();
+                                if (isMounted.current) {
+                                    setHasExistingDataForRestore(dataExists);
+                                    setShowSelectCloudBackupDialog(false);
+                                    setRestorePassword('');
+                                    setShowCloudRestoreDialog(true);
+                                }
                             }}
                         >
                             Proceed to Decrypt
