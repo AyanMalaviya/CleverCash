@@ -19,8 +19,9 @@ import {
 } from '../database/services';
 import { initializeDatabase, resetDatabaseConnection } from '../database/db'; 
 import { 
-    uploadBackupToDrive, downloadBackupFromDrive, findExistingBackup, 
-    deleteBackupFromDrive, listDriveBackups, cleanupOldBackups, DriveBackupFile 
+    uploadBackupToDriveDetailed, downloadBackupFromDrive, findExistingBackup, 
+    deleteBackupFromDrive, listDriveBackups, cleanupOldBackups, DriveBackupFile,
+    ensureGoogleConfigured, getValidGoogleAccessToken 
 } from '../services/GoogleDriveService';
 import { 
     getAutoBackupConfig, saveAutoBackupConfig, performAutoBackup, 
@@ -120,26 +121,16 @@ export default function SettingsScreen({ navigation }: any) {
     }, []);
 
     useEffect(() => {
-        GoogleSignin.configure({
-            scopes: ['https://www.googleapis.com/auth/drive.file'], 
-            webClientId: '153752179759-10t3pb2dpujmk4098lbj5k76dicl7k1v.apps.googleusercontent.com', 
-            offlineAccess: true, 
-        });
+        ensureGoogleConfigured();
 
         const restoreDriveSession = async () => {
             try {
-                const hasPlayServices = await GoogleSignin.hasPlayServices();
-                if (!hasPlayServices) return;
-
-                const userInfo = await GoogleSignin.signInSilently();
-                const tokens = await GoogleSignin.getTokens();
-                
-                if (tokens.accessToken && isMounted.current) {
-                    setAccessToken(tokens.accessToken);
-                    const email = (userInfo as any)?.user?.email || (userInfo as any)?.data?.user?.email || 'Google Drive';
+                const token = await getValidGoogleAccessToken();
+                if (token && isMounted.current) {
+                    setAccessToken(token);
+                    const userInfo = await GoogleSignin.getCurrentUser();
+                    const email = userInfo?.user?.email || (await AsyncStorage.getItem('@google_drive_email')) || 'Google Drive';
                     setUserEmail(email);
-                    
-                    await AsyncStorage.setItem('@google_drive_token', tokens.accessToken);
                     await AsyncStorage.setItem('@google_drive_email', email);
                 }
             } catch (error) {
@@ -316,6 +307,7 @@ export default function SettingsScreen({ navigation }: any) {
     };
 
     const connectGoogleDrive = async () => {
+        ensureGoogleConfigured();
         try {
             await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
             const userInfo = await GoogleSignin.signIn();
@@ -565,8 +557,11 @@ export default function SettingsScreen({ navigation }: any) {
         }
         setLoadingMessage("Fetching Cloud Backups...");
         try {
-            const freshTokens = await GoogleSignin.getTokens();
-            const validToken = freshTokens.accessToken || accessToken;
+            const validToken = (await getValidGoogleAccessToken()) || accessToken;
+            if (!validToken) {
+                showFeedback("Session Expired", "Please re-connect your Google Drive account.", "ERROR");
+                return;
+            }
             const backups = await listDriveBackups(validToken);
             if (!isMounted.current) return;
             setLoadingMessage(null);
@@ -608,19 +603,22 @@ export default function SettingsScreen({ navigation }: any) {
             const encryptedData = await encryptBackup(dbBase64, exportPassword);
             await new FileSystem.File(tempLocalPath).write(encryptedData);
             
-            const freshTokens = await GoogleSignin.getTokens();
-            const validToken = freshTokens.accessToken || accessToken!;
+            const validToken = (await getValidGoogleAccessToken()) || accessToken;
+            if (!validToken) {
+                showFeedback("Session Expired", "Please re-connect your Google Drive account.", "ERROR");
+                return;
+            }
             
-            const success = await uploadBackupToDrive(validToken, tempLocalPath, null, fileName);
-            if (success) {
+            const uploadRes = await uploadBackupToDriveDetailed(validToken, tempLocalPath, null, fileName);
+            if (uploadRes.success) {
                 // Apply retention policy cleanup
                 await cleanupOldBackups(validToken, autoBackupConfig.retentionDays);
                 await reloadAutoBackupSettings();
             }
             
             if (!isMounted.current) return;
-            if (success) showFeedback("Backup Successful", "Your encrypted data is securely saved in Google Drive.", "SUCCESS");
-            else showFeedback("Upload Failed", "Could not upload to Google Drive.", "ERROR");
+            if (uploadRes.success) showFeedback("Backup Successful", "Your encrypted data is securely saved in Google Drive.", "SUCCESS");
+            else showFeedback("Upload Failed", uploadRes.error || "Could not upload to Google Drive.", "ERROR");
         } catch (error) { 
             showFeedback("Backup Failed", "An error occurred during encryption.", "ERROR");
         } finally { 
@@ -640,8 +638,11 @@ export default function SettingsScreen({ navigation }: any) {
         setLoadingMessage("Downloading & Decrypting from Google Drive...");
         let absoluteDownloadUri: string | null = null;
         try {
-            const freshTokens = await GoogleSignin.getTokens();
-            const validToken = freshTokens.accessToken || accessToken!;
+            const validToken = (await getValidGoogleAccessToken()) || accessToken;
+            if (!validToken) {
+                showFeedback("Session Expired", "Please re-connect your Google Drive account.", "ERROR");
+                return;
+            }
 
             const fileId = selectedCloudBackupFileId || (await findExistingBackup(validToken));
             if (!fileId) { showFeedback("Not Found", "No backup file found in your Google Drive.", "ERROR"); return; }
@@ -687,8 +688,11 @@ export default function SettingsScreen({ navigation }: any) {
             { text: "Delete", style: "destructive", onPress: async () => {
                 setLoadingMessage("Deleting Backup...");
                 
-                const freshTokens = await GoogleSignin.getTokens();
-                const validToken = freshTokens.accessToken || accessToken!;
+                const validToken = (await getValidGoogleAccessToken()) || accessToken;
+                if (!validToken) {
+                    showFeedback("Session Expired", "Please re-connect your Google Drive account.", "ERROR");
+                    return;
+                }
 
                 const fileId = await findExistingBackup(validToken); 
                 if (fileId) {

@@ -4,17 +4,17 @@ import {
     View, StyleSheet, ScrollView, TouchableOpacity, Alert, RefreshControl,
     Modal, Pressable, TextInput, Share, ToastAndroid, Platform,
 } from 'react-native';
-import { Text, Card, FAB, Button, Divider, IconButton, ActivityIndicator, Chip } from 'react-native-paper';
+import { Text, Card, FAB, Button, Divider, ActivityIndicator } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 
 import {
-    Group, GroupExpense, GroupMember,
+    Group, GroupExpense,
     subscribeToMyGroups, subscribeToGroupExpenses,
     createGroup, joinGroupByCode, deleteGroup, leaveGroup,
     addGroupExpense, deleteGroupExpense, settleExpenseSplit,
-    calculateGroupBalances, getMyNetBalance, MemberBalance,
+    calculateGroupBalances, getMyNetBalance,
     getCurrentUserId,
 } from '../services/GroupService';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
@@ -35,6 +35,57 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
     headerSection: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 },
     screenSubtitle: { fontSize: 11, color: colors.textSecondary, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' },
     screenTitle: { fontSize: 28, fontWeight: '900', color: colors.text, marginTop: 2 },
+
+    // Coming soon tag & banner
+    comingSoonPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: isDark ? 'rgba(251, 191, 36, 0.15)' : '#fef3c7',
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: isDark ? 'rgba(251, 191, 36, 0.3)' : '#fde68a',
+    },
+    comingSoonPillText: {
+        fontSize: 10,
+        fontWeight: '900',
+        color: isDark ? '#fbbf24' : '#b45309',
+        letterSpacing: 0.8,
+    },
+    comingSoonBanner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginHorizontal: 12,
+        marginBottom: 16,
+        padding: 14,
+        borderRadius: 16,
+        backgroundColor: isDark ? 'rgba(251, 191, 36, 0.08)' : '#fffbeb',
+        borderWidth: 1,
+        borderColor: isDark ? 'rgba(251, 191, 36, 0.25)' : '#fef08a',
+    },
+    comingSoonIconBg: {
+        width: 40,
+        height: 40,
+        borderRadius: 12,
+        backgroundColor: isDark ? 'rgba(251, 191, 36, 0.15)' : '#fef3c7',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    comingSoonBannerTitle: {
+        fontSize: 14,
+        fontWeight: '800',
+        color: isDark ? '#fbbf24' : '#92400e',
+        marginBottom: 2,
+    },
+    comingSoonBannerDesc: {
+        fontSize: 12,
+        color: isDark ? '#fde68a' : '#78350f',
+        lineHeight: 17,
+    },
+    disabledBtn: {
+        opacity: 0.45,
+    },
 
     // Summary row
     summaryRow: { flexDirection: 'row', paddingHorizontal: 12, marginBottom: 16, gap: 10 },
@@ -527,8 +578,27 @@ export default function GroupsScreen() {
             >
                 {/* ── Header Section ── */}
                 <View style={styles.headerSection}>
-                    <Text style={styles.screenSubtitle}>SPLIT EXPENSES</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <Text style={styles.screenSubtitle}>SPLIT EXPENSES</Text>
+                        <View style={styles.comingSoonPill}>
+                            <MaterialCommunityIcons name="clock-outline" size={12} color={isDark ? '#fbbf24' : '#b45309'} style={{ marginRight: 4 }} />
+                            <Text style={styles.comingSoonPillText}>COMING SOON</Text>
+                        </View>
+                    </View>
                     <Text style={styles.screenTitle}>Groups</Text>
+                </View>
+
+                {/* ── Coming Soon Banner ── */}
+                <View style={styles.comingSoonBanner}>
+                    <View style={styles.comingSoonIconBg}>
+                        <MaterialCommunityIcons name="rocket-launch-outline" size={22} color={isDark ? '#fbbf24' : '#d97706'} />
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 12 }}>
+                        <Text style={styles.comingSoonBannerTitle}>Split Groups Coming Soon</Text>
+                        <Text style={styles.comingSoonBannerDesc}>
+                            Automated bill splitting, shared group balances, and instant settlements will be available in an upcoming update!
+                        </Text>
+                    </View>
                 </View>
 
                 {/* ── Quick Summary Cards ── */}
@@ -561,9 +631,9 @@ export default function GroupsScreen() {
                         mode="outlined"
                         compact
                         icon="plus"
-                        onPress={() => setShowCreateModal(true)}
-                        style={styles.actionBtn}
-                        textColor={colors.text}
+                        disabled={true}
+                        style={[styles.actionBtn, styles.disabledBtn]}
+                        textColor={colors.textSecondary}
                         contentStyle={styles.actionBtnContent}
                     >
                         New Group
@@ -572,9 +642,9 @@ export default function GroupsScreen() {
                         mode="outlined"
                         compact
                         icon="account-plus"
-                        onPress={() => setShowJoinModal(true)}
-                        style={styles.actionBtn}
-                        textColor={colors.text}
+                        disabled={true}
+                        style={[styles.actionBtn, styles.disabledBtn]}
+                        textColor={colors.textSecondary}
                         contentStyle={styles.actionBtnContent}
                     >
                         Join Group
@@ -586,15 +656,34 @@ export default function GroupsScreen() {
                     <Card style={styles.emptyCard}>
                         <View style={{ padding: 24, alignItems: 'center' }}>
                             <MaterialCommunityIcons name="account-group-outline" size={48} color={colors.textMuted} style={{ marginBottom: 12 }} />
-                            <Text variant="labelLarge" style={{ fontWeight: 'bold', color: colors.text, marginBottom: 4 }}>No Groups Yet</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                                <Text variant="labelLarge" style={{ fontWeight: 'bold', color: colors.text }}>Group Splitting</Text>
+                                <View style={styles.comingSoonPill}>
+                                    <Text style={styles.comingSoonPillText}>COMING SOON</Text>
+                                </View>
+                            </View>
                             <Text variant="bodySmall" style={{ textAlign: 'center', color: colors.textSecondary, marginBottom: 16, lineHeight: 18 }}>
-                                Create a group to start splitting expenses with friends, family, or roommates.
+                                Split expenses with friends, family, or roommates. Group splitting features are currently under active development and will be unlocked in our upcoming update.
                             </Text>
                             <View style={{ flexDirection: 'row', gap: 8 }}>
-                                <Button mode="contained" buttonColor={colors.primary} compact onPress={() => setShowCreateModal(true)} icon="plus">
+                                <Button 
+                                    mode="contained" 
+                                    buttonColor={colors.primary} 
+                                    compact 
+                                    disabled={true}
+                                    style={styles.disabledBtn}
+                                    icon="plus"
+                                >
                                     Create
                                 </Button>
-                                <Button mode="outlined" compact onPress={() => setShowJoinModal(true)} icon="account-plus" textColor={colors.text} style={{ borderColor: colors.border }}>
+                                <Button 
+                                    mode="outlined" 
+                                    compact 
+                                    disabled={true}
+                                    style={[{ borderColor: colors.border }, styles.disabledBtn]} 
+                                    icon="account-plus" 
+                                    textColor={colors.textSecondary} 
+                                >
                                     Join
                                 </Button>
                             </View>
@@ -618,7 +707,12 @@ export default function GroupsScreen() {
 
             {/* ─── FAB ─── */}
             {groups.length > 0 && (
-                <FAB icon="plus" color="#ffffff" style={styles.fab} onPress={() => setShowCreateModal(true)} />
+                <FAB 
+                    icon="plus" 
+                    color="#ffffff" 
+                    disabled={true}
+                    style={[styles.fab, styles.disabledBtn]} 
+                />
             )}
 
             {/* ══════════════════════════════════════════════════════ */}
@@ -666,11 +760,11 @@ export default function GroupsScreen() {
                             mode="contained"
                             buttonColor={colors.primary}
                             loading={isSubmitting}
-                            disabled={isSubmitting}
+                            disabled={true}
                             onPress={handleCreateGroup}
-                            style={styles.primaryBtn}
+                            style={[styles.primaryBtn, styles.disabledBtn]}
                         >
-                            Create Group
+                            Create Group (Coming Soon)
                         </Button>
                     </KeyboardAwareScrollView>
                 </View>
@@ -709,11 +803,11 @@ export default function GroupsScreen() {
                             mode="contained"
                             buttonColor={colors.primary}
                             loading={isSubmitting}
-                            disabled={isSubmitting || joinCode.length < 4}
+                            disabled={true}
                             onPress={handleJoinGroup}
-                            style={[styles.primaryBtn, { marginTop: 20 }]}
+                            style={[styles.primaryBtn, { marginTop: 20 }, styles.disabledBtn]}
                         >
-                            Join Group
+                            Join Group (Coming Soon)
                         </Button>
                     </KeyboardAwareScrollView>
                 </View>
@@ -734,7 +828,7 @@ export default function GroupsScreen() {
                                 <Text style={{ fontSize: 13, color: colors.textSecondary, fontWeight: '600' }}>{selectedGroup.emoji} {selectedGroup.name}</Text>
                             </View>
                             <TouchableOpacity onPress={() => setShowGroupInfo(true)} style={{ padding: 4 }}>
-                                <MaterialCommunityIcons name="information-outline" size={24} color={colors.textSecondary} />
+                                <MaterialCommunityIcons name="information-outline" size={24} color={colors.text} />
                             </TouchableOpacity>
                         </View>
 
@@ -752,7 +846,7 @@ export default function GroupsScreen() {
                                                             <Text style={{ fontWeight: '800', color: bal.from === currentUserId ? colors.error : colors.text }}>
                                                                 {bal.from === currentUserId ? 'You' : bal.fromName}
                                                             </Text>
-                                                            {' owes '}
+                                                             {' owes '}
                                                             <Text style={{ fontWeight: '800', color: bal.to === currentUserId ? colors.success : colors.text }}>
                                                                 {bal.to === currentUserId ? 'you' : bal.toName}
                                                             </Text>
@@ -807,7 +901,13 @@ export default function GroupsScreen() {
                         </ScrollView>
 
                         {/* Add Expense FAB */}
-                        <FAB icon="plus" color="#fff" style={styles.fab} onPress={openAddExpense} />
+                        <FAB 
+                            icon="plus" 
+                            color="#fff" 
+                            disabled={true} 
+                            style={[styles.fab, styles.disabledBtn]} 
+                            onPress={openAddExpense} 
+                        />
                     </View>
                 )}
             </Modal>
@@ -902,12 +1002,11 @@ export default function GroupsScreen() {
                         <Button
                             mode="contained"
                             buttonColor={colors.primary}
-                            loading={isSubmitting}
-                            disabled={isSubmitting}
+                            disabled={true}
                             onPress={handleAddExpense}
-                            style={[styles.primaryBtn, { marginTop: 16 }]}
+                            style={[styles.primaryBtn, { marginTop: 16 }, styles.disabledBtn]}
                         >
-                            Add Expense
+                            Add Expense (Coming Soon)
                         </Button>
                     </KeyboardAwareScrollView>
                 </View>

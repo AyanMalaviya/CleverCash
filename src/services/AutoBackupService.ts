@@ -4,10 +4,10 @@ import * as SecureStore from 'expo-secure-store';
 import * as SQLite from 'expo-sqlite';
 import * as FileSystem from 'expo-file-system';
 import { documentDirectory, readAsStringAsync, EncodingType } from 'expo-file-system/legacy';
-import { GoogleSignin } from '@react-native-google-signin/google-signin';
 
 import { encryptBackup } from '../database/security';
-import { uploadBackupToDrive, cleanupOldBackups } from './GoogleDriveService';
+import { uploadBackupToDriveDetailed, cleanupOldBackups, getValidGoogleAccessToken } from './GoogleDriveService';
+export { getValidGoogleAccessToken } from './GoogleDriveService';
 
 export const STORAGE_KEY_ENABLED = '@auto_backup_enabled';
 export const STORAGE_KEY_FREQUENCY = '@auto_backup_frequency_days';
@@ -130,28 +130,6 @@ export const setAutoBackupPassword = async (password: string): Promise<void> => 
 };
 
 /**
- * Obtains a fresh Google OAuth access token silently
- */
-export const getValidGoogleAccessToken = async (): Promise<string | null> => {
-    try {
-        const hasPlayServices = await GoogleSignin.hasPlayServices();
-        if (hasPlayServices) {
-            await GoogleSignin.signInSilently();
-            const tokens = await GoogleSignin.getTokens();
-            if (tokens.accessToken) {
-                await AsyncStorage.setItem('@google_drive_token', tokens.accessToken);
-                return tokens.accessToken;
-            }
-        }
-    } catch (e) {
-        // Fallback to cached token if silent signin fails
-        const cached = await AsyncStorage.getItem('@google_drive_token');
-        if (cached) return cached;
-    }
-    return null;
-};
-
-/**
  * Executes the auto-backup to Google Drive:
  * 1. Verifies Google Drive credentials and auto-backup password.
  * 2. Encrypts the local database.
@@ -170,7 +148,7 @@ export const performAutoBackup = async (
 
     const token = await getValidGoogleAccessToken();
     if (!token) {
-        const msg = 'Google Drive account is not connected or token expired.';
+        const msg = 'Google Drive account is not connected or token expired. Please connect in Settings.';
         await AsyncStorage.setItem(STORAGE_KEY_LAST_STATUS, 'FAILED');
         await AsyncStorage.setItem(STORAGE_KEY_LAST_MESSAGE, msg);
         return { success: false, message: msg };
@@ -200,10 +178,10 @@ export const performAutoBackup = async (
 
         await new FileSystem.File(tempLocalPath).write(encryptedData);
 
-        // Upload timestamped file
-        const uploaded = await uploadBackupToDrive(token, tempLocalPath, null, fileName);
-        if (!uploaded) {
-            throw new Error('Google Drive upload request failed.');
+        // Upload timestamped file with automatic token refresh recovery
+        const uploadResult = await uploadBackupToDriveDetailed(token, tempLocalPath, null, fileName);
+        if (!uploadResult.success) {
+            throw new Error(uploadResult.error || 'Google Drive upload request failed.');
         }
 
         // Apply retention cleanup (safeguards 2 newest backups, deletes older than retentionDays)
