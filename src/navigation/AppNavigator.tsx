@@ -64,7 +64,16 @@ function BottomTabs() {
             <Tab.Screen
                 name="Groups"
                 component={GroupsScreen}
-                options={{ tabBarIcon: ({ color }) => <MaterialCommunityIcons name="account-group-outline" size={26} color={color} /> }}
+                options={{ 
+                    tabBarIcon: ({ color }) => <MaterialCommunityIcons name="account-group-outline" size={26} color={color} />,
+                    tabBarBadge: 'Soon',
+                    tabBarBadgeStyle: {
+                        fontSize: 9,
+                        fontWeight: '800',
+                        backgroundColor: '#f59e0b',
+                        color: '#ffffff',
+                    },
+                }}
             />
         </Tab.Navigator>
     );
@@ -170,7 +179,7 @@ function CustomDrawerContent(props: any) {
                     iconBg={isDark ? '#451a03' : '#fef3c7'}
                     title="Split Groups"
                     subtitle="Shared expenses with friends"
-                    badge="NEW"
+                    badge="SOON"
                     onPress={() => navigation.navigate('MainTabs', { screen: 'Groups' })}
                 />
             </View>
