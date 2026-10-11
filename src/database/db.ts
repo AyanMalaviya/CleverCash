@@ -4,6 +4,18 @@ import * as SQLite from 'expo-sqlite';
 const DB_NAME = 'finance_tracker.db';
 let dbInstance: SQLite.SQLiteDatabase | null = null;
 
+export const resetDatabaseConnection = async () => {
+    try {
+        if (dbInstance) {
+            await dbInstance.closeAsync();
+        }
+    } catch (error) {
+        console.warn("Database close warning:", error);
+    } finally {
+        dbInstance = null;
+    }
+};
+
 export const openDatabase = async () => {
     try {
         if (!dbInstance) {

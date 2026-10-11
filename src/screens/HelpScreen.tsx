@@ -156,7 +156,7 @@ export default function HelpScreen({ navigation }: any) {
                         <View style={styles.accordionContent}>
                             <Text style={styles.helpText}>• **Transactions**: Tap any transaction on the Dashboard ledger to open its details, then click Edit or the Trash Can icon.</Text>
                             <Text style={styles.helpText}>• **Accounts**: Go to the Accounts management screen, tap an account, and edit its balance or delete it entirely.</Text>
-                            <Text style={styles.helpText}>• **Categories**: Go to Settings -> Manage Categories to create custom colors, icons, or delete old ones.</Text>
+                            <Text style={styles.helpText}>• **Categories**: Go to Settings → Manage Categories to create custom colors, icons, or delete old ones.</Text>
                         </View>
                     </List.Accordion>
 

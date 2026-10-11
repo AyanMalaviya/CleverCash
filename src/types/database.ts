@@ -27,6 +27,7 @@ export interface Transaction {
     category_id?: number;
     title: string;
     notes?: string;
+    image_uri?: string | null;
     date: string;
 }
 

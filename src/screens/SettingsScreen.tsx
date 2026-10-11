@@ -14,7 +14,7 @@ import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-si
 
 import { encryptBackup, decryptBackup } from '../database/security';
 import { factoryResetDatabase, setupDefaultCategories } from '../database/services';
-import { initializeDatabase } from '../database/db'; 
+import { initializeDatabase, resetDatabaseConnection } from '../database/db'; 
 import { uploadBackupToDrive, downloadBackupFromDrive, findExistingBackup, deleteBackupFromDrive } from '../services/GoogleDriveService';
 
 import { isAppLockEnabled, enableAppLock, disableAppLock, triggerBiometricAuth, verifyPin } from '../services/SecurityLockService';
@@ -75,7 +75,7 @@ export default function SettingsScreen({ navigation }: any) {
                 
                 if (tokens.accessToken && isMounted.current) {
                     setAccessToken(tokens.accessToken);
-                    const email = userInfo?.user?.email || userInfo?.data?.user?.email || 'Google Drive';
+                    const email = (userInfo as any)?.user?.email || (userInfo as any)?.data?.user?.email || 'Google Drive';
                     setUserEmail(email);
                     
                     await AsyncStorage.setItem('@google_drive_token', tokens.accessToken);
@@ -177,7 +177,7 @@ export default function SettingsScreen({ navigation }: any) {
             
             if (tokens.accessToken && isMounted.current) {
                 setAccessToken(tokens.accessToken);
-                const email = userInfo?.user?.email || userInfo?.data?.user?.email || 'Google Drive';
+                const email = (userInfo as any)?.user?.email || (userInfo as any)?.data?.user?.email || 'Google Drive';
                 setUserEmail(email);
                 
                 await AsyncStorage.setItem('@google_drive_token', tokens.accessToken);
@@ -296,10 +296,12 @@ export default function SettingsScreen({ navigation }: any) {
             const dbName = 'finance_tracker.db';
             const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
             const absoluteDbPath = ensureAbsoluteUri(`${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`);
+            await resetDatabaseConnection();
             await writeAsStringAsync(absoluteDbPath, decryptedBase64, { encoding: EncodingType.Base64 });
             const walFile = new FileSystem.File(`${absoluteDbPath}-wal`); if (walFile.exists) await walFile.delete();
             const shmFile = new FileSystem.File(`${absoluteDbPath}-shm`); if (shmFile.exists) await shmFile.delete();
-            showFeedback("Restore Successful", "Data has been restored! Please force-close the app completely and reopen it.", "SUCCESS");
+            await initializeDatabase();
+            showFeedback("Restore Successful", "Your data has been restored and loaded successfully!", "SUCCESS");
         } catch (error: any) { 
             showFeedback("Restore Failed", "Incorrect password or corrupted backup file.", "ERROR");
         } finally { 
@@ -373,10 +375,12 @@ export default function SettingsScreen({ navigation }: any) {
             const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
             const absoluteDbPath = ensureAbsoluteUri(`${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`);
             
+            await resetDatabaseConnection();
             await writeAsStringAsync(absoluteDbPath, decryptedBase64, { encoding: EncodingType.Base64 });
             const walFile = new FileSystem.File(`${absoluteDbPath}-wal`); if (walFile.exists) await walFile.delete();
             const shmFile = new FileSystem.File(`${absoluteDbPath}-shm`); if (shmFile.exists) await shmFile.delete();
-            showFeedback("Restore Successful", "Data has been restored! Please force-close the app completely and reopen it.", "SUCCESS");
+            await initializeDatabase();
+            showFeedback("Restore Successful", "Your cloud data has been restored and loaded successfully!", "SUCCESS");
         } catch (error) { 
             showFeedback("Restore Failed", "Incorrect password or corrupted backup file.", "ERROR");
         } finally { 

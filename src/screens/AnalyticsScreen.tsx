@@ -9,11 +9,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import DraggableFlatList, { ScaleDecorator } from 'react-native-draggable-flatlist';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { getAllTransactions, getAccounts, getCategories } from '../database/services';
+import { getAllTransactions, getAccounts, getCategories, parseTxDate } from '../database/services';
 import { Transaction, Category, Account } from '../types/database';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
-type TimeFilter = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
+type TimeFilter = "ALL" | "MONTH" | "WEEK" | "DAY" | "CUSTOM";
 type WidgetId = 'WEALTH' | 'SUMMARY' | 'CHART' | 'TREND' | 'PEAK_DAY' | 'TOP_EXPENSES';
 
 interface WidgetConfig {
@@ -114,7 +114,7 @@ export default function AnalyticsScreen({ navigation }: any) {
     // --- OPTIMIZATION: Consolidated State Update to prevent Double Renders ---
     const handleTimeFilterChange = (type: TimeFilter) => {
         setTimeFilter(type);
-        if (type !== 'CUSTOM') {
+        if (type !== 'CUSTOM' && type !== 'ALL') {
             setSelectedDate(new Date());
         }
     };
@@ -130,7 +130,7 @@ export default function AnalyticsScreen({ navigation }: any) {
     }, [timeFilter]);
 
     const formatDateStr = useCallback((dateString: string) => {
-        const d = new Date(dateString);
+        const d = parseTxDate(dateString);
         const dd = String(d.getDate()).padStart(2, "0");
         const mm = String(d.getMonth() + 1).padStart(2, "0");
         const yyyy = d.getFullYear();
@@ -140,10 +140,10 @@ export default function AnalyticsScreen({ navigation }: any) {
     const { minDate, maxDate } = useMemo(() => {
         const now = new Date();
         if (transactions.length === 0) return { minDate: now, maxDate: now };
-        let earliest = new Date(transactions[0].date);
-        let latest = new Date(transactions[0].date);
+        let earliest = parseTxDate(transactions[0].date);
+        let latest = parseTxDate(transactions[0].date);
         transactions.forEach(t => {
-            const d = new Date(t.date);
+            const d = parseTxDate(t.date);
             if (d < earliest) earliest = d;
             if (d > latest) latest = d;
         });
@@ -152,6 +152,7 @@ export default function AnalyticsScreen({ navigation }: any) {
     }, [transactions]);
 
     const isPrevDisabled = useMemo(() => {
+        if (timeFilter === 'ALL') return true;
         const minD = new Date(minDate); minD.setHours(0,0,0,0);
         if (timeFilter === 'DAY') {
             const startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
@@ -166,6 +167,7 @@ export default function AnalyticsScreen({ navigation }: any) {
     }, [timeFilter, selectedDate, minDate]);
 
     const isNextDisabled = useMemo(() => {
+        if (timeFilter === 'ALL') return true;
         const maxD = new Date(maxDate); maxD.setHours(23,59,59,999);
         if (timeFilter === 'DAY') {
             const startOfDay = new Date(selectedDate); startOfDay.setHours(0,0,0,0);
@@ -180,6 +182,9 @@ export default function AnalyticsScreen({ navigation }: any) {
     }, [timeFilter, selectedDate, maxDate]);
 
     const getPeriodLabel = useCallback(() => {
+        if (timeFilter === 'ALL') {
+            return 'All Time';
+        }
         if (timeFilter === 'DAY') {
             const dd = String(selectedDate.getDate()).padStart(2, '0');
             return `${dd} ${monthNames[selectedDate.getMonth()]} ${selectedDate.getFullYear()}`;
@@ -198,7 +203,8 @@ export default function AnalyticsScreen({ navigation }: any) {
 
     const filteredTransactions = useMemo(() => {
         return transactions.filter(t => {
-            const tDate = new Date(t.date);
+            if (timeFilter === "ALL") return true;
+            const tDate = parseTxDate(t.date);
             if (timeFilter === "DAY") {
                 return tDate.getFullYear() === selectedDate.getFullYear() && tDate.getMonth() === selectedDate.getMonth() && tDate.getDate() === selectedDate.getDate();
             } else if (timeFilter === "WEEK") {
@@ -232,7 +238,10 @@ export default function AnalyticsScreen({ navigation }: any) {
 
         let daysToAverage = 1; 
         const now = new Date();
-        if (timeFilter === "WEEK") daysToAverage = 7;
+        if (timeFilter === "ALL") {
+            const diffTime = Math.max(1, Math.abs(maxDate.getTime() - minDate.getTime()));
+            daysToAverage = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) || 1;
+        } else if (timeFilter === "WEEK") daysToAverage = 7;
         else if (timeFilter === "MONTH") {
             if (selectedDate.getMonth() === now.getMonth() && selectedDate.getFullYear() === now.getFullYear()) {
                 daysToAverage = now.getDate() || 1; 
@@ -251,14 +260,17 @@ export default function AnalyticsScreen({ navigation }: any) {
             netFlow: income - expense, 
             dailyAverage: expense / daysToAverage 
         };
-    }, [filteredTransactions, timeFilter, selectedDate, customStart, customEnd]);
+    }, [filteredTransactions, timeFilter, selectedDate, customStart, customEnd, minDate, maxDate]);
 
     const { openingBalance, closingBalance, growthPercentage } = useMemo(() => {
         let currentTotalBal = 0;
         accounts.forEach(a => currentTotalBal += a.balance);
 
         let startOfPeriod = new Date(); let endOfPeriod = new Date();
-        if (timeFilter === 'DAY') {
+        if (timeFilter === 'ALL') {
+            startOfPeriod = new Date(minDate); startOfPeriod.setHours(0,0,0,0);
+            endOfPeriod = new Date(maxDate); endOfPeriod.setHours(23,59,59,999);
+        } else if (timeFilter === 'DAY') {
             startOfPeriod = new Date(selectedDate); startOfPeriod.setHours(0,0,0,0);
             endOfPeriod = new Date(selectedDate); endOfPeriod.setHours(23,59,59,999);
         } else if (timeFilter === 'WEEK') {
@@ -274,7 +286,7 @@ export default function AnalyticsScreen({ navigation }: any) {
 
         let futureImpact = 0; let periodImpact = 0;
         transactions.forEach(t => {
-            const tDate = new Date(t.date);
+            const tDate = parseTxDate(t.date);
             let affectedBalance = 0;
             if (t.type === 'INCOME') affectedBalance += t.amount;
             if (t.type === 'EXPENSE') affectedBalance -= t.amount;
@@ -287,7 +299,7 @@ export default function AnalyticsScreen({ navigation }: any) {
         const openingBal = closingBal - periodImpact; 
         const growth = openingBal !== 0 ? ((closingBal - openingBal) / Math.abs(openingBal)) * 100 : 0;
         return { openingBalance: openingBal, closingBalance: closingBal, growthPercentage: growth };
-    }, [accounts, transactions, timeFilter, selectedDate, customStart, customEnd]);
+    }, [accounts, transactions, timeFilter, selectedDate, customStart, customEnd, minDate, maxDate]);
 
     // Now securely using the pre-filtered expense array!
     const categoryData = useMemo(() => {
@@ -306,9 +318,30 @@ export default function AnalyticsScreen({ navigation }: any) {
     }, [expenseTransactions, categories]);
 
     const trendData = useMemo(() => {
+        if (timeFilter === 'ALL') {
+            const expensesByMonth: Record<string, { label: string; value: number }> = {};
+            expenseTransactions.forEach(t => {
+                const d = parseTxDate(t.date);
+                const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                const label = `${monthNames[d.getMonth()]} '${String(d.getFullYear()).slice(-2)}`;
+                if (!expensesByMonth[key]) expensesByMonth[key] = { label, value: 0 };
+                expensesByMonth[key].value += t.amount;
+            });
+            const sortedKeys = Object.keys(expensesByMonth).sort();
+            const monthlyData = sortedKeys.map(k => ({
+                label: expensesByMonth[k].label,
+                value: expensesByMonth[k].value,
+                dataPointText: expensesByMonth[k].value > 0 ? `₹${expensesByMonth[k].value >= 1000 ? (expensesByMonth[k].value / 1000).toFixed(1) + 'k' : expensesByMonth[k].value.toFixed(0)}` : '',
+            }));
+            if (monthlyData.length > 12) {
+                monthlyData.forEach((pt, idx) => { if (idx % Math.ceil(monthlyData.length / 6) !== 0 && idx !== monthlyData.length - 1) pt.label = ''; });
+            }
+            return monthlyData.length > 0 ? monthlyData : [{ label: 'N/A', value: 0 }];
+        }
+
         if (timeFilter === 'DAY') {
             const hourlyData = Array.from({length: 24}, (_, i) => ({ label: `${i}h`, value: 0, dataPointText: '' }));
-            expenseTransactions.forEach(t => { const h = new Date(t.date).getHours(); hourlyData[h].value += t.amount; });
+            expenseTransactions.forEach(t => { const h = parseTxDate(t.date).getHours(); hourlyData[h].value += t.amount; });
             hourlyData.forEach(pt => { if (pt.value > 0) pt.dataPointText = `₹${pt.value >= 1000 ? (pt.value/1000).toFixed(1)+'k' : pt.value.toFixed(0)}`; });
             hourlyData.forEach((pt, idx) => { if (idx % 6 !== 0 && idx !== 23) pt.label = ''; });
             return hourlyData;
@@ -328,7 +361,7 @@ export default function AnalyticsScreen({ navigation }: any) {
         
         const expensesByDate: Record<string, number> = {};
         expenseTransactions.forEach(t => {
-            const d = new Date(t.date); d.setHours(0,0,0,0);
+            const d = parseTxDate(t.date); d.setHours(0,0,0,0);
             expensesByDate[d.toISOString()] = (expensesByDate[d.toISOString()] || 0) + t.amount;
         });
 
@@ -350,7 +383,7 @@ export default function AnalyticsScreen({ navigation }: any) {
             continuousData.forEach((pt, idx) => { if (idx % Math.ceil(continuousData.length / 6) !== 0) pt.label = ''; });
         }
         return continuousData.length > 0 ? continuousData : [{ label: 'N/A', value: 0 }];
-    }, [expenseTransactions, timeFilter, selectedDate, customStart, customEnd]);
+    }, [expenseTransactions, timeFilter, selectedDate, customStart, customEnd, minDate, maxDate]);
 
     const chartMaxValue = useMemo(() => {
         const peak = Math.max(...trendData.map(d => d.value), 100); return peak * 1.3; 
@@ -365,7 +398,7 @@ export default function AnalyticsScreen({ navigation }: any) {
 
         const grouped: Record<string, { total: number, transactions: Transaction[], dateStr: string }> = {};
         expenseTransactions.forEach(t => {
-            const d = new Date(t.date);
+            const d = parseTxDate(t.date);
             const dKey = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; 
             if (!grouped[dKey]) grouped[dKey] = { total: 0, transactions: [], dateStr: t.date };
             grouped[dKey].total += t.amount;
@@ -623,14 +656,22 @@ export default function AnalyticsScreen({ navigation }: any) {
                 {/* FILTERS (Always Sticky at Top) */}
                 <View style={[styles.filterSection, { paddingHorizontal: 16 }]}>
                     <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
-                        {['DAY', 'WEEK', 'MONTH', 'CUSTOM'].map((type) => (
-                            <Chip key={type} selected={timeFilter === type} onPress={() => handleTimeFilterChange(type as TimeFilter)}
+                        {(['ALL', 'MONTH', 'WEEK', 'DAY', 'CUSTOM'] as TimeFilter[]).map((type) => (
+                            <Chip key={type} selected={timeFilter === type} onPress={() => handleTimeFilterChange(type)}
                                 style={[styles.filterChip, timeFilter === type && { backgroundColor: '#6200ee' }]}
                                 textStyle={[styles.filterChipText, timeFilter === type && { color: '#fff' }]}>
-                                {type.charAt(0) + type.slice(1).toLowerCase()}
+                                {type === 'ALL' ? 'All Time' : type.charAt(0) + type.slice(1).toLowerCase()}
                             </Chip>
                         ))}
                     </View>
+
+                    {timeFilter === 'ALL' && (
+                        <View style={{ alignItems: 'center', marginBottom: 8 }}>
+                            <Text variant="labelMedium" style={{ color: '#666', fontWeight: '500' }}>
+                                Showing lifetime analytics ({filteredTransactions.length} transactions)
+                            </Text>
+                        </View>
+                    )}
 
                     {['DAY', 'WEEK', 'MONTH'].includes(timeFilter) && (
                         <View style={styles.dateControlRow}>
@@ -658,8 +699,20 @@ export default function AnalyticsScreen({ navigation }: any) {
                         </View>
                         <Text variant="titleMedium" style={styles.emptyStateTitle}>No Data Found</Text>
                         <Text variant="bodyMedium" style={styles.emptyStateText}>
-                            There are no transactions logged for this specific time period.
+                            {transactions.length > 0 && timeFilter !== 'ALL'
+                                ? `No transactions found for the selected ${timeFilter.toLowerCase()} period, but you have ${transactions.length} total transaction${transactions.length === 1 ? '' : 's'} recorded.`
+                                : 'There are no transactions logged for this specific time period.'}
                         </Text>
+                        {transactions.length > 0 && timeFilter !== 'ALL' && (
+                            <Button
+                                mode="contained"
+                                onPress={() => handleTimeFilterChange('ALL')}
+                                style={{ marginTop: 16, backgroundColor: '#6200ee' }}
+                                textColor="#fff"
+                            >
+                                View All Time ({transactions.length})
+                            </Button>
+                        )}
                     </View>
                 ) : (
                     <View style={{ paddingHorizontal: 16 }}>

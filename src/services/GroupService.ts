@@ -1,6 +1,23 @@
 // src/services/GroupService.ts
-import { db, firebaseAuth } from '../config/firebase';
-import firestore from '@react-native-firebase/firestore';
+import {
+    collection,
+    doc,
+    addDoc,
+    getDoc,
+    getDocs,
+    updateDoc,
+    deleteDoc,
+    writeBatch,
+    query,
+    where,
+    orderBy,
+    onSnapshot,
+    serverTimestamp,
+    increment,
+    arrayUnion,
+    arrayRemove,
+} from '@react-native-firebase/firestore';
+import { getDb, getFirebaseAuth } from '../config/firebase';
 
 // ─── Types ───────────────────────────────────────────────────────
 
@@ -14,22 +31,22 @@ export interface GroupMember {
 export interface Group {
     id: string;
     name: string;
-    emoji: string;           // e.g. "🏠", "✈️", "🍕"
+    emoji: string;
     createdBy: string;
     createdByName: string;
-    memberUids: string[];    // quick array for queries
-    members: GroupMember[];   // full member details
+    memberUids: string[];
+    members: GroupMember[];
     createdAt: number;
     updatedAt: number;
-    inviteCode: string;      // 6-char alphanumeric join code
-    totalExpenses: number;   // denormalised running total
+    inviteCode: string;
+    totalExpenses: number;
 }
 
 export interface ExpenseSplit {
     uid: string;
     displayName: string;
-    amount: number;          // what this person owes for this expense
-    isPaid: boolean;         // has this person settled their share?
+    amount: number;
+    isPaid: boolean;
 }
 
 export interface GroupExpense {
@@ -37,27 +54,26 @@ export interface GroupExpense {
     groupId: string;
     title: string;
     amount: number;
-    paidBy: string;          // uid of the person who paid
+    paidBy: string;
     paidByName: string;
     splits: ExpenseSplit[];
-    category: string;        // emoji or icon name
+    category: string;
     createdAt: number;
     note?: string;
 }
 
-/** Per-group running balance between two members */
 export interface MemberBalance {
-    from: string;            // who owes
+    from: string;
     fromName: string;
-    to: string;              // who is owed
+    to: string;
     toName: string;
-    amount: number;          // net amount owed (always positive)
+    amount: number;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────
 
 function generateInviteCode(): string {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I/O/0/1
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let code = '';
     for (let i = 0; i < 6; i++) {
         code += chars.charAt(Math.floor(Math.random() * chars.length));
@@ -65,15 +81,31 @@ function generateInviteCode(): string {
     return code;
 }
 
-function getCurrentUser() {
-    const user = firebaseAuth.currentUser;
+export const getCurrentUser = () => {
+    const auth = getFirebaseAuth();
+    const user = auth?.currentUser;
     if (!user) throw new Error('You must be signed in.');
     return user;
-}
+};
+
+export const getCurrentUserId = (): string | undefined => {
+    try {
+        return getFirebaseAuth()?.currentUser?.uid;
+    } catch {
+        return undefined;
+    }
+};
+
+const getRequiredDb = () => {
+    const db = getDb();
+    if (!db) throw new Error('Firebase Firestore is not ready on this device.');
+    return db;
+};
 
 // ─── Group CRUD ──────────────────────────────────────────────────
 
 export const createGroup = async (name: string, emoji: string = '👥'): Promise<Group> => {
+    const db = getRequiredDb();
     const user = getCurrentUser();
 
     const member: GroupMember = {
@@ -90,53 +122,54 @@ export const createGroup = async (name: string, emoji: string = '👥'): Promise
         createdByName: user.displayName || 'You',
         memberUids: [user.uid],
         members: [member],
-        createdAt: firestore.FieldValue.serverTimestamp(),
-        updatedAt: firestore.FieldValue.serverTimestamp(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
         inviteCode: generateInviteCode(),
         totalExpenses: 0,
     };
 
-    const docRef = await db.collection('groups').add(groupData);
+    const docRef = await addDoc(collection(db, 'groups'), groupData);
     const now = Date.now();
     return { id: docRef.id, ...groupData, createdAt: now, updatedAt: now } as unknown as Group;
 };
 
 export const updateGroup = async (groupId: string, updates: { name?: string; emoji?: string }) => {
-    await db.collection('groups').doc(groupId).update({
+    const db = getRequiredDb();
+    await updateDoc(doc(db, 'groups', groupId), {
         ...updates,
-        updatedAt: firestore.FieldValue.serverTimestamp(),
+        updatedAt: serverTimestamp(),
     });
 };
 
 export const deleteGroup = async (groupId: string) => {
+    const db = getRequiredDb();
     const user = getCurrentUser();
-    const doc = await db.collection('groups').doc(groupId).get();
-    if (!doc.exists) throw new Error('Group not found.');
-    if (doc.data()?.createdBy !== user.uid) throw new Error('Only the group creator can delete it.');
+    const groupRef = doc(db, 'groups', groupId);
+    const groupSnap = await getDoc(groupRef);
+    if (!groupSnap.exists()) throw new Error('Group not found.');
+    if (groupSnap.data()?.createdBy !== user.uid) throw new Error('Only the group creator can delete it.');
 
-    // Delete all expenses in the sub-collection
-    const expenses = await db.collection('groups').doc(groupId).collection('expenses').get();
-    const batch = db.batch();
-    expenses.forEach(exp => batch.delete(exp.ref));
-    batch.delete(db.collection('groups').doc(groupId));
+    const expensesSnap = await getDocs(collection(db, 'groups', groupId, 'expenses'));
+    const batch = writeBatch(db);
+    expensesSnap.forEach(exp => batch.delete(exp.ref));
+    batch.delete(groupRef);
     await batch.commit();
 };
 
 // ─── Join / Leave ────────────────────────────────────────────────
 
 export const joinGroupByCode = async (code: string): Promise<Group> => {
+    const db = getRequiredDb();
     const user = getCurrentUser();
     const upperCode = code.trim().toUpperCase();
 
-    const snapshot = await db.collection('groups')
-        .where('inviteCode', '==', upperCode)
-        .limit(1)
-        .get();
+    const q = query(collection(db, 'groups'), where('inviteCode', '==', upperCode));
+    const snapshot = await getDocs(q);
 
     if (snapshot.empty) throw new Error('Invalid invite code. Please check and try again.');
 
-    const doc = snapshot.docs[0];
-    const data = doc.data();
+    const docSnap = snapshot.docs[0];
+    const data = docSnap.data() as any;
 
     if (data.memberUids?.includes(user.uid)) {
         throw new Error('You are already a member of this group.');
@@ -149,21 +182,22 @@ export const joinGroupByCode = async (code: string): Promise<Group> => {
         joinedAt: Date.now(),
     };
 
-    await doc.ref.update({
-        memberUids: firestore.FieldValue.arrayUnion(user.uid),
-        members: firestore.FieldValue.arrayUnion(newMember),
-        updatedAt: firestore.FieldValue.serverTimestamp(),
+    await updateDoc(docSnap.ref, {
+        memberUids: arrayUnion(user.uid),
+        members: arrayUnion(newMember),
+        updatedAt: serverTimestamp(),
     });
 
-    return { id: doc.id, ...data, memberUids: [...data.memberUids, user.uid], members: [...data.members, newMember] } as unknown as Group;
+    return { id: docSnap.id, ...data, memberUids: [...data.memberUids, user.uid], members: [...data.members, newMember] } as unknown as Group;
 };
 
 export const leaveGroup = async (groupId: string) => {
+    const db = getRequiredDb();
     const user = getCurrentUser();
-    const docRef = db.collection('groups').doc(groupId);
-    const doc = await docRef.get();
-    if (!doc.exists) throw new Error('Group not found.');
-    const data = doc.data()!;
+    const docRef = doc(db, 'groups', groupId);
+    const docSnap = await getDoc(docRef);
+    if (!docSnap.exists()) throw new Error('Group not found.');
+    const data = docSnap.data() as any;
 
     if (data.createdBy === user.uid) {
         throw new Error('The group creator cannot leave. Delete the group instead.');
@@ -171,54 +205,86 @@ export const leaveGroup = async (groupId: string) => {
 
     const updatedMembers = (data.members as GroupMember[]).filter(m => m.uid !== user.uid);
 
-    await docRef.update({
-        memberUids: firestore.FieldValue.arrayRemove(user.uid),
+    await updateDoc(docRef, {
+        memberUids: arrayRemove(user.uid),
         members: updatedMembers,
-        updatedAt: firestore.FieldValue.serverTimestamp(),
+        updatedAt: serverTimestamp(),
     });
 };
 
 // ─── Real-time Listeners ─────────────────────────────────────────
 
 export const subscribeToMyGroups = (callback: (groups: Group[]) => void): (() => void) => {
-    const user = firebaseAuth.currentUser;
-    if (!user) { callback([]); return () => {}; }
+    try {
+        const auth = getFirebaseAuth();
+        const user = auth?.currentUser;
+        if (!user) { callback([]); return () => {}; }
 
-    return db.collection('groups')
-        .where('memberUids', 'array-contains', user.uid)
-        .orderBy('updatedAt', 'desc')
-        .onSnapshot(
+        const db = getDb();
+        if (!db) { callback([]); return () => {}; }
+
+        const q = query(
+            collection(db, 'groups'),
+            where('memberUids', 'array-contains', user.uid),
+            orderBy('updatedAt', 'desc')
+        );
+
+        return onSnapshot(
+            q,
             snapshot => {
-                const groups: Group[] = snapshot.docs.map(doc => ({
-                    id: doc.id,
-                    ...doc.data(),
-                    // serverTimestamp may be null on optimistic writes
-                    createdAt: doc.data().createdAt?.toMillis?.() ?? Date.now(),
-                    updatedAt: doc.data().updatedAt?.toMillis?.() ?? Date.now(),
+                const groups: Group[] = snapshot.docs.map(docSnap => ({
+                    id: docSnap.id,
+                    ...docSnap.data(),
+                    createdAt: (docSnap.data() as any).createdAt?.toMillis?.() ?? Date.now(),
+                    updatedAt: (docSnap.data() as any).updatedAt?.toMillis?.() ?? Date.now(),
                 } as Group));
                 callback(groups);
             },
-            error => console.error('Groups listener error:', error),
+            error => {
+                console.warn('Groups listener warning:', error);
+                callback([]);
+            }
         );
+    } catch (e) {
+        console.warn('subscribeToMyGroups error:', e);
+        callback([]);
+        return () => {};
+    }
 };
 
 export const subscribeToGroupExpenses = (
     groupId: string,
     callback: (expenses: GroupExpense[]) => void,
 ): (() => void) => {
-    return db.collection('groups').doc(groupId).collection('expenses')
-        .orderBy('createdAt', 'desc')
-        .onSnapshot(
+    try {
+        const db = getDb();
+        if (!db) { callback([]); return () => {}; }
+
+        const q = query(
+            collection(db, 'groups', groupId, 'expenses'),
+            orderBy('createdAt', 'desc')
+        );
+
+        return onSnapshot(
+            q,
             snapshot => {
-                const expenses: GroupExpense[] = snapshot.docs.map(doc => ({
-                    id: doc.id,
-                    ...doc.data(),
-                    createdAt: doc.data().createdAt?.toMillis?.() ?? Date.now(),
+                const expenses: GroupExpense[] = snapshot.docs.map(docSnap => ({
+                    id: docSnap.id,
+                    ...docSnap.data(),
+                    createdAt: (docSnap.data() as any).createdAt?.toMillis?.() ?? Date.now(),
                 } as GroupExpense));
                 callback(expenses);
             },
-            error => console.error('Expenses listener error:', error),
+            error => {
+                console.warn('Expenses listener warning:', error);
+                callback([]);
+            }
         );
+    } catch (e) {
+        console.warn('subscribeToGroupExpenses error:', e);
+        callback([]);
+        return () => {};
+    }
 };
 
 // ─── Expenses ────────────────────────────────────────────────────
@@ -227,21 +293,20 @@ export const addGroupExpense = async (
     groupId: string,
     title: string,
     amount: number,
-    splitAmong: GroupMember[],  // members who share this expense
+    splitAmong: GroupMember[],
     category: string = '💰',
     note?: string,
 ): Promise<GroupExpense> => {
+    const db = getRequiredDb();
     const user = getCurrentUser();
     const perPersonAmount = parseFloat((amount / splitAmong.length).toFixed(2));
-
-    // Handle rounding — give the remainder to the first person
-    let remainder = parseFloat((amount - perPersonAmount * splitAmong.length).toFixed(2));
+    const remainder = parseFloat((amount - perPersonAmount * splitAmong.length).toFixed(2));
 
     const splits: ExpenseSplit[] = splitAmong.map((member, index) => ({
         uid: member.uid,
         displayName: member.displayName,
         amount: index === 0 ? perPersonAmount + remainder : perPersonAmount,
-        isPaid: member.uid === user.uid, // payer's share is auto-settled
+        isPaid: member.uid === user.uid,
     }));
 
     const expenseData = {
@@ -252,50 +317,46 @@ export const addGroupExpense = async (
         paidByName: user.displayName || 'You',
         splits,
         category,
-        createdAt: firestore.FieldValue.serverTimestamp(),
+        createdAt: serverTimestamp(),
         ...(note ? { note: note.trim() } : {}),
     };
 
-    const docRef = await db.collection('groups').doc(groupId).collection('expenses').add(expenseData);
+    const docRef = await addDoc(collection(db, 'groups', groupId, 'expenses'), expenseData);
 
-    // Update group's total
-    await db.collection('groups').doc(groupId).update({
-        totalExpenses: firestore.FieldValue.increment(amount),
-        updatedAt: firestore.FieldValue.serverTimestamp(),
+    await updateDoc(doc(db, 'groups', groupId), {
+        totalExpenses: increment(amount),
+        updatedAt: serverTimestamp(),
     });
 
     return { id: docRef.id, ...expenseData, createdAt: Date.now() } as unknown as GroupExpense;
 };
 
 export const deleteGroupExpense = async (groupId: string, expenseId: string, amount: number) => {
-    await db.collection('groups').doc(groupId).collection('expenses').doc(expenseId).delete();
-    await db.collection('groups').doc(groupId).update({
-        totalExpenses: firestore.FieldValue.increment(-amount),
-        updatedAt: firestore.FieldValue.serverTimestamp(),
+    const db = getRequiredDb();
+    await deleteDoc(doc(db, 'groups', groupId, 'expenses', expenseId));
+    await updateDoc(doc(db, 'groups', groupId), {
+        totalExpenses: increment(-amount),
+        updatedAt: serverTimestamp(),
     });
 };
 
 export const settleExpenseSplit = async (groupId: string, expenseId: string, memberUid: string) => {
-    const docRef = db.collection('groups').doc(groupId).collection('expenses').doc(expenseId);
-    const doc = await docRef.get();
-    if (!doc.exists) throw new Error('Expense not found.');
+    const db = getRequiredDb();
+    const expenseRef = doc(db, 'groups', groupId, 'expenses', expenseId);
+    const expenseSnap = await getDoc(expenseRef);
+    if (!expenseSnap.exists()) throw new Error('Expense not found.');
 
-    const splits: ExpenseSplit[] = doc.data()!.splits;
+    const splits: ExpenseSplit[] = (expenseSnap.data() as any).splits;
     const updatedSplits = splits.map(s =>
         s.uid === memberUid ? { ...s, isPaid: true } : s,
     );
 
-    await docRef.update({ splits: updatedSplits });
+    await updateDoc(expenseRef, { splits: updatedSplits });
 };
 
 // ─── Balance Calculation ─────────────────────────────────────────
 
-/**
- * Calculates the simplified net balances between all members in a group.
- * Returns an array of "X owes Y ₹Z" relationships.
- */
 export const calculateGroupBalances = (expenses: GroupExpense[]): MemberBalance[] => {
-    // net[A][B] > 0 means A is owed by B (B owes A)
     const net: Record<string, Record<string, number>> = {};
     const names: Record<string, string> = {};
 
@@ -304,10 +365,9 @@ export const calculateGroupBalances = (expenses: GroupExpense[]): MemberBalance[
         names[payer] = expense.paidByName;
 
         for (const split of expense.splits) {
-            if (split.uid === payer) continue; // skip self
+            if (split.uid === payer) continue;
             names[split.uid] = split.displayName;
 
-            // split.uid owes payer split.amount
             if (!net[payer]) net[payer] = {};
             if (!net[split.uid]) net[split.uid] = {};
 
@@ -316,7 +376,6 @@ export const calculateGroupBalances = (expenses: GroupExpense[]): MemberBalance[
         }
     }
 
-    // Simplify to net balances
     const balances: MemberBalance[] = [];
     const processed = new Set<string>();
 
@@ -326,7 +385,7 @@ export const calculateGroupBalances = (expenses: GroupExpense[]): MemberBalance[
             if (processed.has(pairKey)) continue;
             processed.add(pairKey);
 
-            const netAmount = (net[a]?.[b] || 0); // positive = b owes a
+            const netAmount = (net[a]?.[b] || 0);
             if (Math.abs(netAmount) < 0.01) continue;
 
             if (netAmount > 0) {
@@ -340,27 +399,22 @@ export const calculateGroupBalances = (expenses: GroupExpense[]): MemberBalance[
     return balances.sort((a, b) => b.amount - a.amount);
 };
 
-/**
- * Returns what the current user owes or is owed across ALL groups.
- */
 export const getMyNetBalance = (expenses: GroupExpense[]): { youOwe: number; youAreOwed: number } => {
-    const user = firebaseAuth.currentUser;
-    if (!user) return { youOwe: 0, youAreOwed: 0 };
+    const myUid = getCurrentUserId();
+    if (!myUid) return { youOwe: 0, youAreOwed: 0 };
 
     let youOwe = 0;
     let youAreOwed = 0;
 
     for (const expense of expenses) {
-        if (expense.paidBy === user.uid) {
-            // You paid — everyone else owes you their share
+        if (expense.paidBy === myUid) {
             for (const split of expense.splits) {
-                if (split.uid !== user.uid && !split.isPaid) {
+                if (split.uid !== myUid && !split.isPaid) {
                     youAreOwed += split.amount;
                 }
             }
         } else {
-            // Someone else paid — you owe your share
-            const mySplit = expense.splits.find(s => s.uid === user.uid);
+            const mySplit = expense.splits.find(s => s.uid === myUid);
             if (mySplit && !mySplit.isPaid) {
                 youOwe += mySplit.amount;
             }

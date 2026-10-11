@@ -275,16 +275,17 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                             value: 'EXPENSE', 
                             label: isIouMode ? 'I Lent Them' : 'Expense', 
                             checkedColor: '#fff', 
-                            style: type === 'EXPENSE' ? { backgroundColor: '#ff3b30' } : {} 
+                            style: type === 'EXPENSE' ? { backgroundColor: '#ff3b30' } : {},
+                            disabled: isSaving || isLoadingData,
                         },
                         { 
                             value: 'INCOME', 
                             label: isIouMode ? 'They Paid Me' : 'Income', 
                             checkedColor: '#fff', 
-                            style: type === 'INCOME' ? { backgroundColor: '#34c759' } : {} 
+                            style: type === 'INCOME' ? { backgroundColor: '#34c759' } : {},
+                            disabled: isSaving || isLoadingData,
                         }
                     ]}
-                    disabled={isSaving || isLoadingData}
                 />
             </View>
 

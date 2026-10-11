@@ -14,8 +14,8 @@ import {
     createGroup, joinGroupByCode, deleteGroup, leaveGroup,
     addGroupExpense, deleteGroupExpense, settleExpenseSplit,
     calculateGroupBalances, getMyNetBalance, MemberBalance,
+    getCurrentUserId,
 } from '../services/GroupService';
-import { firebaseAuth } from '../config/firebase';
 
 // ─── Emoji palette for groups ────────────────────────────────────
 const GROUP_EMOJIS = ['👥', '🏠', '✈️', '🍕', '🎉', '💼', '🏖️', '🎓', '❤️', '⚽', '🛒', '🎬', '🏋️', '🚗', '🎵', '🍔'];
@@ -91,7 +91,7 @@ export default function GroupsScreen() {
     }, [selectedGroup?.id]);
 
     // ─── Computed balances ───────────────────────────────────────
-    const currentUserId = firebaseAuth.currentUser?.uid;
+    const currentUserId = getCurrentUserId();
 
     const globalNetBalance = useMemo(() => {
         return getMyNetBalance(groupExpenses);
