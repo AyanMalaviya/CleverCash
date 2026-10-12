@@ -1,6 +1,10 @@
 // src/database/services.ts
 import { openDatabase } from './db';
-import { Account, Transaction, AccountType, TransactionType, Category, ScheduledPayment, PendingApproval } from '../types/database';
+import { 
+    Account, Transaction, AccountType, TransactionType, Category, 
+    ScheduledPayment, PendingApproval, BudgetPeriod, CategoryBudget, 
+    CategoryBudgetProgress, BudgetPeriodSummary 
+} from '../types/database';
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -864,6 +868,7 @@ export const factoryResetDatabase = async (): Promise<void> => {
         await db.runAsync('DROP TABLE IF EXISTS transactions;');
         await db.runAsync('DROP TABLE IF EXISTS pending_approvals;'); 
         await db.runAsync('DROP TABLE IF EXISTS scheduled_payments;'); 
+        await db.runAsync('DROP TABLE IF EXISTS category_budgets;');
         await db.runAsync('DROP TABLE IF EXISTS accounts;');
         await db.runAsync('DROP TABLE IF EXISTS categories;');
         await db.runAsync('DROP TABLE IF EXISTS merchant_rules;');
@@ -921,5 +926,160 @@ export const setupDefaultCategories = async (): Promise<void> => {
             }
             await AsyncStorage.setItem('@predefined_categories_v2_initialized', 'true');
         }
+    }
+};
+
+// ==========================================
+// --- BUDGET MANAGEMENT OPERATIONS ---
+// ==========================================
+
+export const getCategoryBudgets = async (period?: BudgetPeriod): Promise<CategoryBudget[]> => {
+    try {
+        const db = await openDatabase();
+        if (period) {
+            return await db.getAllAsync<CategoryBudget>(
+                `SELECT b.id, b.category_id, b.amount, b.period, b.created_at,
+                        c.name as category_name, c.icon as category_icon, c.color as category_color
+                 FROM category_budgets b
+                 JOIN categories c ON b.category_id = c.id
+                 WHERE b.period = ?
+                 ORDER BY b.amount DESC, c.name ASC`,
+                [period]
+            );
+        }
+        return await db.getAllAsync<CategoryBudget>(
+            `SELECT b.id, b.category_id, b.amount, b.period, b.created_at,
+                    c.name as category_name, c.icon as category_icon, c.color as category_color
+             FROM category_budgets b
+             JOIN categories c ON b.category_id = c.id
+             ORDER BY b.period ASC, b.amount DESC, c.name ASC`
+        );
+    } catch (e) {
+        console.error("Error fetching category budgets:", e);
+        return [];
+    }
+};
+
+export const setCategoryBudget = async (categoryId: number, amount: number, period: BudgetPeriod): Promise<void> => {
+    if (!categoryId || isNaN(amount) || amount <= 0) {
+        throw new Error("Please select a category and enter a budget amount greater than 0.");
+    }
+    const db = await openDatabase();
+    await db.runAsync(
+        `INSERT INTO category_budgets (category_id, amount, period)
+         VALUES (?, ?, ?)
+         ON CONFLICT(category_id, period) DO UPDATE SET amount = excluded.amount`,
+        [Number(categoryId), Number(amount), period]
+    );
+};
+
+export const deleteCategoryBudget = async (id: number): Promise<void> => {
+    if (!id) return;
+    const db = await openDatabase();
+    await db.runAsync('DELETE FROM category_budgets WHERE id = ?', [id]);
+};
+
+export const getBudgetProgress = async (
+    period: BudgetPeriod = 'MONTHLY',
+    refDate: Date = new Date()
+): Promise<{ summary: BudgetPeriodSummary; items: CategoryBudgetProgress[] }> => {
+    try {
+        const budgets = await getCategoryBudgets(period);
+        const allTxs = await getAllTransactions();
+
+        // Calculate cycle boundaries
+        let startDate: Date;
+        let endDate: Date;
+
+        const currentYear = refDate.getFullYear();
+        const currentMonth = refDate.getMonth();
+        const currentDate = refDate.getDate();
+
+        if (period === 'WEEKLY') {
+            const dayOfWeek = refDate.getDay();
+            const distToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+            startDate = new Date(currentYear, currentMonth, currentDate + distToMonday, 0, 0, 0, 0);
+            endDate = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + 6, 23, 59, 59, 999);
+        } else if (period === 'YEARLY') {
+            startDate = new Date(currentYear, 0, 1, 0, 0, 0, 0);
+            endDate = new Date(currentYear, 11, 31, 23, 59, 59, 999);
+        } else {
+            // MONTHLY
+            startDate = new Date(currentYear, currentMonth, 1, 0, 0, 0, 0);
+            endDate = new Date(currentYear, currentMonth + 1, 0, 23, 59, 59, 999);
+        }
+
+        // Tally expense transactions for each category within cycle
+        const spentByCategory: Record<number, number> = {};
+        for (const tx of allTxs) {
+            const rawType = String(tx.type || '').trim().toUpperCase();
+            if (rawType === 'EXPENSE' && tx.category_id) {
+                const txDate = parseTxDate(tx.date);
+                if (txDate >= startDate && txDate <= endDate) {
+                    spentByCategory[tx.category_id] = (spentByCategory[tx.category_id] || 0) + Math.abs(Number(tx.amount) || 0);
+                }
+            }
+        }
+
+        let totalBudget = 0;
+        let totalSpent = 0;
+        let overBudgetCount = 0;
+
+        const items: CategoryBudgetProgress[] = budgets.map(b => {
+            const spent = spentByCategory[b.category_id] || 0;
+            const remaining = Math.max(0, b.amount - spent);
+            const percentage = b.amount > 0 ? (spent / b.amount) * 100 : 0;
+            const isOverBudget = spent > b.amount;
+
+            totalBudget += b.amount;
+            totalSpent += spent;
+            if (isOverBudget) overBudgetCount++;
+
+            return {
+                id: b.id,
+                category_id: b.category_id,
+                category_name: b.category_name || 'Category',
+                category_icon: b.category_icon,
+                category_color: b.category_color,
+                amount: b.amount,
+                period: b.period,
+                spent,
+                remaining,
+                percentage,
+                isOverBudget,
+            };
+        });
+
+        const overallPercentage = totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0;
+        const overallRemaining = Math.max(0, totalBudget - totalSpent);
+        const isOverallOverBudget = totalSpent > totalBudget;
+
+        const summary: BudgetPeriodSummary = {
+            period,
+            totalBudget,
+            totalSpent,
+            remaining: overallRemaining,
+            percentage: overallPercentage,
+            isOverBudget: isOverallOverBudget,
+            budgetsCount: budgets.length,
+            overBudgetCount,
+        };
+
+        return { summary, items };
+    } catch (e) {
+        console.error("Error computing budget progress:", e);
+        return {
+            summary: {
+                period,
+                totalBudget: 0,
+                totalSpent: 0,
+                remaining: 0,
+                percentage: 0,
+                isOverBudget: false,
+                budgetsCount: 0,
+                overBudgetCount: 0,
+            },
+            items: [],
+        };
     }
 };

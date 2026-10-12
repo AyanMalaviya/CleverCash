@@ -3,11 +3,13 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
     View, StyleSheet, ScrollView, TouchableOpacity, Alert, RefreshControl,
     Modal, Pressable, TextInput, Share, ToastAndroid, Platform, Image,
+    KeyboardAvoidingView, StatusBar,
 } from 'react-native';
-import { Text, Card, FAB, Button, Divider, ActivityIndicator } from 'react-native-paper';
+import { Text, Card, FAB, Button, Divider, ActivityIndicator, IconButton, ProgressBar } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
     Group, GroupExpense,
@@ -15,14 +17,63 @@ import {
     createGroup, joinGroupByCode, deleteGroup, leaveGroup,
     addGroupExpense, deleteGroupExpense, settleExpenseSplit,
     calculateGroupBalances, getMyNetBalance,
-    getCurrentUserId,
+    calculateMemberSpendingSummary, MemberSpendingSummary,
+    getCurrentUserId, getMyGroupsOnce,
 } from '../services/GroupService';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
+import { formatTxDateTime } from '../utils/dateUtils';
 
-// ─── Emoji palette for groups ────────────────────────────────────
+// ─── Group categories matching main app ───────────────────────────
+export interface GroupCategoryDef {
+    name: string;
+    icon: keyof typeof MaterialCommunityIcons.glyphMap;
+    color: string;
+}
+
+export const GROUP_CATEGORIES: GroupCategoryDef[] = [
+    { name: 'Food & Dining', icon: 'silverware-fork-knife', color: '#ff5722' },
+    { name: 'Groceries', icon: 'cart-outline', color: '#ff9800' },
+    { name: 'Transport', icon: 'train-car', color: '#2196f3' },
+    { name: 'Utilities', icon: 'lightning-bolt', color: '#9c27b0' },
+    { name: 'Shopping', icon: 'shopping-outline', color: '#e91e63' },
+    { name: 'Entertainment', icon: 'movie-open-outline', color: '#673ab7' },
+    { name: 'Home & Rent', icon: 'home-outline', color: '#6366f1' },
+    { name: 'Health & Medical', icon: 'medical-bag', color: '#d32f2f' },
+    { name: 'Gifts & Donations', icon: 'gift-outline', color: '#8b5cf6' },
+    { name: 'Personal Care', icon: 'spa', color: '#ec4899' },
+    { name: 'Education', icon: 'school', color: '#0284c7' },
+    { name: 'Fitness & Wellness', icon: 'dumbbell', color: '#059669' },
+    { name: 'Investments', icon: 'trending-up', color: '#037507' },
+    { name: 'Miscellaneous', icon: 'dots-horizontal-circle-outline', color: '#9e9e9e' },
+];
+
+const LEGACY_EMOJI_MAP: Record<string, { name: string; icon: keyof typeof MaterialCommunityIcons.glyphMap; color: string }> = {
+    '🍔': { name: 'Food & Dining', icon: 'silverware-fork-knife', color: '#ff5722' },
+    '🍕': { name: 'Food & Dining', icon: 'silverware-fork-knife', color: '#ff5722' },
+    '🛒': { name: 'Groceries', icon: 'cart-outline', color: '#ff9800' },
+    '🚗': { name: 'Transport', icon: 'car', color: '#2196f3' },
+    '🚕': { name: 'Transport', icon: 'taxi', color: '#2196f3' },
+    '✈️': { name: 'Transport', icon: 'airplane', color: '#0284c7' },
+    '⚡': { name: 'Utilities', icon: 'lightning-bolt', color: '#9c27b0' },
+    '📱': { name: 'Utilities', icon: 'cellphone', color: '#9c27b0' },
+    '🎬': { name: 'Entertainment', icon: 'movie-open-outline', color: '#673ab7' },
+    '🏠': { name: 'Home & Rent', icon: 'home-outline', color: '#6366f1' },
+    '💊': { name: 'Health & Medical', icon: 'medical-bag', color: '#d32f2f' },
+    '🎁': { name: 'Gifts & Donations', icon: 'gift-outline', color: '#8b5cf6' },
+    '💰': { name: 'Miscellaneous', icon: 'cash-multiple', color: '#059669' },
+};
+
+export const getCategoryMeta = (catNameOrEmoji: string): { name: string; icon: keyof typeof MaterialCommunityIcons.glyphMap; color: string } => {
+    if (!catNameOrEmoji) return { name: 'Miscellaneous', icon: 'dots-horizontal-circle-outline', color: '#9e9e9e' };
+    const found = GROUP_CATEGORIES.find(c => c.name.toLowerCase() === catNameOrEmoji.toLowerCase());
+    if (found) return found;
+    if (LEGACY_EMOJI_MAP[catNameOrEmoji]) return LEGACY_EMOJI_MAP[catNameOrEmoji];
+    return { name: catNameOrEmoji, icon: 'tag-outline', color: '#6366f1' };
+};
+
+// ─── Emoji palette for group avatars ──────────────────────────────
 const GROUP_EMOJIS = ['👥', '🏠', '✈️', '🍕', '🎉', '💼', '🏖️', '🎓', '❤️', '⚽', '🛒', '🎬', '🏋️', '🚗', '🎵', '🍔'];
-const EXPENSE_CATEGORIES = ['🍔', '🛒', '🏠', '✈️', '🚕', '🎬', '💊', '🎁', '📱', '⚡', '💰', '🍕'];
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
 const showToast = (msg: string) => {
@@ -185,8 +236,6 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
     summaryRow: { flexDirection: 'row', paddingHorizontal: 12, marginBottom: 16, gap: 10 },
     summaryCard: { flex: 1, borderRadius: 16, padding: 16, minHeight: 80, justifyContent: 'space-between', elevation: 1 },
     summaryHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    summaryLabel: { color: 'rgba(255,255,255,0.7)', fontWeight: 'bold', fontSize: 11, letterSpacing: 0.5 },
-    summaryAmount: { color: '#fff', fontWeight: '900', fontSize: 22, marginTop: 4 },
     summaryLabelDark: { color: colors.textSecondary, fontWeight: 'bold', fontSize: 11, letterSpacing: 0.5 },
     summaryAmountDark: { color: colors.text, fontWeight: '900', fontSize: 22, marginTop: 4 },
 
@@ -208,14 +257,24 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
     // Empty states
     emptyCard: { marginHorizontal: 12, borderRadius: 16, backgroundColor: colors.card, elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
     emptyExpenseCard: { backgroundColor: colors.card, borderRadius: 16, elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
+    emptyExpenseIconCircle: {
+        width: 68,
+        height: 68,
+        borderRadius: 34,
+        backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff',
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: 16,
+    },
 
     // FAB
     fab: { position: 'absolute', margin: 16, right: 0, bottom: 0, backgroundColor: colors.primary, borderRadius: 12 },
 
     // Modals
+    modalAvoidContainer: { flex: 1, justifyContent: 'flex-end' },
     modalBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' },
-    bottomSheet: { marginTop: 'auto', backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, elevation: 5, borderTopWidth: isDark ? 1 : 0, borderColor: colors.border },
-    bottomSheetTall: { marginTop: 'auto', backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, elevation: 5, maxHeight: '85%', borderTopWidth: isDark ? 1 : 0, borderColor: colors.border },
+    bottomSheet: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, elevation: 5, borderTopWidth: isDark ? 1 : 0, borderColor: colors.border },
+    bottomSheetTall: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, elevation: 5, maxHeight: '85%', borderTopWidth: isDark ? 1 : 0, borderColor: colors.border },
     centerModal: { margin: 24, padding: 24, backgroundColor: colors.surface, borderRadius: 20, elevation: 5, marginTop: 'auto', marginBottom: 'auto', maxHeight: '80%', borderWidth: isDark ? 1 : 0, borderColor: colors.border },
     handleBar: { width: 40, height: 4, backgroundColor: colors.border, borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
     modalTitle: { fontWeight: '900', color: colors.text, marginBottom: 16 },
@@ -231,18 +290,306 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
 
     // Full screen modal
     fullScreenModal: { flex: 1, backgroundColor: colors.background },
-    detailHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
+    detailHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        backgroundColor: colors.surface,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.border,
+    },
+    detailHeaderBackBtn: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    detailHeaderTitleBox: {
+        flex: 1,
+        alignItems: 'center',
+        paddingHorizontal: 8,
+    },
+    detailHeaderTitle: {
+        fontSize: 16,
+        fontWeight: '800',
+        color: colors.text,
+    },
+    detailHeaderSubtitle: {
+        fontSize: 11,
+        color: colors.textSecondary,
+        marginTop: 1,
+    },
+    detailHeaderInfoBtn: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
 
-    // Balances
+    // Tabs inside group detail
+    tabContainer: {
+        flexDirection: 'row',
+        backgroundColor: colors.surfaceVariant,
+        borderRadius: 14,
+        padding: 4,
+        marginHorizontal: 12,
+        marginTop: 12,
+        marginBottom: 12,
+    },
+    tabBtn: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 8,
+        borderRadius: 10,
+        gap: 6,
+    },
+    tabBtnActive: {
+        backgroundColor: colors.card,
+        elevation: 2,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.15,
+        shadowRadius: 2,
+    },
+    tabBtnText: {
+        fontSize: 12,
+        fontWeight: '600',
+        color: colors.textSecondary,
+    },
+    tabBtnTextActive: {
+        color: colors.primary,
+        fontWeight: '800',
+    },
+
+    // Balances & Debt Flow
     balancesCard: { backgroundColor: colors.card, borderRadius: 16, elevation: 1, padding: 4, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
-    balanceItem: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10 },
-    balanceText: { fontSize: 13, color: colors.textSecondary },
-    balanceAmount: { fontSize: 15, fontWeight: '900', marginLeft: 8 },
+    debtCard: {
+        backgroundColor: colors.card,
+        borderRadius: 16,
+        elevation: 1,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: 14,
+    },
+    debtCardInner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+    },
+    debtPersonCol: {
+        flex: 1,
+        alignItems: 'center',
+    },
+    debtPersonName: {
+        fontSize: 13,
+        fontWeight: '700',
+        color: colors.text,
+        marginTop: 4,
+    },
+    debtRoleText: {
+        fontSize: 10,
+        color: colors.textMuted,
+        textTransform: 'uppercase',
+        fontWeight: '700',
+    },
+    debtFlowCol: {
+        alignItems: 'center',
+        paddingHorizontal: 8,
+    },
+    debtAmountBig: {
+        fontSize: 16,
+        fontWeight: '900',
+        marginBottom: 2,
+    },
+    debtArrowRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 2,
+    },
+    debtArrowLine: {
+        width: 24,
+        height: 2,
+        backgroundColor: colors.border,
+    },
+    debtNoticeBanner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 8,
+        marginTop: 10,
+    },
 
-    // Expenses
+    // Standings
+    standingRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+    },
+    standingMemberInfo: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        flex: 1,
+    },
+    standingMemberName: {
+        fontSize: 13,
+        fontWeight: '700',
+        color: colors.text,
+    },
+    standingMemberSub: {
+        fontSize: 11,
+        color: colors.textSecondary,
+        marginTop: 1,
+    },
+    standingNetText: {
+        fontSize: 14,
+        fontWeight: '900',
+    },
+    standingNetSub: {
+        fontSize: 10,
+        color: colors.textMuted,
+        textTransform: 'uppercase',
+        fontWeight: '700',
+    },
+
+    // Spending Tab
+    spendingStatsCard: {
+        backgroundColor: colors.card,
+        borderRadius: 16,
+        elevation: 1,
+        borderWidth: isDark ? 1 : 0,
+        borderColor: colors.border,
+        paddingVertical: 14,
+        marginBottom: 4,
+    },
+    spendingStatsRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-around',
+    },
+    spendingStatBox: {
+        alignItems: 'center',
+        flex: 1,
+    },
+    spendingStatLabel: {
+        fontSize: 10,
+        fontWeight: '800',
+        color: colors.textSecondary,
+        letterSpacing: 0.5,
+    },
+    spendingStatValue: {
+        fontSize: 17,
+        fontWeight: '900',
+        color: colors.primary,
+        marginTop: 2,
+    },
+    spendingStatDivider: {
+        width: 1,
+        height: 28,
+        backgroundColor: colors.divider,
+    },
+    memberSpendingCard: {
+        backgroundColor: colors.card,
+        borderRadius: 16,
+        elevation: 1,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: 14,
+        marginBottom: 10,
+    },
+    memberSpendingCardUser: {
+        borderColor: colors.primary,
+    },
+    memberSpendingHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+    },
+    memberSpendingName: {
+        fontSize: 14,
+        fontWeight: '800',
+        color: colors.text,
+    },
+    memberSpendingSub: {
+        fontSize: 11,
+        color: colors.textSecondary,
+        marginTop: 1,
+    },
+    memberSpendingPaidAmount: {
+        fontSize: 16,
+        fontWeight: '900',
+        color: colors.text,
+    },
+    memberSpendingPaidLabel: {
+        fontSize: 10,
+        color: colors.textMuted,
+        textTransform: 'uppercase',
+        fontWeight: '700',
+    },
+    youBadge: {
+        backgroundColor: colors.primary,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 6,
+    },
+    youBadgeText: {
+        fontSize: 9,
+        fontWeight: '900',
+        color: '#ffffff',
+    },
+    netStatusPill: {
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 8,
+    },
+    netStatusPillText: {
+        fontSize: 11,
+        fontWeight: '800',
+    },
+    memberCategoryRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 4,
+        gap: 8,
+    },
+    catIconCircleSmall: {
+        width: 26,
+        height: 26,
+        borderRadius: 13,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    catNameText: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: colors.text,
+        flex: 1,
+    },
+    catCountText: {
+        fontSize: 11,
+        color: colors.textSecondary,
+        marginRight: 6,
+    },
+    catAmountText: {
+        fontSize: 13,
+        fontWeight: '800',
+        color: colors.text,
+    },
+
+    // Expenses Tab
     expenseListCard: { backgroundColor: colors.card, borderRadius: 16, elevation: 1, paddingVertical: 4, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
     expenseItem: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 12, paddingVertical: 10 },
-    expenseIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginRight: 10, marginTop: 2 },
+    expenseIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginRight: 10, marginTop: 2 },
     expenseTitle: { fontSize: 14, fontWeight: '700', color: colors.text, marginBottom: 1 },
     expenseDesc: { fontSize: 11, color: colors.textSecondary },
     expenseAmount: { fontSize: 15, fontWeight: '900', color: colors.text },
@@ -257,11 +604,153 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
     memberChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
     memberChipText: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
 
+    // Expense Detail Modal
+    detailHeroIconCircle: {
+        width: 60,
+        height: 60,
+        borderRadius: 30,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: 8,
+    },
+    categoryBadgePill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: 12,
+    },
+    categoryBadgeText: {
+        fontSize: 11,
+        fontWeight: '800',
+    },
+    detailRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingVertical: 4,
+    },
+    detailLabel: {
+        fontSize: 12,
+        color: colors.textSecondary,
+        fontWeight: '600',
+    },
+    detailValue: {
+        fontSize: 13,
+        color: colors.text,
+        fontWeight: '600',
+    },
+    detailNotesCard: {
+        backgroundColor: colors.surfaceVariant,
+        padding: 12,
+        borderRadius: 12,
+        marginBottom: 12,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    detailSplitItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        gap: 8,
+    },
+    detailSplitName: {
+        fontSize: 13,
+        fontWeight: '700',
+        color: colors.text,
+    },
+    detailSplitRole: {
+        fontSize: 11,
+        color: colors.textSecondary,
+    },
+    detailSplitAmount: {
+        fontSize: 13,
+        fontWeight: '800',
+        color: colors.text,
+    },
+    statusBadge: {
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 6,
+    },
+    statusBadgeSettled: {
+        backgroundColor: isDark ? '#052e16' : '#e8f5e9',
+    },
+    statusBadgePending: {
+        backgroundColor: isDark ? '#451a03' : '#fff7ed',
+    },
+    statusBadgeText: {
+        fontSize: 10,
+        fontWeight: '800',
+    },
+    settleActionBtn: {
+        backgroundColor: colors.primary,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 6,
+        marginLeft: 4,
+    },
+    settleActionBtnText: {
+        fontSize: 10,
+        fontWeight: '800',
+        color: '#ffffff',
+    },
+
+    // Category Select Chips (in Add Expense)
+    categorySelectChip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        backgroundColor: colors.surfaceVariant,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    categorySelectChipText: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: colors.textSecondary,
+    },
+
     // Group info modal
     codeBox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff', paddingHorizontal: 20, paddingVertical: 14, borderRadius: 12, marginBottom: 10 },
     codeText: { fontSize: 22, fontWeight: '900', color: colors.primary, letterSpacing: 4 },
     memberRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
     memberAvatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff', alignItems: 'center', justifyContent: 'center', marginRight: 10 },
+    memberAvatarSmall: {
+        width: 28,
+        height: 28,
+        borderRadius: 14,
+        backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    memberAvatarSmallText: {
+        fontSize: 12,
+        fontWeight: '900',
+        color: colors.primary,
+    },
+    memberAvatarTiny: {
+        width: 22,
+        height: 22,
+        borderRadius: 11,
+        backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    memberAvatarTinyText: {
+        fontSize: 10,
+        fontWeight: '900',
+        color: colors.primary,
+    },
+    memberAvatarText: {
+        fontSize: 14,
+        fontWeight: '900',
+        color: colors.primary,
+    },
     ownerBadge: { backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
 });
 
@@ -298,6 +787,7 @@ interface GroupExpenseItemProps {
   expense: GroupExpense;
   currentUserId?: string | null;
   isLast: boolean;
+  onPress: (expense: GroupExpense) => void;
   onLongPress: (expense: GroupExpense) => void;
   onSettleSplit: (expense: GroupExpense, memberUid: string) => void;
   formatDate: (timestamp: number) => string;
@@ -307,6 +797,7 @@ const GroupExpenseItem = React.memo(function GroupExpenseItem({
   expense,
   currentUserId,
   isLast,
+  onPress,
   onLongPress,
   onSettleSplit,
   formatDate,
@@ -314,6 +805,7 @@ const GroupExpenseItem = React.memo(function GroupExpenseItem({
   const { colors, isDark } = useAppTheme();
   const styles = useMemo(() => createGroupsStyles(colors, isDark), [colors, isDark]);
 
+  const catMeta = getCategoryMeta(expense.category);
   const isMyExpense = expense.paidBy === currentUserId;
   const mySplit = expense.splits.find((s) => s.uid === currentUserId);
   const iOweSomething = !isMyExpense && mySplit && !mySplit.isPaid;
@@ -322,23 +814,28 @@ const GroupExpenseItem = React.memo(function GroupExpenseItem({
     <View key={expense.id}>
       <TouchableOpacity
         activeOpacity={0.7}
+        onPress={() => onPress(expense)}
         onLongPress={() => (isMyExpense ? onLongPress(expense) : undefined)}
         style={styles.expenseItem}
       >
         <View
           style={[
             styles.expenseIcon,
-            { backgroundColor: isMyExpense ? (isDark ? '#052e16' : '#e8f5e9') : (isDark ? '#451a03' : '#fff3e0') },
+            { backgroundColor: catMeta.color + (isDark ? '30' : '18') },
           ]}
         >
-          <Text style={{ fontSize: 18 }}>{expense.category}</Text>
+          <MaterialCommunityIcons name={catMeta.icon} size={20} color={catMeta.color} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.expenseTitle}>{expense.title}</Text>
-          <Text style={styles.expenseDesc}>
-            {isMyExpense ? 'You paid' : `${expense.paidByName} paid`} •{' '}
-            {formatDate(expense.createdAt)}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Text style={styles.expenseDesc}>
+              {isMyExpense ? 'You paid' : `${expense.paidByName} paid`} • {formatDate(expense.createdAt)}
+            </Text>
+            {expense.note && expense.note.trim().length > 0 && (
+              <MaterialCommunityIcons name="note-text-outline" size={12} color={colors.textSecondary} />
+            )}
+          </View>
           {/* Show splits inline */}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 4, gap: 4 }}>
             {expense.splits.map((split) => (
@@ -399,8 +896,10 @@ const toast = showToast;
 
 export default function GroupsScreen() {
     const { colors, isDark } = useAppTheme();
+    const insets = useSafeAreaInsets();
     const { user, isSigningIn, signIn } = useAuth();
     const styles = useMemo(() => createGroupsStyles(colors, isDark), [colors, isDark]);
+
     // ─── State ───────────────────────────────────────────────────
     const [groups, setGroups] = useState<Group[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -420,11 +919,16 @@ export default function GroupsScreen() {
     const [showGroupDetail, setShowGroupDetail] = useState(false);
     const [showAddExpense, setShowAddExpense] = useState(false);
     const [showGroupInfo, setShowGroupInfo] = useState(false);
+    const [detailTab, setDetailTab] = useState<'expenses' | 'balances' | 'spending'>('expenses');
+
+    // Expense detail modal
+    const [selectedExpenseForDetail, setSelectedExpenseForDetail] = useState<GroupExpense | null>(null);
+    const [showExpenseDetailModal, setShowExpenseDetailModal] = useState(false);
 
     // Add expense form
     const [expenseTitle, setExpenseTitle] = useState('');
     const [expenseAmount, setExpenseAmount] = useState('');
-    const [expenseCategory, setExpenseCategory] = useState('💰');
+    const [expenseCategory, setExpenseCategory] = useState(GROUP_CATEGORIES[0].name);
     const [expenseNote, setExpenseNote] = useState('');
     const [selectedSplitMembers, setSelectedSplitMembers] = useState<string[]>([]);
 
@@ -436,7 +940,29 @@ export default function GroupsScreen() {
         return () => { isMounted.current = false; };
     }, []);
 
-    // ─── Subscribe to groups ─────────────────────────────────────
+    // ─── Subscribe & Fetch Groups ────────────────────────────────
+    const refreshGroups = useCallback(async () => {
+        if (!user) {
+            setGroups([]);
+            setIsLoading(false);
+            setRefreshing(false);
+            return;
+        }
+        try {
+            const fetched = await getMyGroupsOnce(user.uid, user.email);
+            if (isMounted.current) {
+                setGroups(fetched);
+            }
+        } catch (e) {
+            console.warn('Manual fetch groups error:', e);
+        } finally {
+            if (isMounted.current) {
+                setIsLoading(false);
+                setRefreshing(false);
+            }
+        }
+    }, [user]);
+
     useFocusEffect(
         useCallback(() => {
             if (!user) {
@@ -445,14 +971,27 @@ export default function GroupsScreen() {
                 setRefreshing(false);
                 return;
             }
+
+            // Safety timeout: prevent full-screen loader from freezing if Firestore is connecting
+            const safetyTimer = setTimeout(() => {
+                if (isMounted.current) {
+                    setIsLoading(false);
+                }
+            }, 3000);
+
             const unsubscribe = subscribeToMyGroups((fetchedGroups) => {
                 if (isMounted.current) {
+                    clearTimeout(safetyTimer);
                     setGroups(fetchedGroups);
                     setIsLoading(false);
                     setRefreshing(false);
                 }
-            }, user.uid);
-            return () => unsubscribe();
+            }, user.uid, user.email);
+
+            return () => {
+                clearTimeout(safetyTimer);
+                unsubscribe();
+            };
         }, [user])
     );
 
@@ -487,8 +1026,16 @@ export default function GroupsScreen() {
         return calculateGroupBalances(groupExpenses);
     }, [selectedGroup, groupExpenses]);
 
+    const memberSpendingSummary: MemberSpendingSummary[] = useMemo(() => {
+        if (!selectedGroup) return [];
+        return calculateMemberSpendingSummary(selectedGroup.members, groupExpenses);
+    }, [selectedGroup, groupExpenses]);
+
     // ─── Handlers ────────────────────────────────────────────────
-    const onRefresh = () => setRefreshing(true);
+    const onRefresh = useCallback(async () => {
+        setRefreshing(true);
+        await refreshGroups();
+    }, [refreshGroups]);
 
     const handleCreateGroup = async () => {
         if (!newGroupName.trim()) {
@@ -497,14 +1044,18 @@ export default function GroupsScreen() {
         }
         setIsSubmitting(true);
         try {
-            await createGroup(
+            const created = await createGroup(
                 newGroupName.trim(),
                 selectedEmoji,
                 user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
             );
-            setShowCreateModal(false);
-            setNewGroupName('');
-            setSelectedEmoji('👥');
+            if (isMounted.current) {
+                setGroups(prev => [created, ...prev.filter(g => g.id !== created.id)]);
+                setIsLoading(false);
+                setShowCreateModal(false);
+                setNewGroupName('');
+                setSelectedEmoji('👥');
+            }
             toast('Group created!');
         } catch (e: any) {
             Alert.alert('Error', e.message);
@@ -520,13 +1071,18 @@ export default function GroupsScreen() {
         }
         setIsSubmitting(true);
         try {
-            await joinGroupByCode(
+            const joined = await joinGroupByCode(
                 joinCode,
                 user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
             );
-            setShowJoinModal(false);
-            setJoinCode('');
-            toast('Joined group!');
+            if (isMounted.current) {
+                const wasAlreadyInList = groups.some(g => g.id === joined.id);
+                setGroups(prev => [joined, ...prev.filter(g => g.id !== joined.id)]);
+                setIsLoading(false);
+                setShowJoinModal(false);
+                setJoinCode('');
+                toast(wasAlreadyInList ? 'Group already in list!' : 'Joined group!');
+            }
         } catch (e: any) {
             Alert.alert('Error', e.message);
         } finally {
@@ -620,12 +1176,16 @@ export default function GroupsScreen() {
                 text: 'Delete', style: 'destructive', onPress: async () => {
                     try {
                         await deleteGroupExpense(expense.groupId, expense.id, expense.amount);
+                        if (selectedExpenseForDetail?.id === expense.id) {
+                            setShowExpenseDetailModal(false);
+                            setSelectedExpenseForDetail(null);
+                        }
                         toast('Expense deleted');
                     } catch (e: any) { Alert.alert('Error', e.message); }
                 },
             },
         ]);
-    }, []);
+    }, [selectedExpenseForDetail]);
 
     const handleSettleSplit = useCallback(async (expense: GroupExpense, memberUid: string) => {
         try {
@@ -651,15 +1211,15 @@ export default function GroupsScreen() {
     const resetExpenseForm = () => {
         setExpenseTitle('');
         setExpenseAmount('');
-        setExpenseCategory('💰');
+        setExpenseCategory(GROUP_CATEGORIES[0].name);
         setExpenseNote('');
         setSelectedSplitMembers([]);
     };
 
     const openGroupDetail = useCallback((group: Group) => {
         setSelectedGroup(group);
-        // Pre-select all members for split
         setSelectedSplitMembers(group.memberUids);
+        setDetailTab('expenses');
         setShowGroupDetail(true);
     }, []);
 
@@ -667,8 +1227,14 @@ export default function GroupsScreen() {
         if (selectedGroup) {
             setSelectedSplitMembers(selectedGroup.memberUids);
         }
+        setExpenseCategory(GROUP_CATEGORIES[0].name);
         setShowAddExpense(true);
     }, [selectedGroup]);
+
+    const openExpenseDetail = useCallback((expense: GroupExpense) => {
+        setSelectedExpenseForDetail(expense);
+        setShowExpenseDetailModal(true);
+    }, []);
 
     const toggleSplitMember = (uid: string) => {
         setSelectedSplitMembers(prev =>
@@ -930,184 +1496,554 @@ export default function GroupsScreen() {
             {/* ─── CREATE GROUP MODAL ─── */}
             {/* ══════════════════════════════════════════════════════ */}
             <Modal visible={showCreateModal} animationType="slide" transparent onRequestClose={() => setShowCreateModal(false)}>
-                <Pressable style={styles.modalBackdrop} onPress={() => setShowCreateModal(false)} />
-                <View style={styles.bottomSheet}>
-                    <KeyboardAwareScrollView
-                        showsVerticalScrollIndicator={false}
-                        keyboardShouldPersistTaps="handled"
-                        enableOnAndroid={true}
-                        extraScrollHeight={Platform.OS === 'ios' ? 40 : 20}
-                    >
-                        <View style={styles.handleBar} />
-                        <Text variant="titleMedium" style={styles.modalTitle}>Create Group</Text>
-
-                        <Text style={styles.inputLabel}>GROUP NAME</Text>
-                        <TextInput
-                            style={styles.textInput}
-                            placeholder="e.g. Goa Trip, Flatmates..."
-                            placeholderTextColor={colors.textMuted}
-                            value={newGroupName}
-                            onChangeText={setNewGroupName}
-                            maxLength={40}
-                            autoFocus
-                        />
-
-                        <Text style={[styles.inputLabel, { marginTop: 16 }]}>PICK AN ICON</Text>
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 20 }}>
-                            <View style={{ flexDirection: 'row', gap: 8 }}>
-                                {GROUP_EMOJIS.map(emoji => (
-                                    <TouchableOpacity
-                                        key={emoji}
-                                        onPress={() => setSelectedEmoji(emoji)}
-                                        style={[styles.emojiPick, selectedEmoji === emoji && styles.emojiPickActive]}
-                                    >
-                                        <Text style={{ fontSize: 22 }}>{emoji}</Text>
-                                    </TouchableOpacity>
-                                ))}
-                            </View>
-                        </ScrollView>
-
-                        <Button
-                            mode="contained"
-                            buttonColor={colors.primary}
-                            loading={isSubmitting}
-                            disabled={isSubmitting || !newGroupName.trim()}
-                            onPress={handleCreateGroup}
-                            style={styles.primaryBtn}
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                    style={styles.modalAvoidContainer}
+                >
+                    <Pressable style={styles.modalBackdrop} onPress={() => setShowCreateModal(false)} />
+                    <View style={[styles.bottomSheet, { paddingBottom: Math.max(insets.bottom, 24) }]}>
+                        <KeyboardAwareScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 20}
                         >
-                            Create Group
-                        </Button>
-                    </KeyboardAwareScrollView>
-                </View>
+                            <View style={styles.handleBar} />
+                            <Text variant="titleMedium" style={styles.modalTitle}>Create Group</Text>
+
+                            <Text style={styles.inputLabel}>GROUP NAME</Text>
+                            <TextInput
+                                style={styles.textInput}
+                                placeholder="e.g. Goa Trip, Flatmates..."
+                                placeholderTextColor={colors.textMuted}
+                                value={newGroupName}
+                                onChangeText={setNewGroupName}
+                                maxLength={40}
+                                autoFocus
+                            />
+
+                            <Text style={[styles.inputLabel, { marginTop: 16 }]}>PICK AN ICON</Text>
+                            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 20 }}>
+                                <View style={{ flexDirection: 'row', gap: 8 }}>
+                                    {GROUP_EMOJIS.map(emoji => (
+                                        <TouchableOpacity
+                                            key={emoji}
+                                            onPress={() => setSelectedEmoji(emoji)}
+                                            style={[styles.emojiPick, selectedEmoji === emoji && styles.emojiPickActive]}
+                                        >
+                                            <Text style={{ fontSize: 22 }}>{emoji}</Text>
+                                        </TouchableOpacity>
+                                    ))}
+                                </View>
+                            </ScrollView>
+
+                            <Button
+                                mode="contained"
+                                buttonColor={colors.primary}
+                                loading={isSubmitting}
+                                disabled={isSubmitting || !newGroupName.trim()}
+                                onPress={handleCreateGroup}
+                                style={styles.primaryBtn}
+                            >
+                                Create Group
+                            </Button>
+                        </KeyboardAwareScrollView>
+                    </View>
+                </KeyboardAvoidingView>
             </Modal>
 
             {/* ══════════════════════════════════════════════════════ */}
             {/* ─── JOIN GROUP MODAL ─── */}
             {/* ══════════════════════════════════════════════════════ */}
             <Modal visible={showJoinModal} animationType="slide" transparent onRequestClose={() => setShowJoinModal(false)}>
-                <Pressable style={styles.modalBackdrop} onPress={() => setShowJoinModal(false)} />
-                <View style={styles.bottomSheet}>
-                    <KeyboardAwareScrollView
-                        showsVerticalScrollIndicator={false}
-                        keyboardShouldPersistTaps="handled"
-                        enableOnAndroid={true}
-                        extraScrollHeight={Platform.OS === 'ios' ? 40 : 20}
-                    >
-                        <View style={styles.handleBar} />
-                        <Text variant="titleMedium" style={styles.modalTitle}>Join a Group</Text>
-                        <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 16 }}>
-                            Ask the group creator for the 6-character invite code.
-                        </Text>
-
-                        <TextInput
-                            style={[styles.textInput, { textAlign: 'center', fontSize: 20, letterSpacing: 6, fontWeight: '900' }]}
-                            placeholder="ABCD12"
-                            placeholderTextColor={colors.textMuted}
-                            value={joinCode}
-                            onChangeText={(t) => setJoinCode(t.toUpperCase())}
-                            maxLength={6}
-                            autoCapitalize="characters"
-                            autoFocus
-                        />
-
-                        <Button
-                            mode="contained"
-                            buttonColor={colors.primary}
-                            loading={isSubmitting}
-                            disabled={isSubmitting || joinCode.trim().length < 4}
-                            onPress={handleJoinGroup}
-                            style={[styles.primaryBtn, { marginTop: 20 }]}
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                    style={styles.modalAvoidContainer}
+                >
+                    <Pressable style={styles.modalBackdrop} onPress={() => setShowJoinModal(false)} />
+                    <View style={[styles.bottomSheet, { paddingBottom: Math.max(insets.bottom, 24) }]}>
+                        <KeyboardAwareScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 20}
                         >
-                            Join Group
-                        </Button>
-                    </KeyboardAwareScrollView>
-                </View>
+                            <View style={styles.handleBar} />
+                            <Text variant="titleMedium" style={styles.modalTitle}>Join a Group</Text>
+                            <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 16 }}>
+                                Ask the group creator for the 6-character invite code.
+                            </Text>
+
+                            <TextInput
+                                style={[styles.textInput, { textAlign: 'center', fontSize: 20, letterSpacing: 6, fontWeight: '900' }]}
+                                placeholder="ABCD12"
+                                placeholderTextColor={colors.textMuted}
+                                value={joinCode}
+                                onChangeText={(t) => setJoinCode(t.toUpperCase())}
+                                maxLength={6}
+                                autoCapitalize="characters"
+                                autoFocus
+                            />
+
+                            <Button
+                                mode="contained"
+                                buttonColor={colors.primary}
+                                loading={isSubmitting}
+                                disabled={isSubmitting || joinCode.trim().length < 4}
+                                onPress={handleJoinGroup}
+                                style={[styles.primaryBtn, { marginTop: 20 }]}
+                            >
+                                Join Group
+                            </Button>
+                        </KeyboardAwareScrollView>
+                    </View>
+                </KeyboardAvoidingView>
             </Modal>
 
             {/* ══════════════════════════════════════════════════════ */}
             {/* ─── GROUP DETAIL MODAL ─── */}
             {/* ══════════════════════════════════════════════════════ */}
-            <Modal visible={showGroupDetail} animationType="slide" transparent={false} onRequestClose={() => { setShowGroupDetail(false); setSelectedGroup(null); }}>
+            <Modal
+                visible={showGroupDetail}
+                animationType="slide"
+                transparent={false}
+                onRequestClose={() => { setShowGroupDetail(false); setSelectedGroup(null); }}
+            >
                 {selectedGroup && (
-                    <View style={styles.fullScreenModal}>
-                        {/* Header */}
+                    <View style={[styles.fullScreenModal, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+                        <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.surface} />
+                        
+                        {/* Header with Safe Area Navigation */}
                         <View style={styles.detailHeader}>
-                            <TouchableOpacity onPress={() => { setShowGroupDetail(false); setSelectedGroup(null); }} style={{ padding: 4 }}>
-                                <MaterialCommunityIcons name="arrow-left" size={26} color={colors.text} />
+                            <TouchableOpacity
+                                onPress={() => { setShowGroupDetail(false); setSelectedGroup(null); }}
+                                style={styles.detailHeaderBackBtn}
+                                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                            >
+                                <MaterialCommunityIcons name="arrow-left" size={24} color={colors.text} />
                             </TouchableOpacity>
-                            <View style={{ flex: 1, alignItems: 'center' }}>
-                                <Text style={{ fontSize: 13, color: colors.textSecondary, fontWeight: '600' }}>{selectedGroup.emoji} {selectedGroup.name}</Text>
+                            <View style={styles.detailHeaderTitleBox}>
+                                <Text style={styles.detailHeaderTitle} numberOfLines={1}>
+                                    {selectedGroup.emoji} {selectedGroup.name}
+                                </Text>
+                                <Text style={styles.detailHeaderSubtitle}>
+                                    {selectedGroup.members.length} members • Invite: {selectedGroup.inviteCode}
+                                </Text>
                             </View>
-                            <TouchableOpacity onPress={() => setShowGroupInfo(true)} style={{ padding: 4 }}>
+                            <TouchableOpacity
+                                onPress={() => setShowGroupInfo(true)}
+                                style={styles.detailHeaderInfoBtn}
+                                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                            >
                                 <MaterialCommunityIcons name="information-outline" size={24} color={colors.text} />
                             </TouchableOpacity>
                         </View>
 
+                        {/* Segmented Detail Tabs */}
+                        <View style={styles.tabContainer}>
+                            <TouchableOpacity
+                                onPress={() => setDetailTab('expenses')}
+                                style={[styles.tabBtn, detailTab === 'expenses' && styles.tabBtnActive]}
+                            >
+                                <MaterialCommunityIcons
+                                    name="receipt-text-outline"
+                                    size={16}
+                                    color={detailTab === 'expenses' ? colors.primary : colors.textSecondary}
+                                />
+                                <Text style={[styles.tabBtnText, detailTab === 'expenses' && styles.tabBtnTextActive]}>
+                                    Expenses ({groupExpenses.length})
+                                </Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                onPress={() => setDetailTab('balances')}
+                                style={[styles.tabBtn, detailTab === 'balances' && styles.tabBtnActive]}
+                            >
+                                <MaterialCommunityIcons
+                                    name="scale-balance"
+                                    size={16}
+                                    color={detailTab === 'balances' ? colors.primary : colors.textSecondary}
+                                />
+                                <Text style={[styles.tabBtnText, detailTab === 'balances' && styles.tabBtnTextActive]}>
+                                    Who Owes Whom
+                                </Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                onPress={() => setDetailTab('spending')}
+                                style={[styles.tabBtn, detailTab === 'spending' && styles.tabBtnActive]}
+                            >
+                                <MaterialCommunityIcons
+                                    name="chart-box-outline"
+                                    size={16}
+                                    color={detailTab === 'spending' ? colors.primary : colors.textSecondary}
+                                />
+                                <Text style={[styles.tabBtnText, detailTab === 'spending' && styles.tabBtnTextActive]}>
+                                    Spending
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
+
                         <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }}>
-                            {/* Balances Summary */}
-                            {groupBalances.length > 0 && (
-                                <View style={{ marginHorizontal: 12, marginTop: 8, marginBottom: 16 }}>
-                                    <Text style={styles.sectionLabel}>BALANCES</Text>
+                            {/* ─── TAB 1: EXPENSES LIST ─── */}
+                            {detailTab === 'expenses' && (
+                                <View style={{ marginHorizontal: 12, marginBottom: 16 }}>
+                                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, paddingHorizontal: 2 }}>
+                                        <Text style={styles.sectionLabel}>SHARED EXPENSES</Text>
+                                        <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
+                                            ₹{(selectedGroup.totalExpenses || 0).toFixed(0)} total
+                                        </Text>
+                                    </View>
+
+                                    {groupExpenses.length === 0 ? (
+                                        <Card style={styles.emptyExpenseCard}>
+                                            <View style={{ padding: 32, alignItems: 'center' }}>
+                                                <View style={styles.emptyExpenseIconCircle}>
+                                                    <MaterialCommunityIcons name="receipt-text-plus" size={38} color={colors.primary} />
+                                                </View>
+                                                <Text variant="titleMedium" style={{ fontWeight: '800', color: colors.text, marginBottom: 6, textAlign: 'center' }}>
+                                                    No Shared Expenses Yet
+                                                </Text>
+                                                <Text variant="bodySmall" style={{ textAlign: 'center', color: colors.textSecondary, marginBottom: 20, lineHeight: 18, maxWidth: 280 }}>
+                                                    Add your first bill, dinner, or shared purchase to automatically track balances and see who owes whom.
+                                                </Text>
+                                                <Button
+                                                    mode="contained"
+                                                    buttonColor={colors.primary}
+                                                    icon="plus"
+                                                    onPress={openAddExpense}
+                                                    style={{ borderRadius: 12 }}
+                                                    contentStyle={{ paddingHorizontal: 8, height: 44 }}
+                                                >
+                                                    Add First Expense
+                                                </Button>
+                                            </View>
+                                        </Card>
+                                    ) : (
+                                        <Card style={styles.expenseListCard}>
+                                            {groupExpenses.map((expense, idx) => (
+                                                <GroupExpenseItem
+                                                    key={expense.id}
+                                                    expense={expense}
+                                                    currentUserId={currentUserId}
+                                                    isLast={idx === groupExpenses.length - 1}
+                                                    onPress={openExpenseDetail}
+                                                    onLongPress={handleDeleteExpense}
+                                                    onSettleSplit={handleSettleSplit}
+                                                    formatDate={formatDate}
+                                                />
+                                            ))}
+                                        </Card>
+                                    )}
+
+                                    {groupExpenses.length > 0 && (
+                                        <Text style={{ textAlign: 'center', color: colors.textMuted, fontSize: 11, marginTop: 12 }}>
+                                            Tap any expense to view full breakdown, settled status & notes
+                                        </Text>
+                                    )}
+                                </View>
+                            )}
+
+                            {/* ─── TAB 2: WHO OWES WHOM ─── */}
+                            {detailTab === 'balances' && (
+                                <View style={{ marginHorizontal: 12, marginBottom: 24 }}>
+                                    <Text style={styles.sectionLabel}>OUTSTANDING SETTLEMENTS</Text>
+
+                                    {groupBalances.length === 0 ? (
+                                        <Card style={styles.emptyExpenseCard}>
+                                            <View style={{ padding: 32, alignItems: 'center' }}>
+                                                <View style={[styles.emptyExpenseIconCircle, { backgroundColor: isDark ? '#052e16' : '#ecfdf5' }]}>
+                                                    <MaterialCommunityIcons name="check-decagram-outline" size={40} color={isDark ? '#34d399' : '#059669'} />
+                                                </View>
+                                                <Text variant="titleMedium" style={{ fontWeight: '800', color: colors.text, marginBottom: 6, textAlign: 'center' }}>
+                                                    All Settled Up!
+                                                </Text>
+                                                <Text variant="bodySmall" style={{ textAlign: 'center', color: colors.textSecondary, lineHeight: 18 }}>
+                                                    {groupExpenses.length === 0
+                                                        ? 'No expenses have been recorded yet.'
+                                                        : 'No one owes anything in this group right now 🎉'}
+                                                </Text>
+                                            </View>
+                                        </Card>
+                                    ) : (
+                                        <View style={{ gap: 10 }}>
+                                            {groupBalances.map((bal, idx) => {
+                                                const isYouPaying = bal.from === currentUserId;
+                                                const isYouReceiving = bal.to === currentUserId;
+                                                return (
+                                                    <Card
+                                                        key={idx}
+                                                        style={[
+                                                            styles.debtCard,
+                                                            isYouPaying && { borderColor: colors.error, borderWidth: 1.5 },
+                                                            isYouReceiving && { borderColor: colors.success, borderWidth: 1.5 },
+                                                        ]}
+                                                    >
+                                                        <View style={styles.debtCardInner}>
+                                                            <View style={styles.debtPersonCol}>
+                                                                <View style={[styles.memberAvatar, { backgroundColor: isYouPaying ? (isDark ? '#450a0a' : '#ffebee') : colors.surfaceVariant }]}>
+                                                                    <Text style={[styles.memberAvatarText, isYouPaying && { color: colors.error }]}>
+                                                                        {(isYouPaying ? 'Y' : (bal.fromName || 'U'))[0].toUpperCase()}
+                                                                    </Text>
+                                                                </View>
+                                                                <Text style={[styles.debtPersonName, isYouPaying && { color: colors.error, fontWeight: '800' }]} numberOfLines={1}>
+                                                                    {isYouPaying ? 'You' : bal.fromName}
+                                                                </Text>
+                                                                <Text style={styles.debtRoleText}>owes</Text>
+                                                            </View>
+
+                                                            <View style={styles.debtFlowCol}>
+                                                                <Text style={[styles.debtAmountBig, { color: isYouPaying ? colors.error : isYouReceiving ? colors.success : colors.text }]}>
+                                                                    {formatCurrency(bal.amount)}
+                                                                </Text>
+                                                                <View style={styles.debtArrowRow}>
+                                                                    <View style={styles.debtArrowLine} />
+                                                                    <MaterialCommunityIcons
+                                                                        name="arrow-right"
+                                                                        size={18}
+                                                                        color={isYouPaying ? colors.error : isYouReceiving ? colors.success : colors.textMuted}
+                                                                    />
+                                                                </View>
+                                                            </View>
+
+                                                            <View style={styles.debtPersonCol}>
+                                                                <View style={[styles.memberAvatar, { backgroundColor: isYouReceiving ? (isDark ? '#052e16' : '#ecfdf5') : colors.surfaceVariant }]}>
+                                                                    <Text style={[styles.memberAvatarText, isYouReceiving && { color: colors.success }]}>
+                                                                        {(isYouReceiving ? 'Y' : (bal.toName || 'U'))[0].toUpperCase()}
+                                                                    </Text>
+                                                                </View>
+                                                                <Text style={[styles.debtPersonName, isYouReceiving && { color: colors.success, fontWeight: '800' }]} numberOfLines={1}>
+                                                                    {isYouReceiving ? 'You' : bal.toName}
+                                                                </Text>
+                                                                <Text style={styles.debtRoleText}>gets</Text>
+                                                            </View>
+                                                        </View>
+
+                                                        {(isYouPaying || isYouReceiving) && (
+                                                            <View style={[styles.debtNoticeBanner, { backgroundColor: isYouPaying ? (isDark ? '#450a0a' : '#fff1f2') : (isDark ? '#052e16' : '#f0fdf4') }]}>
+                                                                <MaterialCommunityIcons
+                                                                    name={isYouPaying ? "alert-circle-outline" : "hand-coin-outline"}
+                                                                    size={14}
+                                                                    color={isYouPaying ? colors.error : colors.success}
+                                                                />
+                                                                <Text style={{ fontSize: 11, fontWeight: '700', color: isYouPaying ? colors.error : colors.success, flex: 1 }}>
+                                                                    {isYouPaying
+                                                                        ? `You owe ${bal.toName} ${formatCurrency(bal.amount)}`
+                                                                        : `${bal.fromName} owes you ${formatCurrency(bal.amount)}`}
+                                                                </Text>
+                                                            </View>
+                                                        )}
+                                                    </Card>
+                                                );
+                                            })}
+                                        </View>
+                                    )}
+
+                                    {/* Member Net Standings section */}
+                                    <Text style={[styles.sectionLabel, { marginTop: 20 }]}>MEMBER NET BALANCES</Text>
                                     <Card style={styles.balancesCard}>
-                                        {groupBalances.map((bal, idx) => (
-                                            <View key={idx}>
-                                                <View style={styles.balanceItem}>
-                                                    <View style={{ flex: 1 }}>
-                                                        <Text style={styles.balanceText}>
-                                                            <Text style={{ fontWeight: '800', color: bal.from === currentUserId ? colors.error : colors.text }}>
-                                                                {bal.from === currentUserId ? 'You' : bal.fromName}
+                                        {memberSpendingSummary.map((m, idx) => (
+                                            <View key={m.uid}>
+                                                <View style={styles.standingRow}>
+                                                    <View style={styles.standingMemberInfo}>
+                                                        <View style={styles.memberAvatarSmall}>
+                                                            <Text style={styles.memberAvatarSmallText}>
+                                                                {(m.displayName || 'U')[0].toUpperCase()}
                                                             </Text>
-                                                             {' owes '}
-                                                            <Text style={{ fontWeight: '800', color: bal.to === currentUserId ? colors.success : colors.text }}>
-                                                                {bal.to === currentUserId ? 'you' : bal.toName}
+                                                        </View>
+                                                        <View>
+                                                            <Text style={styles.standingMemberName}>
+                                                                {m.uid === currentUserId ? `${m.displayName} (You)` : m.displayName}
                                                             </Text>
+                                                            <Text style={styles.standingMemberSub}>
+                                                                Paid {formatCurrency(m.totalPaid)} • Share {formatCurrency(m.totalShare)}
+                                                            </Text>
+                                                        </View>
+                                                    </View>
+                                                    <View style={{ alignItems: 'flex-end' }}>
+                                                        <Text
+                                                            style={[
+                                                                styles.standingNetText,
+                                                                {
+                                                                    color: m.netBalance > 0
+                                                                        ? colors.success
+                                                                        : m.netBalance < 0
+                                                                        ? colors.error
+                                                                        : colors.textSecondary,
+                                                                },
+                                                            ]}
+                                                        >
+                                                            {m.netBalance > 0 ? `+${formatCurrency(m.netBalance)}` : m.netBalance < 0 ? `-${formatCurrency(m.netBalance)}` : 'Settled'}
+                                                        </Text>
+                                                        <Text style={styles.standingNetSub}>
+                                                            {m.netBalance > 0 ? 'gets back' : m.netBalance < 0 ? 'owes' : 'balanced'}
                                                         </Text>
                                                     </View>
-                                                    <Text style={[styles.balanceAmount, { color: bal.from === currentUserId ? colors.error : colors.success }]}>
-                                                        {formatCurrency(bal.amount)}
-                                                    </Text>
                                                 </View>
-                                                {idx < groupBalances.length - 1 && <Divider style={{ marginLeft: 12, backgroundColor: colors.divider }} />}
+                                                {idx < memberSpendingSummary.length - 1 && <Divider style={{ marginLeft: 44, backgroundColor: colors.divider }} />}
                                             </View>
                                         ))}
                                     </Card>
                                 </View>
                             )}
 
-                            {/* Expenses List */}
-                            <View style={{ marginHorizontal: 12, marginBottom: 16 }}>
-                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                                    <Text style={styles.sectionLabel}>EXPENSES</Text>
-                                    <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
-                                        ₹{(selectedGroup.totalExpenses || 0).toFixed(0)} total
-                                    </Text>
-                                </View>
-
-                                {groupExpenses.length === 0 ? (
-                                    <Card style={styles.emptyExpenseCard}>
-                                        <View style={{ padding: 24, alignItems: 'center' }}>
-                                            <MaterialCommunityIcons name="receipt" size={36} color={colors.textMuted} style={{ marginBottom: 8 }} />
-                                            <Text style={{ color: colors.textSecondary, fontSize: 13, textAlign: 'center' }}>
-                                                No expenses yet. Add one to start splitting!
-                                            </Text>
+                            {/* ─── TAB 3: SPENDING & CATEGORY BREAKDOWN ─── */}
+                            {detailTab === 'spending' && (
+                                <View style={{ marginHorizontal: 12, marginBottom: 24 }}>
+                                    {/* Total stats card */}
+                                    <Card style={styles.spendingStatsCard}>
+                                        <View style={styles.spendingStatsRow}>
+                                            <View style={styles.spendingStatBox}>
+                                                <Text style={styles.spendingStatLabel}>TOTAL SPENT</Text>
+                                                <Text style={styles.spendingStatValue}>₹{(selectedGroup.totalExpenses || 0).toFixed(0)}</Text>
+                                            </View>
+                                            <View style={styles.spendingStatDivider} />
+                                            <View style={styles.spendingStatBox}>
+                                                <Text style={styles.spendingStatLabel}>PER PERSON AVG</Text>
+                                                <Text style={styles.spendingStatValue}>
+                                                    ₹{selectedGroup.members.length > 0
+                                                        ? ((selectedGroup.totalExpenses || 0) / selectedGroup.members.length).toFixed(0)
+                                                        : '0'}
+                                                </Text>
+                                            </View>
+                                            <View style={styles.spendingStatDivider} />
+                                            <View style={styles.spendingStatBox}>
+                                                <Text style={styles.spendingStatLabel}>EXPENSES</Text>
+                                                <Text style={styles.spendingStatValue}>{groupExpenses.length}</Text>
+                                            </View>
                                         </View>
                                     </Card>
-                                ) : (
-                                    <Card style={styles.expenseListCard}>
-                                        {groupExpenses.map((expense, idx) => (
-                                            <GroupExpenseItem
-                                                key={expense.id}
-                                                expense={expense}
-                                                currentUserId={currentUserId}
-                                                isLast={idx === groupExpenses.length - 1}
-                                                onLongPress={handleDeleteExpense}
-                                                onSettleSplit={handleSettleSplit}
-                                                formatDate={formatDate}
-                                            />
-                                        ))}
-                                    </Card>
-                                )}
-                            </View>
+
+                                    <Text style={[styles.sectionLabel, { marginTop: 16 }]}>WHO SPENT ON WHAT</Text>
+
+                                    {memberSpendingSummary.map((member) => {
+                                        const isUser = member.uid === currentUserId;
+                                        const totalExp = selectedGroup.totalExpenses || 0;
+                                        const paidRatio = totalExp > 0 ? Math.min(1, Math.max(0, member.totalPaid / totalExp)) : 0;
+
+                                        return (
+                                            <Card key={member.uid} style={[styles.memberSpendingCard, isUser && styles.memberSpendingCardUser]}>
+                                                <View style={styles.memberSpendingHeader}>
+                                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                                                        <View style={[styles.memberAvatar, { backgroundColor: isUser ? colors.primary : (isDark ? colors.surfaceVariant : '#f0e6ff') }]}>
+                                                            <Text style={[styles.memberAvatarText, { color: isUser ? '#ffffff' : colors.primary }]}>
+                                                                {(member.displayName || 'U')[0].toUpperCase()}
+                                                            </Text>
+                                                        </View>
+                                                        <View style={{ flex: 1 }}>
+                                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                                                <Text style={styles.memberSpendingName} numberOfLines={1}>
+                                                                    {isUser ? `${member.displayName} (You)` : member.displayName}
+                                                                </Text>
+                                                                {isUser && (
+                                                                    <View style={styles.youBadge}>
+                                                                        <Text style={styles.youBadgeText}>YOU</Text>
+                                                                    </View>
+                                                                )}
+                                                            </View>
+                                                            <Text style={styles.memberSpendingSub}>
+                                                                Share of group: ₹{member.totalShare.toFixed(0)}
+                                                            </Text>
+                                                        </View>
+                                                    </View>
+
+                                                    <View style={{ alignItems: 'flex-end' }}>
+                                                        <Text style={styles.memberSpendingPaidAmount}>
+                                                            ₹{member.totalPaid.toFixed(0)}
+                                                        </Text>
+                                                        <Text style={styles.memberSpendingPaidLabel}>Total Paid</Text>
+                                                    </View>
+                                                </View>
+
+                                                {/* Progress bar of group spending */}
+                                                <View style={{ marginTop: 10, marginBottom: 8 }}>
+                                                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                                                        <Text style={{ fontSize: 10, color: colors.textSecondary, fontWeight: '600' }}>
+                                                            Contribution to total
+                                                        </Text>
+                                                        <Text style={{ fontSize: 10, color: colors.textSecondary, fontWeight: '700' }}>
+                                                            {(paidRatio * 100).toFixed(0)}%
+                                                        </Text>
+                                                    </View>
+                                                    <ProgressBar
+                                                        progress={paidRatio}
+                                                        color={isUser ? colors.primary : (isDark ? '#818cf8' : '#6366f1')}
+                                                        style={{ height: 6, borderRadius: 3, backgroundColor: colors.surfaceVariant }}
+                                                    />
+                                                </View>
+
+                                                {/* Net balance pill */}
+                                                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, marginBottom: 10 }}>
+                                                    <Text style={{ fontSize: 11, color: colors.textSecondary }}>Net Status:</Text>
+                                                    <View style={[
+                                                        styles.netStatusPill,
+                                                        {
+                                                            backgroundColor: member.netBalance > 0
+                                                                ? (isDark ? '#052e16' : '#ecfdf5')
+                                                                : member.netBalance < 0
+                                                                ? (isDark ? '#450a0a' : '#fff1f2')
+                                                                : colors.surfaceVariant,
+                                                        }
+                                                    ]}>
+                                                        <Text style={[
+                                                            styles.netStatusPillText,
+                                                            {
+                                                                color: member.netBalance > 0
+                                                                    ? colors.success
+                                                                    : member.netBalance < 0
+                                                                    ? colors.error
+                                                                    : colors.textSecondary,
+                                                            }
+                                                        ]}>
+                                                            {member.netBalance > 0
+                                                                ? `+₹${member.netBalance.toFixed(0)} (Gets back)`
+                                                                : member.netBalance < 0
+                                                                ? `-₹${Math.abs(member.netBalance).toFixed(0)} (Owes)`
+                                                                : 'Settled up'}
+                                                        </Text>
+                                                    </View>
+                                                </View>
+
+                                                <Divider style={{ marginVertical: 8, backgroundColor: colors.divider }} />
+
+                                                {/* Category list for this member */}
+                                                <Text style={{ fontSize: 11, fontWeight: '800', color: colors.textSecondary, letterSpacing: 0.5, marginBottom: 8, textTransform: 'uppercase' }}>
+                                                    Paid For By {isUser ? 'You' : member.displayName.split(' ')[0]}
+                                                </Text>
+
+                                                {member.categories.length === 0 ? (
+                                                    <Text style={{ fontSize: 12, color: colors.textMuted, fontStyle: 'italic', paddingVertical: 4 }}>
+                                                        No expenses paid by this member yet.
+                                                    </Text>
+                                                ) : (
+                                                    <View style={{ gap: 6 }}>
+                                                        {member.categories.map((catItem) => {
+                                                            const catMeta = getCategoryMeta(catItem.category);
+                                                            return (
+                                                                <View key={catItem.category} style={styles.memberCategoryRow}>
+                                                                    <View style={[styles.catIconCircleSmall, { backgroundColor: catMeta.color + (isDark ? '30' : '18') }]}>
+                                                                        <MaterialCommunityIcons name={catMeta.icon} size={15} color={catMeta.color} />
+                                                                    </View>
+                                                                    <Text style={styles.catNameText} numberOfLines={1}>
+                                                                        {catMeta.name}
+                                                                    </Text>
+                                                                    <Text style={styles.catCountText}>
+                                                                        {catItem.count} {catItem.count === 1 ? 'bill' : 'bills'}
+                                                                    </Text>
+                                                                    <Text style={styles.catAmountText}>
+                                                                        ₹{catItem.amount.toFixed(0)}
+                                                                    </Text>
+                                                                </View>
+                                                            );
+                                                        })}
+                                                    </View>
+                                                )}
+                                            </Card>
+                                        );
+                                    })}
+                                </View>
+                            )}
+
                             <View style={{ height: 100 }} />
                         </ScrollView>
 
@@ -1123,104 +2059,326 @@ export default function GroupsScreen() {
             </Modal>
 
             {/* ══════════════════════════════════════════════════════ */}
+            {/* ─── EXPENSE DETAIL MODAL ─── */}
+            {/* ══════════════════════════════════════════════════════ */}
+            <Modal
+                visible={showExpenseDetailModal}
+                animationType="slide"
+                transparent
+                onRequestClose={() => {
+                    setShowExpenseDetailModal(false);
+                    setSelectedExpenseForDetail(null);
+                }}
+            >
+                <Pressable
+                    style={styles.modalBackdrop}
+                    onPress={() => {
+                        setShowExpenseDetailModal(false);
+                        setSelectedExpenseForDetail(null);
+                    }}
+                />
+                <View style={[styles.bottomSheetTall, { paddingBottom: Math.max(insets.bottom, 20) }]}>
+                    <View style={styles.handleBar} />
+
+                    {selectedExpenseForDetail && (() => {
+                        const exp = selectedExpenseForDetail;
+                        const catMeta = getCategoryMeta(exp.category);
+                        const isMyExp = exp.paidBy === currentUserId;
+
+                        return (
+                            <ScrollView showsVerticalScrollIndicator={false}>
+                                {/* Top Hero: Icon, Category Pill, Title, Amount */}
+                                <View style={{ alignItems: 'center', marginBottom: 16 }}>
+                                    <View style={[styles.detailHeroIconCircle, { backgroundColor: catMeta.color + (isDark ? '30' : '18') }]}>
+                                        <MaterialCommunityIcons name={catMeta.icon} size={30} color={catMeta.color} />
+                                    </View>
+                                    <View style={[styles.categoryBadgePill, { backgroundColor: catMeta.color + (isDark ? '25' : '15') }]}>
+                                        <MaterialCommunityIcons name={catMeta.icon} size={12} color={catMeta.color} style={{ marginRight: 4 }} />
+                                        <Text style={[styles.categoryBadgeText, { color: catMeta.color }]}>
+                                            {catMeta.name}
+                                        </Text>
+                                    </View>
+                                    <Text variant="titleMedium" style={{ fontWeight: '900', color: colors.text, textAlign: 'center', marginTop: 4 }}>
+                                        {exp.title}
+                                    </Text>
+                                    <Text variant="headlineMedium" style={{ fontWeight: '900', color: colors.text, marginTop: 2 }}>
+                                        ₹{exp.amount.toFixed(2)}
+                                    </Text>
+                                </View>
+
+                                <Divider style={{ marginBottom: 12, backgroundColor: colors.divider }} />
+
+                                {/* Metadata list */}
+                                <View style={{ gap: 8, marginBottom: 14 }}>
+                                    <View style={styles.detailRow}>
+                                        <Text style={styles.detailLabel}>Paid By</Text>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                            <View style={[styles.memberAvatarTiny, { backgroundColor: isMyExp ? colors.primary : colors.surfaceVariant }]}>
+                                                <Text style={[styles.memberAvatarTinyText, isMyExp && { color: '#ffffff' }]}>
+                                                    {(isMyExp ? 'Y' : (exp.paidByName || 'U'))[0].toUpperCase()}
+                                                </Text>
+                                            </View>
+                                            <Text style={[styles.detailValue, { fontWeight: '700' }]}>
+                                                {isMyExp ? `${exp.paidByName} (You)` : exp.paidByName}
+                                            </Text>
+                                        </View>
+                                    </View>
+
+                                    <View style={styles.detailRow}>
+                                        <Text style={styles.detailLabel}>Date & Time</Text>
+                                        <Text style={styles.detailValue}>
+                                            {formatTxDateTime(exp.createdAt)}
+                                        </Text>
+                                    </View>
+
+                                    <View style={styles.detailRow}>
+                                        <Text style={styles.detailLabel}>Total Share Per Person</Text>
+                                        <Text style={[styles.detailValue, { color: colors.primary, fontWeight: '700' }]}>
+                                            ₹{(exp.amount / exp.splits.length).toFixed(2)}
+                                        </Text>
+                                    </View>
+                                </View>
+
+                                {/* Notes (matching transaction details) */}
+                                {exp.note && exp.note.trim().length > 0 ? (
+                                    <View style={styles.detailNotesCard}>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                                            <MaterialCommunityIcons name="note-text-outline" size={14} color={colors.primary} />
+                                            <Text style={{ fontSize: 11, fontWeight: '800', color: colors.primary, textTransform: 'uppercase' }}>
+                                                Notes
+                                            </Text>
+                                        </View>
+                                        <Text style={{ fontSize: 13, color: colors.text, fontStyle: 'italic', lineHeight: 18 }}>
+                                            {`"${exp.note}"`}
+                                        </Text>
+                                    </View>
+                                ) : null}
+
+                                {/* Split Breakdown */}
+                                <View style={{ marginTop: 8, marginBottom: 16 }}>
+                                    <Text style={[styles.sectionLabel, { marginLeft: 0 }]}>
+                                        SPLIT BREAKDOWN ({exp.splits.length} MEMBERS)
+                                    </Text>
+                                    <Card style={styles.balancesCard}>
+                                        {exp.splits.map((split, sIdx) => {
+                                            const isYou = split.uid === currentUserId;
+                                            const canSettle = isMyExp && !split.isPaid && split.uid !== currentUserId;
+                                            return (
+                                                <View key={split.uid}>
+                                                    <View style={styles.detailSplitItem}>
+                                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                                                            <View style={[styles.memberAvatarSmall, isYou && { backgroundColor: colors.primary }]}>
+                                                                <Text style={[styles.memberAvatarSmallText, isYou && { color: '#ffffff' }]}>
+                                                                    {(isYou ? 'Y' : (split.displayName || 'U'))[0].toUpperCase()}
+                                                                </Text>
+                                                            </View>
+                                                            <View style={{ flex: 1 }}>
+                                                                <Text style={[styles.detailSplitName, isYou && { fontWeight: '800', color: colors.primary }]}>
+                                                                    {isYou ? `${split.displayName} (You)` : split.displayName}
+                                                                </Text>
+                                                                <Text style={styles.detailSplitRole}>
+                                                                    {split.uid === exp.paidBy ? 'Payer' : split.isPaid ? 'Settled' : 'Owes payer'}
+                                                                </Text>
+                                                            </View>
+                                                        </View>
+
+                                                        <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                                                            <Text style={styles.detailSplitAmount}>
+                                                                ₹{split.amount.toFixed(2)}
+                                                            </Text>
+                                                            <View style={[styles.statusBadge, split.isPaid ? styles.statusBadgeSettled : styles.statusBadgePending]}>
+                                                                <Text style={[styles.statusBadgeText, { color: split.isPaid ? colors.success : '#f59e0b' }]}>
+                                                                    {split.isPaid ? '✓ Settled' : '⏳ Pending'}
+                                                                </Text>
+                                                            </View>
+                                                        </View>
+
+                                                        {canSettle && (
+                                                            <TouchableOpacity
+                                                                onPress={async () => {
+                                                                    await handleSettleSplit(exp, split.uid);
+                                                                    setSelectedExpenseForDetail(prev => {
+                                                                        if (!prev) return null;
+                                                                        return {
+                                                                            ...prev,
+                                                                            splits: prev.splits.map(s => s.uid === split.uid ? { ...s, isPaid: true } : s),
+                                                                        };
+                                                                    });
+                                                                }}
+                                                                style={styles.settleActionBtn}
+                                                            >
+                                                                <Text style={styles.settleActionBtnText}>Mark Paid</Text>
+                                                            </TouchableOpacity>
+                                                        )}
+                                                    </View>
+                                                    {sIdx < exp.splits.length - 1 && <Divider style={{ marginLeft: 44, backgroundColor: colors.divider }} />}
+                                                </View>
+                                            );
+                                        })}
+                                    </Card>
+                                </View>
+
+                                {/* Bottom Action Buttons */}
+                                <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+                                    {(isMyExp || selectedGroup?.createdBy === currentUserId) && (
+                                        <IconButton
+                                            icon="trash-can-outline"
+                                            iconColor={colors.error}
+                                            size={22}
+                                            style={{
+                                                backgroundColor: isDark ? '#450a0a' : '#ffebee',
+                                                borderRadius: 12,
+                                                margin: 0,
+                                            }}
+                                            onPress={() => {
+                                                setShowExpenseDetailModal(false);
+                                                setSelectedExpenseForDetail(null);
+                                                handleDeleteExpense(exp);
+                                            }}
+                                        />
+                                    )}
+                                    <Button
+                                        mode="outlined"
+                                        style={{ flex: 1, borderRadius: 12, borderColor: colors.border }}
+                                        textColor={colors.text}
+                                        onPress={() => {
+                                            setShowExpenseDetailModal(false);
+                                            setSelectedExpenseForDetail(null);
+                                        }}
+                                    >
+                                        Close
+                                    </Button>
+                                </View>
+                            </ScrollView>
+                        );
+                    })()}
+                </View>
+            </Modal>
+
+            {/* ══════════════════════════════════════════════════════ */}
             {/* ─── ADD EXPENSE MODAL ─── */}
             {/* ══════════════════════════════════════════════════════ */}
             <Modal visible={showAddExpense} animationType="slide" transparent onRequestClose={() => setShowAddExpense(false)}>
-                <Pressable style={styles.modalBackdrop} onPress={() => setShowAddExpense(false)} />
-                <View style={styles.bottomSheetTall}>
-                    <KeyboardAwareScrollView
-                        showsVerticalScrollIndicator={false}
-                        keyboardShouldPersistTaps="handled"
-                        enableOnAndroid={true}
-                        extraScrollHeight={Platform.OS === 'ios' ? 40 : 20}
-                        contentContainerStyle={{ paddingBottom: 24 }}
-                    >
-                        <View style={styles.handleBar} />
-                        <Text variant="titleMedium" style={styles.modalTitle}>Add Expense</Text>
-
-                        <Text style={styles.inputLabel}>WHAT FOR?</Text>
-                        <TextInput
-                            style={styles.textInput}
-                            placeholder="e.g. Dinner, Uber, Groceries..."
-                            placeholderTextColor={colors.textMuted}
-                            value={expenseTitle}
-                            onChangeText={setExpenseTitle}
-                            maxLength={60}
-                        />
-
-                        <Text style={[styles.inputLabel, { marginTop: 12 }]}>AMOUNT (₹)</Text>
-                        <TextInput
-                            style={[styles.textInput, { fontSize: 24, fontWeight: '900' }]}
-                            placeholder="0"
-                            placeholderTextColor={colors.textMuted}
-                            value={expenseAmount}
-                            onChangeText={setExpenseAmount}
-                            keyboardType="numeric"
-                        />
-
-                        <Text style={[styles.inputLabel, { marginTop: 12 }]}>CATEGORY</Text>
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-                            <View style={{ flexDirection: 'row', gap: 6 }}>
-                                {EXPENSE_CATEGORIES.map(cat => (
-                                    <TouchableOpacity
-                                        key={cat}
-                                        onPress={() => setExpenseCategory(cat)}
-                                        style={[styles.emojiPick, { width: 40, height: 40 }, expenseCategory === cat && styles.emojiPickActive]}
-                                    >
-                                        <Text style={{ fontSize: 18 }}>{cat}</Text>
-                                    </TouchableOpacity>
-                                ))}
-                            </View>
-                        </ScrollView>
-
-                        <Text style={[styles.inputLabel, { marginTop: 4 }]}>SPLIT AMONG</Text>
-                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-                            {selectedGroup?.members.map(member => {
-                                const isSelected = selectedSplitMembers.includes(member.uid);
-                                return (
-                                    <TouchableOpacity key={member.uid} onPress={() => toggleSplitMember(member.uid)}>
-                                        <View style={[styles.memberChip, isSelected && styles.memberChipActive]}>
-                                            <MaterialCommunityIcons
-                                                name={isSelected ? 'checkbox-marked-circle' : 'checkbox-blank-circle-outline'}
-                                                size={16}
-                                                color={isSelected ? '#fff' : colors.textSecondary}
-                                            />
-                                            <Text style={[styles.memberChipText, isSelected && { color: '#fff' }]}>
-                                                {member.uid === currentUserId ? 'You' : member.displayName.split(' ')[0]}
-                                            </Text>
-                                        </View>
-                                    </TouchableOpacity>
-                                );
-                            })}
-                        </View>
-
-                        {selectedSplitMembers.length > 0 && expenseAmount && parseFloat(expenseAmount) > 0 && (
-                            <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '700', marginBottom: 12, textAlign: 'center' }}>
-                                ₹{(parseFloat(expenseAmount) / selectedSplitMembers.length).toFixed(2)} per person
-                            </Text>
-                        )}
-
-                        <TextInput
-                            style={[styles.textInput, { height: 44 }]}
-                            placeholder="Note (optional)"
-                            placeholderTextColor={colors.textMuted}
-                            value={expenseNote}
-                            onChangeText={setExpenseNote}
-                            maxLength={120}
-                        />
-
-                        <Button
-                            mode="contained"
-                            buttonColor={colors.primary}
-                            loading={isSubmitting}
-                            disabled={isSubmitting || !expenseTitle.trim() || !expenseAmount.trim()}
-                            onPress={handleAddExpense}
-                            style={[styles.primaryBtn, { marginTop: 16 }]}
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                    style={styles.modalAvoidContainer}
+                >
+                    <Pressable style={styles.modalBackdrop} onPress={() => setShowAddExpense(false)} />
+                    <View style={[styles.bottomSheetTall, { paddingBottom: Math.max(insets.bottom, 24) }]}>
+                        <KeyboardAwareScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 20}
+                            contentContainerStyle={{ paddingBottom: 24 }}
                         >
-                            Add Expense
-                        </Button>
-                    </KeyboardAwareScrollView>
-                </View>
+                            <View style={styles.handleBar} />
+                            <Text variant="titleMedium" style={styles.modalTitle}>Add Expense</Text>
+
+                            <Text style={styles.inputLabel}>WHAT FOR?</Text>
+                            <TextInput
+                                style={styles.textInput}
+                                placeholder="e.g. Dinner, Uber, Groceries..."
+                                placeholderTextColor={colors.textMuted}
+                                value={expenseTitle}
+                                onChangeText={setExpenseTitle}
+                                maxLength={60}
+                            />
+
+                            <Text style={[styles.inputLabel, { marginTop: 12 }]}>AMOUNT (₹)</Text>
+                            <TextInput
+                                style={[styles.textInput, { fontSize: 24, fontWeight: '900' }]}
+                                placeholder="0"
+                                placeholderTextColor={colors.textMuted}
+                                value={expenseAmount}
+                                onChangeText={setExpenseAmount}
+                                keyboardType="numeric"
+                            />
+
+                            <Text style={[styles.inputLabel, { marginTop: 12 }]}>CATEGORY</Text>
+                            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+                                <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 2 }}>
+                                    {GROUP_CATEGORIES.map(cat => {
+                                        const isSelected = expenseCategory === cat.name;
+                                        return (
+                                            <TouchableOpacity
+                                                key={cat.name}
+                                                onPress={() => setExpenseCategory(cat.name)}
+                                                style={[
+                                                    styles.categorySelectChip,
+                                                    isSelected && {
+                                                        backgroundColor: cat.color + (isDark ? '35' : '18'),
+                                                        borderColor: cat.color,
+                                                    },
+                                                ]}
+                                            >
+                                                <View style={[styles.catIconCircleSmall, { backgroundColor: cat.color + (isDark ? '40' : '20') }]}>
+                                                    <MaterialCommunityIcons name={cat.icon} size={15} color={cat.color} />
+                                                </View>
+                                                <Text
+                                                    style={[
+                                                        styles.categorySelectChipText,
+                                                        isSelected && { color: cat.color, fontWeight: '800' },
+                                                    ]}
+                                                >
+                                                    {cat.name}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
+                                </View>
+                            </ScrollView>
+
+                            <Text style={[styles.inputLabel, { marginTop: 4 }]}>SPLIT AMONG</Text>
+                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                                {selectedGroup?.members.map(member => {
+                                    const isSelected = selectedSplitMembers.includes(member.uid);
+                                    return (
+                                        <TouchableOpacity key={member.uid} onPress={() => toggleSplitMember(member.uid)}>
+                                            <View style={[styles.memberChip, isSelected && styles.memberChipActive]}>
+                                                <MaterialCommunityIcons
+                                                    name={isSelected ? 'checkbox-marked-circle' : 'checkbox-blank-circle-outline'}
+                                                    size={16}
+                                                    color={isSelected ? '#fff' : colors.textSecondary}
+                                                />
+                                                <Text style={[styles.memberChipText, isSelected && { color: '#fff' }]}>
+                                                    {member.uid === currentUserId ? 'You' : member.displayName.split(' ')[0]}
+                                                </Text>
+                                            </View>
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </View>
+
+                            {selectedSplitMembers.length > 0 && expenseAmount && parseFloat(expenseAmount) > 0 && (
+                                <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '700', marginBottom: 12, textAlign: 'center' }}>
+                                    ₹{(parseFloat(expenseAmount) / selectedSplitMembers.length).toFixed(2)} per person
+                                </Text>
+                            )}
+
+                            <Text style={[styles.inputLabel, { marginTop: 4 }]}>NOTES (OPTIONAL)</Text>
+                            <TextInput
+                                style={[styles.textInput, { height: 44 }]}
+                                placeholder="e.g. Paid cash, bill split equally..."
+                                placeholderTextColor={colors.textMuted}
+                                value={expenseNote}
+                                onChangeText={setExpenseNote}
+                                maxLength={140}
+                            />
+
+                            <Button
+                                mode="contained"
+                                buttonColor={colors.primary}
+                                loading={isSubmitting}
+                                disabled={isSubmitting || !expenseTitle.trim() || !expenseAmount.trim()}
+                                onPress={handleAddExpense}
+                                style={[styles.primaryBtn, { marginTop: 16 }]}
+                            >
+                                Add Expense
+                            </Button>
+                        </KeyboardAwareScrollView>
+                    </View>
+                </KeyboardAvoidingView>
             </Modal>
 
             {/* ══════════════════════════════════════════════════════ */}

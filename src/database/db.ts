@@ -102,6 +102,17 @@ export const initializeDatabase = async () => {
                 category_id INTEGER,
                 FOREIGN KEY(schedule_id) REFERENCES scheduled_payments(id)
             );
+
+            -- Category Budgets Table (Weekly, Monthly, Yearly)
+            CREATE TABLE IF NOT EXISTS category_budgets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                category_id INTEGER NOT NULL,
+                amount REAL NOT NULL,
+                period TEXT CHECK(period IN ('WEEKLY', 'MONTHLY', 'YEARLY')) NOT NULL DEFAULT 'MONTHLY',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(category_id, period),
+                FOREIGN KEY(category_id) REFERENCES categories(id) ON DELETE CASCADE
+            );
         `);
         
         // Migration to add image_uri to existing databases without losing data
@@ -110,6 +121,23 @@ export const initializeDatabase = async () => {
             console.log("Migration: Added image_uri column to transactions table.");
         } catch (e) {
             // Column already exists, safe to ignore
+        }
+
+        // Migration to ensure category_budgets table exists on existing databases
+        try {
+            await db.execAsync(`
+                CREATE TABLE IF NOT EXISTS category_budgets (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    category_id INTEGER NOT NULL,
+                    amount REAL NOT NULL,
+                    period TEXT CHECK(period IN ('WEEKLY', 'MONTHLY', 'YEARLY')) NOT NULL DEFAULT 'MONTHLY',
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(category_id, period),
+                    FOREIGN KEY(category_id) REFERENCES categories(id) ON DELETE CASCADE
+                );
+            `);
+        } catch (e) {
+            // Table already exists
         }
 
         console.log("Database initialized successfully.");

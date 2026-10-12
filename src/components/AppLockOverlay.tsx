@@ -1,8 +1,9 @@
 // src/components/AppLockOverlay.tsx
 import React, { useEffect, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, Platform } from 'react-native';
 import { Text, TextInput, Button, Surface } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { triggerBiometricAuth, verifyPin } from '../services/SecurityLockService';
 import { useAppTheme } from '../context/ThemeContext';
 
@@ -47,27 +48,36 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
 
     return (
         <Surface style={[styles.container, { backgroundColor: colors.background }]}>
-            <MaterialCommunityIcons name="lock-outline" size={64} color={colors.primary} />
-            <Text variant="headlineSmall" style={[styles.title, { color: colors.text }]}>App Locked</Text>
-            
-            <TextInput
-                mode="outlined"
-                label="Enter 6-Digit PIN"
-                value={pin}
-                onChangeText={handlePinEntry}
-                secureTextEntry
-                keyboardType="number-pad"
-                error={error}
-                style={[styles.pinInput, { backgroundColor: colors.inputBg }]}
-                textColor={colors.text}
-                activeOutlineColor={colors.primary}
-                autoFocus
-            />
-            {error && <Text style={[styles.errorText, { color: colors.error }]}>Incorrect PIN</Text>}
+            <KeyboardAwareScrollView
+                contentContainerStyle={styles.scrollContent}
+                keyboardShouldPersistTaps="handled"
+                enableOnAndroid={true}
+                extraScrollHeight={Platform.OS === 'ios' ? 40 : 25}
+                showsVerticalScrollIndicator={false}
+                bounces={false}
+            >
+                <MaterialCommunityIcons name="lock-outline" size={64} color={colors.primary} />
+                <Text variant="headlineSmall" style={[styles.title, { color: colors.text }]}>App Locked</Text>
+                
+                <TextInput
+                    mode="outlined"
+                    label="Enter 6-Digit PIN"
+                    value={pin}
+                    onChangeText={handlePinEntry}
+                    secureTextEntry
+                    keyboardType="number-pad"
+                    error={error}
+                    style={[styles.pinInput, { backgroundColor: colors.inputBg }]}
+                    textColor={colors.text}
+                    activeOutlineColor={colors.primary}
+                    autoFocus
+                />
+                {error && <Text style={[styles.errorText, { color: colors.error }]}>Incorrect PIN</Text>}
 
-            <Button mode="text" onPress={handleBiometric} icon="fingerprint" textColor={colors.primary} style={styles.bioButton}>
-                Use Fingerprint / Face ID
-            </Button>
+                <Button mode="text" onPress={handleBiometric} icon="fingerprint" textColor={colors.primary} style={styles.bioButton}>
+                    Use Fingerprint / Face ID
+                </Button>
+            </KeyboardAwareScrollView>
         </Surface>
     );
 }
@@ -76,6 +86,9 @@ const styles = StyleSheet.create({
     container: {
         ...StyleSheet.absoluteFill, // Covers the entire screen
         zIndex: 9999, // Ensure it stays on top of everything
+    },
+    scrollContent: {
+        flexGrow: 1,
         justifyContent: 'center',
         alignItems: 'center',
         padding: 20,

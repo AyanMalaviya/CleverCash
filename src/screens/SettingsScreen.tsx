@@ -1,8 +1,9 @@
 // src/screens/SettingsScreen.tsx
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { StyleSheet, Alert, ScrollView, View, TouchableOpacity, Linking } from 'react-native'; // --- ADDED: Linking ---
-import { List, Card, Text, Button, Divider, Dialog, Portal, TextInput as PaperInput, ActivityIndicator, Switch, RadioButton } from 'react-native-paper';
+import { StyleSheet, Alert, ScrollView, View, TouchableOpacity, Linking, Platform } from 'react-native';
+import { List, Card, Text, Button, Divider, Dialog, Portal, TextInput as PaperInput, ActivityIndicator, Switch, RadioButton, Checkbox } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import * as FileSystem from 'expo-file-system';
@@ -31,6 +32,13 @@ import {
 import { isAppLockEnabled, enableAppLock, disableAppLock, triggerBiometricAuth, verifyPin } from '../services/SecurityLockService';
 import { TIMEZONE_OPTIONS, loadStoredTimezone, saveAppTimezone, DEFAULT_TIMEZONE } from '../utils/dateUtils';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { 
+    isQuickActionsEnabled, setQuickActionsEnabled,
+    isVoiceShortcutsEnabled, setVoiceShortcutsEnabled,
+    isNotificationWarningDisabled, setNotificationWarningDisabled
+} from '../services/QuickActionService';
+import { checkAppUpdate } from '../services/UpdateService';
+import * as Application from 'expo-application';
 
 const ensureAbsoluteUri = (path: string) => {
     if (!path) return '';
@@ -90,12 +98,34 @@ export default function SettingsScreen({ navigation }: any) {
     const [selectedTimezone, setSelectedTimezone] = useState<string>(DEFAULT_TIMEZONE);
     const [showTimezoneDialog, setShowTimezoneDialog] = useState(false);
 
+    const [quickActionsActive, setQuickActionsActive] = useState(true);
+    const [voiceShortcutsActive, setVoiceShortcutsActive] = useState(true);
+    const [notificationWarningActive, setNotificationWarningActive] = useState(true);
+
+    const handleToggleQuickActions = async (val: boolean) => {
+        setQuickActionsActive(val);
+        await setQuickActionsEnabled(val);
+    };
+
+    const handleToggleVoiceShortcuts = async (val: boolean) => {
+        setVoiceShortcutsActive(val);
+        await setVoiceShortcutsEnabled(val);
+    };
+
+    const handleToggleNotificationWarning = async (val: boolean) => {
+        setNotificationWarningActive(val);
+        await setNotificationWarningDisabled(!val);
+    };
+
     useEffect(() => {
         const loadPreferences = async () => {
             try {
-                const [savedBalanceMode, savedTz] = await Promise.all([
+                const [savedBalanceMode, savedTz, savedQuick, savedVoice, savedNotifWarn] = await Promise.all([
                     AsyncStorage.getItem('@transaction_balance_mode'),
                     loadStoredTimezone(),
+                    isQuickActionsEnabled(),
+                    isVoiceShortcutsEnabled(),
+                    isNotificationWarningDisabled(),
                 ]);
                 if (isMounted.current) {
                     if (savedBalanceMode === 'ACCOUNT' || savedBalanceMode === 'TOTAL' || savedBalanceMode === 'TYPE_TOTAL') {
@@ -104,6 +134,9 @@ export default function SettingsScreen({ navigation }: any) {
                     if (savedTz) {
                         setSelectedTimezone(savedTz);
                     }
+                    setQuickActionsActive(savedQuick);
+                    setVoiceShortcutsActive(savedVoice);
+                    setNotificationWarningActive(!savedNotifWarn);
                 }
             } catch (e) {
                 // ignore
@@ -189,6 +222,11 @@ export default function SettingsScreen({ navigation }: any) {
     const [availableCloudBackups, setAvailableCloudBackups] = useState<DriveBackupFile[]>([]);
     const [showSelectCloudBackupDialog, setShowSelectCloudBackupDialog] = useState(false);
     const [selectedCloudBackupFileId, setSelectedCloudBackupFileId] = useState<string | null>(null);
+
+    // Multi-backup delete states
+    const [availableDeleteCloudBackups, setAvailableDeleteCloudBackups] = useState<DriveBackupFile[]>([]);
+    const [showDeleteCloudBackupDialog, setShowDeleteCloudBackupDialog] = useState(false);
+    const [selectedDeleteBackupIds, setSelectedDeleteBackupIds] = useState<string[]>([]);
 
     const reloadAutoBackupSettings = async () => {
         try {
@@ -725,29 +763,139 @@ export default function SettingsScreen({ navigation }: any) {
     };
 
     const handleCloudDelete = async () => {
-        if (!accessToken) return connectGoogleDrive();
-        Alert.alert("Delete Backup", "Are you sure you want to delete your cloud backup from Google Drive?", [
-            { text: "Cancel", style: "cancel" },
-            { text: "Delete", style: "destructive", onPress: async () => {
-                setLoadingMessage("Deleting Backup...");
-                
-                const validToken = (await getValidGoogleAccessToken()) || accessToken;
-                if (!validToken) {
-                    showFeedback("Session Expired", "Please re-connect your Google Drive account.", "ERROR");
-                    return;
-                }
+        if (!accessToken) {
+            connectGoogleDrive();
+            return;
+        }
+        setLoadingMessage("Fetching Cloud Backups...");
+        try {
+            const validToken = (await getValidGoogleAccessToken()) || accessToken;
+            if (!validToken) {
+                showFeedback("Session Expired", "Please re-connect your Google Drive account.", "ERROR");
+                return;
+            }
+            const backups = await listDriveBackups(validToken);
+            if (!isMounted.current) return;
+            setLoadingMessage(null);
+            if (backups.length === 0) {
+                showFeedback("No Backups Found", "No CleverCash backups were found in your Google Drive.", "INFO");
+                return;
+            }
 
-                const fileId = await findExistingBackup(validToken); 
-                if (fileId) {
-                    const success = await deleteBackupFromDrive(validToken, fileId);
-                    if (!isMounted.current) return;
-                    if (success) showFeedback("Deleted", "Cloud backup removed successfully.", "SUCCESS");
-                    else showFeedback("Error", "Failed to delete backup.", "ERROR");
-                } else {
-                    showFeedback("Not Found", "No backup exists on your Drive.", "INFO");
+            setAvailableDeleteCloudBackups(backups);
+            setSelectedDeleteBackupIds([]);
+            setShowDeleteCloudBackupDialog(true);
+        } catch (e: any) {
+            setLoadingMessage(null);
+            showFeedback("Error", "Failed to retrieve backup list from Google Drive.", "ERROR");
+        }
+    };
+
+    const toggleDeleteSelection = (fileId: string) => {
+        setSelectedDeleteBackupIds(prev =>
+            prev.includes(fileId) ? prev.filter(id => id !== fileId) : [...prev, fileId]
+        );
+    };
+
+    const toggleSelectAllDelete = () => {
+        if (selectedDeleteBackupIds.length === availableDeleteCloudBackups.length) {
+            setSelectedDeleteBackupIds([]);
+        } else {
+            setSelectedDeleteBackupIds(availableDeleteCloudBackups.map(b => b.id));
+        }
+    };
+
+    const handleDeleteSingleBackup = (item: DriveBackupFile) => {
+        Alert.alert(
+            "Delete Backup?",
+            `Permanently delete this backup (${item.name}) from Google Drive?\n\nThis cannot be undone.`,
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Delete",
+                    style: "destructive",
+                    onPress: async () => {
+                        setLoadingMessage("Deleting Backup...");
+                        try {
+                            const validToken = (await getValidGoogleAccessToken()) || accessToken;
+                            if (!validToken) {
+                                showFeedback("Session Expired", "Please re-connect your Google Drive account.", "ERROR");
+                                return;
+                            }
+                            const ok = await deleteBackupFromDrive(validToken, item.id);
+                            if (!isMounted.current) return;
+                            if (ok) {
+                                showFeedback("Backup Deleted", "Successfully removed backup from Google Drive.", "SUCCESS");
+                                const updated = availableDeleteCloudBackups.filter(b => b.id !== item.id);
+                                setAvailableDeleteCloudBackups(updated);
+                                setSelectedDeleteBackupIds(prev => prev.filter(id => id !== item.id));
+                                if (updated.length === 0) {
+                                    setShowDeleteCloudBackupDialog(false);
+                                }
+                                await reloadAutoBackupSettings();
+                            } else {
+                                showFeedback("Error", "Failed to delete backup.", "ERROR");
+                            }
+                        } catch (e: any) {
+                            showFeedback("Error", e.message || "Failed to delete backup.", "ERROR");
+                        } finally {
+                            if (isMounted.current) setLoadingMessage(null);
+                        }
+                    }
                 }
-            }}
-        ]);
+            ]
+        );
+    };
+
+    const executeDeleteSelectedCloudBackups = async () => {
+        if (selectedDeleteBackupIds.length === 0) return;
+        const count = selectedDeleteBackupIds.length;
+        Alert.alert(
+            "Delete Selected Backup(s)?",
+            `Are you sure you want to permanently delete ${count} selected cloud backup${count > 1 ? 's' : ''} from Google Drive?\n\nThis cannot be undone.`,
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: `Delete (${count})`,
+                    style: "destructive",
+                    onPress: async () => {
+                        setShowDeleteCloudBackupDialog(false);
+                        setLoadingMessage(`Deleting ${count} Backup${count > 1 ? 's' : ''}...`);
+                        try {
+                            const validToken = (await getValidGoogleAccessToken()) || accessToken;
+                            if (!validToken) {
+                                showFeedback("Session Expired", "Please re-connect your Google Drive account.", "ERROR");
+                                return;
+                            }
+                            let deletedCount = 0;
+                            for (const fileId of selectedDeleteBackupIds) {
+                                const ok = await deleteBackupFromDrive(validToken, fileId);
+                                if (ok) deletedCount++;
+                            }
+                            await reloadAutoBackupSettings();
+                            if (!isMounted.current) return;
+                            if (deletedCount > 0) {
+                                showFeedback(
+                                    "Backups Deleted",
+                                    `Successfully removed ${deletedCount} backup${deletedCount > 1 ? 's' : ''} from Google Drive.`,
+                                    "SUCCESS"
+                                );
+                            } else {
+                                showFeedback("Delete Failed", "Could not delete the selected backups.", "ERROR");
+                            }
+                        } catch (e: any) {
+                            showFeedback("Delete Failed", e.message || "An error occurred while deleting backups.", "ERROR");
+                        } finally {
+                            if (isMounted.current) {
+                                setLoadingMessage(null);
+                                setSelectedDeleteBackupIds([]);
+                                setAvailableDeleteCloudBackups([]);
+                            }
+                        }
+                    }
+                }
+            ]
+        );
     };
 
     const executeHardReset = async () => {
@@ -851,6 +999,77 @@ export default function SettingsScreen({ navigation }: any) {
                 />
             </Card>
 
+            <View style={styles.subHeaderArea}>
+                <Text style={styles.subHeaderText}>Quick Access & Shortcuts</Text>
+            </View>
+
+            <Card style={styles.card}>
+                <List.Item
+                    title="Lock Screen Shortcuts"
+                    description="Add one-tap shortcuts to your lock screen & notification panel to log expenses, income, or transfers anytime."
+                    descriptionStyle={styles.listDescription}
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#fef3c7' }]}>
+                                <MaterialCommunityIcons name="lightning-bolt" size={24} color={isDark ? '#fbbf24' : '#d97706'} />
+                            </View>
+                        </View>
+                    )}
+                    right={() => (
+                        <Switch
+                            value={quickActionsActive}
+                            onValueChange={handleToggleQuickActions}
+                            color={colors.primary}
+                            style={{ alignSelf: 'center' }}
+                        />
+                    )}
+                />
+                <Divider style={styles.divider} />
+                <List.Item
+                    title="Voice Logging (Google Assistant)"
+                    description="Record transactions hands-free with voice commands like 'Hey Google, add 500 rupees expense on CleverCash'."
+                    descriptionStyle={styles.listDescription}
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#ede9fe' }]}>
+                                <MaterialCommunityIcons name="microphone-outline" size={24} color={isDark ? '#a78bfa' : '#7c3aed'} />
+                            </View>
+                        </View>
+                    )}
+                    right={() => (
+                        <Switch
+                            value={voiceShortcutsActive}
+                            onValueChange={handleToggleVoiceShortcuts}
+                            color={colors.primary}
+                            style={{ alignSelf: 'center' }}
+                        />
+                    )}
+                />
+                <Divider style={styles.divider} />
+                <List.Item
+                    title="Payment Reminder Alerts"
+                    description="Alert you if notifications are turned off so you never miss scheduled bills or reminders."
+                    descriptionStyle={styles.listDescription}
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#fee2e2' }]}>
+                                <MaterialCommunityIcons name="bell-alert-outline" size={24} color={isDark ? '#f87171' : '#dc2626'} />
+                            </View>
+                        </View>
+                    )}
+                    right={() => (
+                        <Switch
+                            value={notificationWarningActive}
+                            onValueChange={handleToggleNotificationWarning}
+                            color={colors.primary}
+                            style={{ alignSelf: 'center' }}
+                        />
+                    )}
+                />
+            </Card>
 
             <View style={styles.subHeaderArea}>
                 <Text style={styles.subHeaderText}>Data & Security</Text>
@@ -1075,13 +1294,17 @@ export default function SettingsScreen({ navigation }: any) {
                     />
                     <Divider style={{ marginLeft: 64, backgroundColor: colors.divider }} />
                     <List.Item 
-                        title="Export Local File (.enc)" 
+                        title="Export Backup File" 
+                        description="Save an encrypted backup to your phone's storage"
+                        descriptionStyle={styles.listDescription}
                         titleStyle={styles.dropdownTitle}
                         left={props => <List.Icon {...props} icon="database-export" color={colors.primary} />}
                         onPress={() => setShowManualExportDialog(true)} 
                     />
                     <List.Item 
-                        title="Restore Local File" 
+                        title="Restore from Backup File" 
+                        description="Restore your accounts & transactions from a saved backup file"
+                        descriptionStyle={styles.listDescription}
                         titleStyle={styles.dropdownTitle}
                         left={props => <List.Icon {...props} icon="database-import" color={colors.success} />}
                         onPress={handleSelectManualBackupFile} 
@@ -1090,7 +1313,9 @@ export default function SettingsScreen({ navigation }: any) {
                     {accessToken && <Divider style={{ marginLeft: 64, backgroundColor: colors.divider }} />}
                     {accessToken && (
                         <List.Item 
-                            title="Delete Cloud Backup" 
+                            title="Delete Cloud Backups" 
+                            description="Select and remove specific backups from Google Drive"
+                            descriptionStyle={styles.listDescription}
                             titleStyle={[styles.dropdownTitle, { color: colors.error }]}
                             left={props => <List.Icon {...props} icon="cloud-off-outline" color={colors.error} />}
                             onPress={handleCloudDelete} 
@@ -1108,7 +1333,7 @@ export default function SettingsScreen({ navigation }: any) {
                 <List.Item
                     title="Delete Account Data"
                     description="Delete transactions and data for selected accounts with rollback options."
-                    descriptionStyle={{ color: colors.textSecondary }}
+                    descriptionStyle={styles.listDescription}
                     titleStyle={[styles.listTitle, { color: isDark ? '#fb923c' : '#e65100' }]}
                     left={props => (
                         <View style={props.style}>
@@ -1122,9 +1347,9 @@ export default function SettingsScreen({ navigation }: any) {
                 />
                 <Divider style={{ marginLeft: 64, backgroundColor: colors.divider }} />
                 <List.Item
-                    title="Hard Reset Database"
-                    description="Permanently delete all accounts & transactions."
-                    descriptionStyle={{ color: colors.textSecondary }}
+                    title="Reset All App Data"
+                    description="Permanently delete all accounts, transactions, and categories."
+                    descriptionStyle={styles.listDescription}
                     titleStyle={[styles.listTitle, { color: colors.error }]}
                     left={props => (
                         <View style={props.style}>
@@ -1135,6 +1360,28 @@ export default function SettingsScreen({ navigation }: any) {
                     )}
                     right={props => <List.Icon {...props} icon="chevron-right" color={colors.textMuted} />}
                     onPress={() => setShowResetDialog(true)}
+                />
+            </Card>
+
+            <View style={styles.subHeaderArea}>
+                <Text style={styles.subHeaderText}>App Information</Text>
+            </View>
+
+            <Card style={styles.card}>
+                <List.Item
+                    title="Check for Updates"
+                    description={`Current Version: v${Application.nativeApplicationVersion || '1.1.0'} • Tap to check for updates`}
+                    descriptionStyle={styles.listDescription}
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#eff6ff' }]}>
+                                <MaterialCommunityIcons name="cloud-download-outline" size={24} color={isDark ? '#60a5fa' : '#2563eb'} />
+                            </View>
+                        </View>
+                    )}
+                    right={props => <List.Icon {...props} icon="chevron-right" color={colors.textMuted} />}
+                    onPress={() => checkAppUpdate(true)}
                 />
             </Card>
 
@@ -1167,31 +1414,39 @@ export default function SettingsScreen({ navigation }: any) {
                 {/* EXPORT / RESTORE DIALOGS */}
                 <Dialog visible={showCloudExportDialog} onDismiss={() => { setShowCloudExportDialog(false); setExportPassword(''); setConfirmExportPassword(''); }} style={styles.inputDialog}>
                     <Dialog.Title style={styles.dialogTitleText}>Secure Cloud Upload</Dialog.Title>
-                    <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 16, color: colors.textSecondary }}>Create an encryption password to secure your backup in the cloud.</Text>
-                        <PaperInput 
-                            label="Encryption Password" 
-                            value={exportPassword} 
-                            onChangeText={setExportPassword} 
-                            secureTextEntry 
-                            mode="outlined" 
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.primary} 
-                            style={{ marginBottom: 12, backgroundColor: colors.surfaceVariant }} 
-                        />
-                        <PaperInput 
-                            label="Confirm Password" 
-                            value={confirmExportPassword} 
-                            onChangeText={setConfirmExportPassword} 
-                            secureTextEntry 
-                            mode="outlined" 
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.primary} 
-                            style={{ backgroundColor: colors.surfaceVariant }} 
-                        />
-                    </Dialog.Content>
+                    <Dialog.ScrollArea style={{ maxHeight: 320, paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 25}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
+                            <Text variant="bodyMedium" style={{ marginBottom: 16, color: colors.textSecondary }}>Create an encryption password to secure your backup in the cloud.</Text>
+                            <PaperInput 
+                                label="Encryption Password" 
+                                value={exportPassword} 
+                                onChangeText={setExportPassword} 
+                                secureTextEntry 
+                                mode="outlined" 
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.primary} 
+                                style={{ marginBottom: 12, backgroundColor: colors.surfaceVariant }} 
+                            />
+                            <PaperInput 
+                                label="Confirm Password" 
+                                value={confirmExportPassword} 
+                                onChangeText={setConfirmExportPassword} 
+                                secureTextEntry 
+                                mode="outlined" 
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.primary} 
+                                style={{ backgroundColor: colors.surfaceVariant }} 
+                            />
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => { setShowCloudExportDialog(false); setExportPassword(''); setConfirmExportPassword(''); }} textColor={colors.textSecondary}>Cancel</Button>
                         <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} style={{ borderRadius: 8 }} onPress={executeCloudExport} disabled={!exportPassword || exportPassword !== confirmExportPassword}>Encrypt & Sync</Button>
@@ -1230,31 +1485,39 @@ export default function SettingsScreen({ navigation }: any) {
 
                 <Dialog visible={showManualExportDialog} onDismiss={() => { setShowManualExportDialog(false); setExportPassword(''); setConfirmExportPassword(''); }} style={styles.inputDialog}>
                     <Dialog.Title style={styles.dialogTitleText}>Manual Export</Dialog.Title>
-                    <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 16, color: colors.textSecondary }}>Create a password to encrypt this local file securely.</Text>
-                        <PaperInput 
-                            label="Encryption Password" 
-                            value={exportPassword} 
-                            onChangeText={setExportPassword} 
-                            secureTextEntry 
-                            mode="outlined" 
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.primary} 
-                            style={{ marginBottom: 12, backgroundColor: colors.surfaceVariant }} 
-                        />
-                        <PaperInput 
-                            label="Confirm Password" 
-                            value={confirmExportPassword} 
-                            onChangeText={setConfirmExportPassword} 
-                            secureTextEntry 
-                            mode="outlined" 
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.primary} 
-                            style={{ backgroundColor: colors.surfaceVariant }} 
-                        />
-                    </Dialog.Content>
+                    <Dialog.ScrollArea style={{ maxHeight: 320, paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 25}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
+                            <Text variant="bodyMedium" style={{ marginBottom: 16, color: colors.textSecondary }}>Create a password to encrypt this local file securely.</Text>
+                            <PaperInput 
+                                label="Encryption Password" 
+                                value={exportPassword} 
+                                onChangeText={setExportPassword} 
+                                secureTextEntry 
+                                mode="outlined" 
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.primary} 
+                                style={{ marginBottom: 12, backgroundColor: colors.surfaceVariant }} 
+                            />
+                            <PaperInput 
+                                label="Confirm Password" 
+                                value={confirmExportPassword} 
+                                onChangeText={setConfirmExportPassword} 
+                                secureTextEntry 
+                                mode="outlined" 
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.primary} 
+                                style={{ backgroundColor: colors.surfaceVariant }} 
+                            />
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => { setShowManualExportDialog(false); setExportPassword(''); setConfirmExportPassword(''); }} textColor={colors.textSecondary}>Cancel</Button>
                         <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} style={{ borderRadius: 8 }} onPress={executeManualExport} disabled={!exportPassword || exportPassword !== confirmExportPassword}>Encrypt & Save</Button>
@@ -1324,33 +1587,41 @@ export default function SettingsScreen({ navigation }: any) {
                 {/* PIN DIALOGS */}
                 <Dialog visible={showPinSetupDialog} onDismiss={() => { setShowPinSetupDialog(false); setSetupPin(''); setConfirmSetupPin(''); }} style={styles.inputDialog}>
                     <Dialog.Title style={styles.dialogTitleText}>Set App Lock PIN</Dialog.Title>
-                    <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 16, color: colors.textSecondary }}>Set a 6-digit fallback PIN. This will be used if your fingerprint or face scan fails.</Text>
-                        <PaperInput 
-                            label="6-Digit PIN" 
-                            value={setupPin} 
-                            onChangeText={(text) => setSetupPin(text.replace(/[^0-9]/g, '').slice(0, 6))} 
-                            keyboardType="number-pad" 
-                            secureTextEntry 
-                            mode="outlined" 
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.primary} 
-                            style={{ marginBottom: 12, backgroundColor: colors.surfaceVariant }}
-                        />
-                        <PaperInput 
-                            label="Confirm 6-Digit PIN" 
-                            value={confirmSetupPin} 
-                            onChangeText={(text) => setConfirmSetupPin(text.replace(/[^0-9]/g, '').slice(0, 6))} 
-                            keyboardType="number-pad" 
-                            secureTextEntry 
-                            mode="outlined" 
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.primary}
-                            style={{ backgroundColor: colors.surfaceVariant }}
-                        />
-                    </Dialog.Content>
+                    <Dialog.ScrollArea style={{ maxHeight: 320, paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 25}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
+                            <Text variant="bodyMedium" style={{ marginBottom: 16, color: colors.textSecondary }}>Set a 6-digit fallback PIN. This will be used if your fingerprint or face scan fails.</Text>
+                            <PaperInput 
+                                label="6-Digit PIN" 
+                                value={setupPin} 
+                                onChangeText={(text) => setSetupPin(text.replace(/[^0-9]/g, '').slice(0, 6))} 
+                                keyboardType="number-pad" 
+                                secureTextEntry 
+                                mode="outlined" 
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.primary} 
+                                style={{ marginBottom: 12, backgroundColor: colors.surfaceVariant }}
+                            />
+                            <PaperInput 
+                                label="Confirm 6-Digit PIN" 
+                                value={confirmSetupPin} 
+                                onChangeText={(text) => setConfirmSetupPin(text.replace(/[^0-9]/g, '').slice(0, 6))} 
+                                keyboardType="number-pad" 
+                                secureTextEntry 
+                                mode="outlined" 
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.primary}
+                                style={{ backgroundColor: colors.surfaceVariant }}
+                            />
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => { setShowPinSetupDialog(false); setSetupPin(''); setConfirmSetupPin(''); }} textColor={colors.textSecondary}>Cancel</Button>
                         <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} style={{ borderRadius: 8 }} onPress={confirmPinSetup} disabled={setupPin.length !== 6 || setupPin !== confirmSetupPin}>Enable Lock</Button>
@@ -1359,46 +1630,54 @@ export default function SettingsScreen({ navigation }: any) {
 
                 <Dialog visible={showChangePinDialog} onDismiss={() => { setShowChangePinDialog(false); setOldPinEntry(''); setNewPinEntry(''); setConfirmNewPinEntry(''); }} style={styles.inputDialog}>
                     <Dialog.Title style={styles.dialogTitleText}>Change App PIN</Dialog.Title>
-                    <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 12, color: colors.textSecondary }}>Enter your current PIN to verify your identity.</Text>
-                        <PaperInput 
-                            label="Current PIN" 
-                            value={oldPinEntry} 
-                            onChangeText={(text) => setOldPinEntry(text.replace(/[^0-9]/g, '').slice(0, 6))} 
-                            keyboardType="number-pad" 
-                            secureTextEntry 
-                            mode="outlined" 
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.primary}
-                            style={{ marginBottom: 16, backgroundColor: colors.surfaceVariant }} 
-                        />
-                        <Text variant="bodyMedium" style={{ marginBottom: 12, color: colors.textSecondary }}>Enter your new 6-digit PIN.</Text>
-                        <PaperInput 
-                            label="New 6-Digit PIN" 
-                            value={newPinEntry} 
-                            onChangeText={(text) => setNewPinEntry(text.replace(/[^0-9]/g, '').slice(0, 6))} 
-                            keyboardType="number-pad" 
-                            secureTextEntry 
-                            mode="outlined" 
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.primary} 
-                            style={{ marginBottom: 12, backgroundColor: colors.surfaceVariant }}
-                        />
-                        <PaperInput 
-                            label="Confirm New 6-Digit PIN" 
-                            value={confirmNewPinEntry} 
-                            onChangeText={(text) => setConfirmNewPinEntry(text.replace(/[^0-9]/g, '').slice(0, 6))} 
-                            keyboardType="number-pad" 
-                            secureTextEntry 
-                            mode="outlined" 
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.primary}
-                            style={{ backgroundColor: colors.surfaceVariant }}
-                        />
-                    </Dialog.Content>
+                    <Dialog.ScrollArea style={{ maxHeight: 360, paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 25}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
+                            <Text variant="bodyMedium" style={{ marginBottom: 12, color: colors.textSecondary }}>Enter your current PIN to verify your identity.</Text>
+                            <PaperInput 
+                                label="Current PIN" 
+                                value={oldPinEntry} 
+                                onChangeText={(text) => setOldPinEntry(text.replace(/[^0-9]/g, '').slice(0, 6))} 
+                                keyboardType="number-pad" 
+                                secureTextEntry 
+                                mode="outlined" 
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.primary}
+                                style={{ marginBottom: 16, backgroundColor: colors.surfaceVariant }} 
+                            />
+                            <Text variant="bodyMedium" style={{ marginBottom: 12, color: colors.textSecondary }}>Enter your new 6-digit PIN.</Text>
+                            <PaperInput 
+                                label="New 6-Digit PIN" 
+                                value={newPinEntry} 
+                                onChangeText={(text) => setNewPinEntry(text.replace(/[^0-9]/g, '').slice(0, 6))} 
+                                keyboardType="number-pad" 
+                                secureTextEntry 
+                                mode="outlined" 
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.primary} 
+                                style={{ marginBottom: 12, backgroundColor: colors.surfaceVariant }}
+                            />
+                            <PaperInput 
+                                label="Confirm New 6-Digit PIN" 
+                                value={confirmNewPinEntry} 
+                                onChangeText={(text) => setConfirmNewPinEntry(text.replace(/[^0-9]/g, '').slice(0, 6))} 
+                                keyboardType="number-pad" 
+                                secureTextEntry 
+                                mode="outlined" 
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.primary}
+                                style={{ backgroundColor: colors.surfaceVariant }}
+                            />
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => { setShowChangePinDialog(false); setOldPinEntry(''); setNewPinEntry(''); setConfirmNewPinEntry(''); }} textColor={colors.textSecondary}>Cancel</Button>
                         <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} style={{ borderRadius: 8 }} onPress={executePinChange} disabled={oldPinEntry.length !== 6 || newPinEntry.length !== 6 || newPinEntry !== confirmNewPinEntry}>Update PIN</Button>
@@ -1585,33 +1864,41 @@ export default function SettingsScreen({ navigation }: any) {
                 {/* AUTO-BACKUP PASSWORD DIALOG */}
                 <Dialog visible={showAutoBackupPasswordDialog} onDismiss={() => { setShowAutoBackupPasswordDialog(false); setAutoBackupPasswordInput(''); setAutoBackupConfirmPasswordInput(''); }} style={styles.inputDialog}>
                     <Dialog.Title style={styles.dialogTitleText}>Auto-Backup Password</Dialog.Title>
-                    <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 12, color: colors.textSecondary }}>
-                            {"Set a master password to encrypt your automated Google Drive backups. This key is stored securely in your device's hardware keychain."}
-                        </Text>
-                        <PaperInput
-                            label="Encryption Password (min 4 chars)"
-                            value={autoBackupPasswordInput}
-                            onChangeText={setAutoBackupPasswordInput}
-                            secureTextEntry
-                            mode="outlined"
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.success}
-                            style={{ marginBottom: 12, backgroundColor: colors.surfaceVariant }}
-                        />
-                        <PaperInput
-                            label="Confirm Password"
-                            value={autoBackupConfirmPasswordInput}
-                            onChangeText={setAutoBackupConfirmPasswordInput}
-                            secureTextEntry
-                            mode="outlined"
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.success}
-                            style={{ backgroundColor: colors.surfaceVariant }}
-                        />
-                    </Dialog.Content>
+                    <Dialog.ScrollArea style={{ maxHeight: 320, paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 25}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
+                            <Text variant="bodyMedium" style={{ marginBottom: 12, color: colors.textSecondary }}>
+                                {"Set a master password to encrypt your automated Google Drive backups. This key is stored securely in your device's hardware keychain."}
+                            </Text>
+                            <PaperInput
+                                label="Encryption Password (min 4 chars)"
+                                value={autoBackupPasswordInput}
+                                onChangeText={setAutoBackupPasswordInput}
+                                secureTextEntry
+                                mode="outlined"
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.success}
+                                style={{ marginBottom: 12, backgroundColor: colors.surfaceVariant }}
+                            />
+                            <PaperInput
+                                label="Confirm Password"
+                                value={autoBackupConfirmPasswordInput}
+                                onChangeText={setAutoBackupConfirmPasswordInput}
+                                secureTextEntry
+                                mode="outlined"
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.success}
+                                style={{ backgroundColor: colors.surfaceVariant }}
+                            />
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => { setShowAutoBackupPasswordDialog(false); setAutoBackupPasswordInput(''); setAutoBackupConfirmPasswordInput(''); }} textColor={colors.textSecondary}>Cancel</Button>
                         <Button
@@ -1702,6 +1989,96 @@ export default function SettingsScreen({ navigation }: any) {
                         </Button>
                     </Dialog.Actions>
                 </Dialog>
+
+                {/* DELETE CLOUD BACKUP DIALOG */}
+                <Dialog 
+                    visible={showDeleteCloudBackupDialog} 
+                    onDismiss={() => { 
+                        setShowDeleteCloudBackupDialog(false); 
+                        setSelectedDeleteBackupIds([]); 
+                    }} 
+                    style={styles.inputDialog}
+                >
+                    <Dialog.Title style={[styles.dialogTitleText, { color: colors.error }]}>
+                        Select Backups to Delete
+                    </Dialog.Title>
+                    <Dialog.Content>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                            <Text variant="bodyMedium" style={{ color: colors.textSecondary, flex: 1, marginRight: 8 }}>
+                                Choose which backups to remove from Google Drive:
+                            </Text>
+                            <TouchableOpacity onPress={toggleSelectAllDelete} style={{ paddingVertical: 2, paddingHorizontal: 6 }}>
+                                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.primary }}>
+                                    {selectedDeleteBackupIds.length === availableDeleteCloudBackups.length && availableDeleteCloudBackups.length > 0 ? 'Deselect All' : 'Select All'}
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
+                        <ScrollView style={{ maxHeight: 280 }}>
+                            {availableDeleteCloudBackups.map((item, idx) => {
+                                const dateStr = item.createdTime ? new Date(item.createdTime).toLocaleString() : item.name;
+                                const sizeStr = formatBytes(item.size);
+                                const isSelected = selectedDeleteBackupIds.includes(item.id);
+                                return (
+                                    <TouchableOpacity
+                                        key={item.id}
+                                        activeOpacity={0.7}
+                                        onPress={() => toggleDeleteSelection(item.id)}
+                                        style={[
+                                            styles.backupOptionCard,
+                                            isSelected && styles.backupOptionCardDeleteSelected
+                                        ]}
+                                    >
+                                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                            <Checkbox.Android
+                                                status={isSelected ? 'checked' : 'unchecked'}
+                                                onPress={() => toggleDeleteSelection(item.id)}
+                                                color={colors.error}
+                                            />
+                                            <View style={{ flex: 1, paddingLeft: 4 }}>
+                                                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                                                    <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
+                                                        {idx === 0 ? 'Latest Backup' : `Backup #${availableDeleteCloudBackups.length - idx}`}
+                                                    </Text>
+                                                    {sizeStr ? <Text style={{ fontSize: 11, color: colors.textMuted }}>{sizeStr}</Text> : null}
+                                                </View>
+                                                <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>{dateStr}</Text>
+                                                <Text style={{ fontSize: 10, color: colors.textMuted, marginTop: 1 }} numberOfLines={1}>{item.name}</Text>
+                                            </View>
+                                            <TouchableOpacity
+                                                onPress={() => handleDeleteSingleBackup(item)}
+                                                style={{ padding: 6, marginLeft: 4 }}
+                                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                            >
+                                                <MaterialCommunityIcons name="trash-can-outline" size={20} color={colors.error} />
+                                            </TouchableOpacity>
+                                        </View>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </ScrollView>
+                    </Dialog.Content>
+                    <Dialog.Actions>
+                        <Button 
+                            onPress={() => { 
+                                setShowDeleteCloudBackupDialog(false); 
+                                setSelectedDeleteBackupIds([]); 
+                            }} 
+                            textColor={colors.textSecondary}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            mode="contained"
+                            buttonColor={colors.error}
+                            textColor="#ffffff"
+                            style={{ borderRadius: 8 }}
+                            disabled={selectedDeleteBackupIds.length === 0}
+                            onPress={executeDeleteSelectedCloudBackups}
+                        >
+                            Delete {selectedDeleteBackupIds.length > 0 ? `(${selectedDeleteBackupIds.length})` : ''}
+                        </Button>
+                    </Dialog.Actions>
+                </Dialog>
             </Portal>
         </ScrollView>
     );
@@ -1717,6 +2094,7 @@ const createSettingsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.
     iconBox: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
     
     listTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+    listDescription: { fontSize: 12, color: colors.textSecondary, marginTop: 2, lineHeight: 17 },
     divider: { marginLeft: 72, backgroundColor: colors.divider },
     
     authRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 8 },
@@ -1835,5 +2213,9 @@ const createSettingsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.
     backupOptionCardSelected: {
         borderColor: colors.success,
         backgroundColor: isDark ? colors.successLight : '#f1f8e9',
+    },
+    backupOptionCardDeleteSelected: {
+        borderColor: colors.error,
+        backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : '#fef2f2',
     },
 });

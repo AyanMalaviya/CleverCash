@@ -45,10 +45,11 @@ export const getSavedUserProfile = async (): Promise<UserProfile | null> => {
         ]);
 
         if (uid && email) {
+            const normalizedEmail = email.trim().toLowerCase();
             const profile: UserProfile = {
                 uid,
-                displayName: name || email.split('@')[0],
-                email,
+                displayName: name || normalizedEmail.split('@')[0],
+                email: normalizedEmail,
                 photoURL: photo || null,
             };
             inMemoryProfile = profile;
@@ -106,27 +107,32 @@ export const signInWithGoogle = async (): Promise<UserProfile | null> => {
     try {
         await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
         const signInResult = await GoogleSignin.signIn();
-        const tokens = await GoogleSignin.getTokens();
+        const tokens = await GoogleSignin.getTokens().catch(() => ({ idToken: '', accessToken: '' }));
 
         const googleUser = (signInResult as any)?.data?.user || (signInResult as any)?.user;
-        const email = googleUser?.email || (await AsyncStorage.getItem('@google_drive_email')) || '';
-        const displayName = googleUser?.name || email.split('@')[0] || 'CleverCash User';
+        const rawEmail = googleUser?.email || (await AsyncStorage.getItem('@google_drive_email')) || '';
+        const email = rawEmail.trim().toLowerCase();
+        const displayName = googleUser?.name || (email ? email.split('@')[0] : 'CleverCash User');
         const photoURL = googleUser?.photo || null;
 
+        // Resolve ID token and Access token from either signInResult or getTokens()
+        const idToken = (signInResult as any)?.data?.idToken || (signInResult as any)?.idToken || tokens?.idToken || null;
+        const accessToken = (signInResult as any)?.data?.accessToken || tokens?.accessToken || null;
+
         // Save access token for Google Drive integration
-        if (tokens.accessToken) {
-            await AsyncStorage.setItem('@google_drive_token', tokens.accessToken);
+        if (accessToken) {
+            await AsyncStorage.setItem('@google_drive_token', accessToken);
         }
 
-        let userUid = googleUser?.id || `user_${Date.now()}`;
+        let userUid = '';
 
         // Authenticate with Firebase Auth using ID token
         const auth = getFirebaseAuth();
-        if (auth && tokens.idToken) {
+        if (auth && idToken) {
             try {
-                const credential = GoogleAuthProvider.credential(tokens.idToken, tokens.accessToken);
+                const credential = GoogleAuthProvider.credential(idToken, accessToken || undefined);
                 const userCredential = await signInWithCredential(auth, credential);
-                if (userCredential.user) {
+                if (userCredential.user?.uid) {
                     userUid = userCredential.user.uid;
                 }
             } catch (firebaseErr: any) {
@@ -142,7 +148,21 @@ export const signInWithGoogle = async (): Promise<UserProfile | null> => {
                 } else {
                     console.warn('[AuthService] Firebase credential sign-in warning:', firebaseErr);
                 }
-                // Fallback to Google uid so user can still proceed seamlessly
+            }
+        }
+
+        // Deterministic fallback UID:
+        // 1. Google Account ID (googleUser.id is globally unique and identical on all devices)
+        // 2. Normalized email slug (guaranteed identical across all devices for the same account)
+        // NEVER use Date.now() as that causes different UIDs across devices and re-logins!
+        if (!userUid) {
+            const googleId = googleUser?.id || (signInResult as any)?.data?.user?.id;
+            if (googleId) {
+                userUid = googleId;
+            } else if (email) {
+                userUid = `google_${email.replace(/[^a-z0-9]/g, '_')}`;
+            } else {
+                userUid = `google_user_${Date.now()}`;
             }
         }
 
@@ -182,6 +202,14 @@ export const signOutUser = async (): Promise<void> => {
 };
 
 /**
+ * Switches the Google account by signing out the current account and opening the Google account picker.
+ */
+export const switchGoogleAccount = async (): Promise<UserProfile | null> => {
+    await signOutUser();
+    return await signInWithGoogle();
+};
+
+/**
  * Subscribes to Firebase and local Auth changes.
  */
 export const subscribeToAuthState = (callback: (profile: UserProfile | null) => void): (() => void) => {
@@ -203,10 +231,11 @@ export const subscribeToAuthState = (callback: (profile: UserProfile | null) => 
             unsubscribeFirebase = onAuthStateChanged(auth, async (user: User | null) => {
                 if (!isSubscribed) return;
                 if (user) {
+                    const normalizedEmail = (user.email || '').trim().toLowerCase();
                     const profile: UserProfile = {
                         uid: user.uid,
-                        displayName: user.displayName || user.email?.split('@')[0] || 'User',
-                        email: user.email || '',
+                        displayName: user.displayName || (normalizedEmail ? normalizedEmail.split('@')[0] : 'User'),
+                        email: normalizedEmail,
                         photoURL: user.photoURL || null,
                     };
                     await saveUserProfile(profile);

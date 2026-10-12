@@ -1,7 +1,7 @@
 // src/screens/AnalyticsScreen.tsx
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { View, StyleSheet, ScrollView, Dimensions, TouchableOpacity, Modal, Pressable } from 'react-native';
-import { Text, Card, Divider, List, Button, Chip, IconButton, Switch, ActivityIndicator } from 'react-native-paper';
+import { Text, Card, Divider, List, Button, Chip, IconButton, Switch, ActivityIndicator, ProgressBar } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { PieChart, LineChart } from 'react-native-gifted-charts';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -9,9 +9,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import DraggableFlatList, { ScaleDecorator } from 'react-native-draggable-flatlist';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { getAllTransactions, getAccounts, getCategories, parseTxDate } from '../database/services';
+import { getAllTransactions, getAccounts, getCategories, parseTxDate, getBudgetProgress } from '../database/services';
 import { formatTxDate, getTxDateSeparatorLabel, loadStoredTimezone } from '../utils/dateUtils';
-import { Transaction, Category, Account } from '../types/database';
+import { Transaction, Category, Account, BudgetPeriod, CategoryBudgetProgress, BudgetPeriodSummary } from '../types/database';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { OverlapAvatar } from '../components/OverlapAvatar';
@@ -132,6 +132,39 @@ const createAnalyticsStyles = (colors: AppColors, isDark: boolean) => StyleSheet
     balanceModeText: { fontSize: 11, fontWeight: '600', color: colors.textSecondary },
     balanceModeTextActive: { color: '#fff', fontWeight: 'bold' },
     balanceModeHint: { fontSize: 10, color: colors.textSecondary, marginTop: 8, fontStyle: 'italic', textAlign: 'center' },
+
+    // --- Budget Progress Widget Styles ---
+    budgetCard: { backgroundColor: colors.card, borderRadius: 20, padding: 16, marginBottom: 16, elevation: 1, borderWidth: 1, borderColor: colors.border },
+    budgetHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+    budgetHeaderLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+    budgetHeaderIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginRight: 10 },
+    budgetTitle: { fontSize: 14, fontWeight: '800', color: colors.text },
+    budgetSubtitle: { fontSize: 11, color: colors.textSecondary, marginTop: 1 },
+    budgetManageBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff' },
+    budgetManageText: { fontSize: 11, fontWeight: '700', color: colors.primary, marginRight: 2 },
+    budgetCycleTabs: { flexDirection: 'row', gap: 6, marginBottom: 12 },
+    budgetCycleChip: { flex: 1, paddingVertical: 5, alignItems: 'center', borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceVariant },
+    budgetCycleChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    budgetCycleChipText: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
+    budgetCycleChipTextActive: { color: '#ffffff' },
+    budgetMainProgressRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
+    budgetMainSpent: { fontSize: 13, fontWeight: '800', color: colors.text },
+    budgetMainRemaining: { fontSize: 12, fontWeight: '700' },
+    budgetMainProgressBar: { height: 9, borderRadius: 4.5, backgroundColor: isDark ? '#374151' : '#e5e7eb', marginBottom: 12 },
+    budgetCategoryBarItem: { marginTop: 10 },
+    budgetCategoryHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+    budgetCategoryNameRow: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+    budgetCategoryIconCircle: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', marginRight: 6 },
+    budgetCategoryName: { fontSize: 12, fontWeight: '700', color: colors.text, maxWidth: 130 },
+    budgetCategorySpent: { fontSize: 11, fontWeight: '700', color: colors.text },
+    budgetCategoryRemainingBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, marginLeft: 6 },
+    budgetCategoryRemainingText: { fontSize: 10, fontWeight: '700' },
+    budgetCategoryProgressBar: { height: 6, borderRadius: 3, backgroundColor: isDark ? '#374151' : '#e5e7eb' },
+    budgetExpandBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 12, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.divider },
+    budgetExpandText: { fontSize: 11, fontWeight: '700', color: colors.primary, marginRight: 4 },
+    budgetEmptyCard: { backgroundColor: colors.card, borderRadius: 16, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: colors.border, alignItems: 'center' },
+    budgetEmptyTitle: { fontSize: 14, fontWeight: '800', color: colors.text, marginTop: 8, marginBottom: 4 },
+    budgetEmptyText: { fontSize: 12, color: colors.textSecondary, textAlign: 'center', marginBottom: 12, lineHeight: 16 },
 });
 
 interface AnalyticsTxRowProps {
@@ -241,6 +274,12 @@ export default function AnalyticsScreen({ navigation }: any) {
     
     const [topExpensesLimit, setTopExpensesLimit] = useState<number>(5);
 
+    // --- Budget Progress Widget State (Top of Screen) ---
+    const [budgetPeriod, setBudgetPeriod] = useState<BudgetPeriod>('MONTHLY');
+    const [budgetSummary, setBudgetSummary] = useState<BudgetPeriodSummary | null>(null);
+    const [budgetItems, setBudgetItems] = useState<CategoryBudgetProgress[]>([]);
+    const [isBudgetsExpanded, setIsBudgetsExpanded] = useState(false);
+
     // --- Performance: O(1) Maps ---
     const accountsMap = useMemo(() => {
         const map = new Map<number, Account>();
@@ -305,6 +344,23 @@ export default function AnalyticsScreen({ navigation }: any) {
         }
     }, []);
 
+    const loadBudgetData = useCallback(async (period: BudgetPeriod) => {
+        try {
+            const data = await getBudgetProgress(period);
+            if (isMounted.current) {
+                setBudgetSummary(data.summary);
+                setBudgetItems(data.items);
+            }
+        } catch (e) {
+            console.error("Budget Progress Error:", e);
+        }
+    }, []);
+
+    const handleBudgetPeriodChange = useCallback((p: BudgetPeriod) => {
+        setBudgetPeriod(p);
+        loadBudgetData(p);
+    }, [loadBudgetData]);
+
     // --- OPTIMIZATION: Removed timeFilter dependency to stop N+1 database queries! ---
     useFocusEffect(
         useCallback(() => {
@@ -351,8 +407,9 @@ export default function AnalyticsScreen({ navigation }: any) {
                 }
             };
             loadData();
+            loadBudgetData(budgetPeriod);
             return () => { isActive = false; };
-        }, []) 
+        }, [budgetPeriod, loadBudgetData]) 
     );
 
     // --- OPTIMIZATION: Consolidated State Update to prevent Double Renders ---
@@ -1383,6 +1440,198 @@ export default function AnalyticsScreen({ navigation }: any) {
         </View>
     );
 
+    const renderBudgetBarsWidget = () => {
+        const hasBudgets = budgetItems.length > 0;
+        const totalBudget = budgetSummary?.totalBudget || 0;
+        const totalSpent = budgetSummary?.totalSpent || 0;
+        const remaining = budgetSummary?.remaining || 0;
+        const percentage = budgetSummary?.percentage || 0;
+        const isOver = budgetSummary?.isOverBudget || false;
+
+        const getBarColor = (pct: number) => {
+            if (pct >= 100) return colors.error;
+            if (pct >= 75) return colors.warning;
+            return colors.success;
+        };
+
+        const cycleLabel = budgetPeriod === 'WEEKLY' ? 'Weekly' : budgetPeriod === 'MONTHLY' ? 'Monthly' : 'Yearly';
+
+        return (
+            <View style={{ paddingHorizontal: 16 }}>
+                {!hasBudgets ? (
+                    <Card style={styles.budgetEmptyCard}>
+                        <View style={[styles.budgetHeaderIcon, { backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff', width: 44, height: 44, borderRadius: 22, marginRight: 0 }]}>
+                            <MaterialCommunityIcons name="wallet-plus-outline" size={24} color={colors.primary} />
+                        </View>
+                        <Text style={styles.budgetEmptyTitle}>Category Budgets</Text>
+                        <Text style={styles.budgetEmptyText}>
+                            Set weekly, monthly, or yearly spending limits for your categories to track your financial goals.
+                        </Text>
+                        <Button
+                            mode="contained"
+                            onPress={() => navigation.navigate('ManageBudgets')}
+                            style={{ backgroundColor: colors.primary, borderRadius: 12 }}
+                            labelStyle={{ fontSize: 12, fontWeight: '700' }}
+                            icon="plus"
+                            compact
+                        >
+                            Set Category Budgets
+                        </Button>
+                    </Card>
+                ) : (
+                    <Card style={styles.budgetCard}>
+                        {/* Header */}
+                        <View style={styles.budgetHeader}>
+                            <View style={styles.budgetHeaderLeft}>
+                                <View style={[styles.budgetHeaderIcon, { backgroundColor: isDark ? colors.primaryLight : '#f0e6ff' }]}>
+                                    <MaterialCommunityIcons name="chart-arc" size={18} color={colors.primary} />
+                                </View>
+                                <View>
+                                    <Text style={styles.budgetTitle}>Budget Progress</Text>
+                                    <Text style={styles.budgetSubtitle}>
+                                        {cycleLabel} limits ({budgetItems.length} {budgetItems.length === 1 ? 'category' : 'categories'})
+                                    </Text>
+                                </View>
+                            </View>
+
+                            <TouchableOpacity
+                                activeOpacity={0.7}
+                                onPress={() => navigation.navigate('ManageBudgets')}
+                                style={styles.budgetManageBtn}
+                            >
+                                <Text style={styles.budgetManageText}>Manage</Text>
+                                <MaterialCommunityIcons name="chevron-right" size={14} color={colors.primary} />
+                            </TouchableOpacity>
+                        </View>
+
+                        {/* Quick Period Selector Tabs */}
+                        <View style={styles.budgetCycleTabs}>
+                            {(['WEEKLY', 'MONTHLY', 'YEARLY'] as BudgetPeriod[]).map((p) => {
+                                const isSelected = budgetPeriod === p;
+                                return (
+                                    <TouchableOpacity
+                                        key={p}
+                                        activeOpacity={0.7}
+                                        onPress={() => handleBudgetPeriodChange(p)}
+                                        style={[
+                                            styles.budgetCycleChip,
+                                            isSelected && styles.budgetCycleChipActive,
+                                        ]}
+                                    >
+                                        <Text
+                                            style={[
+                                                styles.budgetCycleChipText,
+                                                isSelected && styles.budgetCycleChipTextActive,
+                                            ]}
+                                        >
+                                            {p === 'WEEKLY' ? 'Weekly' : p === 'MONTHLY' ? 'Monthly' : 'Yearly'}
+                                        </Text>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </View>
+
+                        {/* Total Summary Row */}
+                        <View style={styles.budgetMainProgressRow}>
+                            <Text style={styles.budgetMainSpent}>
+                                Spent ₹{totalSpent.toLocaleString('en-IN')}{' '}
+                                <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: 'normal' }}>
+                                    of ₹{totalBudget.toLocaleString('en-IN')}
+                                </Text>
+                            </Text>
+                            <Text
+                                style={[
+                                    styles.budgetMainRemaining,
+                                    { color: isOver ? colors.error : colors.success },
+                                ]}
+                            >
+                                {isOver
+                                    ? `Over by ₹${Math.abs(totalSpent - totalBudget).toLocaleString('en-IN')} (${percentage.toFixed(0)}%)`
+                                    : `₹${remaining.toLocaleString('en-IN')} left (${percentage.toFixed(0)}%)`}
+                            </Text>
+                        </View>
+
+                        {/* Total Progress Bar */}
+                        <ProgressBar
+                            progress={Math.min(1, totalBudget > 0 ? totalSpent / totalBudget : 0)}
+                            color={getBarColor(percentage)}
+                            style={styles.budgetMainProgressBar}
+                        />
+
+                        {/* Category Budget Bars */}
+                        {(isBudgetsExpanded ? budgetItems : budgetItems.slice(0, 3)).map((item) => {
+                            const barColor = getBarColor(item.percentage);
+                            const catColor = item.category_color || colors.primary;
+                            return (
+                                <View key={item.id} style={styles.budgetCategoryBarItem}>
+                                    <View style={styles.budgetCategoryHeaderRow}>
+                                        <View style={styles.budgetCategoryNameRow}>
+                                            <View style={[styles.budgetCategoryIconCircle, { backgroundColor: catColor + '20' }]}>
+                                                <MaterialCommunityIcons
+                                                    name={(item.category_icon as any) || 'folder'}
+                                                    size={12}
+                                                    color={catColor}
+                                                />
+                                            </View>
+                                            <Text style={styles.budgetCategoryName} numberOfLines={1}>
+                                                {item.category_name}
+                                            </Text>
+                                        </View>
+
+                                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                            <Text style={styles.budgetCategorySpent}>
+                                                ₹{item.spent.toLocaleString('en-IN')} / ₹{item.amount.toLocaleString('en-IN')}
+                                            </Text>
+                                            <View
+                                                style={[
+                                                    styles.budgetCategoryRemainingBadge,
+                                                    { backgroundColor: item.isOverBudget ? (isDark ? '#450a0a' : '#fef2f2') : (isDark ? '#064e3b' : '#ecfdf5') },
+                                                ]}
+                                            >
+                                                <Text
+                                                    style={[
+                                                        styles.budgetCategoryRemainingText,
+                                                        { color: item.isOverBudget ? colors.error : colors.success },
+                                                    ]}
+                                                >
+                                                    {item.isOverBudget ? `+₹${Math.abs(item.spent - item.amount).toLocaleString('en-IN')}` : `₹${item.remaining.toLocaleString('en-IN')}`}
+                                                </Text>
+                                            </View>
+                                        </View>
+                                    </View>
+
+                                    <ProgressBar
+                                        progress={Math.min(1, item.amount > 0 ? item.spent / item.amount : 0)}
+                                        color={barColor}
+                                        style={styles.budgetCategoryProgressBar}
+                                    />
+                                </View>
+                            );
+                        })}
+
+                        {/* Expand / Collapse toggle if > 3 items */}
+                        {budgetItems.length > 3 && (
+                            <TouchableOpacity
+                                activeOpacity={0.7}
+                                onPress={() => setIsBudgetsExpanded(!isBudgetsExpanded)}
+                                style={styles.budgetExpandBtn}
+                            >
+                                <Text style={styles.budgetExpandText}>
+                                    {isBudgetsExpanded ? 'Show Less' : `Show ${budgetItems.length - 3} More Categories`}
+                                </Text>
+                                <MaterialCommunityIcons
+                                    name={isBudgetsExpanded ? 'chevron-up' : 'chevron-down'}
+                                    size={16}
+                                    color={colors.primary}
+                                />
+                            </TouchableOpacity>
+                        )}
+                    </Card>
+                )}
+            </View>
+        );
+    };
+
     return (
         <View style={styles.container}>
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
@@ -1433,6 +1682,9 @@ export default function AnalyticsScreen({ navigation }: any) {
                       </View>
                     )}
                 </View>
+
+                {/* --- BUDGET BARS (TOP OF ANALYSIS SCREEN) --- */}
+                {renderBudgetBarsWidget()}
 
                 {filteredTransactions.length === 0 ? (
                     <View style={styles.emptyStateContainer}>

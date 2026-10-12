@@ -1,8 +1,9 @@
 // src/components/DeleteAccountDataDialog.tsx
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, Alert, Keyboard } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Alert, Keyboard, Platform } from 'react-native';
 import { Dialog, Portal, Text, Button, TextInput as PaperInput, Switch, ActivityIndicator, Divider } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { 
@@ -174,9 +175,11 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                 </Dialog.Title>
 
                 <Dialog.ScrollArea style={styles.scrollArea}>
-                    <ScrollView 
+                    <KeyboardAwareScrollView 
                         showsVerticalScrollIndicator={false}
                         keyboardShouldPersistTaps="handled"
+                        enableOnAndroid={true}
+                        extraScrollHeight={Platform.OS === 'ios' ? 40 : 30}
                         contentContainerStyle={{ paddingVertical: 12 }}
                     >
                         {isLoadingAccounts ? (
@@ -344,7 +347,7 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                                 )}
                             </View>
                         )}
-                    </ScrollView>
+                    </KeyboardAwareScrollView>
                 </Dialog.ScrollArea>
 
                 <Dialog.Actions style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
