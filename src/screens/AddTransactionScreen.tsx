@@ -21,11 +21,15 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     const preselectedIouAccountId = route.params?.iouAccountId;
     const isParamIou = !!route.params?.isIou;
 
-    const [title, setTitle] = useState(editingTx ? editingTx.title : '');
-    const [amount, setAmount] = useState(editingTx ? editingTx.amount.toString() : '');
-    const [type, setType] = useState<TransactionType>(
-        editingTx ? (editingTx.type === 'TRANSFER' ? 'EXPENSE' : editingTx.type) : 'EXPENSE'
-    );
+    const initialTitle = editingTx ? editingTx.title : (route.params?.title || route.params?.prefilledTitle || '');
+    const initialAmount = editingTx ? editingTx.amount.toString() : (route.params?.amount ? String(route.params.amount) : '');
+    const initialType: TransactionType = editingTx 
+        ? (editingTx.type === 'TRANSFER' ? 'EXPENSE' : editingTx.type) 
+        : (route.params?.type?.toUpperCase() === 'INCOME' || route.params?.prefilledType?.toUpperCase() === 'INCOME' ? 'INCOME' : 'EXPENSE');
+
+    const [title, setTitle] = useState(initialTitle);
+    const [amount, setAmount] = useState(initialAmount);
+    const [type, setType] = useState<TransactionType>(initialType);
     const [date, setDate] = useState(editingTx ? new Date(editingTx.date) : new Date());
     const [notes, setNotes] = useState(editingTx ? (editingTx.notes || '') : ''); 
     

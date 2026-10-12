@@ -802,6 +802,76 @@ export const HELP_FAQ_SECTIONS: FaqSection[] = [
                 ]
             }
         ]
+    },
+    {
+        id: 'budgets',
+        title: 'Category Budgets & Spending Limits',
+        icon: 'wallet-travel',
+        color: '#0284c7',
+        description: 'Set weekly, monthly, and yearly budgets for categories to stay within your spending targets.',
+        questions: [
+            {
+                id: 'budgets-overview',
+                question: 'How do category budgets work in CleverCash?',
+                summary: 'Category budgets allow you to set maximum spending limits for any category on a weekly, monthly (default), or yearly basis.',
+                badge: 'Budgeting',
+                steps: [
+                    {
+                        id: 'budgets-overview-1',
+                        stepNumber: 1,
+                        title: 'Select Your Budget Period',
+                        summary: 'Choose between Monthly (default), Weekly, or Yearly cycles.',
+                        detailedWalkthrough: [
+                            'Open the Drawer Navigation and tap on "Category Budgets" under FINANCIAL DATA.',
+                            'Switch between the Weekly, Monthly, and Yearly tabs at the top.',
+                            'Monthly is the default cycle, resetting automatically on the 1st of each month.',
+                            'Weekly resets on Monday 00:00, and Yearly resets on January 1st.'
+                        ],
+                        tip: 'You can set different limits for the same category across multiple periods (e.g. ₹1,000 weekly and ₹4,000 monthly).'
+                    },
+                    {
+                        id: 'budgets-overview-2',
+                        stepNumber: 2,
+                        title: 'Add a Category Budget',
+                        summary: 'Pick a category and assign your maximum spending limit.',
+                        detailedWalkthrough: [
+                            'Tap the "+ New Budget" floating button or "Add Budget".',
+                            'Select the category (e.g. Food, Groceries, Shopping, Transport).',
+                            'Enter your target budget limit in Rupees (use the quick presets like ₹1k, ₹2k, ₹5k, ₹10k for convenience).',
+                            'Tap "Save Budget" to activate tracking immediately.'
+                        ]
+                    },
+                    {
+                        id: 'budgets-overview-3',
+                        stepNumber: 3,
+                        title: 'Understand Status Colors & Warnings',
+                        summary: 'Progress bars dynamically change color to warn you before you overspend.',
+                        detailedWalkthrough: [
+                            '🟢 Green (On Track): Less than 75% of the allocated budget has been spent.',
+                            '🟡 Amber (Caution): Between 75% and 99% used. You are approaching your target limit.',
+                            '🔴 Red (Over Budget): 100% or more spent. CleverCash alerts you with the exact amount exceeded.'
+                        ],
+                        example: 'If your Food budget is ₹5,000 and you have spent ₹4,200 (84%), the bar turns amber with "Caution • ₹800 left".'
+                    },
+                    {
+                        id: 'budgets-overview-4',
+                        stepNumber: 4,
+                        title: 'Budget Bars on the Analytics Screen',
+                        summary: 'See your real-time budget progress directly on top of the Analytics screen.',
+                        detailedWalkthrough: [
+                            'Go to the Analytics tab from the bottom navigation.',
+                            'The Budget Progress widget is prominently placed right below the date filters.',
+                            'It displays your overall spent vs limit, plus individual category progress bars.',
+                            'Tap "Manage ›" to jump straight into the Manage Budgets screen.'
+                        ]
+                    }
+                ],
+                additionalNotes: [
+                    'Budgets apply only to EXPENSE transactions (income and transfers do not consume your budget).',
+                    'Deleting a budget removes the spending target but does NOT delete your logged transactions.'
+                ]
+            }
+        ]
     }
 ];
 

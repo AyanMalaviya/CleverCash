@@ -5,7 +5,7 @@ import { StatusBar, View, ActivityIndicator, StyleSheet, Alert, Linking, AppStat
 import { getScheduledPayments, setupDefaultCategories, getPendingApprovals, approvePendingPayment, processScheduledPayments } from './src/database/services';
 import * as Notifications from 'expo-notifications';
 import { DatabaseProvider, useDatabase } from './src/context/DatabaseContext';
-import AppNavigator from './src/navigation/AppNavigator';
+import AppNavigator, { navigate } from './src/navigation/AppNavigator';
 import { PaperProvider, Text, MD3LightTheme } from 'react-native-paper';
 import { isAppLockEnabled, initializeSecuritySettings } from './src/services/SecurityLockService';
 import { checkAndRunAutoBackup } from './src/services/AutoBackupService';
@@ -13,8 +13,18 @@ import AppLockOverlay from './src/components/AppLockOverlay';
 import { posthog } from './src/config/posthog';
 
 import { setupNotificationCategories, scheduleDelayNotification } from './src/services/NotificationService';
+import { checkAppUpdate } from './src/services/UpdateService';
+import {
+    setupQuickActionCategories,
+    publishQuickActionNotification,
+    isQuickActionsEnabled,
+    isVoiceShortcutsEnabled,
+    isNotificationWarningDisabled,
+    setNotificationWarningDisabled,
+} from './src/services/QuickActionService';
 import * as Application from 'expo-application';
 
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider, useAppTheme } from './src/context/ThemeContext';
 import { AuthProvider } from './src/context/AuthContext';
 
@@ -63,27 +73,6 @@ class PostHogErrorBoundary extends Component<PostHogErrorBoundaryProps, PostHogE
     }
 }
 
-const checkForUpdates = async () => {
-    try {
-        const response = await fetch('https://ayanmalaviya.github.io/clevercash.prod/version.json');
-        const data = await response.json();
-        const currentVersion = Application.nativeApplicationVersion || '1.0.0';
-        
-        if (data.latestVersion.localeCompare(currentVersion, undefined, { numeric: true }) > 0) {
-            Alert.alert(
-                "Update Available! 🚀",
-                `Version ${data.latestVersion} is ready. You are currently on ${currentVersion}.\n\nWhat's new: ${data.releaseNotes}`,
-                [
-                    { text: "Later", style: "cancel" },
-                    { text: "Update Now", onPress: () => Linking.openURL(data.downloadUrl) }
-                ]
-            );
-        }
-    } catch (error) {
-        console.log("Silent fail: Could not check for updates", error);
-    }
-};
-
 const RootHarness = () => {
     const { isDbReady, error } = useDatabase();
     const [isLocked, setIsLocked] = useState(false);
@@ -91,7 +80,10 @@ const RootHarness = () => {
     useEffect(() => {
         if (!isDbReady) return;
 
-        checkForUpdates();
+        // 1. Check for remote app updates from version.json
+        checkAppUpdate(false);
+
+        // 2. Initialize default categories, security & backup checks
         setupDefaultCategories();
         initializeSecuritySettings();
         checkAndRunAutoBackup();
@@ -111,6 +103,54 @@ const RootHarness = () => {
             }
         });
 
+        // 3. Deep link handler for Google Assistant voice actions and custom schemes (clevercash://...)
+        const handleIncomingUrl = async (urlStr: string | null) => {
+            if (!urlStr) return;
+            try {
+                const voiceEnabled = await isVoiceShortcutsEnabled();
+                if (!voiceEnabled) return;
+
+                const clean = urlStr.replace(/^clevercash:\/\//i, '').replace(/^https?:\/\/[^/]+\//i, '');
+                const [pathPart, queryPart] = clean.split('?');
+                const path = (pathPart || '').toLowerCase().replace(/^\/+|\/+$/g, '');
+
+                const searchParams: Record<string, string> = {};
+                if (queryPart) {
+                    queryPart.split('&').forEach((pair) => {
+                        const [k, v] = pair.split('=');
+                        if (k) searchParams[decodeURIComponent(k).toLowerCase()] = decodeURIComponent(v || '');
+                    });
+                }
+
+                const amount = searchParams.amount;
+                const title = searchParams.title;
+                const typeParam = searchParams.type?.toUpperCase();
+
+                if (path === 'add' || path === 'add-transaction' || path === 'transaction') {
+                    navigate('AddTransaction', {
+                        amount,
+                        title,
+                        type: typeParam === 'INCOME' ? 'INCOME' : 'EXPENSE',
+                    });
+                } else if (path === 'transfer' || path === 'add-transfer') {
+                    navigate('AddTransfer', {
+                        amount,
+                        title,
+                    });
+                } else if (path === 'groups') {
+                    navigate('Root', { screen: 'MainTabs', params: { screen: 'Groups' } });
+                } else if (path === 'dashboard') {
+                    navigate('Root', { screen: 'MainTabs', params: { screen: 'Dashboard' } });
+                }
+            } catch (err) {
+                console.warn('Deep link handling error:', err);
+            }
+        };
+
+        Linking.getInitialURL().then(handleIncomingUrl);
+        const linkingSubscription = Linking.addEventListener('url', (event) => handleIncomingUrl(event.url));
+
+        // 4. Notification setup with prompt suppression check & quick actions initialization
         const setupNotifications = async () => {
             try {
                 const { status: existingStatus } = await Notifications.getPermissionsAsync();
@@ -122,21 +162,35 @@ const RootHarness = () => {
                 }
                 
                 if (finalStatus !== 'granted') {
-                    const schedules = await getScheduledPayments();
-                    const hasActiveSchedules = schedules.some(s => s.is_active === 1);
-                    
-                    if (hasActiveSchedules) {
-                        Alert.alert(
-                            "Notifications Disabled ⚠️",
-                            "You have scheduled payments, but your app notifications are turned off. You must enable them in Settings to receive your payment reminders!",
-                            [
-                                { text: "Ignore", style: "cancel" },
-                                { text: "Open Settings", onPress: () => Linking.openSettings() }
-                            ]
-                        );
+                    const warningDisabled = await isNotificationWarningDisabled();
+                    if (!warningDisabled) {
+                        const schedules = await getScheduledPayments();
+                        const hasActiveSchedules = schedules.some(s => s.is_active === 1);
+                        
+                        if (hasActiveSchedules) {
+                            Alert.alert(
+                                "Notifications Disabled ⚠️",
+                                "You have scheduled payments, but app notifications are turned off. You can enable them in Settings to receive your payment reminders.",
+                                [
+                                    { text: "Ignore", style: "cancel" },
+                                    {
+                                        text: "Don't Ask Again",
+                                        onPress: async () => {
+                                            await setNotificationWarningDisabled(true);
+                                        },
+                                    },
+                                    { text: "Open Settings", onPress: () => Linking.openSettings() },
+                                ]
+                            );
+                        }
                     }
                 } else {
                     await setupNotificationCategories();
+                    await setupQuickActionCategories();
+                    const quickEnabled = await isQuickActionsEnabled();
+                    if (quickEnabled) {
+                        await publishQuickActionNotification();
+                    }
                 }
             } catch (err) {
                 console.warn('Notification permission request failed:', err);
@@ -145,11 +199,29 @@ const RootHarness = () => {
         
         setupNotifications();
 
-        // --- FIXED NOTIFICATION LISTENER ---
+        // 5. Notification action buttons listener (Quick actions & scheduled payment actions)
         const responseListener = Notifications.addNotificationResponseReceivedListener(async (response) => {
             const action = response.actionIdentifier;
-            const data = response.notification.request.content.data as { type?: string; title: string; amount: number };
+            const data = response.notification.request.content.data as any;
             const notificationId = response.notification.request.identifier;
+
+            // Handle Quick Action Notification Buttons & tap
+            if (action === 'ADD_EXPENSE') {
+                navigate('AddTransaction', { prefilledType: 'EXPENSE' });
+                return;
+            }
+            if (action === 'ADD_INCOME') {
+                navigate('AddTransaction', { prefilledType: 'INCOME' });
+                return;
+            }
+            if (action === 'ADD_TRANSFER') {
+                navigate('AddTransfer');
+                return;
+            }
+            if (data?.type === 'QUICK_ACTION_SHORTCUT') {
+                navigate('AddTransaction', { prefilledType: 'EXPENSE' });
+                return;
+            }
 
             if (!data || !data.title) return;
 
@@ -157,20 +229,12 @@ const RootHarness = () => {
                 await Notifications.dismissNotificationAsync(notificationId);
                 
                 try {
-                    // 1. THE MISSING LINK: Force due schedules into the Pending Approvals table first!
                     await processScheduledPayments();
-                    
-                    // 2. Now fetch them
                     const pending = await getPendingApprovals();
-                    
-                    // 3. Match flexibly using Number() to prevent string/float mismatch errors
                     const match = pending.find(p => p.title === data.title && Number(p.amount) === Number(data.amount));
                     
                     if (match) {
-                        // 4. Auto-approve it without a prompt!
                         await approvePendingPayment(match.id);
-                        
-                        // Just show a quick success message so they know it worked
                         Alert.alert("Payment Logged! ✅", `Your payment for ${data.title} was successfully processed.`);
                     } 
                 } catch (e) {
@@ -185,6 +249,7 @@ const RootHarness = () => {
         });
 
         return () => {
+            linkingSubscription.remove();
             responseListener.remove();
             appStateSubscription.remove(); 
         };
@@ -231,15 +296,17 @@ function AppRoot() {
 
 export default function App() {
     return (
-        <PostHogErrorBoundary>
-            <ThemeProvider>
-                <DatabaseProvider>
-                    <AuthProvider>
-                        <AppRoot />
-                    </AuthProvider>
-                </DatabaseProvider>
-            </ThemeProvider>
-        </PostHogErrorBoundary>
+        <SafeAreaProvider>
+            <PostHogErrorBoundary>
+                <ThemeProvider>
+                    <DatabaseProvider>
+                        <AuthProvider>
+                            <AppRoot />
+                        </AuthProvider>
+                    </DatabaseProvider>
+                </ThemeProvider>
+            </PostHogErrorBoundary>
+        </SafeAreaProvider>
     );
 }
 

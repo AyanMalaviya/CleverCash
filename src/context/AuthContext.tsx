@@ -4,6 +4,7 @@ import {
     UserProfile,
     signInWithGoogle,
     signOutUser,
+    switchGoogleAccount,
     subscribeToAuthState,
     getSavedUserProfile,
 } from '../services/AuthService';
@@ -14,6 +15,7 @@ interface AuthContextType {
     isSigningIn: boolean;
     signIn: () => Promise<UserProfile | null>;
     signOut: () => Promise<void>;
+    switchAccount: () => Promise<UserProfile | null>;
     refreshAuth: () => Promise<void>;
 }
 
@@ -23,6 +25,7 @@ const AuthContext = createContext<AuthContextType>({
     isSigningIn: false,
     signIn: async () => null,
     signOut: async () => {},
+    switchAccount: async () => null,
     refreshAuth: async () => {},
 });
 
@@ -73,6 +76,21 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
     }, []);
 
+    const switchAccount = useCallback(async (): Promise<UserProfile | null> => {
+        setIsSigningIn(true);
+        try {
+            const profile = await switchGoogleAccount();
+            if (profile) {
+                setUser(profile);
+            } else {
+                setUser(null);
+            }
+            return profile;
+        } finally {
+            setIsSigningIn(false);
+        }
+    }, []);
+
     const refreshAuth = useCallback(async () => {
         const cached = await getSavedUserProfile();
         setUser(cached);
@@ -86,6 +104,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 isSigningIn,
                 signIn,
                 signOut,
+                switchAccount,
                 refreshAuth,
             }}
         >

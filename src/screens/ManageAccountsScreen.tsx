@@ -1,7 +1,8 @@
 // src/screens/ManageAccountsScreen.tsx
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
-import { View, StyleSheet, Alert, Keyboard, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, Alert, Keyboard, TouchableOpacity, Platform } from 'react-native';
 import { Card, Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, SegmentedButtons, ActivityIndicator, Switch } from 'react-native-paper';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DraggableFlatList, { ScaleDecorator } from 'react-native-draggable-flatlist';
@@ -48,57 +49,65 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
         <Portal>
             <Dialog visible={visible} onDismiss={() => !isProcessing && onDismiss()} style={styles.dialogCard}>
                 <Dialog.Title style={styles.dialogTitle}>Edit Account</Dialog.Title>
-                <Dialog.Content>
-                    <SegmentedButtons
-                        value={type}
-                        onValueChange={(val) => setType(val as AccountType)}
-                        buttons={[
-                            { value: 'CASH', label: 'Cash' },
-                            { value: 'BANK', label: 'Bank' },
-                            { value: 'CREDIT', label: 'Credit' },
-                            { value: 'IOU', label: 'IOU' }
-                        ]}
-                        style={styles.dialogInput}
-                        density="small"
-                    />
-                    <PaperInput 
-                        label="Account Name" 
-                        value={name} 
-                        onChangeText={setName} 
-                        mode="outlined" 
-                        style={styles.dialogInput} 
-                        disabled={isProcessing}
-                        autoCorrect={false}
-                        textColor={colors.text}
-                        outlineColor={colors.border}
-                        activeOutlineColor={colors.primary}
-                    />
-                    <PaperInput 
-                        label="Current Balance (₹)" 
-                        value={balance} 
-                        onChangeText={setBalance} 
-                        keyboardType="numeric" 
-                        mode="outlined" 
-                        disabled={isProcessing}
-                        textColor={colors.text}
-                        outlineColor={colors.border}
-                        activeOutlineColor={colors.primary}
-                    />
-                    {account && onDeleteRequest && (
-                        <Button 
-                            mode="text" 
-                            textColor={colors.error} 
-                            icon="trash-can-outline" 
-                            onPress={() => {
-                                onDismiss();
-                                onDeleteRequest(account);
-                            }}
-                            style={{ marginTop: 4 }}
-                        >
-                            Delete or Clear Account Data
-                        </Button>
-                    )}
-                </Dialog.Content>
+                <Dialog.ScrollArea style={{ maxHeight: 380, paddingHorizontal: 0 }}>
+                    <KeyboardAwareScrollView
+                        showsVerticalScrollIndicator={false}
+                        keyboardShouldPersistTaps="handled"
+                        enableOnAndroid={true}
+                        extraScrollHeight={Platform.OS === 'ios' ? 40 : 25}
+                        contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                    >
+                        <SegmentedButtons
+                            value={type}
+                            onValueChange={(val) => setType(val as AccountType)}
+                            buttons={[
+                                { value: 'CASH', label: 'Cash' },
+                                { value: 'BANK', label: 'Bank' },
+                                { value: 'CREDIT', label: 'Credit' },
+                                { value: 'IOU', label: 'IOU' }
+                            ]}
+                            style={styles.dialogInput}
+                            density="small"
+                        />
+                        <PaperInput 
+                            label="Account Name" 
+                            value={name} 
+                            onChangeText={setName} 
+                            mode="outlined" 
+                            style={styles.dialogInput} 
+                            disabled={isProcessing}
+                            autoCorrect={false}
+                            textColor={colors.text}
+                            outlineColor={colors.border}
+                            activeOutlineColor={colors.primary}
+                        />
+                        <PaperInput 
+                            label="Current Balance (₹)" 
+                            value={balance} 
+                            onChangeText={setBalance} 
+                            keyboardType="numeric" 
+                            mode="outlined" 
+                            disabled={isProcessing}
+                            textColor={colors.text}
+                            outlineColor={colors.border}
+                            activeOutlineColor={colors.primary}
+                        />
+                        {account && onDeleteRequest && (
+                            <Button 
+                                mode="text" 
+                                textColor={colors.error} 
+                                icon="trash-can-outline" 
+                                onPress={() => {
+                                    onDismiss();
+                                    onDeleteRequest(account);
+                                }}
+                                style={{ marginTop: 4 }}
+                            >
+                                Delete or Clear Account Data
+                            </Button>
+                        )}
+                    </KeyboardAwareScrollView>
+                </Dialog.ScrollArea>
                 <Dialog.Actions>
                     <Button onPress={onDismiss} disabled={isProcessing} textColor={colors.textSecondary}>Cancel</Button>
                     <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSave} loading={isProcessing} disabled={isProcessing} style={{ borderRadius: 8 }}>Save</Button>

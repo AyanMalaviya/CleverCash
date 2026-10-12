@@ -1,7 +1,8 @@
 // src/screens/ManageCategoriesScreen.tsx
 import React, { useState, useCallback, useMemo } from 'react';
-import { View, StyleSheet, ScrollView, Alert, Keyboard } from 'react-native';
+import { View, StyleSheet, ScrollView, Alert, Keyboard, Platform } from 'react-native';
 import { List, Card, Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, ActivityIndicator } from 'react-native-paper';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useFocusEffect } from '@react-navigation/native';
 import { getCategories, updateCategory, deleteCategory } from '../database/services';
 import { Category } from '../types/database';
@@ -138,19 +139,27 @@ export default function ManageCategoriesScreen({ navigation }: any) {
             <Portal>
                 <Dialog visible={isDialogVisible} onDismiss={() => !isProcessing && setIsDialogVisible(false)} style={styles.dialogCard}>
                     <Dialog.Title style={{ color: colors.text }}>Edit Category</Dialog.Title>
-                    <Dialog.Content>
-                        <PaperInput 
-                            label="Category Name" 
-                            value={editName} 
-                            onChangeText={setEditName} 
-                            mode="outlined" 
-                            disabled={isProcessing}
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.primary}
-                            style={{ backgroundColor: colors.surfaceVariant }}
-                        />
-                    </Dialog.Content>
+                    <Dialog.ScrollArea style={{ maxHeight: 200, paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 25}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
+                            <PaperInput 
+                                label="Category Name" 
+                                value={editName} 
+                                onChangeText={setEditName} 
+                                mode="outlined" 
+                                disabled={isProcessing}
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.primary}
+                                style={{ backgroundColor: colors.surfaceVariant }}
+                            />
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => setIsDialogVisible(false)} disabled={isProcessing} textColor={colors.textSecondary}>Cancel</Button>
                         <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSaveEdit} loading={isProcessing} disabled={isProcessing}>Save</Button>

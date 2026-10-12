@@ -1,16 +1,18 @@
-// src/navigation/AppNavigator.tsx
 import React, { useRef, useState } from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet, Modal, Pressable, Alert, ActivityIndicator } from 'react-native';
-import { NavigationContainer, getFocusedRouteNameFromRoute } from '@react-navigation/native';
+import { NavigationContainer, getFocusedRouteNameFromRoute, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createDrawerNavigator, DrawerContentScrollView } from '@react-navigation/drawer';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { IconButton } from 'react-native-paper';
 import { PostHogProvider } from 'posthog-react-native';
+import * as Application from 'expo-application';
 import { posthog } from '../config/posthog';
 import { useAppTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { checkAppUpdate, openAppDownloadUrl, VersionInfo } from '../services/UpdateService';
 
 // Screen Imports
 import DashboardScreen from '../screens/DashboardScreen';
@@ -26,6 +28,7 @@ import ManageCategoriesScreen from '../screens/ManageCategoriesScreen';
 import ManageAccountsScreen from '../screens/ManageAccountsScreen';
 import AddTransferScreen from '../screens/AddTransferScreen';
 import HelpScreen from '../screens/HelpScreen';
+import ManageBudgetsScreen from '../screens/ManageBudgetsScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -34,15 +37,20 @@ const Drawer = createDrawerNavigator();
 // ─── 1. BOTTOM TABS (3 main screens) ─────────────────────────────
 function BottomTabs() {
     const { colors } = useAppTheme();
+    const insets = useSafeAreaInsets();
+    const bottomPadding = Math.max(insets.bottom, 8);
+    const tabHeight = 60 + insets.bottom;
+
     return (
         <Tab.Navigator
             screenOptions={{
                 headerShown: false,
+                tabBarHideOnKeyboard: true,
                 tabBarActiveTintColor: colors.tabBarActive,
                 tabBarInactiveTintColor: colors.tabBarInactive,
                 tabBarStyle: {
-                    height: 60,
-                    paddingBottom: 8,
+                    height: tabHeight,
+                    paddingBottom: bottomPadding,
                     paddingTop: 8,
                     elevation: 10,
                     borderTopWidth: StyleSheet.hairlineWidth,
@@ -120,8 +128,46 @@ const DrawerItemRow = React.memo(function DrawerItemRow({
 function CustomDrawerContent(props: any) {
     const { navigation } = props;
     const { colors, isDark } = useAppTheme();
-    const { user, signIn, signOut, isSigningIn } = useAuth();
+    const { user, signIn, signOut, switchAccount, isSigningIn } = useAuth();
     const [profileModalVisible, setProfileModalVisible] = useState(false);
+    const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+    const [availableUpdate, setAvailableUpdate] = useState<VersionInfo | null>(null);
+
+    const handleCheckForUpdates = async () => {
+        setIsCheckingUpdate(true);
+        try {
+            const res = await checkAppUpdate(true);
+            if (res.updateAvailable && res.info) {
+                setAvailableUpdate(res.info);
+            }
+        } finally {
+            setIsCheckingUpdate(false);
+        }
+    };
+
+    const handleChangeGoogleAccount = () => {
+        Alert.alert(
+            'Change Google Account',
+            `Currently signed in as ${user?.email || 'Google Account'}.\n\nWould you like to switch to a different Google account?`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Switch Account',
+                    onPress: async () => {
+                        setProfileModalVisible(false);
+                        try {
+                            const newProfile = await switchAccount();
+                            if (newProfile) {
+                                Alert.alert('Account Switched', `Signed in as ${newProfile.email}`);
+                            }
+                        } catch (e: any) {
+                            Alert.alert('Sign In', e.message || 'Could not change Google account');
+                        }
+                    },
+                },
+            ]
+        );
+    };
 
     return (
         <DrawerContentScrollView 
@@ -165,9 +211,25 @@ function CustomDrawerContent(props: any) {
                     <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10, justifyContent: 'space-between' }}>
                         <View style={[styles.securityBadge, { backgroundColor: isDark ? colors.successLight : '#ecfdf5', borderColor: isDark ? colors.success : '#d1fae5' }]}>
                             <MaterialCommunityIcons name="google" size={12} color={colors.success} />
-                            <Text style={[styles.securityBadgeText, { color: colors.success }]}>Google Connected</Text>
+                            <Text style={[styles.securityBadgeText, { color: colors.success }]}>Connected</Text>
                         </View>
-                        <Text style={{ fontSize: 11, color: colors.primary, fontWeight: '700' }}>Manage ›</Text>
+                        <TouchableOpacity
+                            activeOpacity={0.7}
+                            onPress={(e) => {
+                                e.stopPropagation?.();
+                                handleChangeGoogleAccount();
+                            }}
+                            style={[
+                                styles.changeAccountPill,
+                                {
+                                    backgroundColor: isDark ? colors.primaryLight : '#f0e6ff',
+                                    borderColor: isDark ? colors.primary : '#d8b4fe',
+                                },
+                            ]}
+                        >
+                            <MaterialCommunityIcons name="account-switch-outline" size={13} color={colors.primary} />
+                            <Text style={[styles.changeAccountPillText, { color: colors.primary }]}>Change Account</Text>
+                        </TouchableOpacity>
                     </View>
                 </TouchableOpacity>
             ) : (
@@ -279,6 +341,22 @@ function CustomDrawerContent(props: any) {
                     </View>
 
                     <TouchableOpacity
+                        activeOpacity={0.8}
+                        style={[styles.switchAccountBtn, { backgroundColor: colors.primary }]}
+                        onPress={handleChangeGoogleAccount}
+                        disabled={isSigningIn}
+                    >
+                        {isSigningIn ? (
+                            <ActivityIndicator size="small" color="#ffffff" />
+                        ) : (
+                            <>
+                                <MaterialCommunityIcons name="account-switch" size={18} color="#ffffff" style={{ marginRight: 8 }} />
+                                <Text style={styles.switchAccountBtnText}>Change Google Account</Text>
+                            </>
+                        )}
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
                         activeOpacity={0.7}
                         style={[styles.signOutBtn, { backgroundColor: isDark ? '#450a0a' : '#fef2f2', borderColor: isDark ? '#7f1d1d' : '#fecaca' }]}
                         onPress={() => {
@@ -342,6 +420,14 @@ function CustomDrawerContent(props: any) {
                     subtitle="Recurring bills & approvals"
                     onPress={() => navigation.navigate('ManageSchedules')}
                 />
+                <DrawerItemRow
+                    icon="wallet-travel"
+                    iconColor={isDark ? '#38bdf8' : '#0284c7'}
+                    iconBg={isDark ? '#082f49' : '#e0f2fe'}
+                    title="Category Budgets"
+                    subtitle="Monthly, weekly & yearly limits"
+                    onPress={() => navigation.navigate('ManageBudgets')}
+                />
             </View>
 
             <View style={[styles.drawerDivider, { backgroundColor: colors.divider }]} />
@@ -367,9 +453,49 @@ function CustomDrawerContent(props: any) {
                 />
             </View>
 
+            <View style={[styles.drawerDivider, { backgroundColor: colors.divider }]} />
+
+            {/* ── Section: App Updates ── */}
+            <View style={styles.drawerSection}>
+                <Text style={[styles.drawerSectionHeader, { color: colors.textMuted }]}>APP UPDATES</Text>
+                {availableUpdate ? (
+                    <View style={[styles.updateAvailableBanner, { backgroundColor: isDark ? '#1e293b' : '#eff6ff', borderColor: colors.primary }]}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                            <MaterialCommunityIcons name="rocket-launch" size={18} color={colors.primary} style={{ marginRight: 6 }} />
+                            <Text style={[styles.updateBannerTitle, { color: colors.text }]}>
+                                Version {availableUpdate.latestVersion} Ready!
+                            </Text>
+                        </View>
+                        <Text style={[styles.updateBannerNotes, { color: colors.textSecondary }]} numberOfLines={3}>
+                            {availableUpdate.releaseNotes}
+                        </Text>
+                        <TouchableOpacity
+                            activeOpacity={0.8}
+                            style={[styles.installUpdateBtn, { backgroundColor: colors.primary }]}
+                            onPress={() => openAppDownloadUrl(availableUpdate.downloadUrl)}
+                        >
+                            <MaterialCommunityIcons name="download" size={16} color="#ffffff" style={{ marginRight: 6 }} />
+                            <Text style={styles.installUpdateBtnText}>Download & Install APK</Text>
+                        </TouchableOpacity>
+                    </View>
+                ) : (
+                    <DrawerItemRow
+                        icon="cloud-download-outline"
+                        iconColor={isDark ? '#60a5fa' : '#2563eb'}
+                        iconBg={isDark ? '#172554' : '#eff6ff'}
+                        title="Check for Updates"
+                        subtitle={isCheckingUpdate ? 'Connecting to GitHub...' : `v${Application.nativeApplicationVersion || '1.1.0'} • Tap to check`}
+                        badge={isCheckingUpdate ? 'Checking...' : undefined}
+                        onPress={handleCheckForUpdates}
+                    />
+                )}
+            </View>
+
             {/* ── Polished Footer ── */}
             <View style={[styles.drawerFooter, { borderTopColor: colors.divider }]}>
-                <Text style={[styles.drawerFooterVersion, { color: colors.textSecondary }]}>CleverCash v1.0.7</Text>
+                <Text style={[styles.drawerFooterVersion, { color: colors.textSecondary }]}>
+                    CleverCash v{Application.nativeApplicationVersion || '1.1.0'}
+                </Text>
                 <Text style={[styles.drawerFooterTagline, { color: colors.textMuted }]}>Crafted for smart money management</Text>
             </View>
         </DrawerContentScrollView>
@@ -476,6 +602,20 @@ function DrawerNavigator() {
                 })}
             />
             <Drawer.Screen
+                name="ManageBudgets"
+                component={ManageBudgetsScreen}
+                options={({ navigation }) => ({
+                    headerTitle: 'Category Budgets',
+                    headerTitleStyle: { fontWeight: '800', fontSize: 18, color: colors.headerText },
+                    headerLeft: () => (
+                        <TouchableOpacity style={{ paddingHorizontal: 16 }} onPress={() => navigation.goBack()}>
+                            <MaterialCommunityIcons name="arrow-left" size={26} color={colors.headerText} />
+                        </TouchableOpacity>
+                    ),
+                    headerRight: () => null,
+                })}
+            />
+            <Drawer.Screen
                 name="Help"
                 component={HelpScreen}
                 options={({ navigation }) => ({
@@ -493,10 +633,17 @@ function DrawerNavigator() {
     );
 }
 
+export const globalNavigationRef = createNavigationContainerRef<any>();
+
+export function navigate(name: string, params?: any) {
+    if (globalNavigationRef.isReady()) {
+        globalNavigationRef.navigate(name, params);
+    }
+}
+
 // ─── 4. ROOT STACK (modals + PostHog) ────────────────────────────
 export default function AppNavigator() {
     const { colors, navTheme } = useAppTheme();
-    const navigationRef = useRef<any>(null);
     const routeNameRef = useRef<string | undefined>(undefined);
 
     const navigator = (
@@ -518,19 +665,20 @@ export default function AppNavigator() {
             <Stack.Screen name="AddCategory" component={AddCategoryScreen} options={{ title: 'New Category', presentation: 'modal' }} />
             <Stack.Screen name="AddSchedule" component={AddScheduleScreen} options={{ title: 'Schedule Payment', presentation: 'modal' }} />
             <Stack.Screen name="AddTransfer" component={AddTransferScreen} options={{ title: 'Transfer Funds' }} />
+            <Stack.Screen name="ManageBudgets" component={ManageBudgetsScreen} options={{ title: 'Category Budgets' }} />
         </Stack.Navigator>
     );
 
     return (
         <NavigationContainer
-            ref={navigationRef}
+            ref={globalNavigationRef}
             theme={navTheme}
             onReady={() => {
-                routeNameRef.current = navigationRef.current?.getCurrentRoute()?.name;
+                routeNameRef.current = globalNavigationRef.current?.getCurrentRoute()?.name;
             }}
             onStateChange={() => {
                 const previousScreen = routeNameRef.current;
-                const currentScreen = navigationRef.current?.getCurrentRoute()?.name;
+                const currentScreen = globalNavigationRef.current?.getCurrentRoute()?.name;
                 if (currentScreen && currentScreen !== previousScreen) {
                     posthog?.screen(currentScreen, { previous_screen: previousScreen ?? null });
                 }
@@ -812,6 +960,32 @@ const styles = StyleSheet.create({
         fontSize: 14,
         fontWeight: '800',
     },
+    changeAccountPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 12,
+        borderWidth: 1,
+        gap: 4,
+    },
+    changeAccountPillText: {
+        fontSize: 11,
+        fontWeight: '800',
+    },
+    switchAccountBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 12,
+        borderRadius: 12,
+        marginBottom: 10,
+    },
+    switchAccountBtnText: {
+        fontSize: 14,
+        fontWeight: '800',
+        color: '#ffffff',
+    },
     closeModalBtn: {
         alignItems: 'center',
         justifyContent: 'center',
@@ -822,5 +996,34 @@ const styles = StyleSheet.create({
     closeModalBtnText: {
         fontSize: 14,
         fontWeight: '700',
+    },
+    updateAvailableBanner: {
+        marginHorizontal: 12,
+        padding: 12,
+        borderRadius: 14,
+        borderWidth: 1,
+        marginBottom: 8,
+    },
+    updateBannerTitle: {
+        fontSize: 13,
+        fontWeight: '800',
+    },
+    updateBannerNotes: {
+        fontSize: 11,
+        lineHeight: 16,
+        marginBottom: 8,
+    },
+    installUpdateBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 9,
+        paddingHorizontal: 12,
+        borderRadius: 10,
+    },
+    installUpdateBtnText: {
+        color: '#ffffff',
+        fontSize: 12,
+        fontWeight: '800',
     },
 });
