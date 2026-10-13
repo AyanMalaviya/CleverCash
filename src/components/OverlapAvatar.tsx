@@ -1,8 +1,9 @@
 import React from 'react';
-import { View, StyleSheet, StyleProp, ViewStyle } from 'react-native';
+import { View, StyleSheet, StyleProp, ViewStyle, Image } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAppTheme } from '../context/ThemeContext';
 import { Category } from '../types/database';
+import { isCustomIcon, getCategoryIconUri } from '../utils/categoryIcon';
 
 interface OverlapAvatarProps {
   category?: Category | null;
@@ -63,11 +64,19 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
               },
             ]}
           >
-            <MaterialCommunityIcons
-              name={(category.icon || 'receipt') as any}
-              size={20}
-              color={category.color || colors.primary}
-            />
+            {isCustomIcon(category.icon) ? (
+              <Image
+                source={{ uri: getCategoryIconUri(category.icon)! }}
+                style={{ width: 22, height: 22, borderRadius: 6 }}
+                resizeMode="cover"
+              />
+            ) : (
+              <MaterialCommunityIcons
+                name={(category.icon || 'receipt') as any}
+                size={20}
+                color={category.color || colors.primary}
+              />
+            )}
           </View>
         </View>
       );
@@ -107,11 +116,19 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
             },
           ]}
         >
-          <MaterialCommunityIcons
-            name={(category.icon || 'receipt') as any}
-            size={14}
-            color={category.color || (isDark ? '#fff' : colors.text)}
-          />
+          {isCustomIcon(category.icon) ? (
+            <Image
+              source={{ uri: getCategoryIconUri(category.icon)! }}
+              style={{ width: 14, height: 14, borderRadius: 4 }}
+              resizeMode="cover"
+            />
+          ) : (
+            <MaterialCommunityIcons
+              name={(category.icon || 'receipt') as any}
+              size={14}
+              color={category.color || (isDark ? '#fff' : colors.text)}
+            />
+          )}
         </View>
       </View>
     );
@@ -144,11 +161,23 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
         style,
       ]}
     >
-      <MaterialCommunityIcons
-        name={iconName as any}
-        size={isLarge ? 22 : 18}
-        color={iconColor}
-      />
+      {isCustomIcon(iconName) ? (
+        <Image
+          source={{ uri: getCategoryIconUri(iconName)! }}
+          style={{
+            width: isLarge ? 24 : 18,
+            height: isLarge ? 24 : 18,
+            borderRadius: isLarge ? 6 : 4,
+          }}
+          resizeMode="cover"
+        />
+      ) : (
+        <MaterialCommunityIcons
+          name={iconName as any}
+          size={isLarge ? 22 : 18}
+          color={iconColor}
+        />
+      )}
     </View>
   );
 };

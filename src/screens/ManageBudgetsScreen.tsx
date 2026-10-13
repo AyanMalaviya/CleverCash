@@ -10,6 +10,7 @@ import {
 } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 
 import { 
@@ -20,6 +21,7 @@ import {
     BudgetPeriod, Category, CategoryBudgetProgress, BudgetPeriodSummary 
 } from '../types/database';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import CategoryIcon from '../components/CategoryIcon';
 
 const PERIOD_LABELS: Record<BudgetPeriod, { label: string; periodName: string; cycleName: string }> = {
     WEEKLY: { label: 'Weekly', periodName: 'Week', cycleName: 'This Week' },
@@ -41,6 +43,7 @@ const getStatusColor = (percentage: number, colors: AppColors): { color: string;
 
 export default function ManageBudgetsScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     // Active period tab (default to MONTHLY)
@@ -235,7 +238,7 @@ export default function ManageBudgetsScreen({ navigation }: any) {
             </View>
 
             <ScrollView 
-                contentContainerStyle={styles.scrollContent} 
+                contentContainerStyle={[styles.scrollContent, { paddingBottom: 100 + Math.max(insets.bottom, 16) }]} 
                 showsVerticalScrollIndicator={false}
             >
                 {/* ── TOP SUMMARY CARD ── */}
@@ -356,8 +359,8 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                                     <View style={styles.itemTopRow}>
                                         <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                                             <View style={[styles.categoryIconCircle, { backgroundColor: catColor + '20' }]}>
-                                                <MaterialCommunityIcons 
-                                                    name={(item.category_icon as any) || 'folder'} 
+                                                <CategoryIcon 
+                                                    icon={item.category_icon || 'folder'} 
                                                     size={20} 
                                                     color={catColor} 
                                                 />
@@ -440,12 +443,13 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                                     onPress={() => handleOpenAdd(cat)}
                                     style={[styles.suggestionChip, { backgroundColor: colors.surface, borderColor: colors.border }]}
                                 >
-                                    <MaterialCommunityIcons
-                                        name={(cat.icon as any) || 'folder'}
-                                        size={16}
-                                        color={cat.color || colors.primary}
-                                        style={{ marginRight: 6 }}
-                                    />
+                                    <View style={{ marginRight: 6 }}>
+                                        <CategoryIcon
+                                            icon={cat.icon || 'folder'}
+                                            size={16}
+                                            color={cat.color || colors.primary}
+                                        />
+                                    </View>
                                     <Text style={[styles.suggestionChipText, { color: colors.text }]} numberOfLines={1}>
                                         {cat.name}
                                     </Text>
@@ -461,7 +465,7 @@ export default function ManageBudgetsScreen({ navigation }: any) {
             <FAB
                 icon="plus"
                 label="New Budget"
-                style={[styles.fab, { backgroundColor: colors.primary }]}
+                style={[styles.fab, { backgroundColor: colors.primary, bottom: Math.max(insets.bottom, 16) + 8 }]}
                 color="#ffffff"
                 onPress={() => handleOpenAdd()}
             />
@@ -478,7 +482,7 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                     style={styles.modalAvoidContainer}
                 >
                     <Pressable style={styles.modalBackdrop} onPress={() => setModalVisible(false)} />
-                    <View style={[styles.modalContent, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                    <View style={[styles.modalContent, { backgroundColor: colors.surface, borderColor: colors.border, paddingBottom: Math.max(insets.bottom, 24) }]}>
                         <KeyboardAwareScrollView
                             showsVerticalScrollIndicator={false}
                             keyboardShouldPersistTaps="handled"
@@ -554,8 +558,8 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                                             ]}
                                         >
                                             <View style={[styles.pickerIconCircle, { backgroundColor: catColor + '20' }]}>
-                                                <MaterialCommunityIcons 
-                                                    name={(cat.icon as any) || 'folder'} 
+                                                <CategoryIcon 
+                                                    icon={cat.icon || 'folder'} 
                                                     size={16} 
                                                     color={catColor} 
                                                 />
@@ -865,6 +869,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         backgroundColor: 'rgba(0,0,0,0.5)',
     },
     modalContent: {
+        marginTop: 'auto',
         borderTopLeftRadius: 24,
         borderTopRightRadius: 24,
         borderTopWidth: 1,

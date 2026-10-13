@@ -11,10 +11,13 @@ import { addTransaction, updateTransaction, getAccounts, getCategories, addIouTr
 import { Account, TransactionType, Category } from '../types/database';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import CategoryIcon from '../components/CategoryIcon';
 
 export default function AddTransactionScreen({ route, navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const editingTx = route.params?.transactionToEdit;
@@ -371,6 +374,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     return (
         <KeyboardAwareScrollView 
             style={styles.container} 
+            contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 40 }}
             showsVerticalScrollIndicator={false} 
             keyboardShouldPersistTaps="handled"
             enableOnAndroid={true} 
@@ -637,7 +641,13 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                         onPress={() => { Keyboard.dismiss(); setSelectedCategoryId(isSelected ? null : cat.id); }} 
                                         style={[styles.gridChip, { backgroundColor: colors.chipBg }, isSelected && { backgroundColor: cat.color || colors.primary }]} 
                                         showSelectedOverlay 
-                                        icon={cat.icon || undefined}
+                                        icon={() => (
+                                            <CategoryIcon
+                                                icon={cat.icon || 'folder'}
+                                                size={18}
+                                                color={isSelected ? '#fff' : (cat.color || colors.primary)}
+                                            />
+                                        )}
                                         textStyle={[styles.chipText, { color: isSelected ? '#fff' : colors.chipText }, isSelected && { fontWeight: 'bold' }]}
                                         disabled={isSaving}
                                     >

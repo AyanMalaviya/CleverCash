@@ -16,6 +16,7 @@ export interface UserProfile {
     displayName: string;
     email: string;
     photoURL?: string | null;
+    upiId?: string | null;
 }
 
 const STORAGE_KEYS = {
@@ -23,6 +24,7 @@ const STORAGE_KEYS = {
     NAME: '@google_user_name',
     EMAIL: '@google_user_email',
     PHOTO: '@google_user_photo',
+    UPI_ID: '@user_upi_id',
 };
 
 let inMemoryProfile: UserProfile | null = null;
@@ -37,11 +39,12 @@ export const getCachedUserProfile = (): UserProfile | null => inMemoryProfile;
  */
 export const getSavedUserProfile = async (): Promise<UserProfile | null> => {
     try {
-        const [uid, name, email, photo] = await Promise.all([
+        const [uid, name, email, photo, savedUpi] = await Promise.all([
             AsyncStorage.getItem(STORAGE_KEYS.UID),
             AsyncStorage.getItem(STORAGE_KEYS.NAME),
             AsyncStorage.getItem(STORAGE_KEYS.EMAIL),
             AsyncStorage.getItem(STORAGE_KEYS.PHOTO),
+            AsyncStorage.getItem(STORAGE_KEYS.UPI_ID),
         ]);
 
         if (uid && email) {
@@ -51,6 +54,7 @@ export const getSavedUserProfile = async (): Promise<UserProfile | null> => {
                 displayName: name || normalizedEmail.split('@')[0],
                 email: normalizedEmail,
                 photoURL: photo || null,
+                upiId: savedUpi?.trim() || null,
             };
             inMemoryProfile = profile;
             return profile;
@@ -72,11 +76,68 @@ const saveUserProfile = async (profile: UserProfile) => {
             AsyncStorage.setItem(STORAGE_KEYS.NAME, profile.displayName),
             AsyncStorage.setItem(STORAGE_KEYS.EMAIL, profile.email),
             profile.photoURL ? AsyncStorage.setItem(STORAGE_KEYS.PHOTO, profile.photoURL) : AsyncStorage.removeItem(STORAGE_KEYS.PHOTO),
+            profile.upiId ? AsyncStorage.setItem(STORAGE_KEYS.UPI_ID, profile.upiId.trim()) : AsyncStorage.removeItem(STORAGE_KEYS.UPI_ID),
             // Also link Google Drive storage keys for seamless cross-feature access
             AsyncStorage.setItem('@google_drive_email', profile.email),
         ]);
     } catch (e) {
         console.warn('Failed to cache user profile:', e);
+    }
+};
+
+/**
+ * Saves or updates the user's UPI ID and syncs it to Firestore if online.
+ */
+export const saveUserUpiId = async (upiId: string): Promise<string | null> => {
+    const cleaned = upiId.trim();
+    if (inMemoryProfile) {
+        inMemoryProfile = {
+            ...inMemoryProfile,
+            upiId: cleaned || null,
+        };
+    }
+    try {
+        if (cleaned) {
+            await AsyncStorage.setItem(STORAGE_KEYS.UPI_ID, cleaned);
+        } else {
+            await AsyncStorage.removeItem(STORAGE_KEYS.UPI_ID);
+        }
+
+        const currentUid = inMemoryProfile?.uid || getFirebaseAuth()?.currentUser?.uid;
+        if (currentUid) {
+            try {
+                const { getDb } = require('../config/firebase');
+                const { doc, setDoc, serverTimestamp } = require('@react-native-firebase/firestore');
+                const db = getDb();
+                if (db) {
+                    await setDoc(doc(db, 'users', currentUid), {
+                        upiId: cleaned || '',
+                        displayName: inMemoryProfile?.displayName || '',
+                        email: inMemoryProfile?.email || '',
+                        updatedAt: serverTimestamp(),
+                    }, { merge: true });
+                }
+            } catch (cloudErr) {
+                console.warn('[AuthService] Could not sync UPI ID to cloud:', cloudErr);
+            }
+        }
+        return cleaned || null;
+    } catch (e) {
+        console.warn('Failed to save UPI ID:', e);
+        return null;
+    }
+};
+
+/**
+ * Retrieves the user's saved UPI ID.
+ */
+export const getUserUpiId = async (): Promise<string | null> => {
+    if (inMemoryProfile?.upiId) return inMemoryProfile.upiId;
+    try {
+        const stored = await AsyncStorage.getItem(STORAGE_KEYS.UPI_ID);
+        return stored?.trim() || null;
+    } catch {
+        return null;
     }
 };
 
@@ -91,6 +152,7 @@ const clearUserProfile = async () => {
             AsyncStorage.removeItem(STORAGE_KEYS.NAME),
             AsyncStorage.removeItem(STORAGE_KEYS.EMAIL),
             AsyncStorage.removeItem(STORAGE_KEYS.PHOTO),
+            AsyncStorage.removeItem(STORAGE_KEYS.UPI_ID),
             AsyncStorage.removeItem('@google_drive_token'),
             AsyncStorage.removeItem('@google_drive_email'),
         ]);
@@ -166,11 +228,13 @@ export const signInWithGoogle = async (): Promise<UserProfile | null> => {
             }
         }
 
+        const savedUpi = await AsyncStorage.getItem(STORAGE_KEYS.UPI_ID);
         const profile: UserProfile = {
             uid: userUid,
             displayName,
             email,
             photoURL,
+            upiId: savedUpi?.trim() || null,
         };
 
         await saveUserProfile(profile);
@@ -232,11 +296,13 @@ export const subscribeToAuthState = (callback: (profile: UserProfile | null) => 
                 if (!isSubscribed) return;
                 if (user) {
                     const normalizedEmail = (user.email || '').trim().toLowerCase();
+                    const savedUpi = await AsyncStorage.getItem(STORAGE_KEYS.UPI_ID);
                     const profile: UserProfile = {
                         uid: user.uid,
                         displayName: user.displayName || (normalizedEmail ? normalizedEmail.split('@')[0] : 'User'),
                         email: normalizedEmail,
                         photoURL: user.photoURL || null,
+                        upiId: savedUpi?.trim() || null,
                     };
                     await saveUserProfile(profile);
                     callback(profile);

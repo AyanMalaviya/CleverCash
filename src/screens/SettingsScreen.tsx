@@ -7,10 +7,9 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import * as FileSystem from 'expo-file-system';
-import { documentDirectory, readAsStringAsync, writeAsStringAsync, EncodingType } from 'expo-file-system/legacy';
+import { documentDirectory } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
-import * as SQLite from 'expo-sqlite';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 
 import { encryptBackup, decryptBackup } from '../database/security';
@@ -18,14 +17,16 @@ import {
     factoryResetDatabase, setupDefaultCategories, hasExistingAppData 
 } from '../database/services';
 import { DeleteAccountDataDialog } from '../components/DeleteAccountDataDialog';
-import { initializeDatabase, resetDatabaseConnection } from '../database/db'; 
+import { initializeDatabase } from '../database/db'; 
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { createBackupPayload, restoreBackupPayload } from '../services/BackupPayloadService';
 import { 
     uploadBackupToDriveDetailed, downloadBackupFromDrive, findExistingBackup, 
     deleteBackupFromDrive, listDriveBackups, cleanupOldBackups, DriveBackupFile,
     ensureGoogleConfigured, getValidGoogleAccessToken 
 } from '../services/GoogleDriveService';
 import { 
-    getAutoBackupConfig, saveAutoBackupConfig, performAutoBackup, 
+    getAutoBackupConfig, saveAutoBackupConfig, performAutoBackup, setBackupAfterTransaction,
     AutoBackupConfig, DEFAULT_FREQUENCY_DAYS, DEFAULT_RETENTION_DAYS 
 } from '../services/AutoBackupService';
 
@@ -39,6 +40,8 @@ import {
 } from '../services/QuickActionService';
 import { checkAppUpdate } from '../services/UpdateService';
 import * as Application from 'expo-application';
+import { saveUserUpiId, getUserUpiId, getSavedUserProfile } from '../services/AuthService';
+import { updateUserUpiInAllGroups } from '../services/GroupService';
 
 const ensureAbsoluteUri = (path: string) => {
     if (!path) return '';
@@ -66,6 +69,7 @@ const formatBytes = (bytesStr?: string): string => {
 
 export default function SettingsScreen({ navigation }: any) {
     const isMounted = useRef(true);
+    const insets = useSafeAreaInsets();
     const { themeMode, setThemeMode, colors, isDark } = useAppTheme();
     const styles = useMemo(() => createSettingsStyles(colors, isDark), [colors, isDark]);
 
@@ -80,6 +84,10 @@ export default function SettingsScreen({ navigation }: any) {
     const [appLockEnabled, setAppLockEnabled] = useState(false);
     const [userEmail, setUserEmail] = useState<string | null>(null);
 
+    const [upiId, setUpiId] = useState<string>('');
+    const [tempUpiId, setTempUpiId] = useState<string>('');
+    const [showUpiDialog, setShowUpiDialog] = useState(false);
+
     useEffect(() => {
         const loadSavedCredentials = async () => {
             const savedEmail = await AsyncStorage.getItem('@google_drive_email');
@@ -90,6 +98,12 @@ export default function SettingsScreen({ navigation }: any) {
             }
         };
         loadSavedCredentials();
+        getUserUpiId().then(saved => {
+            if (isMounted.current && saved) {
+                setUpiId(saved);
+                setTempUpiId(saved);
+            }
+        });
     }, []);
 
     const [showThemeDialog, setShowThemeDialog] = useState(false);
@@ -202,6 +216,7 @@ export default function SettingsScreen({ navigation }: any) {
     // --- AUTO-BACKUP & RETENTION STATES ---
     const [autoBackupConfig, setAutoBackupConfig] = useState<AutoBackupConfig>({
         enabled: false,
+        backupAfterTransaction: false,
         frequencyDays: DEFAULT_FREQUENCY_DAYS,
         retentionDays: DEFAULT_RETENTION_DAYS,
         hasPassword: false,
@@ -417,11 +432,8 @@ export default function SettingsScreen({ navigation }: any) {
         setShowManualExportDialog(false); 
         setLoadingMessage("Encrypting & Preparing Local Backup...");
         try {
-            const dbName = 'finance_tracker.db';
-            const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
-            const absoluteDbPath = ensureAbsoluteUri(`${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`);
-            const dbBase64 = await readAsStringAsync(absoluteDbPath, { encoding: EncodingType.Base64 });
-            const encryptedData = await encryptBackup(dbBase64, exportPassword);
+            const payload = await createBackupPayload();
+            const encryptedData = await encryptBackup(payload, exportPassword);
             const backupUri = ensureAbsoluteUri(`${documentDirectory}FinanceBackup_${new Date().getTime()}.enc`);
             await new FileSystem.File(backupUri).write(encryptedData);
             
@@ -487,17 +499,12 @@ export default function SettingsScreen({ navigation }: any) {
         try {
             const backupFile = new FileSystem.File(ensureAbsoluteUri(selectedBackupUri!));
             const encryptedData = await backupFile.text();
-            const decryptedBase64 = await decryptBackup(encryptedData, restorePassword);
-            const dbName = 'finance_tracker.db';
-            const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
-            const absoluteDbPath = ensureAbsoluteUri(`${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`);
-            await resetDatabaseConnection();
-            await writeAsStringAsync(absoluteDbPath, decryptedBase64, { encoding: EncodingType.Base64 });
-            const walFile = new FileSystem.File(`${absoluteDbPath}-wal`); if (walFile.exists) await walFile.delete();
-            const shmFile = new FileSystem.File(`${absoluteDbPath}-shm`); if (shmFile.exists) await shmFile.delete();
-            await initializeDatabase();
-            await setupDefaultCategories();
-            showFeedback("Restore Successful", "Your data has been restored and loaded successfully!", "SUCCESS");
+            const decryptedContent = await decryptBackup(encryptedData, restorePassword);
+            const { settingsCount, assetsCount } = await restoreBackupPayload(decryptedContent);
+            const extra = settingsCount > 0 || assetsCount > 0
+                ? ` (${settingsCount} settings & ${assetsCount} custom icons synced)`
+                : '';
+            showFeedback("Restore Successful", `Your data${extra} has been restored and loaded successfully!`, "SUCCESS");
         } catch (error: any) { 
             showFeedback("Restore Failed", "Incorrect password or corrupted backup file.", "ERROR");
         } finally { 
@@ -522,10 +529,38 @@ export default function SettingsScreen({ navigation }: any) {
         }
         setIsUpdatingAutoBackup(true);
         try {
-            await saveAutoBackupConfig(newVal, autoBackupConfig.frequencyDays, autoBackupConfig.retentionDays);
+            await saveAutoBackupConfig(
+                newVal,
+                autoBackupConfig.frequencyDays,
+                autoBackupConfig.retentionDays,
+                undefined,
+                autoBackupConfig.backupAfterTransaction
+            );
             await reloadAutoBackupSettings();
         } catch (e: any) {
             Alert.alert("Error", e.message || "Failed to update auto-backup status");
+        } finally {
+            if (isMounted.current) setIsUpdatingAutoBackup(false);
+        }
+    };
+
+    const handleToggleBackupAfterTransaction = async (newVal: boolean) => {
+        if (!accessToken) {
+            Alert.alert("Connect Google Drive", "Please connect your Google Drive account first.");
+            return;
+        }
+        if (newVal && !autoBackupConfig.hasPassword) {
+            setAutoBackupPasswordInput('');
+            setAutoBackupConfirmPasswordInput('');
+            setShowAutoBackupPasswordDialog(true);
+            return;
+        }
+        setIsUpdatingAutoBackup(true);
+        try {
+            await setBackupAfterTransaction(newVal);
+            await reloadAutoBackupSettings();
+        } catch (e: any) {
+            Alert.alert("Error", e.message || "Failed to update setting");
         } finally {
             if (isMounted.current) setIsUpdatingAutoBackup(false);
         }
@@ -546,7 +581,8 @@ export default function SettingsScreen({ navigation }: any) {
                 true,
                 autoBackupConfig.frequencyDays,
                 autoBackupConfig.retentionDays,
-                autoBackupPasswordInput
+                autoBackupPasswordInput,
+                autoBackupConfig.backupAfterTransaction
             );
             setShowAutoBackupPasswordDialog(false);
             setAutoBackupPasswordInput('');
@@ -564,7 +600,14 @@ export default function SettingsScreen({ navigation }: any) {
         setShowAutoBackupFreqDialog(false);
         setIsUpdatingAutoBackup(true);
         try {
-            await saveAutoBackupConfig(autoBackupConfig.enabled, days, autoBackupConfig.retentionDays);
+            const shouldEnableTx = days === 0 ? true : autoBackupConfig.backupAfterTransaction;
+            await saveAutoBackupConfig(
+                autoBackupConfig.enabled,
+                days,
+                autoBackupConfig.retentionDays,
+                undefined,
+                shouldEnableTx
+            );
             await reloadAutoBackupSettings();
         } catch (e: any) {
             Alert.alert("Error", e.message || "Failed to update frequency");
@@ -581,7 +624,13 @@ export default function SettingsScreen({ navigation }: any) {
         setShowAutoBackupRetentionDialog(false);
         setIsUpdatingAutoBackup(true);
         try {
-            await saveAutoBackupConfig(autoBackupConfig.enabled, autoBackupConfig.frequencyDays, days);
+            await saveAutoBackupConfig(
+                autoBackupConfig.enabled,
+                autoBackupConfig.frequencyDays,
+                days,
+                undefined,
+                autoBackupConfig.backupAfterTransaction
+            );
             await reloadAutoBackupSettings();
         } catch (e: any) {
             Alert.alert("Error", e.message || "Failed to update retention days");
@@ -657,11 +706,8 @@ export default function SettingsScreen({ navigation }: any) {
         const fileName = `CleverCash_Backup_${dateFormatted}.enc`;
         const tempLocalPath = ensureAbsoluteUri(`${documentDirectory}Temp_Export_${now.getTime()}.enc`);
         try {
-            const dbName = 'finance_tracker.db';
-            const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
-            const absoluteDbPath = ensureAbsoluteUri(`${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`);
-            const dbBase64 = await readAsStringAsync(absoluteDbPath, { encoding: EncodingType.Base64 });
-            const encryptedData = await encryptBackup(dbBase64, exportPassword);
+            const payload = await createBackupPayload();
+            const encryptedData = await encryptBackup(payload, exportPassword);
             await new FileSystem.File(tempLocalPath).write(encryptedData);
             
             const validToken = (await getValidGoogleAccessToken()) || accessToken;
@@ -735,18 +781,12 @@ export default function SettingsScreen({ navigation }: any) {
             const downloadFile = new FileSystem.File(absoluteDownloadUri);
             const encryptedData = await downloadFile.text();
             
-            const decryptedBase64 = await decryptBackup(encryptedData, restorePassword);
-            const dbName = 'finance_tracker.db';
-            const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
-            const absoluteDbPath = ensureAbsoluteUri(`${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`);
-            
-            await resetDatabaseConnection();
-            await writeAsStringAsync(absoluteDbPath, decryptedBase64, { encoding: EncodingType.Base64 });
-            const walFile = new FileSystem.File(`${absoluteDbPath}-wal`); if (walFile.exists) await walFile.delete();
-            const shmFile = new FileSystem.File(`${absoluteDbPath}-shm`); if (shmFile.exists) await shmFile.delete();
-            await initializeDatabase();
-            await setupDefaultCategories();
-            showFeedback("Restore Successful", "Your cloud data has been restored and loaded successfully!", "SUCCESS");
+            const decryptedContent = await decryptBackup(encryptedData, restorePassword);
+            const { settingsCount, assetsCount } = await restoreBackupPayload(decryptedContent);
+            const extra = settingsCount > 0 || assetsCount > 0
+                ? ` (${settingsCount} settings & ${assetsCount} custom icons synced)`
+                : '';
+            showFeedback("Restore Successful", `Your cloud data${extra} has been restored and loaded successfully!`, "SUCCESS");
         } catch (error) { 
             showFeedback("Restore Failed", "Incorrect password or corrupted backup file.", "ERROR");
         } finally { 
@@ -920,7 +960,12 @@ export default function SettingsScreen({ navigation }: any) {
 
 
     return (
-        <ScrollView style={styles.container} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <ScrollView 
+            style={styles.container} 
+            contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 40 }}
+            keyboardShouldPersistTaps="handled" 
+            showsVerticalScrollIndicator={false}
+        >
             
             <View style={styles.subHeaderArea}>
                 <Text style={styles.subHeaderText}>App Preferences</Text>
@@ -1110,6 +1155,27 @@ export default function SettingsScreen({ navigation }: any) {
                 
                 <Divider style={{ height: 4, backgroundColor: isDark ? colors.surfaceVariant : '#f8f9fa' }} />
                 
+                <List.Item
+                    title="UPI ID (Split Settlements)"
+                    description={upiId ? `Active: ${upiId}` : "Set UPI ID so group members can pay you directly"}
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: upiId ? (isDark ? colors.primaryLight : '#f0e6ff') : colors.surfaceVariant }]}>
+                                <MaterialCommunityIcons name="qrcode-scan" size={24} color={upiId ? colors.primary : colors.textSecondary} />
+                            </View>
+                        </View>
+                    )}
+                    right={() => (
+                        <Button mode="text" compact onPress={() => { setTempUpiId(upiId); setShowUpiDialog(true); }} textColor={colors.primary}>
+                            {upiId ? 'Edit' : 'Set UPI'}
+                        </Button>
+                    )}
+                    onPress={() => { setTempUpiId(upiId); setShowUpiDialog(true); }}
+                />
+
+                <Divider style={{ height: 4, backgroundColor: isDark ? colors.surfaceVariant : '#f8f9fa' }} />
+                
                 <View style={styles.authRow}>
                     <View style={styles.authLeftPropsStyle}>
                         <View style={[styles.iconBox, { backgroundColor: accessToken ? (isDark ? colors.successLight : '#e8f5e9') : colors.surfaceVariant }]}>
@@ -1137,7 +1203,7 @@ export default function SettingsScreen({ navigation }: any) {
                             title="Automatic Cloud Backup"
                             description={
                                 autoBackupConfig.enabled 
-                                    ? `Every ${autoBackupConfig.frequencyDays}d • Retain ${autoBackupConfig.retentionDays}d`
+                                    ? `${autoBackupConfig.backupAfterTransaction ? 'After every tx • ' : ''}${autoBackupConfig.frequencyDays > 0 ? `Every ${autoBackupConfig.frequencyDays}d` : 'No periodic schedule'} • Retain ${autoBackupConfig.retentionDays}d`
                                     : 'Automate encrypted backups to Drive'
                             }
                             titleStyle={styles.listTitle}
@@ -1165,19 +1231,43 @@ export default function SettingsScreen({ navigation }: any) {
 
                         {autoBackupConfig.enabled && (
                             <View style={styles.autoBackupSubContainer}>
+                                <View style={styles.autoBackupSubRow}>
+                                    <View style={{ flex: 1, paddingRight: 8 }}>
+                                        <Text style={styles.subRowTitle}>Backup After Every Transaction</Text>
+                                        <Text style={styles.subRowSubtitle}>
+                                            Automatically upload an encrypted backup to Google Drive whenever you add, edit, or delete a transaction
+                                        </Text>
+                                    </View>
+                                    <Switch
+                                        value={autoBackupConfig.backupAfterTransaction}
+                                        onValueChange={handleToggleBackupAfterTransaction}
+                                        color={colors.success}
+                                        disabled={isUpdatingAutoBackup}
+                                        style={{ alignSelf: 'center' }}
+                                    />
+                                </View>
+
+                                <Divider style={{ marginVertical: 6, backgroundColor: colors.divider }} />
+
                                 <TouchableOpacity 
                                     style={styles.autoBackupSubRow} 
                                     onPress={() => setShowAutoBackupFreqDialog(true)}
                                     activeOpacity={0.7}
                                 >
                                     <View style={{ flex: 1 }}>
-                                        <Text style={styles.subRowTitle}>Backup Frequency</Text>
+                                        <Text style={styles.subRowTitle}>Periodic Backup Frequency</Text>
                                         <Text style={styles.subRowSubtitle}>
-                                            {autoBackupConfig.frequencyDays === 1 ? 'Every day (Daily)' : `Every ${autoBackupConfig.frequencyDays} days`}
+                                            {autoBackupConfig.frequencyDays === 0
+                                                ? 'Disabled (Transaction-based only)'
+                                                : autoBackupConfig.frequencyDays === 1 
+                                                    ? 'Every day (Daily)' 
+                                                    : `Every ${autoBackupConfig.frequencyDays} days`}
                                         </Text>
                                     </View>
                                     <View style={styles.badgePill}>
-                                        <Text style={styles.badgePillText}>{autoBackupConfig.frequencyDays}d</Text>
+                                        <Text style={styles.badgePillText}>
+                                            {autoBackupConfig.frequencyDays === 0 ? 'Off' : `${autoBackupConfig.frequencyDays}d`}
+                                        </Text>
                                         <MaterialCommunityIcons name="chevron-right" size={18} color={colors.textMuted} />
                                     </View>
                                 </TouchableOpacity>
@@ -1577,6 +1667,60 @@ export default function SettingsScreen({ navigation }: any) {
                     </Dialog.Actions>
                 </Dialog>
 
+                {/* UPI ID DIALOG */}
+                <Dialog visible={showUpiDialog} onDismiss={() => setShowUpiDialog(false)} style={{ backgroundColor: colors.surface, borderRadius: 16 }}>
+                    <Dialog.Title style={{ color: colors.text, fontWeight: 'bold' }}>Split Settlements UPI ID</Dialog.Title>
+                    <Dialog.Content>
+                        <Text variant="bodyMedium" style={{ marginBottom: 12, color: colors.textSecondary }}>
+                            Enter your UPI ID (VPA) such as yourname@okhdfcbank or 9876543210@paytm. When group members tap &quot;Pay via UPI&quot;, their UPI payment app will open with your details filled in.
+                        </Text>
+                        <PaperInput
+                            mode="outlined"
+                            label="UPI ID"
+                            placeholder="e.g. name@okhdfcbank"
+                            value={tempUpiId}
+                            onChangeText={setTempUpiId}
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            outlineColor={colors.border}
+                            activeOutlineColor={colors.primary}
+                            textColor={colors.text}
+                        />
+                    </Dialog.Content>
+                    <Dialog.Actions>
+                        {upiId ? (
+                            <Button
+                                textColor={colors.error}
+                                onPress={async () => {
+                                    await saveUserUpiId('');
+                                    const currentUid = (await getSavedUserProfile())?.uid;
+                                    if (currentUid) await updateUserUpiInAllGroups(currentUid, '');
+                                    setUpiId('');
+                                    setTempUpiId('');
+                                    setShowUpiDialog(false);
+                                }}
+                            >
+                                Remove
+                            </Button>
+                        ) : null}
+                        <Button onPress={() => setShowUpiDialog(false)} textColor={colors.textSecondary}>Cancel</Button>
+                        <Button
+                            mode="contained"
+                            buttonColor={colors.primary}
+                            onPress={async () => {
+                                const cleaned = tempUpiId.trim();
+                                await saveUserUpiId(cleaned);
+                                const currentUid = (await getSavedUserProfile())?.uid;
+                                if (currentUid) await updateUserUpiInAllGroups(currentUid, cleaned);
+                                setUpiId(cleaned);
+                                setShowUpiDialog(false);
+                            }}
+                        >
+                            Save
+                        </Button>
+                    </Dialog.Actions>
+                </Dialog>
+
                 {/* DELETE ACCOUNT DATA DIALOG */}
                 <DeleteAccountDataDialog
                     visible={showDeleteAccountDataDialog}
@@ -1752,18 +1896,19 @@ export default function SettingsScreen({ navigation }: any) {
                         <Button onPress={() => setShowTimezoneDialog(false)} textColor={colors.textSecondary}>Cancel</Button>
                     </Dialog.Actions>
                 </Dialog>
-                {/* AUTO-BACKUP FREQUENCY DIALOG (1 - 7 Days) */}
+                {/* AUTO-BACKUP FREQUENCY DIALOG (0 - 7 Days) */}
                 <Dialog visible={showAutoBackupFreqDialog} onDismiss={() => setShowAutoBackupFreqDialog(false)} style={styles.inputDialog}>
-                    <Dialog.Title style={styles.dialogTitleText}>Auto-Backup Frequency</Dialog.Title>
+                    <Dialog.Title style={styles.dialogTitleText}>Periodic Backup Frequency</Dialog.Title>
                     <Dialog.Content>
                         <Text variant="bodyMedium" style={{ marginBottom: 12, color: colors.textSecondary }}>
-                            Choose how often CleverCash should automatically back up your data to Google Drive (1 to 7 days):
+                            Choose how often CleverCash should periodically back up your data to Google Drive in the background:
                         </Text>
                         <RadioButton.Group
                             onValueChange={(val) => handleSaveFrequency(parseInt(val, 10))}
                             value={String(autoBackupConfig.frequencyDays)}
                         >
                             {[
+                                { days: 0, label: 'After Every Transaction Only (No periodic schedule)' },
                                 { days: 1, label: 'Every 1 Day (Daily - Recommended)' },
                                 { days: 2, label: 'Every 2 Days' },
                                 { days: 3, label: 'Every 3 Days' },

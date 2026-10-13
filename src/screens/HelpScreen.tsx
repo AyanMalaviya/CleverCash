@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { Text, Divider } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { HELP_FAQ_SECTIONS, FaqSection, FaqQuestion, DetailedStep } from '../data/helpFaqData';
 
@@ -222,6 +223,7 @@ const QuestionItem = React.memo(function QuestionItem({
 // ─── Main HelpScreen Component ─────────────────────────────────────
 export default function HelpScreen() {
     const { colors, isDark } = useAppTheme();
+    const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     // Search and filter states
@@ -341,7 +343,7 @@ export default function HelpScreen() {
             <ScrollView 
                 showsVerticalScrollIndicator={false} 
                 keyboardShouldPersistTaps="handled"
-                contentContainerStyle={styles.scrollContent}
+                contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 24) + 40 }]}
             >
                 {/* ── Search Bar ── */}
                 <View style={styles.searchSection}>

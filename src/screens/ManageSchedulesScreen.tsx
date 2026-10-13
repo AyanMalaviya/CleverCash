@@ -5,10 +5,12 @@ import { List, Card, Text, FAB, IconButton, Divider, ActivityIndicator } from 'r
 import { useFocusEffect } from '@react-navigation/native';
 import { getScheduledPayments, deleteScheduledPayment } from '../database/services';
 import { ScheduledPayment } from '../types/database';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 
 export default function ManageSchedulesScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const [scheduledItems, setScheduledItems] = useState<ScheduledPayment[]>([]);
@@ -71,7 +73,10 @@ export default function ManageSchedulesScreen({ navigation }: any) {
 
     return (
         <View style={styles.container}>
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView 
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 80 }}
+            >
                 <Card style={styles.card}>
                     {scheduledItems.length === 0 ? (
                         <Card.Content>
@@ -130,7 +135,7 @@ export default function ManageSchedulesScreen({ navigation }: any) {
             <FAB
                 icon="plus"
                 color={colors.onPrimary}
-                style={styles.fab}
+                style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]}
                 onPress={() => navigation.navigate('AddSchedule')}
                 label="Add New"
             />

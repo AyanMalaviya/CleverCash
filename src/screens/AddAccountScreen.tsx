@@ -5,10 +5,12 @@ import { TextInput, Button, SegmentedButtons } from 'react-native-paper';
 import { addAccount } from '../database/services';
 import { AccountType } from '../types/database';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 
 export default function AddAccountScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const [name, setName] = useState('');
@@ -74,6 +76,7 @@ export default function AddAccountScreen({ navigation }: any) {
     return (
         <KeyboardAwareScrollView 
             style={styles.container}
+            contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 40 }}
             keyboardShouldPersistTaps="handled"
             enableOnAndroid={true}
             extraScrollHeight={20}

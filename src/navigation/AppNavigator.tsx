@@ -128,6 +128,7 @@ const DrawerItemRow = React.memo(function DrawerItemRow({
 function CustomDrawerContent(props: any) {
     const { navigation } = props;
     const { colors, isDark } = useAppTheme();
+    const insets = useSafeAreaInsets();
     const { user, signIn, signOut, switchAccount, isSigningIn } = useAuth();
     const [profileModalVisible, setProfileModalVisible] = useState(false);
     const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
@@ -172,7 +173,7 @@ function CustomDrawerContent(props: any) {
     return (
         <DrawerContentScrollView 
             {...props} 
-            contentContainerStyle={[styles.drawerScrollContainer, { backgroundColor: colors.drawerBg }]}
+            contentContainerStyle={[styles.drawerScrollContainer, { backgroundColor: colors.drawerBg, paddingBottom: Math.max(insets.bottom, 16) + 20 }]}
             showsVerticalScrollIndicator={false}
         >
             {/* ── Top Header / Profile Card ── */}

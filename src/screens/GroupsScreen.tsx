@@ -3,23 +3,38 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
     View, StyleSheet, ScrollView, TouchableOpacity, Alert, RefreshControl,
     Modal, Pressable, TextInput, Share, ToastAndroid, Platform, Image,
-    KeyboardAvoidingView, StatusBar,
+    KeyboardAvoidingView, StatusBar, Linking,
 } from 'react-native';
 import { Text, Card, FAB, Button, Divider, ActivityIndicator, IconButton, ProgressBar } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useRoute, useNavigation } from '@react-navigation/native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { collection, getDocs } from '@react-native-firebase/firestore';
+import { getDb } from '../config/firebase';
+import CategoryIcon from '../components/CategoryIcon';
 
 import {
     Group, GroupExpense,
     subscribeToMyGroups, subscribeToGroupExpenses,
     createGroup, joinGroupByCode, deleteGroup, leaveGroup,
-    addGroupExpense, deleteGroupExpense, settleExpenseSplit,
-    calculateGroupBalances, getMyNetBalance,
+    restoreGroup, permanentlyDeleteGroup, getRecycleBinGroupsOnce,
+    updateUserUpiInAllGroups, getUpiPaymentUrl,
+    addGroupExpense, deleteGroupExpense,
+    setExpenseSplitSettled, recordGroupSettlement,
+    confirmGroupSettlement, declineGroupSettlement,
+    calculateGroupBalances, MemberBalance,
     calculateMemberSpendingSummary, MemberSpendingSummary,
     getCurrentUserId, getMyGroupsOnce,
+    sendGroupNotification,
+    isFirestorePermissionDeniedError,
+    onFirestorePermissionDenied,
 } from '../services/GroupService';
+import { saveUserUpiId, getUserUpiId } from '../services/AuthService';
+import {
+    getAccounts, getCategories, addTransaction,
+} from '../database/services';
+import { Account, Category } from '../types/database';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { formatTxDateTime } from '../utils/dateUtils';
@@ -45,6 +60,7 @@ export const GROUP_CATEGORIES: GroupCategoryDef[] = [
     { name: 'Education', icon: 'school', color: '#0284c7' },
     { name: 'Fitness & Wellness', icon: 'dumbbell', color: '#059669' },
     { name: 'Investments', icon: 'trending-up', color: '#037507' },
+    { name: 'Settlement', icon: 'handshake-outline', color: '#10b981' },
     { name: 'Miscellaneous', icon: 'dots-horizontal-circle-outline', color: '#9e9e9e' },
 ];
 
@@ -272,9 +288,14 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
 
     // Modals
     modalAvoidContainer: { flex: 1, justifyContent: 'flex-end' },
+    centerModalAvoidContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
+    centerJoinCard: { width: '100%', maxWidth: 380, backgroundColor: colors.surface, borderRadius: 20, padding: 24, elevation: 8, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
+    recycleBinHeaderBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceVariant, alignItems: 'center', justifyContent: 'center', marginRight: 8 },
+    upiButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#7c3aed', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10, elevation: 1 },
+    upiButtonText: { color: '#ffffff', fontWeight: '800', fontSize: 13 },
     modalBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' },
-    bottomSheet: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, elevation: 5, borderTopWidth: isDark ? 1 : 0, borderColor: colors.border },
-    bottomSheetTall: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, elevation: 5, maxHeight: '85%', borderTopWidth: isDark ? 1 : 0, borderColor: colors.border },
+    bottomSheet: { marginTop: 'auto', backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, elevation: 5, borderTopWidth: isDark ? 1 : 0, borderColor: colors.border },
+    bottomSheetTall: { marginTop: 'auto', backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, elevation: 5, maxHeight: '88%', borderTopWidth: isDark ? 1 : 0, borderColor: colors.border },
     centerModal: { margin: 24, padding: 24, backgroundColor: colors.surface, borderRadius: 20, elevation: 5, marginTop: 'auto', marginBottom: 'auto', maxHeight: '80%', borderWidth: isDark ? 1 : 0, borderColor: colors.border },
     handleBar: { width: 40, height: 4, backgroundColor: colors.border, borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
     modalTitle: { fontWeight: '900', color: colors.text, marginBottom: 16 },
@@ -752,6 +773,279 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
         color: colors.primary,
     },
     ownerBadge: { backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+
+    // Settle balance styles
+    settleBalanceBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        backgroundColor: colors.primary,
+        paddingVertical: 10,
+        borderRadius: 12,
+        marginTop: 12,
+    },
+    settleBalanceBtnText: {
+        color: '#ffffff',
+        fontSize: 13,
+        fontWeight: '800',
+    },
+    settleHeroBox: {
+        backgroundColor: colors.surfaceVariant,
+        borderRadius: 16,
+        padding: 16,
+        marginBottom: 16,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+
+    // Personal expenses banner & modal styles
+    personalBannerCard: {
+        backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff',
+        borderRadius: 16,
+        padding: 16,
+        marginBottom: 16,
+        borderWidth: 1,
+        borderColor: colors.primary + '40',
+    },
+    personalBannerTitle: {
+        fontSize: 12,
+        fontWeight: '800',
+        color: colors.primary,
+        textTransform: 'uppercase',
+        letterSpacing: 0.5,
+    },
+    personalBannerAmount: {
+        fontSize: 24,
+        fontWeight: '900',
+        color: colors.text,
+        marginVertical: 4,
+    },
+    personalBannerSub: {
+        fontSize: 12,
+        color: colors.textSecondary,
+    },
+    personalBannerBtn: {
+        borderRadius: 10,
+        backgroundColor: colors.primary,
+        marginTop: 10,
+    },
+    choiceChip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        backgroundColor: colors.surfaceVariant,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    choiceChipActive: {
+        backgroundColor: colors.primary,
+        borderColor: colors.primary,
+    },
+    choiceChipText: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: colors.textSecondary,
+    },
+    choiceChipTextActive: {
+        color: '#ffffff',
+    },
+    settlementBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: isDark ? '#052e16' : '#ecfdf5',
+        paddingHorizontal: 7,
+        paddingVertical: 2,
+        borderRadius: 6,
+        alignSelf: 'flex-start',
+        marginTop: 2,
+    },
+    settlementBadgePending: {
+        backgroundColor: isDark ? '#451a03' : '#fffbeb',
+        borderColor: isDark ? '#78350f' : '#fde68a',
+        borderWidth: 1,
+    },
+    settlementBadgeDeclined: {
+        backgroundColor: isDark ? '#450a0a' : '#fef2f2',
+        borderColor: isDark ? '#991b1b' : '#fecaca',
+        borderWidth: 1,
+    },
+    settlementBadgeText: {
+        fontSize: 10,
+        fontWeight: '800',
+        color: isDark ? '#34d399' : '#059669',
+    },
+    settleHeroRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-around',
+        paddingVertical: 8,
+    },
+    settlePersonBox: {
+        alignItems: 'center',
+        maxWidth: 110,
+    },
+
+    // IOU & Notification action styles
+    debtActionRow: {
+        flexDirection: 'row',
+        gap: 8,
+        marginTop: 10,
+    },
+    debtSecondaryBtn: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        paddingVertical: 9,
+        paddingHorizontal: 8,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceVariant,
+    },
+    debtSecondaryBtnText: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: colors.text,
+    },
+    iouQuickSyncBar: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        backgroundColor: colors.surfaceVariant,
+        borderRadius: 14,
+        marginBottom: 12,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    iouQuickSyncBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 8,
+    },
+    iouQuickSyncBtnText: {
+        fontSize: 11,
+        fontWeight: '800',
+    },
+
+    // Settlement Handshake Approval Banner styles
+    pendingSettlementCard: {
+        backgroundColor: isDark ? '#261b0c' : '#fffbeb',
+        borderRadius: 16,
+        padding: 14,
+        marginBottom: 12,
+        borderWidth: 1.5,
+        borderColor: '#f59e0b',
+    },
+    pendingSettlementHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        marginBottom: 6,
+    },
+    pendingSettlementTitle: {
+        fontSize: 13,
+        fontWeight: '900',
+        color: '#b45309',
+        flex: 1,
+    },
+    pendingSettlementDesc: {
+        fontSize: 12,
+        color: colors.text,
+        lineHeight: 18,
+        marginBottom: 10,
+    },
+    pendingSettlementActions: {
+        flexDirection: 'row',
+        gap: 8,
+    },
+    pendingConfirmBtn: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        backgroundColor: '#10b981',
+        paddingVertical: 9,
+        paddingHorizontal: 12,
+        borderRadius: 10,
+    },
+    pendingConfirmBtnText: {
+        fontSize: 12,
+        fontWeight: '900',
+        color: '#ffffff',
+    },
+    pendingDeclineBtn: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        backgroundColor: isDark ? '#450a0a' : '#fee2e2',
+        borderWidth: 1,
+        borderColor: colors.error,
+        paddingVertical: 9,
+        paddingHorizontal: 12,
+        borderRadius: 10,
+    },
+    pendingDeclineBtnText: {
+        fontSize: 12,
+        fontWeight: '900',
+        color: colors.error,
+    },
+    outgoingPendingCard: {
+        backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc',
+        borderRadius: 14,
+        padding: 12,
+        marginBottom: 12,
+        borderWidth: 1,
+        borderColor: colors.border,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+    },
+
+    // Admin Delete Modal styles
+    adminDangerBanner: {
+        backgroundColor: isDark ? '#450a0a' : '#ffebee',
+        borderRadius: 16,
+        padding: 16,
+        marginBottom: 16,
+        borderWidth: 1,
+        borderColor: isDark ? '#7f1d1d' : '#ffcdd2',
+    },
+    adminDangerTitle: {
+        fontSize: 15,
+        fontWeight: '900',
+        color: colors.error,
+        marginBottom: 4,
+    },
+    adminDangerDesc: {
+        fontSize: 12,
+        color: isDark ? '#fca5a5' : '#b71c1c',
+        lineHeight: 18,
+    },
+    adminIouSyncToggle: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        padding: 14,
+        borderRadius: 14,
+        backgroundColor: colors.surfaceVariant,
+        marginBottom: 16,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
 });
 
 interface GroupCardItemProps {
@@ -789,7 +1083,6 @@ interface GroupExpenseItemProps {
   isLast: boolean;
   onPress: (expense: GroupExpense) => void;
   onLongPress: (expense: GroupExpense) => void;
-  onSettleSplit: (expense: GroupExpense, memberUid: string) => void;
   formatDate: (timestamp: number) => string;
 }
 
@@ -799,7 +1092,6 @@ const GroupExpenseItem = React.memo(function GroupExpenseItem({
   isLast,
   onPress,
   onLongPress,
-  onSettleSplit,
   formatDate,
 }: GroupExpenseItemProps) {
   const { colors, isDark } = useAppTheme();
@@ -824,11 +1116,58 @@ const GroupExpenseItem = React.memo(function GroupExpenseItem({
             { backgroundColor: catMeta.color + (isDark ? '30' : '18') },
           ]}
         >
-          <MaterialCommunityIcons name={catMeta.icon} size={20} color={catMeta.color} />
+          {expense.isSettlement ? (
+            <MaterialCommunityIcons name="handshake-outline" size={20} color="#10b981" />
+          ) : (
+            <CategoryIcon icon={catMeta.icon} size={20} color={catMeta.color} />
+          )}
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.expenseTitle}>{expense.title}</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <Text style={styles.expenseTitle}>{expense.title}</Text>
+            {expense.isSettlement && (
+              <View
+                style={[
+                  styles.settlementBadge,
+                  expense.settlementStatus === 'PENDING' && styles.settlementBadgePending,
+                  expense.settlementStatus === 'DECLINED' && styles.settlementBadgeDeclined,
+                ]}
+              >
+                <MaterialCommunityIcons
+                  name={
+                    expense.settlementStatus === 'PENDING'
+                      ? 'clock-outline'
+                      : expense.settlementStatus === 'DECLINED'
+                      ? 'close-circle-outline'
+                      : 'check-circle-outline'
+                  }
+                  size={11}
+                  color={
+                    expense.settlementStatus === 'PENDING'
+                      ? '#d97706'
+                      : expense.settlementStatus === 'DECLINED'
+                      ? colors.error
+                      : (isDark ? '#34d399' : '#059669')
+                  }
+                  style={{ marginRight: 3 }}
+                />
+                <Text
+                  style={[
+                    styles.settlementBadgeText,
+                    expense.settlementStatus === 'PENDING' && { color: '#d97706' },
+                    expense.settlementStatus === 'DECLINED' && { color: colors.error },
+                  ]}
+                >
+                  {expense.settlementStatus === 'PENDING'
+                    ? 'AWAITING RECEIPT ⏳'
+                    : expense.settlementStatus === 'DECLINED'
+                    ? 'DECLINED ❌'
+                    : 'VERIFIED ✓'}
+                </Text>
+              </View>
+            )}
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 }}>
             <Text style={styles.expenseDesc}>
               {isMyExpense ? 'You paid' : `${expense.paidByName} paid`} • {formatDate(expense.createdAt)}
             </Text>
@@ -836,38 +1175,29 @@ const GroupExpenseItem = React.memo(function GroupExpenseItem({
               <MaterialCommunityIcons name="note-text-outline" size={12} color={colors.textSecondary} />
             )}
           </View>
-          {/* Show splits inline */}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 4, gap: 4 }}>
+          {/* Show splits inline as clean tags without accidental touch triggers */}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 5, gap: 4 }}>
             {expense.splits.map((split) => (
-              <TouchableOpacity
+              <View
                 key={split.uid}
-                activeOpacity={isMyExpense ? 0.6 : 1}
-                onPress={() =>
-                  isMyExpense && !split.isPaid && split.uid !== currentUserId
-                    ? onSettleSplit(expense, split.uid)
-                    : undefined
-                }
+                style={[
+                  styles.splitChip,
+                  split.isPaid && styles.splitChipSettled,
+                ]}
               >
-                <View
+                <Text
                   style={[
-                    styles.splitChip,
-                    split.isPaid && styles.splitChipSettled,
+                    styles.splitChipText,
+                    split.isPaid && { color: colors.success },
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.splitChipText,
-                      split.isPaid && { color: colors.success },
-                    ]}
-                  >
-                    {split.uid === currentUserId
-                      ? 'You'
-                      : split.displayName.split(' ')[0]}{' '}
-                    ₹{split.amount.toFixed(0)}
-                    {split.isPaid ? ' ✓' : ''}
-                  </Text>
-                </View>
-              </TouchableOpacity>
+                  {split.uid === currentUserId
+                    ? 'You'
+                    : split.displayName.split(' ')[0]}{' '}
+                  ₹{split.amount.toFixed(0)}
+                  {split.isPaid ? ' ✓' : ''}
+                </Text>
+              </View>
             ))}
           </View>
         </View>
@@ -899,6 +1229,8 @@ export default function GroupsScreen() {
     const insets = useSafeAreaInsets();
     const { user, isSigningIn, signIn } = useAuth();
     const styles = useMemo(() => createGroupsStyles(colors, isDark), [colors, isDark]);
+    const route = useRoute<any>();
+    const navigation = useNavigation<any>();
 
     // ─── State ───────────────────────────────────────────────────
     const [groups, setGroups] = useState<Group[]>([]);
@@ -921,9 +1253,66 @@ export default function GroupsScreen() {
     const [showGroupInfo, setShowGroupInfo] = useState(false);
     const [detailTab, setDetailTab] = useState<'expenses' | 'balances' | 'spending'>('expenses');
 
+    // Admin Delete modal state
+    const [showAdminDeleteModal, setShowAdminDeleteModal] = useState(false);
+    const [deleteConfirmText, setDeleteConfirmText] = useState('');
+    const [isDeletingGroup, setIsDeletingGroup] = useState(false);
+
+    // Notification & sync state
+    const [sendingReminderForUid, setSendingReminderForUid] = useState<string | null>(null);
+    const [firestorePermDenied, setFirestorePermDenied] = useState(false);
+
     // Expense detail modal
     const [selectedExpenseForDetail, setSelectedExpenseForDetail] = useState<GroupExpense | null>(null);
     const [showExpenseDetailModal, setShowExpenseDetailModal] = useState(false);
+
+    // Settlement modal
+    const [showSettleModal, setShowSettleModal] = useState(false);
+    const [settlingBalance, setSettlingBalance] = useState<MemberBalance | null>(null);
+    const [settleAmount, setSettleAmount] = useState('');
+    const [settleNote, setSettleNote] = useState('');
+    const [isSubmittingSettlement, setIsSubmittingSettlement] = useState(false);
+
+    // Personal expenses sync modal
+    const [showAddToPersonalModal, setShowAddToPersonalModal] = useState(false);
+    const [personalAccounts, setPersonalAccounts] = useState<Account[]>([]);
+    const [personalCategories, setPersonalCategories] = useState<Category[]>([]);
+    const [personalExpenseTitle, setPersonalExpenseTitle] = useState('');
+    const [personalExpenseAmount, setPersonalExpenseAmount] = useState('');
+    const [selectedPersonalAccountId, setSelectedPersonalAccountId] = useState<number | null>(null);
+    const [selectedPersonalCategoryId, setSelectedPersonalCategoryId] = useState<number | null>(null);
+    const [personalExpenseNote, setPersonalExpenseNote] = useState('');
+    const [isSavingPersonalExpense, setIsSavingPersonalExpense] = useState(false);
+
+    // Multi-group debt aggregation & Clickable breakdown
+    interface AggregatedDebtItem {
+        groupId: string;
+        groupName: string;
+        groupEmoji: string;
+        otherUid: string;
+        otherName: string;
+        otherUpiId: string | null;
+        amount: number;
+        direction: 'YOU_OWE' | 'OWED_TO_YOU';
+        memberBalance: MemberBalance;
+        groupObj: Group;
+    }
+    const [allAggregatedDebts, setAllAggregatedDebts] = useState<AggregatedDebtItem[]>([]);
+    const [showDebtBreakdownModal, setShowDebtBreakdownModal] = useState(false);
+    const [debtBreakdownType, setDebtBreakdownType] = useState<'owe' | 'owed'>('owe');
+
+    // Recycle Bin modal state
+    const [showRecycleBinModal, setShowRecycleBinModal] = useState(false);
+    const [recycleBinGroups, setRecycleBinGroups] = useState<Group[]>([]);
+    const [recycleBinTimestamp, setRecycleBinTimestamp] = useState(0);
+    const [isLoadingRecycleBin, setIsLoadingRecycleBin] = useState(false);
+    const [restoringGroupId, setRestoringGroupId] = useState<string | null>(null);
+
+    // Profile & UPI ID state
+    const [showProfileUpiModal, setShowProfileUpiModal] = useState(false);
+    const [myUpiId, setMyUpiId] = useState<string>('');
+    const [tempMyUpiId, setTempMyUpiId] = useState<string>('');
+    const [isSavingMyUpi, setIsSavingMyUpi] = useState(false);
 
     // Add expense form
     const [expenseTitle, setExpenseTitle] = useState('');
@@ -937,6 +1326,12 @@ export default function GroupsScreen() {
 
     useEffect(() => {
         isMounted.current = true;
+        getUserUpiId().then(saved => {
+            if (isMounted.current && saved) {
+                setMyUpiId(saved);
+                setTempMyUpiId(saved);
+            }
+        });
         return () => { isMounted.current = false; };
     }, []);
 
@@ -962,6 +1357,15 @@ export default function GroupsScreen() {
             }
         }
     }, [user]);
+
+    useEffect(() => {
+        const unsub = onFirestorePermissionDenied(() => {
+            if (isMounted.current) {
+                setFirestorePermDenied(true);
+            }
+        });
+        return unsub;
+    }, []);
 
     useFocusEffect(
         useCallback(() => {
@@ -1017,9 +1421,244 @@ export default function GroupsScreen() {
     // ─── Computed balances ───────────────────────────────────────
     const currentUserId = user?.uid || getCurrentUserId();
 
-    const globalNetBalance = useMemo(() => {
-        return getMyNetBalance(groupExpenses, user?.uid);
-    }, [groupExpenses, user?.uid]);
+    useEffect(() => {
+        let isCurrent = true;
+        const loadAllDebts = async () => {
+            await Promise.resolve();
+            if (!isCurrent) return;
+
+            if (!user || groups.length === 0) {
+                setAllAggregatedDebts([]);
+                return;
+            }
+            try {
+                const db = getDb();
+                if (!db) return;
+                const items: AggregatedDebtItem[] = [];
+
+                await Promise.all(
+                    groups.map(async (grp) => {
+                        try {
+                            const expSnap = await getDocs(collection(db, 'groups', grp.id, 'expenses'));
+                            const exps: GroupExpense[] = expSnap.docs.map(d => {
+                                const data = d.data() as any;
+                                return {
+                                    id: d.id,
+                                    ...data,
+                                    createdAt: data.createdAt?.toMillis?.() ?? (typeof data.createdAt === 'number' ? data.createdAt : Date.now()),
+                                };
+                            });
+                            const bals = calculateGroupBalances(exps);
+
+                            for (const b of bals) {
+                                if (b.from === user.uid) {
+                                    const toMember = grp.members.find(m => m.uid === b.to);
+                                    items.push({
+                                        groupId: grp.id,
+                                        groupName: grp.name,
+                                        groupEmoji: grp.emoji,
+                                        otherUid: b.to,
+                                        otherName: b.toName,
+                                        otherUpiId: toMember?.upiId || null,
+                                        amount: b.amount,
+                                        direction: 'YOU_OWE',
+                                        memberBalance: b,
+                                        groupObj: grp,
+                                    });
+                                } else if (b.to === user.uid) {
+                                    const fromMember = grp.members.find(m => m.uid === b.from);
+                                    items.push({
+                                        groupId: grp.id,
+                                        groupName: grp.name,
+                                        groupEmoji: grp.emoji,
+                                        otherUid: b.from,
+                                        otherName: b.fromName,
+                                        otherUpiId: fromMember?.upiId || null,
+                                        amount: b.amount,
+                                        direction: 'OWED_TO_YOU',
+                                        memberBalance: b,
+                                        groupObj: grp,
+                                    });
+                                }
+                            }
+                        } catch (e: any) {
+                            if (isFirestorePermissionDeniedError(e)) {
+                                setFirestorePermDenied(true);
+                            } else {
+                                console.warn(`Error calculating debts for group ${grp.id}:`, e);
+                            }
+                        }
+                    })
+                );
+
+                if (isCurrent) {
+                    setAllAggregatedDebts(items);
+                }
+            } catch (err: any) {
+                if (isFirestorePermissionDeniedError(err)) {
+                    setFirestorePermDenied(true);
+                } else {
+                    console.warn('Error aggregating all debts:', err);
+                }
+            }
+        };
+
+        loadAllDebts();
+        return () => { isCurrent = false; };
+    }, [groups, user]);
+
+    const totalAggregatedOwe = useMemo(() => {
+        return allAggregatedDebts
+            .filter(d => d.direction === 'YOU_OWE')
+            .reduce((sum, d) => sum + d.amount, 0);
+    }, [allAggregatedDebts]);
+
+    const totalAggregatedOwed = useMemo(() => {
+        return allAggregatedDebts
+            .filter(d => d.direction === 'OWED_TO_YOU')
+            .reduce((sum, d) => sum + d.amount, 0);
+    }, [allAggregatedDebts]);
+
+    const handlePayViaUpi = async (upiId: string | null | undefined, payeeName: string, amount: number) => {
+        if (!upiId || !upiId.trim()) {
+            Alert.alert('No UPI ID', `${payeeName} has not added a UPI ID in their profile yet.`);
+            return;
+        }
+        const url = getUpiPaymentUrl(upiId, payeeName, amount, 'CleverCash Settlement');
+        try {
+            const supported = await Linking.canOpenURL(url).catch(() => true);
+            if (supported) {
+                await Linking.openURL(url);
+            } else {
+                Alert.alert('Cannot Open UPI', 'No UPI payment app found. Please ensure Google Pay, PhonePe, Paytm, or BHIM is installed.');
+            }
+        } catch (e: any) {
+            Alert.alert('UPI Error', e.message || 'Failed to open UPI app.');
+        }
+    };
+
+    const handleStartSettleFromBreakdown = (item: AggregatedDebtItem) => {
+        setShowDebtBreakdownModal(false);
+        setSelectedGroup(item.groupObj);
+        setSettlingBalance(item.memberBalance);
+        setSettleAmount(item.amount.toFixed(2));
+        setSettleNote(`Settlement for ${item.groupName}`);
+        setShowSettleModal(true);
+    };
+
+    const handleSendSettlementReminderFromBreakdown = async (item: AggregatedDebtItem) => {
+        setSendingReminderForUid(item.otherUid);
+        try {
+            await sendGroupNotification(
+                {
+                    groupId: item.groupId,
+                    groupName: item.groupName,
+                    toUid: item.otherUid,
+                    toName: item.otherName,
+                    amount: item.amount,
+                    type: 'SETTLEMENT_REMINDER',
+                    note: `Reminder to settle balance in ${item.groupName}`,
+                },
+                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+            );
+            toast(`Reminder sent to ${item.otherName}! 🔔`);
+        } catch (e: any) {
+            Alert.alert('Notice', e.message || 'Could not send reminder.');
+        } finally {
+            if (isMounted.current) setSendingReminderForUid(null);
+        }
+    };
+
+    const openRecycleBin = async () => {
+        setRecycleBinTimestamp(Date.now());
+        setShowRecycleBinModal(true);
+        setIsLoadingRecycleBin(true);
+        try {
+            const deleted = await getRecycleBinGroupsOnce(user?.uid, user?.email);
+            if (isMounted.current) {
+                setRecycleBinGroups(deleted);
+            }
+        } catch (e) {
+            console.warn('Error fetching recycle bin:', e);
+        } finally {
+            if (isMounted.current) setIsLoadingRecycleBin(false);
+        }
+    };
+
+    const handleRestoreGroup = async (group: Group) => {
+        setRestoringGroupId(group.id);
+        try {
+            await restoreGroup(
+                group.id,
+                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+            );
+            toast(`"${group.name}" restored! 🎉`);
+            const deleted = await getRecycleBinGroupsOnce(user?.uid, user?.email);
+            if (isMounted.current) setRecycleBinGroups(deleted);
+            await refreshGroups();
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to restore group.');
+        } finally {
+            if (isMounted.current) setRestoringGroupId(null);
+        }
+    };
+
+    const handlePermanentDeleteFromRecycleBin = (group: Group) => {
+        const groupDeletedAt = group.deletedAt || Date.now();
+        const daysElapsed = Math.floor((Date.now() - groupDeletedAt) / 86400000);
+        if (daysElapsed < 15) {
+            const daysLeft = 15 - daysElapsed;
+            Alert.alert(
+                'Protected in Recycle Bin',
+                `Group data is protected in the Recycle Bin for at least 15 days for all members. It can be permanently deleted in ${daysLeft} day${daysLeft > 1 ? 's' : ''}.`
+            );
+            return;
+        }
+
+        Alert.alert(
+            'Delete Permanently',
+            `Are you sure you want to permanently delete "${group.name}" from Firestore? All expenses, splits, and notifications will be deleted forever. This cannot be undone.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Delete Forever',
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            await permanentlyDeleteGroup(
+                                group.id,
+                                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+                            );
+                            toast(`"${group.name}" permanently deleted.`);
+                            const deleted = await getRecycleBinGroupsOnce(user?.uid, user?.email);
+                            if (isMounted.current) setRecycleBinGroups(deleted);
+                        } catch (e: any) {
+                            Alert.alert('Error', e.message || 'Failed to delete permanently.');
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    const handleSaveMyUpiId = async () => {
+        setIsSavingMyUpi(true);
+        try {
+            const cleaned = tempMyUpiId.trim();
+            await saveUserUpiId(cleaned);
+            if (user?.uid) {
+                await updateUserUpiInAllGroups(user.uid, cleaned);
+            }
+            setMyUpiId(cleaned);
+            setShowProfileUpiModal(false);
+            toast(cleaned ? 'UPI ID saved & synced with groups!' : 'UPI ID removed.');
+            await refreshGroups();
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to save UPI ID.');
+        } finally {
+            if (isMounted.current) setIsSavingMyUpi(false);
+        }
+    };
 
     const groupBalances = useMemo(() => {
         if (!selectedGroup) return [];
@@ -1030,6 +1669,37 @@ export default function GroupsScreen() {
         if (!selectedGroup) return [];
         return calculateMemberSpendingSummary(selectedGroup.members, groupExpenses);
     }, [selectedGroup, groupExpenses]);
+
+    // Pending settlements awaiting handshake
+    const pendingIncomingSettlements = useMemo(() => {
+        if (!selectedGroup || !currentUserId) return [];
+        return groupExpenses.filter(exp =>
+            exp.isSettlement &&
+            exp.settlementStatus === 'PENDING' &&
+            exp.splits?.some(s => s.uid === currentUserId)
+        );
+    }, [selectedGroup, groupExpenses, currentUserId]);
+
+    const pendingOutgoingSettlements = useMemo(() => {
+        if (!selectedGroup || !currentUserId) return [];
+        return groupExpenses.filter(exp =>
+            exp.isSettlement &&
+            exp.settlementStatus === 'PENDING' &&
+            exp.paidBy === currentUserId
+        );
+    }, [selectedGroup, groupExpenses, currentUserId]);
+
+    // Real shared bill expenses only (excludes settlements so Expenses tab remains clean and unbloated)
+    const pureExpenses = useMemo(() => {
+        return groupExpenses.filter(exp => !exp.isSettlement);
+    }, [groupExpenses]);
+
+    // Confirmed two-party settlements for the balances/settlements tab
+    const confirmedSettlements = useMemo(() => {
+        return groupExpenses
+            .filter(exp => exp.isSettlement && exp.settlementStatus === 'CONFIRMED')
+            .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    }, [groupExpenses]);
 
     // ─── Handlers ────────────────────────────────────────────────
     const onRefresh = useCallback(async () => {
@@ -1091,23 +1761,40 @@ export default function GroupsScreen() {
     };
 
     const handleDeleteGroup = (group: Group) => {
-        Alert.alert('Delete Group', `Delete "${group.name}" and all its expenses? This cannot be undone.`, [
-            { text: 'Cancel', style: 'cancel' },
-            {
-                text: 'Delete', style: 'destructive', onPress: async () => {
-                    try {
-                        await deleteGroup(
-                            group.id,
-                            user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
-                        );
-                        setShowGroupDetail(false);
-                        setShowGroupInfo(false);
-                        setSelectedGroup(null);
-                        toast('Group deleted');
-                    } catch (e: any) { Alert.alert('Error', e.message); }
-                },
-            },
-        ]);
+        if (group.createdBy !== currentUserId) {
+            Alert.alert('Permission Denied', `Only the group creator (${group.createdByName}) can delete this group. You can leave the group instead.`);
+            return;
+        }
+        setSelectedGroup(group);
+        setDeleteConfirmText('');
+        setShowAdminDeleteModal(true);
+    };
+
+    const handleConfirmAdminDeleteGroup = async () => {
+        if (!selectedGroup) return;
+        if (deleteConfirmText.trim().toLowerCase() !== selectedGroup.name.trim().toLowerCase()) {
+            Alert.alert('Name Mismatch', 'Please type the exact group name to confirm moving to Recycle Bin.');
+            return;
+        }
+
+        setIsDeletingGroup(true);
+        try {
+            await deleteGroup(
+                selectedGroup.id,
+                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+            );
+            setShowAdminDeleteModal(false);
+            setShowGroupDetail(false);
+            setShowGroupInfo(false);
+            setSelectedGroup(null);
+            setDeleteConfirmText('');
+            toast('Group moved to 15-day Recycle Bin. You can restore it anytime!');
+            await refreshGroups();
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to move group to Recycle Bin.');
+        } finally {
+            setIsDeletingGroup(false);
+        }
     };
 
     const handleLeaveGroup = (group: Group) => {
@@ -1175,7 +1862,7 @@ export default function GroupsScreen() {
             {
                 text: 'Delete', style: 'destructive', onPress: async () => {
                     try {
-                        await deleteGroupExpense(expense.groupId, expense.id, expense.amount);
+                        await deleteGroupExpense(expense.groupId, expense.id, expense.amount, expense.isSettlement);
                         if (selectedExpenseForDetail?.id === expense.id) {
                             setShowExpenseDetailModal(false);
                             setSelectedExpenseForDetail(null);
@@ -1187,12 +1874,301 @@ export default function GroupsScreen() {
         ]);
     }, [selectedExpenseForDetail]);
 
-    const handleSettleSplit = useCallback(async (expense: GroupExpense, memberUid: string) => {
-        try {
-            await settleExpenseSplit(expense.groupId, expense.id, memberUid);
-            toast('Marked as settled');
-        } catch (e: any) { Alert.alert('Error', e.message); }
+    // Deliberate status toggling with explicit confirmation prompt (prevents accidental misclicks)
+    const handleToggleSplitSettled = useCallback((expense: GroupExpense, splitUid: string, currentlyPaid: boolean) => {
+        const actionText = currentlyPaid ? 'mark as pending' : 'mark as settled';
+        Alert.alert(
+            'Confirm Status Change',
+            `Are you sure you want to ${actionText} for this member?`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Confirm',
+                    onPress: async () => {
+                        try {
+                            await setExpenseSplitSettled(expense.groupId, expense.id, splitUid, !currentlyPaid);
+                            setSelectedExpenseForDetail(prev => {
+                                if (!prev) return null;
+                                return {
+                                    ...prev,
+                                    splits: prev.splits.map(s => s.uid === splitUid ? { ...s, isPaid: !currentlyPaid } : s),
+                                };
+                            });
+                            toast(currentlyPaid ? 'Marked as pending' : 'Marked as settled');
+                        } catch (e: any) {
+                            Alert.alert('Error', e.message || 'Failed to update split status.');
+                        }
+                    },
+                },
+            ]
+        );
     }, []);
+
+    // ─── Settlement Workflow Handlers ────────────────────────────
+    const openSettleModal = useCallback((bal: MemberBalance) => {
+        setSettlingBalance(bal);
+        setSettleAmount(bal.amount > 0 ? bal.amount.toFixed(2) : '');
+        setSettleNote('');
+        setShowSettleModal(true);
+    }, []);
+
+    const handleRecordSettlement = async () => {
+        if (!selectedGroup || !settlingBalance) return;
+        const amt = parseFloat(settleAmount);
+        if (isNaN(amt) || amt <= 0) {
+            Alert.alert('Invalid Amount', 'Please enter a valid settlement amount.');
+            return;
+        }
+
+        setIsSubmittingSettlement(true);
+        try {
+            await recordGroupSettlement(
+                selectedGroup.id,
+                { uid: settlingBalance.from, displayName: settlingBalance.fromName },
+                { uid: settlingBalance.to, displayName: settlingBalance.toName },
+                amt,
+                settleNote || undefined,
+                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+            );
+
+            // Counterpart identification: notify the other party
+            const counterpartUid = settlingBalance.from === currentUserId ? settlingBalance.to : settlingBalance.from;
+            const counterpartName = settlingBalance.from === currentUserId ? settlingBalance.toName : settlingBalance.fromName;
+
+            setShowSettleModal(false);
+            setSettlingBalance(null);
+            setSettleAmount('');
+            setSettleNote('');
+
+            const isUserPayer = settlingBalance.from === currentUserId;
+            const notifType = isUserPayer ? 'SETTLEMENT_RECORDED' : 'SETTLEMENT_CONFIRMED';
+
+            if (counterpartUid && counterpartUid !== currentUserId) {
+                try {
+                    await sendGroupNotification({
+                        groupId: selectedGroup.id,
+                        groupName: selectedGroup.name,
+                        toUid: counterpartUid,
+                        toName: counterpartName,
+                        amount: amt,
+                        type: notifType,
+                        note: settleNote || undefined,
+                    }, user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined);
+                    toast(isUserPayer
+                        ? `Payment recorded! Notified ${counterpartName} for confirmation.`
+                        : `Receipt confirmed & notified ${counterpartName}!`
+                    );
+                } catch (notifErr: any) {
+                    toast(`Settlement recorded! (${notifErr.message || 'Notification skipped'})`);
+                }
+            } else {
+                toast('Settlement recorded!');
+            }
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to record settlement.');
+        } finally {
+            setIsSubmittingSettlement(false);
+        }
+    };
+
+    const handleConfirmSettlement = useCallback(async (expense: GroupExpense) => {
+        if (!selectedGroup) return;
+        Alert.alert(
+            'Confirm Cash Receipt 🤝',
+            `Did you receive ₹${expense.amount.toFixed(2)} in cash from ${expense.paidByName}?\n\nConfirming will clear this debt from both your balances.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Confirm Received ✅',
+                    onPress: async () => {
+                        try {
+                            await confirmGroupSettlement(
+                                expense.groupId,
+                                expense.id,
+                                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+                            );
+
+                            try {
+                                await sendGroupNotification({
+                                    groupId: expense.groupId,
+                                    groupName: selectedGroup.name,
+                                    toUid: expense.paidBy,
+                                    toName: expense.paidByName,
+                                    amount: expense.amount,
+                                    type: 'SETTLEMENT_CONFIRMED',
+                                }, user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined);
+                            } catch (nErr) {
+                                console.warn('Failed to send confirmed notification:', nErr);
+                            }
+
+                            if (selectedExpenseForDetail?.id === expense.id) {
+                                setSelectedExpenseForDetail(prev => prev ? {
+                                    ...prev,
+                                    settlementStatus: 'CONFIRMED',
+                                    settlementConfirmedBy: currentUserId || '',
+                                    settlementConfirmedByName: user?.displayName || 'You',
+                                    settlementConfirmedAt: Date.now(),
+                                } : null);
+                            }
+
+                            toast('Settlement confirmed! Balance cleared.');
+                        } catch (err: any) {
+                            Alert.alert('Error', err.message || 'Failed to confirm settlement.');
+                        }
+                    },
+                },
+            ]
+        );
+    }, [selectedGroup, user, selectedExpenseForDetail, currentUserId]);
+
+    const handleDeclineSettlement = useCallback(async (expense: GroupExpense) => {
+        if (!selectedGroup) return;
+        Alert.alert(
+            'Decline Settlement ❌',
+            `Are you sure you want to decline this ₹${expense.amount.toFixed(2)} cash settlement claim from ${expense.paidByName}?\n\nThe outstanding debt will NOT be cleared.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Decline Claim',
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            await declineGroupSettlement(
+                                expense.groupId,
+                                expense.id,
+                                undefined,
+                                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+                            );
+
+                            try {
+                                await sendGroupNotification({
+                                    groupId: expense.groupId,
+                                    groupName: selectedGroup.name,
+                                    toUid: expense.paidBy,
+                                    toName: expense.paidByName,
+                                    amount: expense.amount,
+                                    type: 'SETTLEMENT_DECLINED',
+                                }, user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined);
+                            } catch (nErr) {
+                                console.warn('Failed to send declined notification:', nErr);
+                            }
+
+                            if (selectedExpenseForDetail?.id === expense.id) {
+                                setSelectedExpenseForDetail(prev => prev ? {
+                                    ...prev,
+                                    settlementStatus: 'DECLINED',
+                                    settlementDeclinedBy: currentUserId || '',
+                                    settlementDeclinedByName: user?.displayName || 'You',
+                                    settlementDeclinedAt: Date.now(),
+                                } : null);
+                            }
+
+                            toast('Settlement claim declined.');
+                        } catch (err: any) {
+                            Alert.alert('Error', err.message || 'Failed to decline settlement.');
+                        }
+                    },
+                },
+            ]
+        );
+    }, [selectedGroup, user, selectedExpenseForDetail, currentUserId]);
+
+    const handleSendSettlementReminder = async (bal: MemberBalance) => {
+        if (!selectedGroup) return;
+        const counterpartUid = bal.from === currentUserId ? bal.to : bal.from;
+        const counterpartName = bal.from === currentUserId ? bal.toName : bal.fromName;
+
+        if (!counterpartUid || counterpartUid === currentUserId) return;
+
+        setSendingReminderForUid(counterpartUid);
+        try {
+            await sendGroupNotification({
+                groupId: selectedGroup.id,
+                groupName: selectedGroup.name,
+                toUid: counterpartUid,
+                toName: counterpartName,
+                amount: bal.amount,
+                type: 'SETTLEMENT_REMINDER',
+            }, user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined);
+            toast(`Reminder sent to ${counterpartName}!`);
+        } catch (e: any) {
+            Alert.alert('Notification Notice', e.message || 'Failed to send reminder.');
+        } finally {
+            setSendingReminderForUid(null);
+        }
+    };
+
+
+    // ─── Add to Personal CleverCash Expenses ─────────────────────
+    const openAddToPersonalModal = useCallback(async (params: {
+        title: string;
+        amount: number;
+        categoryName?: string;
+        note?: string;
+    }) => {
+        let accs = personalAccounts;
+        let cats = personalCategories;
+        try {
+            const [dbAccs, dbCats] = await Promise.all([getAccounts(), getCategories()]);
+            const spendableAccounts = dbAccs.filter(a => a.type !== 'IOU');
+            accs = spendableAccounts.length > 0 ? spendableAccounts : dbAccs;
+            cats = dbCats;
+            setPersonalAccounts(accs);
+            setPersonalCategories(cats);
+        } catch (e) {
+            console.warn('Failed to load personal data:', e);
+        }
+
+        let matchedCatId: number | null = null;
+        if (params.categoryName && cats.length > 0) {
+            const found = cats.find(
+                c => c.name.toLowerCase() === params.categoryName?.toLowerCase()
+            );
+            if (found) matchedCatId = found.id;
+        }
+        if (!matchedCatId && cats.length > 0) {
+            matchedCatId = cats[0].id;
+        }
+
+        setSelectedPersonalCategoryId(matchedCatId);
+        setSelectedPersonalAccountId(accs.length > 0 ? accs[0].id : null);
+        setPersonalExpenseTitle(params.title);
+        setPersonalExpenseAmount(params.amount > 0 ? params.amount.toFixed(2) : '');
+        setPersonalExpenseNote(params.note || '');
+        setShowAddToPersonalModal(true);
+    }, [personalAccounts, personalCategories]);
+
+    const handleSavePersonalExpense = async () => {
+        const amt = parseFloat(personalExpenseAmount);
+        if (isNaN(amt) || amt <= 0) {
+            Alert.alert('Invalid Amount', 'Please enter a valid expense amount.');
+            return;
+        }
+        if (!selectedPersonalAccountId) {
+            Alert.alert('No Account Selected', 'Please select a personal account to record this expense.');
+            return;
+        }
+
+        setIsSavingPersonalExpense(true);
+        try {
+            await addTransaction(
+                amt,
+                'EXPENSE',
+                selectedPersonalAccountId,
+                personalExpenseTitle.trim() || 'Group Expense Share',
+                selectedPersonalCategoryId,
+                personalExpenseNote.trim() || null,
+                null,
+                new Date().toISOString()
+            );
+            setShowAddToPersonalModal(false);
+            toast('Saved to personal expenses!');
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to save personal expense.');
+        } finally {
+            setIsSavingPersonalExpense(false);
+        }
+    };
 
     const handleShareInvite = async (group: Group) => {
         try {
@@ -1216,12 +2192,28 @@ export default function GroupsScreen() {
         setSelectedSplitMembers([]);
     };
 
-    const openGroupDetail = useCallback((group: Group) => {
+    const openGroupDetail = useCallback((group: Group, initialTab: 'expenses' | 'balances' | 'spending' = 'expenses') => {
         setSelectedGroup(group);
         setSelectedSplitMembers(group.memberUids);
-        setDetailTab('expenses');
+        setDetailTab(initialTab);
         setShowGroupDetail(true);
     }, []);
+
+    // ─── Deep Linking & Notification Parameter Handling ─────────
+    useEffect(() => {
+        const openGroupId = route.params?.openGroupId;
+        const openTab = route.params?.openTab;
+        if (openGroupId && groups.length > 0) {
+            const target = groups.find(g => g.id === openGroupId);
+            if (target) {
+                const timer = setTimeout(() => {
+                    openGroupDetail(target, openTab === 'balances' ? 'balances' : 'expenses');
+                    navigation.setParams({ openGroupId: undefined, openTab: undefined });
+                }, 0);
+                return () => clearTimeout(timer);
+            }
+        }
+    }, [route.params?.openGroupId, route.params?.openTab, groups, navigation, openGroupDetail]);
 
     const openAddExpense = useCallback(() => {
         if (selectedGroup) {
@@ -1248,6 +2240,11 @@ export default function GroupsScreen() {
         const dd = String(d.getDate()).padStart(2, '0');
         return `${dd} ${MONTH_NAMES[d.getMonth()]}`;
     }, []);
+
+    const expDetail = selectedExpenseForDetail;
+    const expDetailCatMeta = useMemo(() => expDetail ? getCategoryMeta(expDetail.category) : null, [expDetail]);
+    const isMyExpDetail = expDetail ? expDetail.paidBy === currentUserId : false;
+    const mySplitDetail = useMemo(() => expDetail ? expDetail.splits.find(s => s.uid === currentUserId) : null, [expDetail, currentUserId]);
 
     // ─── Loading ─────────────────────────────────────────────────
     if (isLoading) {
@@ -1364,44 +2361,83 @@ export default function GroupsScreen() {
                             <Text style={styles.screenSubtitle}>SPLIT EXPENSES</Text>
                             <Text style={styles.screenTitle}>Groups</Text>
                         </View>
-                        <View style={styles.userProfilePill}>
-                            {user.photoURL ? (
-                                <Image source={{ uri: user.photoURL }} style={styles.userHeaderAvatar} resizeMode="cover" />
-                            ) : (
-                                <View style={[styles.userHeaderAvatarFallback, { backgroundColor: colors.primary }]}>
-                                    <Text style={styles.userHeaderAvatarInitial}>
-                                        {(user.displayName || user.email || 'U')[0].toUpperCase()}
-                                    </Text>
-                                </View>
-                            )}
-                            <Text style={styles.userHeaderName} numberOfLines={1}>
-                                {user.displayName?.split(' ')[0] || 'User'}
-                            </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <TouchableOpacity
+                                onPress={openRecycleBin}
+                                style={styles.recycleBinHeaderBtn}
+                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            >
+                                <MaterialCommunityIcons name="delete-restore" size={20} color={colors.textSecondary} />
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                activeOpacity={0.8}
+                                onPress={() => {
+                                    setTempMyUpiId(myUpiId);
+                                    setShowProfileUpiModal(true);
+                                }}
+                                style={styles.userProfilePill}
+                            >
+                                {user.photoURL ? (
+                                    <Image source={{ uri: user.photoURL }} style={styles.userHeaderAvatar} resizeMode="cover" />
+                                ) : (
+                                    <View style={[styles.userHeaderAvatarFallback, { backgroundColor: colors.primary }]}>
+                                        <Text style={styles.userHeaderAvatarInitial}>
+                                            {(user.displayName || user.email || 'U')[0].toUpperCase()}
+                                        </Text>
+                                    </View>
+                                )}
+                                <Text style={styles.userHeaderName} numberOfLines={1}>
+                                    {user.displayName?.split(' ')[0] || 'User'}
+                                </Text>
+                                <MaterialCommunityIcons name="chevron-down" size={14} color={colors.textSecondary} style={{ marginLeft: 2 }} />
+                            </TouchableOpacity>
                         </View>
                     </View>
                 </View>
 
-                {/* ── Quick Summary Cards ── */}
+                {/* ── Quick Summary Cards (Clickable for Breakdown & UPI) ── */}
                 {groups.length > 0 && (
                     <View style={styles.summaryRow}>
-                        <View style={[styles.summaryCard, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }]}>
+                        <TouchableOpacity
+                            activeOpacity={0.7}
+                            onPress={() => {
+                                setDebtBreakdownType('owe');
+                                setShowDebtBreakdownModal(true);
+                            }}
+                            style={[styles.summaryCard, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }]}
+                        >
                             <View style={styles.summaryHeader}>
                                 <MaterialCommunityIcons name="arrow-top-right" size={14} color={colors.error} />
                                 <Text style={styles.summaryLabelDark}>YOU OWE</Text>
                             </View>
-                            <Text style={[styles.summaryAmountDark, { color: globalNetBalance.youOwe > 0 ? colors.error : colors.text }]}>
-                                ₹{globalNetBalance.youOwe.toFixed(0)}
+                            <Text style={[styles.summaryAmountDark, { color: totalAggregatedOwe > 0 ? colors.error : colors.text }]}>
+                                ₹{totalAggregatedOwe.toFixed(0)}
                             </Text>
-                        </View>
-                        <View style={[styles.summaryCard, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }]}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2, gap: 2 }}>
+                                <Text style={{ fontSize: 10, color: colors.textSecondary, fontWeight: '700' }}>Tap for breakdown →</Text>
+                            </View>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            activeOpacity={0.7}
+                            onPress={() => {
+                                setDebtBreakdownType('owed');
+                                setShowDebtBreakdownModal(true);
+                            }}
+                            style={[styles.summaryCard, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }]}
+                        >
                             <View style={styles.summaryHeader}>
                                 <MaterialCommunityIcons name="arrow-bottom-left" size={14} color={colors.success} />
                                 <Text style={styles.summaryLabelDark}>{"YOU'RE OWED"}</Text>
                             </View>
-                            <Text style={[styles.summaryAmountDark, { color: globalNetBalance.youAreOwed > 0 ? colors.success : colors.text }]}>
-                                ₹{globalNetBalance.youAreOwed.toFixed(0)}
+                            <Text style={[styles.summaryAmountDark, { color: totalAggregatedOwed > 0 ? colors.success : colors.text }]}>
+                                ₹{totalAggregatedOwed.toFixed(0)}
                             </Text>
-                        </View>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2, gap: 2 }}>
+                                <Text style={{ fontSize: 10, color: colors.textSecondary, fontWeight: '700' }}>Tap for breakdown →</Text>
+                            </View>
+                        </TouchableOpacity>
                     </View>
                 )}
 
@@ -1431,6 +2467,26 @@ export default function GroupsScreen() {
                         Join Group
                     </Button>
                 </View>
+
+                {/* ── Firestore Security Rules Notice Banner ── */}
+                {firestorePermDenied && (
+                    <Card style={[styles.adminDangerBanner, { backgroundColor: isDark ? '#451a03' : '#fff7ed', borderColor: '#d97706', marginHorizontal: 12, marginBottom: 16 }]}>
+                        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+                            <MaterialCommunityIcons name="cloud-alert" size={22} color="#d97706" style={{ marginTop: 2 }} />
+                            <View style={{ flex: 1 }}>
+                                <Text style={{ fontSize: 13, fontWeight: '800', color: '#d97706', marginBottom: 2 }}>
+                                    Cloud Sync Permission Notice
+                                </Text>
+                                <Text style={{ fontSize: 11, color: colors.textSecondary, lineHeight: 16 }}>
+                                    Firebase Firestore rules in project clevercash-2bd22 need to be deployed. A ready-to-use &quot;firestore.rules&quot; file has been prepared in the CleverCash project. Deploy it in Firebase Console to enable online syncing.
+                                </Text>
+                            </View>
+                            <TouchableOpacity onPress={() => setFirestorePermDenied(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                <MaterialCommunityIcons name="close" size={18} color={colors.textSecondary} />
+                            </TouchableOpacity>
+                        </View>
+                    </Card>
+                )}
 
                 {/* ── Groups List ── */}
                 {groups.length === 0 ? (
@@ -1479,7 +2535,7 @@ export default function GroupsScreen() {
                     </View>
                 )}
 
-                <View style={{ height: 100 }} />
+                <View style={{ height: Math.max(insets.bottom, 16) + 100 }} />
             </ScrollView>
 
             {/* ─── FAB ─── */}
@@ -1487,7 +2543,7 @@ export default function GroupsScreen() {
                 <FAB 
                     icon="plus" 
                     color="#ffffff" 
-                    style={styles.fab} 
+                    style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} 
                     onPress={() => setShowCreateModal(true)}
                 />
             )}
@@ -1497,7 +2553,7 @@ export default function GroupsScreen() {
             {/* ══════════════════════════════════════════════════════ */}
             <Modal visible={showCreateModal} animationType="slide" transparent onRequestClose={() => setShowCreateModal(false)}>
                 <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
                     style={styles.modalAvoidContainer}
                 >
                     <Pressable style={styles.modalBackdrop} onPress={() => setShowCreateModal(false)} />
@@ -1555,47 +2611,62 @@ export default function GroupsScreen() {
             {/* ══════════════════════════════════════════════════════ */}
             {/* ─── JOIN GROUP MODAL ─── */}
             {/* ══════════════════════════════════════════════════════ */}
-            <Modal visible={showJoinModal} animationType="slide" transparent onRequestClose={() => setShowJoinModal(false)}>
+            <Modal visible={showJoinModal} animationType="fade" transparent onRequestClose={() => setShowJoinModal(false)}>
                 <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-                    style={styles.modalAvoidContainer}
+                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                    style={styles.centerModalAvoidContainer}
                 >
                     <Pressable style={styles.modalBackdrop} onPress={() => setShowJoinModal(false)} />
-                    <View style={[styles.bottomSheet, { paddingBottom: Math.max(insets.bottom, 24) }]}>
-                        <KeyboardAwareScrollView
-                            showsVerticalScrollIndicator={false}
-                            keyboardShouldPersistTaps="handled"
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 20}
+                    <View style={styles.centerJoinCard}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                                <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff', alignItems: 'center', justifyContent: 'center' }}>
+                                    <MaterialCommunityIcons name="account-plus" size={22} color={colors.primary} />
+                                </View>
+                                <Text variant="titleMedium" style={{ fontWeight: '900', color: colors.text }}>Join a Group</Text>
+                            </View>
+                            <TouchableOpacity onPress={() => setShowJoinModal(false)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+                                <MaterialCommunityIcons name="close" size={22} color={colors.textSecondary} />
+                            </TouchableOpacity>
+                        </View>
+                        <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 18, lineHeight: 18 }}>
+                            Enter the 6-character invite code shared by the group creator.
+                        </Text>
+
+                        <TextInput
+                            style={[
+                                styles.textInput,
+                                {
+                                    textAlign: 'center',
+                                    fontSize: 24,
+                                    letterSpacing: 8,
+                                    fontWeight: '900',
+                                    height: 56,
+                                    borderWidth: 1.5,
+                                    borderColor: joinCode.length === 6 ? colors.primary : colors.border,
+                                }
+                            ]}
+                            placeholder="ABCD12"
+                            placeholderTextColor={colors.textMuted}
+                            value={joinCode}
+                            onChangeText={(t) => setJoinCode(t.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                            maxLength={6}
+                            autoCapitalize="characters"
+                            autoFocus
+                        />
+
+                        <Button
+                            mode="contained"
+                            buttonColor={colors.primary}
+                            textColor={colors.text}
+                            loading={isSubmitting}
+                            disabled={isSubmitting || joinCode.trim().length < 4}
+                            onPress={handleJoinGroup}
+                            style={[styles.primaryBtn, { marginTop: 20, height: 46, justifyContent: 'center' }]}
+                            contentStyle={{ height: 46 }}
                         >
-                            <View style={styles.handleBar} />
-                            <Text variant="titleMedium" style={styles.modalTitle}>Join a Group</Text>
-                            <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 16 }}>
-                                Ask the group creator for the 6-character invite code.
-                            </Text>
-
-                            <TextInput
-                                style={[styles.textInput, { textAlign: 'center', fontSize: 20, letterSpacing: 6, fontWeight: '900' }]}
-                                placeholder="ABCD12"
-                                placeholderTextColor={colors.textMuted}
-                                value={joinCode}
-                                onChangeText={(t) => setJoinCode(t.toUpperCase())}
-                                maxLength={6}
-                                autoCapitalize="characters"
-                                autoFocus
-                            />
-
-                            <Button
-                                mode="contained"
-                                buttonColor={colors.primary}
-                                loading={isSubmitting}
-                                disabled={isSubmitting || joinCode.trim().length < 4}
-                                onPress={handleJoinGroup}
-                                style={[styles.primaryBtn, { marginTop: 20 }]}
-                            >
-                                Join Group
-                            </Button>
-                        </KeyboardAwareScrollView>
+                            Join Group
+                        </Button>
                     </View>
                 </KeyboardAvoidingView>
             </Modal>
@@ -1651,7 +2722,7 @@ export default function GroupsScreen() {
                                     color={detailTab === 'expenses' ? colors.primary : colors.textSecondary}
                                 />
                                 <Text style={[styles.tabBtnText, detailTab === 'expenses' && styles.tabBtnTextActive]}>
-                                    Expenses ({groupExpenses.length})
+                                    Expenses ({pureExpenses.length})
                                 </Text>
                             </TouchableOpacity>
 
@@ -1695,7 +2766,7 @@ export default function GroupsScreen() {
                                         </Text>
                                     </View>
 
-                                    {groupExpenses.length === 0 ? (
+                                    {pureExpenses.length === 0 ? (
                                         <Card style={styles.emptyExpenseCard}>
                                             <View style={{ padding: 32, alignItems: 'center' }}>
                                                 <View style={styles.emptyExpenseIconCircle}>
@@ -1721,22 +2792,21 @@ export default function GroupsScreen() {
                                         </Card>
                                     ) : (
                                         <Card style={styles.expenseListCard}>
-                                            {groupExpenses.map((expense, idx) => (
+                                            {pureExpenses.map((expense, idx) => (
                                                 <GroupExpenseItem
                                                     key={expense.id}
                                                     expense={expense}
                                                     currentUserId={currentUserId}
-                                                    isLast={idx === groupExpenses.length - 1}
+                                                    isLast={idx === pureExpenses.length - 1}
                                                     onPress={openExpenseDetail}
                                                     onLongPress={handleDeleteExpense}
-                                                    onSettleSplit={handleSettleSplit}
                                                     formatDate={formatDate}
                                                 />
                                             ))}
                                         </Card>
                                     )}
 
-                                    {groupExpenses.length > 0 && (
+                                    {pureExpenses.length > 0 && (
                                         <Text style={{ textAlign: 'center', color: colors.textMuted, fontSize: 11, marginTop: 12 }}>
                                             Tap any expense to view full breakdown, settled status & notes
                                         </Text>
@@ -1747,6 +2817,64 @@ export default function GroupsScreen() {
                             {/* ─── TAB 2: WHO OWES WHOM ─── */}
                             {detailTab === 'balances' && (
                                 <View style={{ marginHorizontal: 12, marginBottom: 24 }}>
+                                    {/* ─── PENDING CASH SETTLEMENT APPROVALS (TWO-PARTY HANDSHAKE) ─── */}
+                                    {pendingIncomingSettlements.length > 0 && (
+                                        <View style={{ marginBottom: 12 }}>
+                                            <Text style={[styles.sectionLabel, { marginLeft: 0, color: '#d97706', marginBottom: 6 }]}>
+                                                ACTION REQUIRED • CONFIRM CASH RECEIPTS ({pendingIncomingSettlements.length})
+                                            </Text>
+                                            {pendingIncomingSettlements.map((exp) => (
+                                                <Card key={exp.id} style={styles.pendingSettlementCard}>
+                                                    <View style={styles.pendingSettlementHeader}>
+                                                        <MaterialCommunityIcons name="hand-coin-outline" size={20} color="#d97706" />
+                                                        <Text style={styles.pendingSettlementTitle}>
+                                                            {exp.paidByName} claims they paid you ₹{exp.amount.toFixed(2)}
+                                                        </Text>
+                                                    </View>
+                                                    <Text style={styles.pendingSettlementDesc}>
+                                                        {exp.note ? `Note: "${exp.note}"\n` : ''}Did you receive this cash in person? Debt will only be cleared after your confirmation.
+                                                    </Text>
+                                                    <View style={styles.pendingSettlementActions}>
+                                                        <TouchableOpacity
+                                                            style={styles.pendingConfirmBtn}
+                                                            onPress={() => handleConfirmSettlement(exp)}
+                                                            activeOpacity={0.8}
+                                                        >
+                                                            <MaterialCommunityIcons name="check-circle-outline" size={16} color="#ffffff" />
+                                                            <Text style={styles.pendingConfirmBtnText}>Confirm Received ✅</Text>
+                                                        </TouchableOpacity>
+                                                        <TouchableOpacity
+                                                            style={styles.pendingDeclineBtn}
+                                                            onPress={() => handleDeclineSettlement(exp)}
+                                                            activeOpacity={0.8}
+                                                        >
+                                                            <MaterialCommunityIcons name="close-circle-outline" size={16} color={colors.error} />
+                                                            <Text style={styles.pendingDeclineBtnText}>Decline ❌</Text>
+                                                        </TouchableOpacity>
+                                                    </View>
+                                                </Card>
+                                            ))}
+                                        </View>
+                                    )}
+
+                                    {pendingOutgoingSettlements.length > 0 && (
+                                        <View style={{ marginBottom: 12 }}>
+                                            {pendingOutgoingSettlements.map((exp) => (
+                                                <View key={exp.id} style={styles.outgoingPendingCard}>
+                                                    <MaterialCommunityIcons name="clock-outline" size={18} color="#d97706" />
+                                                    <View style={{ flex: 1 }}>
+                                                        <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>
+                                                            Awaiting Confirmation: ₹{exp.amount.toFixed(2)} to {exp.splits[0]?.displayName || 'Recipient'}
+                                                        </Text>
+                                                        <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                                                            Waiting for recipient to confirm cash receipt • Debt remains active until verified
+                                                        </Text>
+                                                    </View>
+                                                </View>
+                                            ))}
+                                        </View>
+                                    )}
+
                                     <Text style={styles.sectionLabel}>OUTSTANDING SETTLEMENTS</Text>
 
                                     {groupBalances.length === 0 ? (
@@ -1781,7 +2909,7 @@ export default function GroupsScreen() {
                                                     >
                                                         <View style={styles.debtCardInner}>
                                                             <View style={styles.debtPersonCol}>
-                                                                <View style={[styles.memberAvatar, { backgroundColor: isYouPaying ? (isDark ? '#450a0a' : '#ffebee') : colors.surfaceVariant }]}>
+                                                                 <View style={[styles.memberAvatar, { backgroundColor: isYouPaying ? (isDark ? '#450a0a' : '#ffebee') : colors.surfaceVariant }]}>
                                                                     <Text style={[styles.memberAvatarText, isYouPaying && { color: colors.error }]}>
                                                                         {(isYouPaying ? 'Y' : (bal.fromName || 'U'))[0].toUpperCase()}
                                                                     </Text>
@@ -1831,6 +2959,60 @@ export default function GroupsScreen() {
                                                                         ? `You owe ${bal.toName} ${formatCurrency(bal.amount)}`
                                                                         : `${bal.fromName} owes you ${formatCurrency(bal.amount)}`}
                                                                 </Text>
+                                                            </View>
+                                                        )}
+
+                                                        {isYouPaying && (() => {
+                                                            const toMember = selectedGroup.members.find(m => m.uid === bal.to);
+                                                            if (toMember?.upiId) {
+                                                                return (
+                                                                    <TouchableOpacity
+                                                                        style={[styles.settleBalanceBtn, { backgroundColor: '#7c3aed', marginBottom: 8 }]}
+                                                                        onPress={() => handlePayViaUpi(toMember.upiId, bal.toName, bal.amount)}
+                                                                        activeOpacity={0.8}
+                                                                    >
+                                                                        <MaterialCommunityIcons name="qrcode-scan" size={16} color="#ffffff" />
+                                                                        <Text style={styles.settleBalanceBtnText}>
+                                                                            Pay via UPI ({toMember.upiId})
+                                                                        </Text>
+                                                                    </TouchableOpacity>
+                                                                );
+                                                            }
+                                                            return null;
+                                                        })()}
+
+                                                        <TouchableOpacity
+                                                            style={styles.settleBalanceBtn}
+                                                            onPress={() => openSettleModal(bal)}
+                                                            activeOpacity={0.8}
+                                                        >
+                                                            <MaterialCommunityIcons name="handshake-outline" size={16} color="#ffffff" />
+                                                            <Text style={styles.settleBalanceBtnText}>
+                                                                {isYouPaying
+                                                                    ? `Pay & Settle ${formatCurrency(bal.amount)} (Cash)`
+                                                                    : isYouReceiving
+                                                                    ? `Record Received ${formatCurrency(bal.amount)}`
+                                                                    : `Settle Balance`}
+                                                            </Text>
+                                                        </TouchableOpacity>
+
+                                                        {isYouReceiving && (
+                                                            <View style={styles.debtActionRow}>
+                                                                <TouchableOpacity
+                                                                    style={[styles.debtSecondaryBtn, { flex: 1 }]}
+                                                                    onPress={() => handleSendSettlementReminder(bal)}
+                                                                    disabled={sendingReminderForUid === bal.from}
+                                                                    activeOpacity={0.7}
+                                                                >
+                                                                    {sendingReminderForUid === bal.from ? (
+                                                                        <ActivityIndicator size={12} color={colors.primary} />
+                                                                    ) : (
+                                                                        <MaterialCommunityIcons name="bell-ring-outline" size={14} color={colors.primary} />
+                                                                    )}
+                                                                    <Text style={[styles.debtSecondaryBtnText, { color: colors.primary }]}>
+                                                                        Remind to Settle
+                                                                    </Text>
+                                                                </TouchableOpacity>
                                                             </View>
                                                         )}
                                                     </Card>
@@ -1884,6 +3066,48 @@ export default function GroupsScreen() {
                                             </View>
                                         ))}
                                     </Card>
+
+                                    {/* ─── CONFIRMED SETTLEMENT HISTORY (TWO-PARTY HANDSHAKES) ─── */}
+                                    {confirmedSettlements.length > 0 && (
+                                        <View style={{ marginTop: 20 }}>
+                                            <Text style={styles.sectionLabel}>SETTLEMENT HISTORY (CONFIRMED HANDSHAKES)</Text>
+                                            <Card style={styles.balancesCard}>
+                                                {confirmedSettlements.map((setExp, idx) => (
+                                                    <View key={setExp.id}>
+                                                        <TouchableOpacity
+                                                            style={[styles.standingRow, { paddingVertical: 12 }]}
+                                                            onPress={() => openExpenseDetail(setExp)}
+                                                            activeOpacity={0.7}
+                                                        >
+                                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                                                                <View style={[styles.memberAvatarSmall, { backgroundColor: isDark ? '#052e16' : '#ecfdf5' }]}>
+                                                                    <MaterialCommunityIcons name="handshake" size={16} color={isDark ? '#34d399' : '#059669'} />
+                                                                </View>
+                                                                <View style={{ flex: 1 }}>
+                                                                    <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }} numberOfLines={1}>
+                                                                        {setExp.paidByName} paid {setExp.splits?.[0]?.displayName || 'Member'}
+                                                                    </Text>
+                                                                    <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                                                                        {formatDate(setExp.createdAt)} • Confirmed Receipt
+                                                                    </Text>
+                                                                </View>
+                                                            </View>
+                                                            <View style={{ alignItems: 'flex-end' }}>
+                                                                <Text style={{ fontSize: 14, fontWeight: '900', color: colors.success }}>
+                                                                    {formatCurrency(setExp.amount)}
+                                                                </Text>
+                                                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                                                                    <MaterialCommunityIcons name="check-decagram" size={12} color={colors.success} />
+                                                                    <Text style={{ fontSize: 10, fontWeight: '700', color: colors.success }}>Cleared</Text>
+                                                                </View>
+                                                            </View>
+                                                        </TouchableOpacity>
+                                                        {idx < confirmedSettlements.length - 1 && <Divider style={{ marginLeft: 44, backgroundColor: colors.divider }} />}
+                                                    </View>
+                                                ))}
+                                            </Card>
+                                        </View>
+                                    )}
                                 </View>
                             )}
 
@@ -1909,10 +3133,47 @@ export default function GroupsScreen() {
                                             <View style={styles.spendingStatDivider} />
                                             <View style={styles.spendingStatBox}>
                                                 <Text style={styles.spendingStatLabel}>EXPENSES</Text>
-                                                <Text style={styles.spendingStatValue}>{groupExpenses.length}</Text>
+                                                <Text style={styles.spendingStatValue}>{pureExpenses.length}</Text>
                                             </View>
                                         </View>
                                     </Card>
+
+                                    {(() => {
+                                        const mySpending = memberSpendingSummary.find(m => m.uid === currentUserId);
+                                        if (!mySpending || mySpending.actualExpense <= 0) return null;
+                                        return (
+                                            <Card style={styles.personalBannerCard}>
+                                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                                                    <View style={{ flex: 1, paddingRight: 8 }}>
+                                                        <Text style={styles.personalBannerTitle}>YOUR PERSONAL GROUP SHARE</Text>
+                                                        <Text style={styles.personalBannerAmount}>₹{mySpending.actualExpense.toFixed(2)}</Text>
+                                                        <Text style={styles.personalBannerSub}>
+                                                            Your pure bill spending share across this group (excluding debt transfers)
+                                                        </Text>
+                                                    </View>
+                                                    <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary + (isDark ? '35' : '18'), alignItems: 'center', justifyContent: 'center' }}>
+                                                        <MaterialCommunityIcons name="wallet-outline" size={24} color={colors.primary} />
+                                                    </View>
+                                                </View>
+                                                <Button
+                                                    mode="contained"
+                                                    icon="wallet-plus"
+                                                    buttonColor={colors.primary}
+                                                    style={styles.personalBannerBtn}
+                                                    onPress={() => {
+                                                        openAddToPersonalModal({
+                                                            title: `${selectedGroup.name} • Group Share`,
+                                                            amount: mySpending.actualExpense,
+                                                            categoryName: 'Miscellaneous',
+                                                            note: `Calculated total personal share from "${selectedGroup.name}".`,
+                                                        });
+                                                    }}
+                                                >
+                                                    Add to Personal Expenses
+                                                </Button>
+                                            </Card>
+                                        );
+                                    })()}
 
                                     <Text style={[styles.sectionLabel, { marginTop: 16 }]}>WHO SPENT ON WHAT</Text>
 
@@ -1942,8 +3203,26 @@ export default function GroupsScreen() {
                                                                 )}
                                                             </View>
                                                             <Text style={styles.memberSpendingSub}>
-                                                                Share of group: ₹{member.totalShare.toFixed(0)}
+                                                                Pure share: ₹{member.actualExpense.toFixed(0)} • Total split: ₹{member.totalShare.toFixed(0)}
                                                             </Text>
+                                                            {isUser && member.actualExpense > 0 && (
+                                                                <TouchableOpacity
+                                                                    style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}
+                                                                    onPress={() => {
+                                                                        openAddToPersonalModal({
+                                                                            title: `${selectedGroup.name} • My Share`,
+                                                                            amount: member.actualExpense,
+                                                                            categoryName: 'Miscellaneous',
+                                                                            note: `Personal share from "${selectedGroup.name}".`,
+                                                                        });
+                                                                    }}
+                                                                >
+                                                                    <MaterialCommunityIcons name="wallet-plus-outline" size={14} color={colors.primary} />
+                                                                    <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>
+                                                                        Add to Personal Expenses
+                                                                    </Text>
+                                                                </TouchableOpacity>
+                                                            )}
                                                         </View>
                                                     </View>
 
@@ -2022,7 +3301,7 @@ export default function GroupsScreen() {
                                                             return (
                                                                 <View key={catItem.category} style={styles.memberCategoryRow}>
                                                                     <View style={[styles.catIconCircleSmall, { backgroundColor: catMeta.color + (isDark ? '30' : '18') }]}>
-                                                                        <MaterialCommunityIcons name={catMeta.icon} size={15} color={catMeta.color} />
+                                                                        <CategoryIcon icon={catMeta.icon} size={15} color={catMeta.color} />
                                                                     </View>
                                                                     <Text style={styles.catNameText} numberOfLines={1}>
                                                                         {catMeta.name}
@@ -2044,14 +3323,14 @@ export default function GroupsScreen() {
                                 </View>
                             )}
 
-                            <View style={{ height: 100 }} />
+                            <View style={{ height: Math.max(insets.bottom, 16) + 100 }} />
                         </ScrollView>
 
                         {/* Add Expense FAB */}
                         <FAB 
                             icon="plus" 
                             color="#fff" 
-                            style={styles.fab} 
+                            style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} 
                             onPress={openAddExpense} 
                         />
                     </View>
@@ -2070,56 +3349,141 @@ export default function GroupsScreen() {
                     setSelectedExpenseForDetail(null);
                 }}
             >
-                <Pressable
-                    style={styles.modalBackdrop}
-                    onPress={() => {
-                        setShowExpenseDetailModal(false);
-                        setSelectedExpenseForDetail(null);
-                    }}
-                />
-                <View style={[styles.bottomSheetTall, { paddingBottom: Math.max(insets.bottom, 20) }]}>
-                    <View style={styles.handleBar} />
+                <View style={styles.modalAvoidContainer}>
+                    <Pressable
+                        style={styles.modalBackdrop}
+                        onPress={() => {
+                            setShowExpenseDetailModal(false);
+                            setSelectedExpenseForDetail(null);
+                        }}
+                    />
+                    <View style={[styles.bottomSheetTall, { paddingBottom: Math.max(insets.bottom, 20) }]}>
+                        <View style={styles.handleBar} />
 
-                    {selectedExpenseForDetail && (() => {
-                        const exp = selectedExpenseForDetail;
-                        const catMeta = getCategoryMeta(exp.category);
-                        const isMyExp = exp.paidBy === currentUserId;
-
-                        return (
+                        {expDetail && expDetailCatMeta && (
                             <ScrollView showsVerticalScrollIndicator={false}>
                                 {/* Top Hero: Icon, Category Pill, Title, Amount */}
                                 <View style={{ alignItems: 'center', marginBottom: 16 }}>
-                                    <View style={[styles.detailHeroIconCircle, { backgroundColor: catMeta.color + (isDark ? '30' : '18') }]}>
-                                        <MaterialCommunityIcons name={catMeta.icon} size={30} color={catMeta.color} />
+                                    <View style={[styles.detailHeroIconCircle, { backgroundColor: expDetailCatMeta.color + (isDark ? '30' : '18') }]}>
+                                        <MaterialCommunityIcons name={expDetail.isSettlement ? 'handshake-outline' : expDetailCatMeta.icon} size={30} color={expDetail.isSettlement ? '#10b981' : expDetailCatMeta.color} />
                                     </View>
-                                    <View style={[styles.categoryBadgePill, { backgroundColor: catMeta.color + (isDark ? '25' : '15') }]}>
-                                        <MaterialCommunityIcons name={catMeta.icon} size={12} color={catMeta.color} style={{ marginRight: 4 }} />
-                                        <Text style={[styles.categoryBadgeText, { color: catMeta.color }]}>
-                                            {catMeta.name}
+                                    <View style={[styles.categoryBadgePill, { backgroundColor: (expDetail.isSettlement ? '#10b981' : expDetailCatMeta.color) + (isDark ? '25' : '15') }]}>
+                                        <MaterialCommunityIcons name={expDetail.isSettlement ? 'handshake-outline' : expDetailCatMeta.icon} size={12} color={expDetail.isSettlement ? '#10b981' : expDetailCatMeta.color} style={{ marginRight: 4 }} />
+                                        <Text style={[styles.categoryBadgeText, { color: expDetail.isSettlement ? '#10b981' : expDetailCatMeta.color }]}>
+                                            {expDetail.isSettlement ? 'Settlement' : expDetailCatMeta.name}
                                         </Text>
                                     </View>
                                     <Text variant="titleMedium" style={{ fontWeight: '900', color: colors.text, textAlign: 'center', marginTop: 4 }}>
-                                        {exp.title}
+                                        {expDetail.title}
                                     </Text>
                                     <Text variant="headlineMedium" style={{ fontWeight: '900', color: colors.text, marginTop: 2 }}>
-                                        ₹{exp.amount.toFixed(2)}
+                                        ₹{expDetail.amount.toFixed(2)}
                                     </Text>
                                 </View>
 
                                 <Divider style={{ marginBottom: 12, backgroundColor: colors.divider }} />
+
+                                {/* Settlement Handshake Verification Banner */}
+                                {expDetail.isSettlement && (
+                                    <View style={{
+                                        backgroundColor: expDetail.settlementStatus === 'PENDING'
+                                            ? (isDark ? '#451a03' : '#fffbeb')
+                                            : expDetail.settlementStatus === 'DECLINED'
+                                            ? (isDark ? '#450a0a' : '#fef2f2')
+                                            : (isDark ? '#052e16' : '#ecfdf5'),
+                                        borderRadius: 14,
+                                        padding: 14,
+                                        marginBottom: 14,
+                                        borderWidth: 1,
+                                        borderColor: expDetail.settlementStatus === 'PENDING'
+                                            ? '#f59e0b'
+                                            : expDetail.settlementStatus === 'DECLINED'
+                                            ? colors.error
+                                            : '#10b981',
+                                    }}>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                                            <MaterialCommunityIcons
+                                                name={
+                                                    expDetail.settlementStatus === 'PENDING'
+                                                        ? 'clock-outline'
+                                                        : expDetail.settlementStatus === 'DECLINED'
+                                                        ? 'close-circle-outline'
+                                                        : 'check-circle-outline'
+                                                }
+                                                size={18}
+                                                color={
+                                                    expDetail.settlementStatus === 'PENDING'
+                                                        ? '#d97706'
+                                                        : expDetail.settlementStatus === 'DECLINED'
+                                                        ? colors.error
+                                                        : '#10b981'
+                                                }
+                                            />
+                                            <Text style={{
+                                                fontSize: 13,
+                                                fontWeight: '900',
+                                                color: expDetail.settlementStatus === 'PENDING'
+                                                    ? '#d97706'
+                                                    : expDetail.settlementStatus === 'DECLINED'
+                                                    ? colors.error
+                                                    : '#10b981',
+                                            }}>
+                                                {expDetail.settlementStatus === 'PENDING'
+                                                    ? 'AWAITING RECIPIENT CONFIRMATION'
+                                                    : expDetail.settlementStatus === 'DECLINED'
+                                                    ? 'SETTLEMENT DECLINED'
+                                                    : 'VERIFIED CASH SETTLEMENT'}
+                                            </Text>
+                                        </View>
+
+                                        <Text style={{ fontSize: 12, color: colors.text, lineHeight: 18 }}>
+                                            {expDetail.settlementStatus === 'PENDING'
+                                                ? (expDetail.splits[0]?.uid === currentUserId
+                                                    ? `${expDetail.paidByName} claims they paid you ₹${expDetail.amount.toFixed(2)}. Please confirm receipt to clear this debt.`
+                                                    : expDetail.paidBy === currentUserId
+                                                    ? `You recorded paying ₹${expDetail.amount.toFixed(2)} to ${expDetail.splits[0]?.displayName}. Waiting for recipient to confirm receipt before debt is cleared.`
+                                                    : `${expDetail.paidByName} recorded payment to ${expDetail.splits[0]?.displayName}. Waiting for receiver confirmation.`)
+                                                : expDetail.settlementStatus === 'DECLINED'
+                                                ? `Declined by ${expDetail.settlementDeclinedByName || 'recipient'}. The outstanding debt remains active in this group.${expDetail.declineReason ? `\nReason: "${expDetail.declineReason}"` : ''}`
+                                                : `Confirmed by ${expDetail.settlementConfirmedByName || expDetail.splits[0]?.displayName || 'recipient'}. Both balances have been cleared.`}
+                                        </Text>
+
+                                        {/* If user is receiver and status is PENDING, show Action Buttons directly in detail modal */}
+                                        {expDetail.settlementStatus === 'PENDING' && expDetail.splits[0]?.uid === currentUserId && (
+                                            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                                                <TouchableOpacity
+                                                    style={styles.pendingConfirmBtn}
+                                                    onPress={() => handleConfirmSettlement(expDetail)}
+                                                    activeOpacity={0.8}
+                                                >
+                                                    <MaterialCommunityIcons name="check-circle-outline" size={16} color="#ffffff" />
+                                                    <Text style={styles.pendingConfirmBtnText}>Confirm Received ✅</Text>
+                                                </TouchableOpacity>
+                                                <TouchableOpacity
+                                                    style={styles.pendingDeclineBtn}
+                                                    onPress={() => handleDeclineSettlement(expDetail)}
+                                                    activeOpacity={0.8}
+                                                >
+                                                    <MaterialCommunityIcons name="close-circle-outline" size={16} color={colors.error} />
+                                                    <Text style={styles.pendingDeclineBtnText}>Decline ❌</Text>
+                                                </TouchableOpacity>
+                                            </View>
+                                        )}
+                                    </View>
+                                )}
 
                                 {/* Metadata list */}
                                 <View style={{ gap: 8, marginBottom: 14 }}>
                                     <View style={styles.detailRow}>
                                         <Text style={styles.detailLabel}>Paid By</Text>
                                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                                            <View style={[styles.memberAvatarTiny, { backgroundColor: isMyExp ? colors.primary : colors.surfaceVariant }]}>
-                                                <Text style={[styles.memberAvatarTinyText, isMyExp && { color: '#ffffff' }]}>
-                                                    {(isMyExp ? 'Y' : (exp.paidByName || 'U'))[0].toUpperCase()}
+                                            <View style={[styles.memberAvatarTiny, { backgroundColor: isMyExpDetail ? colors.primary : colors.surfaceVariant }]}>
+                                                <Text style={[styles.memberAvatarTinyText, isMyExpDetail && { color: '#ffffff' }]}>
+                                                    {(isMyExpDetail ? 'Y' : (expDetail.paidByName || 'U'))[0].toUpperCase()}
                                                 </Text>
                                             </View>
                                             <Text style={[styles.detailValue, { fontWeight: '700' }]}>
-                                                {isMyExp ? `${exp.paidByName} (You)` : exp.paidByName}
+                                                {isMyExpDetail ? `${expDetail.paidByName} (You)` : expDetail.paidByName}
                                             </Text>
                                         </View>
                                     </View>
@@ -2127,20 +3491,22 @@ export default function GroupsScreen() {
                                     <View style={styles.detailRow}>
                                         <Text style={styles.detailLabel}>Date & Time</Text>
                                         <Text style={styles.detailValue}>
-                                            {formatTxDateTime(exp.createdAt)}
+                                            {formatTxDateTime(expDetail.createdAt)}
                                         </Text>
                                     </View>
 
-                                    <View style={styles.detailRow}>
-                                        <Text style={styles.detailLabel}>Total Share Per Person</Text>
-                                        <Text style={[styles.detailValue, { color: colors.primary, fontWeight: '700' }]}>
-                                            ₹{(exp.amount / exp.splits.length).toFixed(2)}
-                                        </Text>
-                                    </View>
+                                    {!expDetail.isSettlement && (
+                                        <View style={styles.detailRow}>
+                                            <Text style={styles.detailLabel}>Total Share Per Person</Text>
+                                            <Text style={[styles.detailValue, { color: colors.primary, fontWeight: '700' }]}>
+                                                ₹{(expDetail.amount / expDetail.splits.length).toFixed(2)}
+                                            </Text>
+                                        </View>
+                                    )}
                                 </View>
 
                                 {/* Notes (matching transaction details) */}
-                                {exp.note && exp.note.trim().length > 0 ? (
+                                {expDetail.note && expDetail.note.trim().length > 0 ? (
                                     <View style={styles.detailNotesCard}>
                                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                                             <MaterialCommunityIcons name="note-text-outline" size={14} color={colors.primary} />
@@ -2149,20 +3515,20 @@ export default function GroupsScreen() {
                                             </Text>
                                         </View>
                                         <Text style={{ fontSize: 13, color: colors.text, fontStyle: 'italic', lineHeight: 18 }}>
-                                            {`"${exp.note}"`}
+                                            {`"${expDetail.note}"`}
                                         </Text>
                                     </View>
                                 ) : null}
 
                                 {/* Split Breakdown */}
-                                <View style={{ marginTop: 8, marginBottom: 16 }}>
+                                <View style={{ marginTop: 8, marginBottom: 14 }}>
                                     <Text style={[styles.sectionLabel, { marginLeft: 0 }]}>
-                                        SPLIT BREAKDOWN ({exp.splits.length} MEMBERS)
+                                        SPLIT BREAKDOWN ({expDetail.splits.length} MEMBERS)
                                     </Text>
                                     <Card style={styles.balancesCard}>
-                                        {exp.splits.map((split, sIdx) => {
+                                        {expDetail.splits.map((split, sIdx) => {
                                             const isYou = split.uid === currentUserId;
-                                            const canSettle = isMyExp && !split.isPaid && split.uid !== currentUserId;
+                                            const canToggleSettled = isMyExpDetail && split.uid !== currentUserId && !expDetail.isSettlement;
                                             return (
                                                 <View key={split.uid}>
                                                     <View style={styles.detailSplitItem}>
@@ -2177,7 +3543,9 @@ export default function GroupsScreen() {
                                                                     {isYou ? `${split.displayName} (You)` : split.displayName}
                                                                 </Text>
                                                                 <Text style={styles.detailSplitRole}>
-                                                                    {split.uid === exp.paidBy ? 'Payer' : split.isPaid ? 'Settled' : 'Owes payer'}
+                                                                    {expDetail.isSettlement
+                                                                        ? (split.uid === expDetail.paidBy ? 'Payer' : 'Receiver')
+                                                                        : (split.uid === expDetail.paidBy ? 'Payer' : split.isPaid ? 'Settled' : 'Owes payer')}
                                                                 </Text>
                                                             </View>
                                                         </View>
@@ -2186,41 +3554,76 @@ export default function GroupsScreen() {
                                                             <Text style={styles.detailSplitAmount}>
                                                                 ₹{split.amount.toFixed(2)}
                                                             </Text>
-                                                            <View style={[styles.statusBadge, split.isPaid ? styles.statusBadgeSettled : styles.statusBadgePending]}>
-                                                                <Text style={[styles.statusBadgeText, { color: split.isPaid ? colors.success : '#f59e0b' }]}>
-                                                                    {split.isPaid ? '✓ Settled' : '⏳ Pending'}
+                                                            <View style={[
+                                                                styles.statusBadge,
+                                                                expDetail.isSettlement
+                                                                    ? (expDetail.settlementStatus === 'DECLINED' ? styles.settlementBadgeDeclined : (expDetail.settlementStatus === 'PENDING' ? styles.statusBadgePending : styles.statusBadgeSettled))
+                                                                    : (split.isPaid ? styles.statusBadgeSettled : styles.statusBadgePending)
+                                                            ]}>
+                                                                <Text style={[
+                                                                    styles.statusBadgeText,
+                                                                    {
+                                                                        color: expDetail.isSettlement
+                                                                            ? (expDetail.settlementStatus === 'DECLINED' ? colors.error : (expDetail.settlementStatus === 'PENDING' ? '#f59e0b' : colors.success))
+                                                                            : (split.isPaid ? colors.success : '#f59e0b')
+                                                                    }
+                                                                ]}>
+                                                                    {expDetail.isSettlement
+                                                                        ? (expDetail.settlementStatus === 'DECLINED' ? '❌ Declined' : expDetail.settlementStatus === 'PENDING' ? '⏳ Pending' : '✓ Confirmed')
+                                                                        : (split.isPaid ? '✓ Settled' : '⏳ Pending')}
                                                                 </Text>
                                                             </View>
                                                         </View>
 
-                                                        {canSettle && (
+                                                        {canToggleSettled && (
                                                             <TouchableOpacity
-                                                                onPress={async () => {
-                                                                    await handleSettleSplit(exp, split.uid);
-                                                                    setSelectedExpenseForDetail(prev => {
-                                                                        if (!prev) return null;
-                                                                        return {
-                                                                            ...prev,
-                                                                            splits: prev.splits.map(s => s.uid === split.uid ? { ...s, isPaid: true } : s),
-                                                                        };
-                                                                    });
-                                                                }}
-                                                                style={styles.settleActionBtn}
+                                                                onPress={() => handleToggleSplitSettled(expDetail, split.uid, split.isPaid)}
+                                                                style={[
+                                                                    styles.settleActionBtn,
+                                                                    split.isPaid && { backgroundColor: isDark ? colors.surfaceVariant : '#f3f4f6' },
+                                                                ]}
                                                             >
-                                                                <Text style={styles.settleActionBtnText}>Mark Paid</Text>
+                                                                <Text
+                                                                    style={[
+                                                                        styles.settleActionBtnText,
+                                                                        split.isPaid && { color: colors.textSecondary },
+                                                                    ]}
+                                                                >
+                                                                    {split.isPaid ? 'Mark Unpaid' : 'Mark Settled'}
+                                                                </Text>
                                                             </TouchableOpacity>
                                                         )}
                                                     </View>
-                                                    {sIdx < exp.splits.length - 1 && <Divider style={{ marginLeft: 44, backgroundColor: colors.divider }} />}
+                                                    {sIdx < expDetail.splits.length - 1 && <Divider style={{ marginLeft: 44, backgroundColor: colors.divider }} />}
                                                 </View>
                                             );
                                         })}
                                     </Card>
                                 </View>
 
+                                {/* Option to Add My Share to Personal Expenses */}
+                                {mySplitDetail && mySplitDetail.amount > 0 && !expDetail.isSettlement && (
+                                    <Button
+                                        mode="contained-tonal"
+                                        icon="wallet-plus"
+                                        style={{ marginBottom: 14, borderRadius: 12 }}
+                                        textColor={colors.primary}
+                                        onPress={() => {
+                                            openAddToPersonalModal({
+                                                title: `${expDetail.title} (${selectedGroup?.name || 'Group'})`,
+                                                amount: mySplitDetail.amount,
+                                                categoryName: expDetail.category,
+                                                note: `My share of "${expDetail.title}" in ${selectedGroup?.name || 'Group'}. Paid by ${expDetail.paidByName}.`,
+                                            });
+                                        }}
+                                    >
+                                        Add My Share (₹{mySplitDetail.amount.toFixed(2)}) to Personal Expenses
+                                    </Button>
+                                )}
+
                                 {/* Bottom Action Buttons */}
-                                <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
-                                    {(isMyExp || selectedGroup?.createdBy === currentUserId) && (
+                                <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+                                    {(isMyExpDetail || selectedGroup?.createdBy === currentUserId) && (
                                         <IconButton
                                             icon="trash-can-outline"
                                             iconColor={colors.error}
@@ -2233,7 +3636,7 @@ export default function GroupsScreen() {
                                             onPress={() => {
                                                 setShowExpenseDetailModal(false);
                                                 setSelectedExpenseForDetail(null);
-                                                handleDeleteExpense(exp);
+                                                handleDeleteExpense(expDetail);
                                             }}
                                         />
                                     )}
@@ -2250,8 +3653,8 @@ export default function GroupsScreen() {
                                     </Button>
                                 </View>
                             </ScrollView>
-                        );
-                    })()}
+                        )}
+                    </View>
                 </View>
             </Modal>
 
@@ -2313,7 +3716,7 @@ export default function GroupsScreen() {
                                                 ]}
                                             >
                                                 <View style={[styles.catIconCircleSmall, { backgroundColor: cat.color + (isDark ? '40' : '20') }]}>
-                                                    <MaterialCommunityIcons name={cat.icon} size={15} color={cat.color} />
+                                                    <CategoryIcon icon={cat.icon} size={15} color={cat.color} />
                                                 </View>
                                                 <Text
                                                     style={[
@@ -2450,7 +3853,10 @@ export default function GroupsScreen() {
                                     buttonColor={isDark ? '#450a0a' : '#ffebee'}
                                     textColor={colors.error}
                                     icon="trash-can-outline"
-                                    onPress={() => handleDeleteGroup(selectedGroup)}
+                                    onPress={() => {
+                                        setShowGroupInfo(false);
+                                        handleDeleteGroup(selectedGroup);
+                                    }}
                                     style={{ borderRadius: 10 }}
                                 >
                                     Delete Group
@@ -2470,6 +3876,696 @@ export default function GroupsScreen() {
                         </>
                     )}
                 </View>
+            </Modal>
+            {/* ══════════════════════════════════════════════════════ */}
+            {/* ─── RECORD SETTLEMENT MODAL ─── */}
+            {/* ══════════════════════════════════════════════════════ */}
+            <Modal visible={showSettleModal} animationType="slide" transparent onRequestClose={() => setShowSettleModal(false)}>
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                    style={styles.modalAvoidContainer}
+                >
+                    <Pressable style={styles.modalBackdrop} onPress={() => setShowSettleModal(false)} />
+                    <View style={[styles.bottomSheet, { paddingBottom: Math.max(insets.bottom, 24) }]}>
+                        <KeyboardAwareScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 20}
+                        >
+                            <View style={styles.handleBar} />
+                            <Text variant="titleMedium" style={styles.modalTitle}>Record Settlement</Text>
+                            <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 16 }}>
+                                This records an official payment transfer to offset outstanding debt.
+                            </Text>
+
+                            {settlingBalance && (
+                                <View style={styles.settleHeroBox}>
+                                    <View style={styles.settleHeroRow}>
+                                        <View style={styles.settlePersonBox}>
+                                            <View style={[styles.memberAvatar, { backgroundColor: settlingBalance.from === currentUserId ? (isDark ? '#450a0a' : '#ffebee') : colors.surfaceVariant }]}>
+                                                <Text style={[styles.memberAvatarText, settlingBalance.from === currentUserId && { color: colors.error }]}>
+                                                    {(settlingBalance.from === currentUserId ? 'Y' : (settlingBalance.fromName || 'U'))[0].toUpperCase()}
+                                                </Text>
+                                            </View>
+                                            <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text, marginTop: 4 }} numberOfLines={1}>
+                                                {settlingBalance.from === currentUserId ? 'You' : settlingBalance.fromName}
+                                            </Text>
+                                            <Text style={{ fontSize: 11, color: colors.textSecondary }}>Payer</Text>
+                                        </View>
+
+                                        <View style={{ alignItems: 'center' }}>
+                                            <MaterialCommunityIcons name="arrow-right-bold" size={24} color={colors.primary} />
+                                            <Text style={{ fontSize: 10, fontWeight: '700', color: colors.primary, marginTop: 2 }}>PAID</Text>
+                                        </View>
+
+                                        <View style={styles.settlePersonBox}>
+                                            <View style={[styles.memberAvatar, { backgroundColor: settlingBalance.to === currentUserId ? (isDark ? '#052e16' : '#ecfdf5') : colors.surfaceVariant }]}>
+                                                <Text style={[styles.memberAvatarText, settlingBalance.to === currentUserId && { color: colors.success }]}>
+                                                    {(settlingBalance.to === currentUserId ? 'Y' : (settlingBalance.toName || 'U'))[0].toUpperCase()}
+                                                </Text>
+                                            </View>
+                                            <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text, marginTop: 4 }} numberOfLines={1}>
+                                                {settlingBalance.to === currentUserId ? 'You' : settlingBalance.toName}
+                                            </Text>
+                                            <Text style={{ fontSize: 11, color: colors.textSecondary }}>Receiver</Text>
+                                        </View>
+                                    </View>
+                                </View>
+                            )}
+
+                            <Text style={styles.inputLabel}>AMOUNT TO SETTLE (₹)</Text>
+                            <TextInput
+                                style={[styles.textInput, { fontSize: 24, fontWeight: '900' }]}
+                                placeholder="0"
+                                placeholderTextColor={colors.textMuted}
+                                value={settleAmount}
+                                onChangeText={setSettleAmount}
+                                keyboardType="numeric"
+                            />
+
+                            <Text style={[styles.inputLabel, { marginTop: 12 }]}>PAYMENT NOTE (OPTIONAL)</Text>
+                            <TextInput
+                                style={[styles.textInput, { height: 44 }]}
+                                placeholder="e.g. Paid via Google Pay, Cash, UPI..."
+                                placeholderTextColor={colors.textMuted}
+                                value={settleNote}
+                                onChangeText={setSettleNote}
+                                maxLength={100}
+                            />
+
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, paddingHorizontal: 4 }}>
+                                <MaterialCommunityIcons name="bell-ring-outline" size={14} color={colors.primary} />
+                                <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                                    An instant settlement notification will be sent to the other party.
+                                </Text>
+                            </View>
+
+                            <Button
+                                mode="contained"
+                                buttonColor={colors.primary}
+                                loading={isSubmittingSettlement}
+                                disabled={isSubmittingSettlement || !settleAmount || parseFloat(settleAmount) <= 0}
+                                onPress={handleRecordSettlement}
+                                style={[styles.primaryBtn, { marginTop: 16 }]}
+                            >
+                                Confirm Settlement
+                            </Button>
+                        </KeyboardAwareScrollView>
+                    </View>
+                </KeyboardAvoidingView>
+            </Modal>
+
+            {/* ══════════════════════════════════════════════════════ */}
+            {/* ─── ADD TO PERSONAL EXPENSES MODAL ─── */}
+            {/* ══════════════════════════════════════════════════════ */}
+            <Modal visible={showAddToPersonalModal} animationType="slide" transparent onRequestClose={() => setShowAddToPersonalModal(false)}>
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                    style={styles.modalAvoidContainer}
+                >
+                    <Pressable style={styles.modalBackdrop} onPress={() => setShowAddToPersonalModal(false)} />
+                    <View style={[styles.bottomSheetTall, { paddingBottom: Math.max(insets.bottom, 24) }]}>
+                        <KeyboardAwareScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 20}
+                            contentContainerStyle={{ paddingBottom: 24 }}
+                        >
+                            <View style={styles.handleBar} />
+                            <Text variant="titleMedium" style={styles.modalTitle}>Add to Personal Expenses</Text>
+                            <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 16 }}>
+                                Save this expense into CleverCash personal transactions to track your personal budget and analytics.
+                            </Text>
+
+                            <Text style={styles.inputLabel}>TITLE</Text>
+                            <TextInput
+                                style={styles.textInput}
+                                placeholder="e.g. Dinner share"
+                                placeholderTextColor={colors.textMuted}
+                                value={personalExpenseTitle}
+                                onChangeText={setPersonalExpenseTitle}
+                                maxLength={60}
+                            />
+
+                            <Text style={[styles.inputLabel, { marginTop: 12 }]}>AMOUNT (₹)</Text>
+                            <TextInput
+                                style={[styles.textInput, { fontSize: 24, fontWeight: '900' }]}
+                                placeholder="0"
+                                placeholderTextColor={colors.textMuted}
+                                value={personalExpenseAmount}
+                                onChangeText={setPersonalExpenseAmount}
+                                keyboardType="numeric"
+                            />
+
+                            <Text style={[styles.inputLabel, { marginTop: 12 }]}>PAID FROM ACCOUNT</Text>
+                            {personalAccounts.length === 0 ? (
+                                <Text style={{ color: colors.textMuted, fontSize: 12, marginBottom: 8 }}>
+                                    No personal accounts found.
+                                </Text>
+                            ) : (
+                                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+                                    <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 2 }}>
+                                        {personalAccounts.map(acc => {
+                                            const isSelected = selectedPersonalAccountId === acc.id;
+                                            return (
+                                                <TouchableOpacity
+                                                    key={acc.id}
+                                                    onPress={() => setSelectedPersonalAccountId(acc.id)}
+                                                    style={[
+                                                        styles.choiceChip,
+                                                        isSelected && styles.choiceChipActive,
+                                                    ]}
+                                                >
+                                                    <MaterialCommunityIcons
+                                                        name={acc.type === 'CASH' ? 'cash' : 'bank'}
+                                                        size={15}
+                                                        color={isSelected ? '#ffffff' : colors.primary}
+                                                    />
+                                                    <Text style={[styles.choiceChipText, isSelected && styles.choiceChipTextActive]}>
+                                                        {acc.name} (₹{acc.balance.toFixed(0)})
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            );
+                                        })}
+                                    </View>
+                                </ScrollView>
+                            )}
+
+                            <Text style={[styles.inputLabel, { marginTop: 4 }]}>CATEGORY</Text>
+                            {personalCategories.length === 0 ? (
+                                <Text style={{ color: colors.textMuted, fontSize: 12, marginBottom: 8 }}>
+                                    No categories found.
+                                </Text>
+                            ) : (
+                                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+                                    <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 2 }}>
+                                        {personalCategories.map(cat => {
+                                            const isSelected = selectedPersonalCategoryId === cat.id;
+                                            return (
+                                                <TouchableOpacity
+                                                    key={cat.id}
+                                                    onPress={() => setSelectedPersonalCategoryId(cat.id)}
+                                                    style={[
+                                                        styles.choiceChip,
+                                                        isSelected && styles.choiceChipActive,
+                                                    ]}
+                                                >
+                                                    <CategoryIcon
+                                                        icon={cat.icon || 'folder-outline'}
+                                                        size={15}
+                                                        color={isSelected ? '#ffffff' : (cat.color || colors.primary)}
+                                                    />
+                                                    <Text style={[styles.choiceChipText, isSelected && styles.choiceChipTextActive]}>
+                                                        {cat.name}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            );
+                                        })}
+                                    </View>
+                                </ScrollView>
+                            )}
+
+                            <Text style={[styles.inputLabel, { marginTop: 4 }]}>NOTES (OPTIONAL)</Text>
+                            <TextInput
+                                style={[styles.textInput, { height: 44 }]}
+                                placeholder="Notes..."
+                                placeholderTextColor={colors.textMuted}
+                                value={personalExpenseNote}
+                                onChangeText={setPersonalExpenseNote}
+                                maxLength={140}
+                            />
+
+                            <Button
+                                mode="contained"
+                                buttonColor={colors.primary}
+                                loading={isSavingPersonalExpense}
+                                disabled={isSavingPersonalExpense || !personalExpenseTitle.trim() || !personalExpenseAmount.trim() || !selectedPersonalAccountId}
+                                onPress={handleSavePersonalExpense}
+                                style={[styles.primaryBtn, { marginTop: 16 }]}
+                            >
+                                Save to Personal Expenses
+                            </Button>
+                        </KeyboardAwareScrollView>
+                    </View>
+                </KeyboardAvoidingView>
+            </Modal>
+
+            {/* ══════════════════════════════════════════════════════ */}
+            {/* ─── ADMIN DELETE GROUP CONFIRMATION MODAL ─── */}
+            {/* ══════════════════════════════════════════════════════ */}
+            {/* ══════════════════════════════════════════════════════ */}
+            {/* ─── ADMIN DELETE GROUP TO RECYCLE BIN MODAL ─── */}
+            {/* ══════════════════════════════════════════════════════ */}
+            <Modal visible={showAdminDeleteModal} animationType="slide" transparent onRequestClose={() => !isDeletingGroup && setShowAdminDeleteModal(false)}>
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                    style={styles.modalAvoidContainer}
+                >
+                    <Pressable style={styles.modalBackdrop} onPress={() => !isDeletingGroup && setShowAdminDeleteModal(false)} />
+                    <View style={[styles.bottomSheet, { paddingBottom: Math.max(insets.bottom, 24) }]}>
+                        <KeyboardAwareScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 20}
+                        >
+                            <View style={styles.handleBar} />
+
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+                                <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: isDark ? '#451a03' : '#fff7ed', alignItems: 'center', justifyContent: 'center' }}>
+                                    <MaterialCommunityIcons name="delete-restore" size={26} color="#d97706" />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                    <Text variant="titleMedium" style={{ fontWeight: '900', color: colors.text }}>
+                                        Move to Recycle Bin
+                                    </Text>
+                                    <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                                        Retained for 15 Days Before Deletion
+                                    </Text>
+                                </View>
+                            </View>
+
+                            <View style={[styles.adminDangerBanner, { backgroundColor: isDark ? '#451a03' : '#fff7ed', borderColor: '#d97706' }]}>
+                                <Text style={[styles.adminDangerTitle, { color: '#d97706' }]}>Safe Soft-Delete (15 Days)</Text>
+                                <Text style={styles.adminDangerDesc}>
+                                    {`"${selectedGroup?.name || 'This group'}" will be moved to the Recycle Bin. All expense histories, split calculations, and settlement states stay safely intact. You can restore it anytime within 15 days.`}
+                                </Text>
+                            </View>
+
+                            {/* Verification Input */}
+                            <Text style={styles.inputLabel}>
+                                {`TO CONFIRM, TYPE "${selectedGroup?.name || ''}" BELOW:`}
+                            </Text>
+                            <TextInput
+                                style={[styles.textInput, { marginBottom: 16 }]}
+                                placeholder={`Type "${selectedGroup?.name || ''}"`}
+                                placeholderTextColor={colors.textMuted}
+                                value={deleteConfirmText}
+                                onChangeText={setDeleteConfirmText}
+                                autoCapitalize="none"
+                            />
+
+                            <View style={{ flexDirection: 'row', gap: 10 }}>
+                                <Button
+                                    mode="outlined"
+                                    style={{ flex: 1, borderRadius: 12, borderColor: colors.border }}
+                                    textColor={colors.text}
+                                    onPress={() => setShowAdminDeleteModal(false)}
+                                    disabled={isDeletingGroup}
+                                >
+                                    Cancel
+                                </Button>
+                                <Button
+                                    mode="contained"
+                                    buttonColor="#d97706"
+                                    style={{ flex: 1, borderRadius: 12 }}
+                                    textColor="#ffffff"
+                                    loading={isDeletingGroup}
+                                    disabled={
+                                        isDeletingGroup ||
+                                        deleteConfirmText.trim().toLowerCase() !== selectedGroup?.name.trim().toLowerCase()
+                                    }
+                                    onPress={handleConfirmAdminDeleteGroup}
+                                    icon="delete-clock"
+                                >
+                                    Move to Bin
+                                </Button>
+                            </View>
+                        </KeyboardAwareScrollView>
+                    </View>
+                </KeyboardAvoidingView>
+            </Modal>
+
+            {/* ══════════════════════════════════════════════════════ */}
+            {/* ─── DEBT BREAKDOWN MODAL (YOU OWE / YOU'RE OWED) ─── */}
+            {/* ══════════════════════════════════════════════════════ */}
+            <Modal visible={showDebtBreakdownModal} animationType="slide" transparent onRequestClose={() => setShowDebtBreakdownModal(false)}>
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                    style={styles.modalAvoidContainer}
+                >
+                    <Pressable style={styles.modalBackdrop} onPress={() => setShowDebtBreakdownModal(false)} />
+                    <View style={[styles.bottomSheetTall, { paddingBottom: Math.max(insets.bottom, 24) }]}>
+                        <View style={styles.handleBar} />
+
+                        {/* Header */}
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                                <View style={{
+                                    width: 42,
+                                    height: 42,
+                                    borderRadius: 21,
+                                    backgroundColor: debtBreakdownType === 'owe' ? (isDark ? '#450a0a' : '#ffebee') : (isDark ? '#052e16' : '#ecfdf5'),
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                }}>
+                                    <MaterialCommunityIcons
+                                        name={debtBreakdownType === 'owe' ? 'arrow-top-right' : 'arrow-bottom-left'}
+                                        size={22}
+                                        color={debtBreakdownType === 'owe' ? colors.error : colors.success}
+                                    />
+                                </View>
+                                <View>
+                                    <Text variant="titleMedium" style={{ fontWeight: '900', color: colors.text }}>
+                                        {debtBreakdownType === 'owe' ? 'Debts You Owe' : "Money You're Owed"}
+                                    </Text>
+                                    <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                                        {debtBreakdownType === 'owe'
+                                            ? `Total: ₹${totalAggregatedOwe.toFixed(2)}`
+                                            : `Total: ₹${totalAggregatedOwed.toFixed(2)}`}
+                                    </Text>
+                                </View>
+                            </View>
+                            <TouchableOpacity onPress={() => setShowDebtBreakdownModal(false)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+                                <MaterialCommunityIcons name="close" size={22} color={colors.textSecondary} />
+                            </TouchableOpacity>
+                        </View>
+
+                        {/* Debt List */}
+                        <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
+                            {(() => {
+                                const targetDirection = debtBreakdownType === 'owe' ? 'YOU_OWE' : 'OWED_TO_YOU';
+                                const filteredDebts = allAggregatedDebts.filter(d => d.direction === targetDirection);
+
+                                if (filteredDebts.length === 0) {
+                                    return (
+                                        <Card style={[styles.emptyExpenseCard, { marginVertical: 20 }]}>
+                                            <View style={{ padding: 28, alignItems: 'center' }}>
+                                                <View style={[styles.emptyExpenseIconCircle, { backgroundColor: isDark ? '#052e16' : '#ecfdf5' }]}>
+                                                    <MaterialCommunityIcons name="check-decagram-outline" size={40} color={colors.success} />
+                                                </View>
+                                                <Text variant="titleMedium" style={{ fontWeight: '800', color: colors.text, marginBottom: 6, textAlign: 'center' }}>
+                                                    {debtBreakdownType === 'owe' ? 'No Outstanding Debts! 🎉' : 'All Settled Up! 🎉'}
+                                                </Text>
+                                                <Text variant="bodySmall" style={{ textAlign: 'center', color: colors.textSecondary, lineHeight: 18 }}>
+                                                    {debtBreakdownType === 'owe'
+                                                        ? "You don't owe anyone any money across your groups."
+                                                        : "No group members owe you any money right now."}
+                                                </Text>
+                                            </View>
+                                        </Card>
+                                    );
+                                }
+
+                                return (
+                                    <View style={{ gap: 10, paddingVertical: 4 }}>
+                                        {filteredDebts.map((item, idx) => (
+                                            <Card key={`${item.groupId}_${item.otherUid}_${idx}`} style={[styles.debtCard, { padding: 14 }]}>
+                                                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                                                    <View style={{ flex: 1 }}>
+                                                        <Text style={{ fontSize: 15, fontWeight: '800', color: colors.text }}>
+                                                            {item.otherName}
+                                                        </Text>
+                                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                                                            <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                                                                {item.groupEmoji} {item.groupName}
+                                                            </Text>
+                                                            {item.otherUpiId ? (
+                                                                <View style={{ backgroundColor: isDark ? '#2e1065' : '#f3e8ff', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                                                                    <Text style={{ fontSize: 10, color: '#9333ea', fontWeight: '700' }}>
+                                                                        UPI: {item.otherUpiId}
+                                                                    </Text>
+                                                                </View>
+                                                            ) : null}
+                                                        </View>
+                                                    </View>
+
+                                                    <Text style={{ fontSize: 18, fontWeight: '900', color: debtBreakdownType === 'owe' ? colors.error : colors.success }}>
+                                                        ₹{item.amount.toFixed(2)}
+                                                    </Text>
+                                                </View>
+
+                                                {/* Action Buttons */}
+                                                <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+                                                    {debtBreakdownType === 'owe' ? (
+                                                        <>
+                                                            {item.otherUpiId ? (
+                                                                <TouchableOpacity
+                                                                    style={[styles.upiButton, { flex: 1 }]}
+                                                                    onPress={() => handlePayViaUpi(item.otherUpiId, item.otherName, item.amount)}
+                                                                    activeOpacity={0.8}
+                                                                >
+                                                                    <MaterialCommunityIcons name="qrcode-scan" size={16} color="#ffffff" />
+                                                                    <Text style={styles.upiButtonText}>Pay via UPI</Text>
+                                                                </TouchableOpacity>
+                                                            ) : null}
+                                                            <TouchableOpacity
+                                                                style={[styles.settleBalanceBtn, { flex: 1, backgroundColor: colors.primary }]}
+                                                                onPress={() => handleStartSettleFromBreakdown(item)}
+                                                                activeOpacity={0.8}
+                                                            >
+                                                                <MaterialCommunityIcons name="handshake-outline" size={16} color={colors.text} />
+                                                                <Text style={[styles.settleBalanceBtnText, { color: colors.text }]}>
+                                                                    Settle (Cash)
+                                                                </Text>
+                                                            </TouchableOpacity>
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <TouchableOpacity
+                                                                style={[styles.debtSecondaryBtn, { flex: 1, paddingVertical: 10 }]}
+                                                                onPress={() => handleSendSettlementReminderFromBreakdown(item)}
+                                                                disabled={sendingReminderForUid === item.otherUid}
+                                                                activeOpacity={0.7}
+                                                            >
+                                                                {sendingReminderForUid === item.otherUid ? (
+                                                                    <ActivityIndicator size={12} color={colors.primary} />
+                                                                ) : (
+                                                                    <MaterialCommunityIcons name="bell-ring-outline" size={15} color={colors.primary} />
+                                                                )}
+                                                                <Text style={[styles.debtSecondaryBtnText, { color: colors.primary, fontWeight: '800' }]}>
+                                                                    Remind to Settle
+                                                                </Text>
+                                                            </TouchableOpacity>
+                                                            <TouchableOpacity
+                                                                style={[styles.settleBalanceBtn, { flex: 1, backgroundColor: colors.success }]}
+                                                                onPress={() => handleStartSettleFromBreakdown(item)}
+                                                                activeOpacity={0.8}
+                                                            >
+                                                                <MaterialCommunityIcons name="check-circle-outline" size={16} color="#ffffff" />
+                                                                <Text style={styles.settleBalanceBtnText}>
+                                                                    Record Received
+                                                                </Text>
+                                                            </TouchableOpacity>
+                                                        </>
+                                                    )}
+                                                </View>
+                                            </Card>
+                                        ))}
+                                    </View>
+                                );
+                            })()}
+                        </ScrollView>
+                    </View>
+                </KeyboardAvoidingView>
+            </Modal>
+
+            {/* ══════════════════════════════════════════════════════ */}
+            {/* ─── GROUP RECYCLE BIN MODAL (15 DAYS RETENTION) ─── */}
+            {/* ══════════════════════════════════════════════════════ */}
+            <Modal visible={showRecycleBinModal} animationType="slide" transparent onRequestClose={() => setShowRecycleBinModal(false)}>
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                    style={styles.modalAvoidContainer}
+                >
+                    <Pressable style={styles.modalBackdrop} onPress={() => setShowRecycleBinModal(false)} />
+                    <View style={[styles.bottomSheetTall, { paddingBottom: Math.max(insets.bottom, 24) }]}>
+                        <View style={styles.handleBar} />
+
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                                <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: isDark ? '#451a03' : '#fff7ed', alignItems: 'center', justifyContent: 'center' }}>
+                                    <MaterialCommunityIcons name="delete-restore" size={22} color="#d97706" />
+                                </View>
+                                <View>
+                                    <Text variant="titleMedium" style={{ fontWeight: '900', color: colors.text }}>
+                                        Group Recycle Bin
+                                    </Text>
+                                    <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                                        Auto-deleted after 15 days
+                                    </Text>
+                                </View>
+                            </View>
+                            <TouchableOpacity onPress={() => setShowRecycleBinModal(false)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+                                <MaterialCommunityIcons name="close" size={22} color={colors.textSecondary} />
+                            </TouchableOpacity>
+                        </View>
+
+                        <Text style={{ fontSize: 12, color: colors.textSecondary, marginBottom: 14, lineHeight: 16 }}>
+                            Soft-deleted groups remain stored here for 15 days so settlements and split records are never lost. You can restore them anytime.
+                        </Text>
+
+                        {isLoadingRecycleBin ? (
+                            <View style={{ padding: 40, alignItems: 'center' }}>
+                                <ActivityIndicator size="small" color={colors.primary} />
+                            </View>
+                        ) : recycleBinGroups.length === 0 ? (
+                            <Card style={[styles.emptyExpenseCard, { marginVertical: 20 }]}>
+                                <View style={{ padding: 28, alignItems: 'center' }}>
+                                    <MaterialCommunityIcons name="trash-can-outline" size={40} color={colors.textMuted} style={{ marginBottom: 10 }} />
+                                    <Text variant="titleMedium" style={{ fontWeight: '800', color: colors.text, marginBottom: 4 }}>
+                                        Recycle Bin is Empty
+                                    </Text>
+                                    <Text style={{ fontSize: 12, color: colors.textSecondary, textAlign: 'center' }}>
+                                        No deleted groups in the last 15 days.
+                                    </Text>
+                                </View>
+                            </Card>
+                        ) : (
+                            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 380 }}>
+                                <View style={{ gap: 10 }}>
+                                    {recycleBinGroups.map((grp) => {
+                                        const groupDeletedAt = grp.deletedAt || recycleBinTimestamp;
+                                        const daysLeft = Math.max(0, 15 - Math.floor((recycleBinTimestamp - groupDeletedAt) / 86400000));
+                                        const isRestoring = restoringGroupId === grp.id;
+
+                                        return (
+                                            <Card key={grp.id} style={[styles.debtCard, { padding: 14 }]}>
+                                                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                                                        <View style={styles.groupEmoji}>
+                                                            <Text style={{ fontSize: 22 }}>{grp.emoji}</Text>
+                                                        </View>
+                                                        <View style={{ flex: 1 }}>
+                                                            <Text style={{ fontSize: 15, fontWeight: '800', color: colors.text }} numberOfLines={1}>
+                                                                {grp.name}
+                                                            </Text>
+                                                            <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                                                                {grp.members?.length || 0} members • ₹{(grp.totalExpenses || 0).toFixed(0)} total
+                                                            </Text>
+                                                        </View>
+                                                    </View>
+
+                                                    <View style={{ backgroundColor: isDark ? '#451a03' : '#fff7ed', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
+                                                        <Text style={{ fontSize: 10, fontWeight: '800', color: '#d97706' }}>
+                                                            ⏰ {daysLeft}d left
+                                                        </Text>
+                                                    </View>
+                                                </View>
+
+                                                <View style={{ flexDirection: 'row', gap: 8, marginTop: 4, alignItems: 'center' }}>
+                                                    <Button
+                                                        mode="contained"
+                                                        buttonColor={colors.primary}
+                                                        textColor={colors.text}
+                                                        compact
+                                                        icon="restore"
+                                                        loading={isRestoring}
+                                                        disabled={isRestoring}
+                                                        onPress={() => handleRestoreGroup(grp)}
+                                                        style={{ flex: 1, borderRadius: 10 }}
+                                                    >
+                                                        Restore Group
+                                                    </Button>
+                                                    {daysLeft === 0 ? (
+                                                        <Button
+                                                            mode="outlined"
+                                                            textColor={colors.error}
+                                                            compact
+                                                            icon="trash-can-outline"
+                                                            disabled={isRestoring}
+                                                            onPress={() => handlePermanentDeleteFromRecycleBin(grp)}
+                                                            style={{ borderRadius: 10, borderColor: colors.error }}
+                                                        >
+                                                            Delete Forever
+                                                        </Button>
+                                                    ) : (
+                                                        <View style={{ backgroundColor: isDark ? colors.surfaceVariant : '#f3f4f6', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, alignItems: 'center', justifyContent: 'center' }}>
+                                                            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary }}>
+                                                                Protected ({daysLeft}d left)
+                                                            </Text>
+                                                        </View>
+                                                    )}
+                                                </View>
+                                            </Card>
+                                        );
+                                    })}
+                                </View>
+                            </ScrollView>
+                        )}
+                    </View>
+                </KeyboardAvoidingView>
+            </Modal>
+
+            {/* ══════════════════════════════════════════════════════ */}
+            {/* ─── MY PROFILE & UPI ID MODAL ─── */}
+            {/* ══════════════════════════════════════════════════════ */}
+            <Modal visible={showProfileUpiModal} animationType="fade" transparent onRequestClose={() => setShowProfileUpiModal(false)}>
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                    style={styles.centerModalAvoidContainer}
+                >
+                    <Pressable style={styles.modalBackdrop} onPress={() => setShowProfileUpiModal(false)} />
+                    <View style={styles.centerJoinCard}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                                {user?.photoURL ? (
+                                    <Image source={{ uri: user.photoURL }} style={{ width: 40, height: 40, borderRadius: 20 }} />
+                                ) : (
+                                    <View style={[styles.userHeaderAvatarFallback, { backgroundColor: colors.primary, width: 40, height: 40, borderRadius: 20 }]}>
+                                        <Text style={styles.userHeaderAvatarInitial}>
+                                            {(user?.displayName || user?.email || 'U')[0].toUpperCase()}
+                                        </Text>
+                                    </View>
+                                )}
+                                <View>
+                                    <Text variant="titleMedium" style={{ fontWeight: '900', color: colors.text }}>
+                                        {user?.displayName || 'User'}
+                                    </Text>
+                                    <Text style={{ fontSize: 11, color: colors.textSecondary }}>{user?.email}</Text>
+                                </View>
+                            </View>
+                            <TouchableOpacity onPress={() => setShowProfileUpiModal(false)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+                                <MaterialCommunityIcons name="close" size={22} color={colors.textSecondary} />
+                            </TouchableOpacity>
+                        </View>
+
+                        <Text style={[styles.inputLabel, { marginTop: 8 }]}>MY UPI ID (FOR SETTLEMENTS)</Text>
+                        <Text style={{ fontSize: 12, color: colors.textSecondary, marginBottom: 10, lineHeight: 16 }}>
+                            When other group members owe you money, CleverCash shows a &quot;Pay via UPI&quot; button so they can send money straight into your UPI app.
+                        </Text>
+
+                        <TextInput
+                            style={[styles.textInput, { fontSize: 16, fontWeight: '700' }]}
+                            placeholder="e.g. name@okhdfcbank or 9876543210@paytm"
+                            placeholderTextColor={colors.textMuted}
+                            value={tempMyUpiId}
+                            onChangeText={setTempMyUpiId}
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                        />
+
+                        <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
+                            {myUpiId ? (
+                                <Button
+                                    mode="outlined"
+                                    textColor={colors.error}
+                                    style={{ flex: 1, borderRadius: 10, borderColor: colors.error }}
+                                    onPress={async () => {
+                                        setTempMyUpiId('');
+                                        await handleSaveMyUpiId();
+                                    }}
+                                    disabled={isSavingMyUpi}
+                                >
+                                    Remove
+                                </Button>
+                            ) : null}
+                            <Button
+                                mode="contained"
+                                buttonColor={colors.primary}
+                                textColor={colors.text}
+                                style={{ flex: 2, borderRadius: 10 }}
+                                loading={isSavingMyUpi}
+                                disabled={isSavingMyUpi}
+                                onPress={handleSaveMyUpiId}
+                            >
+                                Save UPI ID
+                            </Button>
+                        </View>
+                    </View>
+                </KeyboardAvoidingView>
             </Modal>
         </View>
     );

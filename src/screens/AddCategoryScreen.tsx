@@ -1,10 +1,14 @@
 // src/screens/AddCategoryScreen.tsx
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { View, StyleSheet, Alert, ScrollView, TouchableOpacity, Keyboard } from 'react-native';
+import { View, StyleSheet, Alert, TouchableOpacity, Keyboard } from 'react-native';
 import { TextInput, Button, Text, IconButton } from 'react-native-paper';
+import * as ImagePicker from 'expo-image-picker';
 import { addCategory } from '../database/services';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { isCustomIcon, saveCustomCategoryIcon } from '../utils/categoryIcon';
+import { CategoryIcon } from '../components/CategoryIcon';
 
 const ICONS = [
     // Lifestyle, Beauty & Salon
@@ -38,6 +42,7 @@ const COLORS = [
 
 export default function AddCategoryScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const [name, setName] = useState('');
@@ -53,10 +58,35 @@ export default function AddCategoryScreen({ navigation }: any) {
         isMounted.current = true;
         return () => {
             isMounted.current = false;
-            // Cleanup all pending timeouts when screen unmounts
             timeoutRefs.current.forEach(clearTimeout);
         };
     }, []);
+
+    const handlePickCustomIcon = async () => {
+        try {
+            const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+            if (status !== 'granted') {
+                Alert.alert('Permission Denied', 'Photos permission is required to choose a custom 1:1 category icon.');
+                return;
+            }
+
+            const result = await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: ['images'],
+                allowsEditing: true,
+                aspect: [1, 1], // Strict 1:1 ratio
+                quality: 0.85,
+            });
+
+            if (!isMounted.current) return;
+            if (!result.canceled && result.assets && result.assets.length > 0) {
+                const pickedUri = result.assets[0].uri;
+                const savedCustomIcon = await saveCustomCategoryIcon(pickedUri);
+                setSelectedIcon(savedCustomIcon);
+            }
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to select custom icon.');
+        }
+    };
 
     const handleSave = async () => {
         Keyboard.dismiss();
@@ -71,7 +101,6 @@ export default function AddCategoryScreen({ navigation }: any) {
             
             if (!isMounted.current) return;
 
-            // Safely handle the navigation delay
             const navDelay = setTimeout(() => {
                 if (isMounted.current) navigation.goBack();
             }, 100);
@@ -90,9 +119,12 @@ export default function AddCategoryScreen({ navigation }: any) {
         }
     };
 
+    const hasCustomIcon = isCustomIcon(selectedIcon);
+
     return (
         <KeyboardAwareScrollView 
             style={styles.container} 
+            contentContainerStyle={[styles.contentContainer, { paddingBottom: Math.max(insets.bottom, 24) + 40 }]}
             keyboardShouldPersistTaps="handled"
             enableOnAndroid={true}
             extraScrollHeight={20}
@@ -109,21 +141,67 @@ export default function AddCategoryScreen({ navigation }: any) {
                 activeOutlineColor={colors.primary}
             />
 
-            <Text variant="titleMedium" style={styles.sectionTitle}>Select Icon:</Text>
-            <View style={styles.grid}>
-                {ICONS.map(icon => (
-                    <IconButton
-                        key={icon}
-                        icon={icon}
-                        iconColor={selectedIcon === icon ? '#fff' : colors.textSecondary}
-                        containerColor={selectedIcon === icon ? selectedColor : (isDark ? colors.surfaceElevated : '#e0e0e0')}
-                        size={24}
-                        onPress={() => setSelectedIcon(icon)}
+            {/* ── Custom 1:1 Icon Section ── */}
+            <View style={styles.customIconCard}>
+                <View style={styles.customIconHeader}>
+                    <View style={{ flex: 1 }}>
+                        <Text variant="titleMedium" style={styles.sectionTitle}>Custom Icon (1:1 Ratio)</Text>
+                        <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                            {hasCustomIcon ? 'Using your uploaded 1:1 image' : 'Upload your own square image from gallery'}
+                        </Text>
+                    </View>
+                    <View style={[styles.iconPreviewBox, { backgroundColor: selectedColor + (isDark ? '35' : '20'), borderColor: selectedColor }]}>
+                        <CategoryIcon icon={selectedIcon} size={30} color={selectedColor} />
+                    </View>
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+                    <Button
+                        mode={hasCustomIcon ? 'contained' : 'outlined'}
+                        icon="image-plus"
+                        onPress={handlePickCustomIcon}
                         disabled={isSaving}
-                    />
-                ))}
+                        buttonColor={hasCustomIcon ? colors.primary : undefined}
+                        textColor={hasCustomIcon ? colors.onPrimary : colors.primary}
+                        style={{ flex: 1, borderRadius: 10 }}
+                    >
+                        {hasCustomIcon ? 'Change 1:1 Photo' : 'Upload 1:1 Icon'}
+                    </Button>
+                    {hasCustomIcon && (
+                        <Button
+                            mode="outlined"
+                            icon="close"
+                            onPress={() => setSelectedIcon(ICONS[0])}
+                            disabled={isSaving}
+                            textColor={colors.textSecondary}
+                            style={{ borderRadius: 10, borderColor: colors.border }}
+                        >
+                            Reset
+                        </Button>
+                    )}
+                </View>
             </View>
 
+            {/* ── Built-in Icons Grid ── */}
+            <Text variant="titleMedium" style={styles.sectionTitle}>Or Select Built-in Icon:</Text>
+            <View style={styles.grid}>
+                {ICONS.map(icon => {
+                    const isSelected = selectedIcon === icon;
+                    return (
+                        <IconButton
+                            key={icon}
+                            icon={icon}
+                            iconColor={isSelected ? '#fff' : colors.textSecondary}
+                            containerColor={isSelected ? selectedColor : (isDark ? colors.surfaceElevated : '#e0e0e0')}
+                            size={24}
+                            onPress={() => setSelectedIcon(icon)}
+                            disabled={isSaving}
+                        />
+                    );
+                })}
+            </View>
+
+            {/* ── Color Swatches ── */}
             <Text variant="titleMedium" style={styles.sectionTitle}>Select Color:</Text>
             <View style={styles.grid}>
                 {COLORS.map(color => (
@@ -155,12 +233,35 @@ export default function AddCategoryScreen({ navigation }: any) {
     );
 }
 
-const createStyles = (colors: AppColors, _isDark: boolean) => StyleSheet.create({
-    container: { flex: 1, padding: 16, backgroundColor: colors.background },
-    input: { marginBottom: 20, backgroundColor: colors.surfaceVariant },
-    sectionTitle: { marginBottom: 12, color: colors.text, fontWeight: 'bold' },
-    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 24 },
+const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    contentContainer: { padding: 16 },
+    input: { marginBottom: 16, backgroundColor: colors.surfaceVariant },
+    sectionTitle: { marginBottom: 6, color: colors.text, fontWeight: 'bold' },
+    customIconCard: {
+        backgroundColor: colors.surfaceVariant,
+        borderRadius: 16,
+        padding: 16,
+        marginBottom: 20,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    customIconHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+    },
+    iconPreviewBox: {
+        width: 48,
+        height: 48,
+        borderRadius: 12,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderWidth: 1.5,
+        marginLeft: 12,
+    },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 },
     colorSwatch: { width: 40, height: 40, borderRadius: 20, margin: 4 },
     selectedSwatch: { borderWidth: 3, borderColor: colors.text },
-    button: { marginTop: 10, marginBottom: 40, paddingVertical: 6, borderRadius: 8 }
+    button: { marginTop: 10, paddingVertical: 6, borderRadius: 8 }
 });

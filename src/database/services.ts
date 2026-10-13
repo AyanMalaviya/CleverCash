@@ -7,6 +7,7 @@ import {
 } from '../types/database';
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { triggerAutoBackupAfterTransaction } from '../services/AutoBackupService';
 
 // --- HELPER: AUTO-DELETE OLD IMAGES ---
 const deleteOldImageSafely = async (imageUri: string | null) => {
@@ -167,6 +168,7 @@ export const deleteAccount = async (id: number, rollbackOtherAccounts: boolean =
         await db.runAsync('DELETE FROM pending_approvals WHERE account_id = ?', [id]);
         await db.runAsync('DELETE FROM accounts WHERE id = ?', [id]);
         await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
     } catch (error) {
         await db.execAsync('ROLLBACK;');
         throw error;
@@ -200,6 +202,7 @@ export const clearAccountTransactions = async (id: number, rollbackOtherAccounts
         await db.runAsync('DELETE FROM pending_approvals WHERE account_id = ?', [id]);
         await db.runAsync('UPDATE accounts SET balance = 0.0 WHERE id = ?', [id]);
         await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
     } catch (error) {
         await db.execAsync('ROLLBACK;');
         throw error;
@@ -348,6 +351,7 @@ export const purgeSelectedAccounts = async (
         }
 
         await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
         return { affectedAccountsCount: accounts.length, deletedTransactionsCount: txs.length };
     } catch (error) {
         await db.execAsync('ROLLBACK;');
@@ -402,6 +406,7 @@ export const addTransaction = async (
         const balanceModifier = type === 'EXPENSE' ? -safeAmount : safeAmount;
         await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [balanceModifier, Number(accountId)]);
         await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
         return result.lastInsertRowId;
     } catch (error) {
         await db.execAsync('ROLLBACK;');
@@ -426,6 +431,7 @@ export const addTransfer = async (
         await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [safeAmount, fromAccountId]);
         await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [safeAmount, toAccountId]);
         await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
         return result.lastInsertRowId;
     } catch (error) {
         await db.execAsync('ROLLBACK;');
@@ -472,6 +478,7 @@ export const addIouTransaction = async (
             await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [safeAmount, sourceAccountId]);
             await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [safeAmount, iouAccountId]);
             await db.execAsync('COMMIT;');
+            triggerAutoBackupAfterTransaction();
             return result.lastInsertRowId;
         } else {
             // They paid for me: my money untouched, I now owe them (IOU goes negative), recorded with expense category
@@ -481,6 +488,7 @@ export const addIouTransaction = async (
             );
             await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [safeAmount, iouAccountId]);
             await db.execAsync('COMMIT;');
+            triggerAutoBackupAfterTransaction();
             return result.lastInsertRowId;
         }
     } catch (error) {
@@ -541,6 +549,7 @@ export const updateIouTransaction = async (
         }
 
         await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
     } catch (error) {
         await db.execAsync('ROLLBACK;');
         throw error;
@@ -583,6 +592,7 @@ export const updateTransaction = async (
             [safeAmount, newType, newAccountId, newCategoryId ? Number(newCategoryId) : null, title?.trim() || 'Untitled', date || new Date().toISOString(), notes?.trim() || null, imageUri || null, id]
         );
         await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
     } catch (error) {
         await db.execAsync('ROLLBACK;');
         throw error;
@@ -625,6 +635,7 @@ export const updateTransfer = async (
             [safeAmount, from_account_id, to_account_id, title?.trim() || 'Transfer', finalDate, notes?.trim() || null, id]
         );
         await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
     } catch (error) {
         await db.execAsync('ROLLBACK;');
         throw error;
@@ -653,6 +664,7 @@ export const deleteTransaction = async (id: number): Promise<void> => {
             await db.runAsync('DELETE FROM transactions WHERE id = ?', [id]);
         }
         await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
     } catch (error) {
         await db.execAsync('ROLLBACK;');
         throw error;
@@ -696,10 +708,16 @@ export const addCategory = async (name: string, icon?: string, color?: string): 
     return result.lastInsertRowId;
 };
 
-export const updateCategory = async (id: number, name: string): Promise<void> => {
+export const updateCategory = async (id: number, name: string, icon?: string | null, color?: string | null): Promise<void> => {
     if (!id || isNaN(id)) throw new Error("Invalid ID.");
     const db = await openDatabase();
-    await db.runAsync('UPDATE categories SET name = ? WHERE id = ?', [name?.trim() || 'Updated Category', id]);
+    if (icon !== undefined && color !== undefined) {
+        await db.runAsync('UPDATE categories SET name = ?, icon = ?, color = ? WHERE id = ?', [name?.trim() || 'Updated Category', icon, color, id]);
+    } else if (icon !== undefined) {
+        await db.runAsync('UPDATE categories SET name = ?, icon = ? WHERE id = ?', [name?.trim() || 'Updated Category', icon, id]);
+    } else {
+        await db.runAsync('UPDATE categories SET name = ? WHERE id = ?', [name?.trim() || 'Updated Category', id]);
+    }
 };
 
 export const deleteCategory = async (id: number): Promise<void> => {
@@ -839,6 +857,7 @@ export const approvePendingPayment = async (pendingId: number): Promise<void> =>
 
         await db.runAsync('DELETE FROM pending_approvals WHERE id = ?', [pendingId]);
         await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
     } catch (error) {
         await db.execAsync('ROLLBACK;');
         throw error;
@@ -1013,7 +1032,7 @@ export const getBudgetProgress = async (
         const spentByCategory: Record<number, number> = {};
         for (const tx of allTxs) {
             const rawType = String(tx.type || '').trim().toUpperCase();
-            if (rawType === 'EXPENSE' && tx.category_id) {
+            if ((rawType === 'EXPENSE' || rawType === 'DEBIT') && tx.category_id) {
                 const txDate = parseTxDate(tx.date);
                 if (txDate >= startDate && txDate <= endDate) {
                     spentByCategory[tx.category_id] = (spentByCategory[tx.category_id] || 0) + Math.abs(Number(tx.amount) || 0);
@@ -1082,4 +1101,107 @@ export const getBudgetProgress = async (
             items: [],
         };
     }
+};
+
+// ==========================================
+// --- GROUP TO LOCAL IOU SYNC OPERATIONS ---
+// ==========================================
+
+export interface GroupIouSyncResult {
+    accountId: number;
+    accountName: string;
+    previousBalance: number;
+    newBalance: number;
+    direction: 'THEY_OWE_YOU' | 'YOU_OWE_THEM';
+    amountAdded: number;
+}
+
+export const syncGroupBalanceToLocalIou = async (
+    personName: string,
+    amount: number,
+    direction: 'THEY_OWE_YOU' | 'YOU_OWE_THEM',
+    groupName: string
+): Promise<GroupIouSyncResult> => {
+    if (!personName || isNaN(amount) || amount <= 0) {
+        throw new Error('Invalid person name or amount for IOU sync.');
+    }
+    const db = await openDatabase();
+    await db.execAsync('BEGIN TRANSACTION;');
+    try {
+        const cleanName = personName.trim();
+        // Check if IOU account with this name already exists
+        const existingAccs = await db.getAllAsync<Account>(
+            "SELECT * FROM accounts WHERE type = 'IOU' AND LOWER(name) = LOWER(?) LIMIT 1;",
+            [cleanName]
+        );
+
+        let accountId: number;
+        let prevBal = 0;
+        let newBal = 0;
+        const delta = direction === 'THEY_OWE_YOU' ? amount : -amount;
+
+        if (existingAccs.length > 0) {
+            const acc = existingAccs[0];
+            accountId = acc.id;
+            prevBal = acc.balance;
+            newBal = parseFloat((prevBal + delta).toFixed(2));
+            await db.runAsync(
+                'UPDATE accounts SET balance = ? WHERE id = ?;',
+                [newBal, accountId]
+            );
+        } else {
+            prevBal = 0;
+            newBal = parseFloat(delta.toFixed(2));
+            const insertRes = await db.runAsync(
+                'INSERT INTO accounts (name, type, balance, currency) VALUES (?, ?, ?, ?);',
+                [cleanName, 'IOU', newBal, 'INR']
+            );
+            accountId = insertRes.lastInsertRowId;
+        }
+
+        const nowIso = new Date().toISOString();
+        const txType = direction === 'THEY_OWE_YOU' ? 'INCOME' : 'EXPENSE';
+        const title = direction === 'THEY_OWE_YOU'
+            ? `${cleanName} owes you`
+            : `You owe ${cleanName}`;
+        const note = `Synced from Group: ${groupName}`;
+
+        await db.runAsync(
+            `INSERT INTO transactions (amount, type, account_id, to_account_id, category_id, title, notes, image_uri, date)
+             VALUES (?, ?, ?, NULL, NULL, ?, ?, NULL, ?);`,
+            [amount, txType, accountId, title, note, nowIso]
+        );
+
+        await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
+        return {
+            accountId,
+            accountName: cleanName,
+            previousBalance: prevBal,
+            newBalance: newBal,
+            direction,
+            amountAdded: amount,
+        };
+    } catch (error) {
+        await db.execAsync('ROLLBACK;');
+        throw error;
+    }
+};
+
+export const syncMultipleGroupBalancesToLocalIou = async (
+    items: Array<{
+        personName: string;
+        amount: number;
+        direction: 'THEY_OWE_YOU' | 'YOU_OWE_THEM';
+    }>,
+    groupName: string
+): Promise<GroupIouSyncResult[]> => {
+    const results: GroupIouSyncResult[] = [];
+    for (const item of items) {
+        if (item.amount > 0 && item.personName) {
+            const res = await syncGroupBalanceToLocalIou(item.personName, item.amount, item.direction, groupName);
+            results.push(res);
+        }
+    }
+    return results;
 };

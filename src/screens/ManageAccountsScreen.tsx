@@ -8,6 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import DraggableFlatList, { ScaleDecorator } from 'react-native-draggable-flatlist';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { 
     getAccounts, updateAccount, deleteAccount, clearAccountTransactions, 
@@ -292,6 +293,7 @@ const DeleteAccountDialog = React.memo(function DeleteAccountDialog({
 
 export default function ManageAccountsScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -460,6 +462,7 @@ export default function ManageAccountsScreen({ navigation }: any) {
                             onDragEnd={({ data }) => handleDragEnd(data)}
                             keyExtractor={(item) => item.id.toString()}
                             showsVerticalScrollIndicator={false}
+                            contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 80 }}
                             renderItem={({ item, drag, isActive, getIndex }) => {
                                 const index = getIndex();
                                 const isDefault = index === 0;
@@ -516,7 +519,7 @@ export default function ManageAccountsScreen({ navigation }: any) {
                 )}
             </Card>
 
-            <FAB icon="plus" style={styles.fab} onPress={() => navigation.navigate('AddAccount')} label="Add Account" color={colors.onPrimary} />
+            <FAB icon="plus" style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} onPress={() => navigation.navigate('AddAccount')} label="Add Account" color={colors.onPrimary} />
 
             {isDialogVisible && editingAccount && (
                 <EditAccountDialog 

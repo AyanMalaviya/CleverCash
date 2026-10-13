@@ -11,12 +11,15 @@ import { schedulePaymentNotification } from '../services/NotificationService';
 import { addScheduledPayment, updateScheduledPayment, getAccounts, getCategories } from '../database/services';
 import { Account, Category } from '../types/database';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import CategoryIcon from '../components/CategoryIcon';
 
 type FrequencyType = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'ONCE';
 
 export default function AddScheduleScreen({ route, navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const editingItem = route.params?.scheduleToEdit;
@@ -158,6 +161,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
     return (
         <KeyboardAwareScrollView 
             style={styles.container} 
+            contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 40 }}
             keyboardShouldPersistTaps="handled"
             enableOnAndroid={true}
             extraScrollHeight={20}
@@ -325,7 +329,13 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                                 style={[{ backgroundColor: colors.chipBg }, isSelected && { backgroundColor: colors.primary }]}
                                 showSelectedOverlay
                                 disabled={isSaving}
-                                icon={() => <MaterialCommunityIcons name={cat.icon as any} size={16} color={isSelected ? colors.onPrimary : colors.textSecondary} />}
+                                icon={() => (
+                                    <CategoryIcon
+                                        icon={cat.icon || 'folder'}
+                                        size={16}
+                                        color={isSelected ? colors.onPrimary : colors.textSecondary}
+                                    />
+                                )}
                                 textStyle={isSelected ? { color: colors.onPrimary, fontWeight: 'bold' } : { color: colors.chipText }}
                             >
                                 {cat.name}
@@ -346,7 +356,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
             >
                 {isSaving ? 'Processing...' : editingItem ? 'Update Schedule' : 'Save Schedule'}
             </Button>
-            <View style={styles.bottomPadding} />
+            <View style={[styles.bottomPadding, { height: Math.max(insets.bottom, 16) + 40 }]} />
         </KeyboardAwareScrollView>
     );
 }
