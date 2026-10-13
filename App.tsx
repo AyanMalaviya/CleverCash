@@ -23,10 +23,10 @@ import {
     setNotificationWarningDisabled,
 } from './src/services/QuickActionService';
 import * as Application from 'expo-application';
-
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider, useAppTheme } from './src/context/ThemeContext';
-import { AuthProvider } from './src/context/AuthContext';
+import { AuthProvider, useAuth } from './src/context/AuthContext';
+import { subscribeToMyGroupNotifications } from './src/services/GroupService';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -75,7 +75,53 @@ class PostHogErrorBoundary extends Component<PostHogErrorBoundaryProps, PostHogE
 
 const RootHarness = () => {
     const { isDbReady, error } = useDatabase();
+    const { user } = useAuth();
     const [isLocked, setIsLocked] = useState(false);
+
+    // Subscribe to group settlement notifications across groups
+    useEffect(() => {
+        if (!user?.uid) return;
+        const unsub = subscribeToMyGroupNotifications(user.uid, async (notif) => {
+            try {
+                let title = 'Settlement Update 🤝';
+                let body = `${notif.fromName} sent a settlement update in ${notif.groupName}. Tap to view.`;
+
+                if (notif.type === 'SETTLEMENT_RECORDED') {
+                    title = 'Action Required: Confirm Cash Receipt 🤝';
+                    body = `${notif.fromName} recorded paying you ₹${Number(notif.amount).toFixed(2)} in ${notif.groupName}. Tap to verify and confirm receipt.`;
+                } else if (notif.type === 'SETTLEMENT_CONFIRMED') {
+                    title = 'Payment Confirmed! ✅';
+                    body = `${notif.fromName} confirmed receiving your ₹${Number(notif.amount).toFixed(2)} payment in ${notif.groupName}. Debt cleared!`;
+                } else if (notif.type === 'SETTLEMENT_DECLINED') {
+                    title = 'Settlement Declined ❌';
+                    body = `${notif.fromName} declined your ₹${Number(notif.amount).toFixed(2)} settlement in ${notif.groupName}. Tap to review details.`;
+                } else if (notif.type === 'SETTLEMENT_REMINDER') {
+                    title = 'Settlement Reminder 🔔';
+                    body = `${notif.fromName} requested settlement of ₹${Number(notif.amount).toFixed(2)} in ${notif.groupName}. Tap to settle.`;
+                }
+
+                await Notifications.scheduleNotificationAsync({
+                    content: {
+                        title,
+                        body,
+                        data: {
+                            type: 'OPEN_GROUP_SETTLEMENT',
+                            groupId: notif.groupId,
+                            groupName: notif.groupName,
+                            amount: notif.amount,
+                            fromName: notif.fromName,
+                            toName: notif.toName,
+                        },
+                        sound: true,
+                    },
+                    trigger: null,
+                });
+            } catch (err) {
+                console.warn('Failed to present group settlement notification:', err);
+            }
+        });
+        return () => unsub();
+    }, [user?.uid]);
 
     useEffect(() => {
         if (!isDbReady) return;
@@ -138,7 +184,13 @@ const RootHarness = () => {
                         title,
                     });
                 } else if (path === 'groups') {
-                    navigate('Root', { screen: 'MainTabs', params: { screen: 'Groups' } });
+                    navigate('Root', {
+                        screen: 'MainTabs',
+                        params: {
+                            screen: 'Groups',
+                            params: searchParams.groupid ? { openGroupId: searchParams.groupid, openTab: 'balances' } : undefined,
+                        },
+                    });
                 } else if (path === 'dashboard') {
                     navigate('Root', { screen: 'MainTabs', params: { screen: 'Dashboard' } });
                 }
@@ -199,11 +251,45 @@ const RootHarness = () => {
         
         setupNotifications();
 
+        // Check if app was opened by tapping a notification while closed
+        Notifications.getLastNotificationResponseAsync().then((response) => {
+            if (response) {
+                const data = response.notification.request.content.data as any;
+                if (data?.type === 'OPEN_GROUP_SETTLEMENT') {
+                    navigate('Root', {
+                        screen: 'MainTabs',
+                        params: {
+                            screen: 'Groups',
+                            params: {
+                                openGroupId: data.groupId,
+                                openTab: 'balances',
+                            },
+                        },
+                    });
+                }
+            }
+        });
+
         // 5. Notification action buttons listener (Quick actions & scheduled payment actions)
         const responseListener = Notifications.addNotificationResponseReceivedListener(async (response) => {
             const action = response.actionIdentifier;
             const data = response.notification.request.content.data as any;
             const notificationId = response.notification.request.identifier;
+
+            // Handle Group Settlement Notification tap (navigates straight to settling balances)
+            if (data?.type === 'OPEN_GROUP_SETTLEMENT') {
+                navigate('Root', {
+                    screen: 'MainTabs',
+                    params: {
+                        screen: 'Groups',
+                        params: {
+                            openGroupId: data.groupId,
+                            openTab: 'balances',
+                        },
+                    },
+                });
+                return;
+            }
 
             // Handle Quick Action Notification Buttons & tap
             if (action === 'ADD_EXPENSE') {

@@ -1,11 +1,11 @@
 // src/services/AutoBackupService.ts
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
-import * as SQLite from 'expo-sqlite';
 import * as FileSystem from 'expo-file-system';
-import { documentDirectory, readAsStringAsync, EncodingType } from 'expo-file-system/legacy';
+import { documentDirectory } from 'expo-file-system/legacy';
 
 import { encryptBackup } from '../database/security';
+import { createBackupPayload } from './BackupPayloadService';
 import { uploadBackupToDriveDetailed, cleanupOldBackups, getValidGoogleAccessToken } from './GoogleDriveService';
 export { getValidGoogleAccessToken } from './GoogleDriveService';
 
@@ -15,14 +15,16 @@ export const STORAGE_KEY_RETENTION = '@auto_backup_retention_days';
 export const STORAGE_KEY_LAST_TIMESTAMP = '@last_auto_backup_timestamp';
 export const STORAGE_KEY_LAST_STATUS = '@last_auto_backup_status';
 export const STORAGE_KEY_LAST_MESSAGE = '@last_auto_backup_message';
+export const STORAGE_KEY_BACKUP_AFTER_TX = '@auto_backup_after_tx';
 export const SECURE_STORE_PASSWORD_KEY = 'CLEVERCASH_AUTO_BACKUP_PASSWORD';
 
-export const DEFAULT_FREQUENCY_DAYS = 1; // 1 to 7 days
+export const DEFAULT_FREQUENCY_DAYS = 1; // 0 to 7 days (0 = only after transaction)
 export const DEFAULT_RETENTION_DAYS = 7; // Default 7 days
 
 export interface AutoBackupConfig {
     enabled: boolean;
-    frequencyDays: number; // 1 to 7
+    backupAfterTransaction: boolean; // Back up immediately after every transaction
+    frequencyDays: number; // 0 (transaction-based only) or 1 to 7
     retentionDays: number; // Days to keep backups (older deleted if > 2 backups exist)
     hasPassword: boolean;
     lastBackupTimestamp: number | null;
@@ -48,6 +50,7 @@ export const getAutoBackupConfig = async (): Promise<AutoBackupConfig> => {
             lastStatus,
             lastMessage,
             savedPassword,
+            afterTxStr,
         ] = await Promise.all([
             AsyncStorage.getItem(STORAGE_KEY_ENABLED),
             AsyncStorage.getItem(STORAGE_KEY_FREQUENCY),
@@ -56,19 +59,22 @@ export const getAutoBackupConfig = async (): Promise<AutoBackupConfig> => {
             AsyncStorage.getItem(STORAGE_KEY_LAST_STATUS),
             AsyncStorage.getItem(STORAGE_KEY_LAST_MESSAGE),
             SecureStore.getItemAsync(SECURE_STORE_PASSWORD_KEY),
+            AsyncStorage.getItem(STORAGE_KEY_BACKUP_AFTER_TX),
         ]);
 
         const rawFreq = freqStr ? parseInt(freqStr, 10) : DEFAULT_FREQUENCY_DAYS;
-        // Frequency clamped between 1 and 7 days
-        const frequencyDays = isNaN(rawFreq) ? DEFAULT_FREQUENCY_DAYS : Math.max(1, Math.min(7, rawFreq));
+        // Frequency clamped between 0 and 7 days (0 = after transaction only)
+        const frequencyDays = isNaN(rawFreq) ? DEFAULT_FREQUENCY_DAYS : Math.max(0, Math.min(7, rawFreq));
 
         const rawRetention = retentionStr ? parseInt(retentionStr, 10) : DEFAULT_RETENTION_DAYS;
         const retentionDays = isNaN(rawRetention) || rawRetention < 1 ? DEFAULT_RETENTION_DAYS : rawRetention;
 
         const lastBackupTimestamp = lastTsStr ? parseInt(lastTsStr, 10) : null;
+        const backupAfterTransaction = afterTxStr === 'true' || frequencyDays === 0;
 
         return {
             enabled: enabledStr === 'true',
+            backupAfterTransaction,
             frequencyDays,
             retentionDays,
             hasPassword: !!savedPassword && savedPassword.length >= 4,
@@ -80,6 +86,7 @@ export const getAutoBackupConfig = async (): Promise<AutoBackupConfig> => {
         console.error("Failed to load auto-backup config:", e);
         return {
             enabled: false,
+            backupAfterTransaction: false,
             frequencyDays: DEFAULT_FREQUENCY_DAYS,
             retentionDays: DEFAULT_RETENTION_DAYS,
             hasPassword: false,
@@ -97,21 +104,38 @@ export const saveAutoBackupConfig = async (
     enabled: boolean,
     frequencyDays: number,
     retentionDays: number,
-    password?: string
+    password?: string,
+    backupAfterTransaction?: boolean
 ): Promise<void> => {
-    // Clamp frequency between 1 and 7 days
-    const safeFrequency = Math.max(1, Math.min(7, Math.round(frequencyDays)));
+    // Clamp frequency between 0 and 7 days (0 = after transaction only)
+    const safeFrequency = Math.max(0, Math.min(7, Math.round(frequencyDays)));
     const safeRetention = Math.max(1, Math.round(retentionDays));
 
-    await Promise.all([
+    const promises: Promise<any>[] = [
         AsyncStorage.setItem(STORAGE_KEY_ENABLED, enabled ? 'true' : 'false'),
         AsyncStorage.setItem(STORAGE_KEY_FREQUENCY, safeFrequency.toString()),
         AsyncStorage.setItem(STORAGE_KEY_RETENTION, safeRetention.toString()),
-    ]);
+    ];
+
+    if (backupAfterTransaction !== undefined) {
+        promises.push(
+            AsyncStorage.setItem(STORAGE_KEY_BACKUP_AFTER_TX, backupAfterTransaction ? 'true' : 'false')
+        );
+    } else if (safeFrequency === 0) {
+        promises.push(
+            AsyncStorage.setItem(STORAGE_KEY_BACKUP_AFTER_TX, 'true')
+        );
+    }
+
+    await Promise.all(promises);
 
     if (password && password.trim().length >= 4) {
         await SecureStore.setItemAsync(SECURE_STORE_PASSWORD_KEY, password.trim());
     }
+};
+
+export const setBackupAfterTransaction = async (enabled: boolean): Promise<void> => {
+    await AsyncStorage.setItem(STORAGE_KEY_BACKUP_AFTER_TX, enabled ? 'true' : 'false');
 };
 
 export const getAutoBackupPassword = async (): Promise<string | null> => {
@@ -169,12 +193,8 @@ export const performAutoBackup = async (
     const tempLocalPath = ensureAbsoluteUri(`${documentDirectory}Temp_AutoBackup_${now.getTime()}.enc`);
 
     try {
-        const dbName = 'finance_tracker.db';
-        const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
-        const absoluteDbPath = ensureAbsoluteUri(`${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`);
-
-        const dbBase64 = await readAsStringAsync(absoluteDbPath, { encoding: EncodingType.Base64 });
-        const encryptedData = await encryptBackup(dbBase64, password);
+        const payloadString = await createBackupPayload();
+        const encryptedData = await encryptBackup(payloadString, password);
 
         await new FileSystem.File(tempLocalPath).write(encryptedData);
 
@@ -223,6 +243,8 @@ export const checkAndRunAutoBackup = async (): Promise<void> => {
     try {
         const config = await getAutoBackupConfig();
         if (!config.enabled) return;
+        // If frequency is 0 (transaction-based only), skip periodic interval run
+        if (config.frequencyDays <= 0) return;
 
         const now = Date.now();
         const lastTime = config.lastBackupTimestamp || 0;
@@ -237,5 +259,48 @@ export const checkAndRunAutoBackup = async (): Promise<void> => {
     } finally {
         isCheckingAutoBackup = false;
     }
+};
+
+/**
+ * Triggers an auto-backup after a transaction if enabled.
+ * Uses debouncing so rapid sequential operations only trigger a single clean backup.
+ */
+let autoBackupTxDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+let isPerformingTxAutoBackup = false;
+let hasQueuedTxAutoBackup = false;
+
+export const triggerAutoBackupAfterTransaction = (): void => {
+    if (autoBackupTxDebounceTimer) {
+        clearTimeout(autoBackupTxDebounceTimer);
+    }
+
+    autoBackupTxDebounceTimer = setTimeout(async () => {
+        autoBackupTxDebounceTimer = null;
+        try {
+            const config = await getAutoBackupConfig();
+            if (!config.enabled || !config.backupAfterTransaction) {
+                return;
+            }
+
+            if (isPerformingTxAutoBackup) {
+                hasQueuedTxAutoBackup = true;
+                return;
+            }
+
+            isPerformingTxAutoBackup = true;
+            try {
+                console.log("Auto-backup triggered after transaction...");
+                await performAutoBackup(false);
+            } finally {
+                isPerformingTxAutoBackup = false;
+                if (hasQueuedTxAutoBackup) {
+                    hasQueuedTxAutoBackup = false;
+                    triggerAutoBackupAfterTransaction();
+                }
+            }
+        } catch (err) {
+            console.warn("Silent triggerAutoBackupAfterTransaction error:", err);
+        }
+    }, 2000);
 };
 

@@ -140,6 +140,34 @@ export const initializeDatabase = async () => {
             // Table already exists
         }
 
+        // Migration to update accounts table CHECK constraint to include 'IOU' on existing databases
+        try {
+            const tableDef = await db.getFirstAsync<{ sql: string }>(
+                `SELECT sql FROM sqlite_master WHERE type='table' AND name='accounts'`
+            );
+            if (tableDef?.sql && !tableDef.sql.includes("'IOU'")) {
+                console.log("Migration: accounts table CHECK constraint missing 'IOU'. Recreating table...");
+                await db.execAsync(`
+                    PRAGMA foreign_keys = OFF;
+                    CREATE TABLE accounts_migrated (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        name TEXT NOT NULL,
+                        type TEXT CHECK(type IN ('CASH', 'BANK', 'CREDIT', 'IOU')) NOT NULL, 
+                        balance REAL DEFAULT 0.0,
+                        currency TEXT DEFAULT 'USD'
+                    );
+                    INSERT INTO accounts_migrated (id, name, type, balance, currency)
+                        SELECT id, name, type, balance, currency FROM accounts;
+                    DROP TABLE accounts;
+                    ALTER TABLE accounts_migrated RENAME TO accounts;
+                    PRAGMA foreign_keys = ON;
+                `);
+                console.log("Migration: accounts table CHECK constraint successfully migrated to include 'IOU'.");
+            }
+        } catch (migErr) {
+            console.warn("Migration accounts table check error:", migErr);
+        }
+
         console.log("Database initialized successfully.");
     } catch (error: any) {
         console.error("Safe catch - DB Init Error:", error.message);

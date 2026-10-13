@@ -4,6 +4,7 @@ import { StyleSheet, Platform } from 'react-native';
 import { Text, TextInput, Button, Surface } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { triggerBiometricAuth, verifyPin } from '../services/SecurityLockService';
 import { useAppTheme } from '../context/ThemeContext';
 
@@ -13,6 +14,7 @@ interface AppLockOverlayProps {
 
 export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
     const { colors } = useAppTheme();
+    const insets = useSafeAreaInsets();
     const [pin, setPin] = useState('');
     const [error, setError] = useState(false);
 
@@ -49,7 +51,7 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
     return (
         <Surface style={[styles.container, { backgroundColor: colors.background }]}>
             <KeyboardAwareScrollView
-                contentContainerStyle={styles.scrollContent}
+                contentContainerStyle={[styles.scrollContent, { paddingTop: Math.max(insets.top, 24), paddingBottom: Math.max(insets.bottom, 24) }]}
                 keyboardShouldPersistTaps="handled"
                 enableOnAndroid={true}
                 extraScrollHeight={Platform.OS === 'ios' ? 40 : 25}
