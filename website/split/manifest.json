@@ -3,7 +3,7 @@
   "name": "CleverSplit — Group Bill Split & Settlements",
   "short_name": "CleverSplit",
   "description": "2-way mutual bill splitting, direct UPI settlements, and real-time cloud sync for iOS and Web.",
-  "start_url": "/split",
+  "start_url": "/split?source=pwa",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
@@ -27,6 +27,12 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "/manifest.json"
     }
   ]
 }

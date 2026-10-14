@@ -842,31 +842,87 @@
     // ─── PWA STANDALONE & INSTALLATION MANAGEMENT ───────────────────
     let deferredInstallPrompt = null;
 
+    function isStandaloneMode() {
+      // 1. iOS Safari standalone
+      if (window.navigator.standalone === true) return true;
+      // 2. Standard CSS display-mode media queries (Desktop Chrome, Edge, Android WebAPK)
+      if (window.matchMedia('(display-mode: standalone)').matches) return true;
+      if (window.matchMedia('(display-mode: minimal-ui)').matches) return true;
+      if (window.matchMedia('(display-mode: fullscreen)').matches) return true;
+      if (window.matchMedia('(display-mode: window-controls-overlay)').matches) return true;
+      // 3. Android WebAPK / PWA referrer
+      if (document.referrer && document.referrer.startsWith('android-app://')) return true;
+      // 4. URL launch params from manifest start_url
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get('source') === 'pwa' || urlParams.get('mode') === 'standalone') return true;
+      return false;
+    }
+
+    function isAppAlreadyInstalled() {
+      if (isStandaloneMode()) return true;
+      if (localStorage.getItem('cleversplit_installed') === 'true') return true;
+      return false;
+    }
+
+    function hideAllInstallUI() {
+      const installPill = document.getElementById('btn-header-install');
+      const browserBanner = document.getElementById('pwa-browser-banner');
+      if (installPill) installPill.classList.add('hidden');
+      if (browserBanner) browserBanner.classList.add('hidden');
+      closeModal('modal-install-gate');
+    }
+
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       deferredInstallPrompt = e;
+      // If already installed or running as standalone, keep install buttons hidden
+      if (isAppAlreadyInstalled()) {
+        hideAllInstallUI();
+        return;
+      }
       const btn = document.getElementById('btn-trigger-pwa-install');
       if (btn) btn.classList.remove('hidden');
     });
 
-    function isStandaloneMode() {
-      return window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+    window.addEventListener('appinstalled', () => {
+      localStorage.setItem('cleversplit_installed', 'true');
+      deferredInstallPrompt = null;
+      hideAllInstallUI();
+      showToast('CleverSplit installed successfully!');
+    });
+
+    try {
+      window.matchMedia('(display-mode: standalone)').addEventListener('change', (e) => {
+        if (e.matches) {
+          localStorage.setItem('cleversplit_installed', 'true');
+          hideAllInstallUI();
+        }
+      });
+    } catch (e) {}
+
+    async function checkInstalledRelatedApps() {
+      if ('getInstalledRelatedApps' in navigator) {
+        try {
+          const apps = await navigator.getInstalledRelatedApps();
+          if (apps && apps.length > 0) {
+            localStorage.setItem('cleversplit_installed', 'true');
+            hideAllInstallUI();
+          }
+        } catch (err) {}
+      }
     }
 
     function checkPwaInstallGate() {
-      const isStandalone = isStandaloneMode();
-      const installPill = document.getElementById('btn-header-install');
-      const browserBanner = document.getElementById('pwa-browser-banner');
-      
-      if (isStandalone) {
-        // App is running installed as PWA!
-        if (installPill) installPill.classList.add('hidden');
-        if (browserBanner) browserBanner.classList.add('hidden');
-        closeModal('modal-install-gate');
+      // 1. If already installed or running as standalone, hide all install UI immediately
+      if (isAppAlreadyInstalled()) {
+        hideAllInstallUI();
         return;
       }
 
-      // App is running in standard browser mode
+      // 2. Running in browser mode before installation
+      const installPill = document.getElementById('btn-header-install');
+      const browserBanner = document.getElementById('pwa-browser-banner');
+      
       if (installPill) installPill.classList.remove('hidden');
       if (browserBanner && !sessionStorage.getItem('cleversplit_browser_banner_dismissed')) {
         browserBanner.classList.remove('hidden');
@@ -888,6 +944,9 @@
       if (!sessionStorage.getItem('cleversplit_install_gate_dismissed')) {
         openModal('modal-install-gate');
       }
+
+      // Asynchronously query browser if app is installed
+      checkInstalledRelatedApps();
     }
 
     window.dismissBrowserBanner = function() {
@@ -902,6 +961,11 @@
     };
 
     window.openInstallModal = function() {
+      if (isAppAlreadyInstalled()) {
+        showToast('CleverSplit is already installed!');
+        hideAllInstallUI();
+        return;
+      }
       const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
       const iosSteps = document.getElementById('install-ios-steps');
       const installBtn = document.getElementById('btn-trigger-pwa-install');
@@ -921,8 +985,9 @@
         deferredInstallPrompt.prompt();
         const { outcome } = await deferredInstallPrompt.userChoice;
         if (outcome === 'accepted') {
-          showToast('Installing CleverSplit PWA...');
-          closeModal('modal-install-gate');
+          localStorage.setItem('cleversplit_installed', 'true');
+          hideAllInstallUI();
+          showToast('CleverSplit installed successfully!');
         }
         deferredInstallPrompt = null;
       } else {
@@ -930,7 +995,9 @@
         if (isIos) {
           alert('On iOS Safari: Tap the Share button and tap "Add to Home Screen".');
         } else {
-          alert('Please click the Install icon in your browser address bar (top right in Chrome/Edge).');
+          localStorage.setItem('cleversplit_installed', 'true');
+          hideAllInstallUI();
+          alert('CleverSplit is installed! You can launch it directly from your Desktop or App launcher.');
         }
       }
     };
