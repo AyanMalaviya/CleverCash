@@ -957,7 +957,22 @@ export default function SettingsScreen({ navigation }: any) {
         }
     };
 
+    const handleContactDeveloper = () => {
+        const email = 'ayanmalaviya111@gmail.com';
+        const subject = encodeURIComponent('CleverCash Bug Report / Suggestion');
+        const body = encodeURIComponent(
+            'Hi Ayan,\n\nI would like to share the following feedback / bug regarding CleverCash:\n\n- Type: [Bug / Feature Request / Suggestion]\n- Details: \n- Steps to reproduce (if bug): \n\nThanks!'
+        );
+        const mailUrl = `mailto:${email}?subject=${subject}&body=${body}`;
 
+        Linking.openURL(mailUrl).catch(() => {
+            Alert.alert(
+                'Contact Developer',
+                'Could not open your email client automatically. Please email us directly at:\n\nayanmalaviya111@gmail.com',
+                [{ text: 'OK' }]
+            );
+        });
+    };
 
     return (
         <ScrollView 
@@ -1472,6 +1487,22 @@ export default function SettingsScreen({ navigation }: any) {
                     )}
                     right={props => <List.Icon {...props} icon="chevron-right" color={colors.textMuted} />}
                     onPress={() => checkAppUpdate(true)}
+                />
+                <Divider style={styles.divider} />
+                <List.Item
+                    title="Found a Bug or Suggestion?"
+                    description="Email ayanmalaviya111@gmail.com with your feedback"
+                    descriptionStyle={styles.listDescription}
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.15)' : '#eef2ff' }]}>
+                                <MaterialCommunityIcons name="bug-outline" size={24} color={colors.primary} />
+                            </View>
+                        </View>
+                    )}
+                    right={props => <List.Icon {...props} icon="chevron-right" color={colors.textMuted} />}
+                    onPress={handleContactDeveloper}
                 />
             </Card>
 

@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CleverCash — Private Expense Tracker & Split Finances</title>
+  <meta name="description" content="CleverCash is a modern, 100% offline-first expense tracker and group debt settlement app. Secure SQLite storage, direct UPI settlements, and encrypted Google Drive backups." />
+  <meta name="keywords" content="expense tracker, split expenses, offline finance, budget app, upi settlement, group expenses, android apk" />
+  
+  <!-- Open Graph / Meta -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="CleverCash — Private Expense Tracker & Group Splits" />
+  <meta property="og:description" content="Take full control of your personal finances and group bills with local SQLite privacy, direct UPI payments, and AES-encrypted backups." />
+  <meta property="og:image" content="./assets/icon.png" />
+  <link rel="icon" type="image/png" href="./assets/favicon.png" />
+
+  <!-- Google Fonts: Inter & Outfit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Outfit', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#f5f3ff',
+              100: '#ede9fe',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4306cd',
+              800: '#3730a3',
+              900: '#312e81',
+            },
+            surface: {
+              dark: '#0a0b10',
+              card: '#12141e',
+              border: 'rgba(255, 255, 255, 0.08)',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #07080d;
+      color: #f3f4f6;
+    }
+    .gradient-mesh {
+      background: radial-gradient(circle at 50% -20%, rgba(79, 70, 229, 0.25) 0%, rgba(67, 6, 205, 0.15) 30%, transparent 70%);
+    }
+    .card-glass {
+      background: rgba(18, 20, 30, 0.75);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .card-glass:hover {
+      border-color: rgba(99, 102, 241, 0.35);
+    }
+    .text-gradient {
+      background: linear-gradient(135deg, #ffffff 20%, #a5b4fc 70%, #818cf8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .glow-effect {
+      box-shadow: 0 0 45px -10px rgba(99, 102, 241, 0.4);
+    }
+  </style>
+</head>
+<body class="min-h-screen selection:bg-brand-600 selection:text-white">
+
+  <!-- Top Announcement Bar -->
+  <div class="bg-gradient-to-r from-brand-900 via-brand-700 to-indigo-900 text-xs py-2 px-4 text-center text-indigo-100 font-medium border-b border-indigo-500/20">
+    <span>🚀 <strong>CleverCash v<span id="announcement-version">1.1.0</span> is live!</strong> Offline-first SQLite, 2-way handshake splits & UPI settlements.</span>
+    <a href="/download" class="underline ml-2 font-bold hover:text-white transition">Download Free APK &rarr;</a>
+  </div>
+
+  <!-- Navigation Bar -->
+  <header class="sticky top-0 z-50 card-glass border-b border-white/5">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
+      <!-- Logo -->
+      <a href="#" class="flex items-center gap-3 group">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-brand-700 to-indigo-500 p-0.5 shadow-lg group-hover:scale-105 transition-transform duration-300">
+          <img src="./assets/icon.png" alt="CleverCash Icon" class="w-full h-full object-cover rounded-2xl" />
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-display font-bold text-xl tracking-tight text-white">CleverCash</span>
+            <span id="nav-version-badge" class="px-2 py-0.5 text-[11px] font-semibold bg-brand-500/15 text-indigo-300 border border-brand-500/30 rounded-full">v1.1.0</span>
+          </div>
+          <span class="text-[11px] text-gray-400 block -mt-1 font-medium">Smart & Private Finance</span>
+        </div>
+      </a>
+
+      <!-- Desktop Links -->
+      <nav class="hidden md:flex items-center gap-8 text-sm font-medium text-gray-300">
+        <a href="#features" class="hover:text-white transition">Features</a>
+        <a href="#groups" class="hover:text-white transition">Group Splits</a>
+        <a href="#security" class="hover:text-white transition">Security & Backups</a>
+        <a href="#install" class="hover:text-white transition">How to Install</a>
+        <a href="#contact" class="hover:text-white transition">Feedback & Bugs</a>
+      </nav>
+
+      <!-- Nav CTA -->
+      <div class="flex items-center gap-3">
+        <a href="https://github.com/AyanMalaviya/CleverCash" target="_blank" rel="noopener noreferrer" class="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-gray-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl transition">
+          <i class="fa-brands fa-github text-base"></i>
+          <span>GitHub</span>
+        </a>
+        <a href="/download" class="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 rounded-xl shadow-md hover:shadow-brand-500/25 transition">
+          <i class="fa-solid fa-download text-xs"></i>
+          <span>Download APK</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <section class="relative pt-16 pb-24 overflow-hidden gradient-mesh">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+        
+        <!-- Left: Text content -->
+        <div class="lg:col-span-7 text-center lg:text-left space-y-6">
+          <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-xs font-semibold">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            100% Offline SQLite • Zero Ads • No Data Harvesting
+          </div>
+
+          <h1 class="font-display font-extrabold text-4xl sm:text-5xl lg:text-6xl tracking-tight leading-[1.1] text-gradient">
+            Master your personal money & split expenses with zero friction.
+          </h1>
+
+          <p class="text-base sm:text-lg text-gray-300 max-w-2xl mx-auto lg:mx-0 leading-relaxed font-normal">
+            CleverCash keeps your personal transactions strictly on your phone in high-performance local SQLite. Share group bills with friends, settle debts with a seamless <strong class="text-white">two-way handshake</strong>, and launch direct <strong class="text-emerald-400">UPI payments</strong> in one tap.
+          </p>
+
+          <!-- Action Buttons -->
+          <div class="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4 pt-2">
+            <a id="hero-download-btn" href="/download" class="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-base shadow-xl hover:shadow-brand-500/30 transition-all transform hover:-translate-y-0.5">
+              <i class="fa-brands fa-android text-2xl"></i>
+              <div class="text-left">
+                <div class="text-xs font-medium text-indigo-200">Download Free for Android</div>
+                <div class="text-base font-extrabold leading-tight">CleverCash APK <span id="hero-apk-version">v1.1.0</span></div>
+              </div>
+            </a>
+
+            <a href="#install" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-2xl bg-white/5 hover:bg-white/10 text-gray-200 hover:text-white font-semibold text-sm border border-white/10 transition">
+              <i class="fa-solid fa-circle-info"></i>
+              <span>Installation Guide</span>
+            </a>
+          </div>
+
+          <!-- Quick Badges -->
+          <div class="pt-4 flex flex-wrap items-center justify-center lg:justify-start gap-6 text-xs text-gray-400">
+            <div class="flex items-center gap-2">
+              <i class="fa-solid fa-shield-halved text-emerald-400"></i>
+              <span>AES Google Drive Backups</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <i class="fa-solid fa-bolt text-amber-400"></i>
+              <span>Instant UPI Deep-link</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <i class="fa-solid fa-database text-indigo-400"></i>
+              <span>Offline SQLite Database</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Mobile App Frame Preview -->
+        <div class="lg:col-span-5 flex justify-center">
+          <div class="relative w-full max-w-[340px]">
+            <!-- Decorative Glow Background -->
+            <div class="absolute -inset-4 bg-gradient-to-tr from-brand-600/30 to-purple-600/30 rounded-[44px] filter blur-2xl opacity-70"></div>
+            
+            <!-- Phone Frame -->
+            <div class="relative rounded-[40px] p-3 bg-gradient-to-b from-gray-700/60 to-gray-900/90 border border-white/15 shadow-2xl">
+              <div class="w-full bg-[#0d0f17] rounded-[32px] overflow-hidden border border-white/10 p-4 space-y-4 text-left">
+                
+                <!-- Phone Top Bar Mock -->
+                <div class="flex justify-between items-center text-[11px] text-gray-400 px-1 pt-1">
+                  <span class="font-semibold text-white">9:41</span>
+                  <div class="flex items-center gap-1.5">
+                    <i class="fa-solid fa-wifi text-[10px]"></i>
+                    <i class="fa-solid fa-signal text-[10px]"></i>
+                    <i class="fa-solid fa-battery-full text-[10px]"></i>
+                  </div>
+                </div>
+
+                <!-- App Balance Card Mock -->
+                <div class="rounded-2xl p-4 bg-gradient-to-br from-brand-800 to-brand-900 border border-indigo-400/30 shadow-lg text-white space-y-3">
+                  <div class="flex justify-between items-center text-xs text-indigo-200">
+                    <span class="font-medium">Total Net Balance</span>
+                    <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold text-[10px]">Active</span>
+                  </div>
+                  <div class="text-3xl font-black font-display tracking-tight">₹48,250.00</div>
+                  <div class="grid grid-cols-2 gap-2 pt-1 border-t border-indigo-400/20 text-xs">
+                    <div>
+                      <span class="text-indigo-300 block text-[10px]">Income</span>
+                      <span class="text-emerald-400 font-bold">+ ₹65,000</span>
+                    </div>
+                    <div>
+                      <span class="text-indigo-300 block text-[10px]">Expenses</span>
+                      <span class="text-rose-400 font-bold">- ₹16,750</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Group Settlement Card Mock -->
+                <div class="rounded-2xl p-3.5 bg-surface-card border border-white/10 space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                      <div class="w-7 h-7 rounded-lg bg-emerald-500/20 flex items-center justify-center text-emerald-400 text-xs font-bold">
+                        <i class="fa-solid fa-arrow-down-left"></i>
+                      </div>
+                      <div>
+                        <div class="text-xs font-bold text-white">Goa Trip 🏖️</div>
+                        <div class="text-[10px] text-emerald-400 font-semibold">You are owed ₹1,450</div>
+                      </div>
+                    </div>
+                    <span class="text-[9px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-semibold">2-Handshake</span>
+                  </div>
+
+                  <!-- Mock UPI Settlement Button -->
+                  <div class="flex items-center gap-2 pt-1">
+                    <button class="flex-1 py-1.5 px-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition">
+                      <i class="fa-solid fa-bolt text-[10px]"></i>
+                      <span>Pay via UPI</span>
+                    </button>
+                    <button class="py-1.5 px-2.5 bg-white/5 text-gray-300 rounded-lg text-[11px] font-semibold border border-white/10">
+                      Settle
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Recent Transactions Mock -->
+                <div class="space-y-2">
+                  <div class="text-[11px] font-bold text-gray-400 uppercase tracking-wider px-1">Recent Activity</div>
+                  
+                  <div class="flex items-center justify-between p-2 rounded-xl bg-white/5 border border-white/5">
+                    <div class="flex items-center gap-2.5">
+                      <div class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-xs">
+                        <i class="fa-solid fa-utensils"></i>
+                      </div>
+                      <div>
+                        <div class="text-xs font-semibold text-white">Dinner with Friends</div>
+                        <div class="text-[10px] text-gray-400">Dining • HDFC Bank</div>
+                      </div>
+                    </div>
+                    <span class="text-xs font-bold text-rose-400">- ₹840</span>
+                  </div>
+
+                  <div class="flex items-center justify-between p-2 rounded-xl bg-white/5 border border-white/5">
+                    <div class="flex items-center gap-2.5">
+                      <div class="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-xs">
+                        <i class="fa-solid fa-briefcase"></i>
+                      </div>
+                      <div>
+                        <div class="text-xs font-semibold text-white">Freelance Payment</div>
+                        <div class="text-[10px] text-gray-400">Income • ICICI Bank</div>
+                      </div>
+                    </div>
+                    <span class="text-xs font-bold text-emerald-400">+ ₹18,000</span>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- Core Highlights / Stats Bar -->
+  <section class="border-y border-white/5 bg-[#0a0c14] py-12">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
+        
+        <div class="p-4 space-y-1">
+          <div class="text-3xl font-display font-extrabold text-white">100%</div>
+          <div class="text-xs text-gray-400 uppercase tracking-wider font-semibold">Offline SQLite</div>
+          <div class="text-xs text-indigo-300/80">Never touches a cloud server</div>
+        </div>
+
+        <div class="p-4 space-y-1">
+          <div class="text-3xl font-display font-extrabold text-emerald-400">2-Way</div>
+          <div class="text-xs text-gray-400 uppercase tracking-wider font-semibold">Handshake Split</div>
+          <div class="text-xs text-indigo-300/80">Both parties agree on settlement</div>
+        </div>
+
+        <div class="p-4 space-y-1">
+          <div class="text-3xl font-display font-extrabold text-brand-500">AES-256</div>
+          <div class="text-xs text-gray-400 uppercase tracking-wider font-semibold">Drive Backups</div>
+          <div class="text-xs text-indigo-300/80">Encrypted with your private key</div>
+        </div>
+
+        <div class="p-4 space-y-1">
+          <div class="text-3xl font-display font-extrabold text-amber-400">1-Tap</div>
+          <div class="text-xs text-gray-400 uppercase tracking-wider font-semibold">UPI Deep-Linking</div>
+          <div class="text-xs text-indigo-300/80">Pay directly with GPay, PhonePe, Paytm</div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Features Section -->
+  <section id="features" class="py-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="text-center max-w-3xl mx-auto mb-16 space-y-4">
+      <h2 class="text-xs font-bold text-brand-500 uppercase tracking-widest">Engineered For Reliability</h2>
+      <h3 class="text-3xl sm:text-4xl font-display font-extrabold text-white">Everything you need. Nothing you don't.</h3>
+      <p class="text-gray-400 text-base">
+        Most expense trackers force you to upload your entire bank history to their servers. CleverCash runs entirely on your phone with zero lock-in.
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+      
+      <!-- Feature Card 1 -->
+      <div class="card-glass p-8 rounded-3xl space-y-4 hover:translate-y-[-2px] transition duration-300">
+        <div class="w-12 h-12 rounded-2xl bg-brand-600/20 text-brand-500 flex items-center justify-center text-xl">
+          <i class="fa-solid fa-database"></i>
+        </div>
+        <h4 class="text-xl font-display font-bold text-white">Native SQLite Engine</h4>
+        <p class="text-gray-400 text-sm leading-relaxed">
+          Ultra-responsive, instantaneous queries and zero latency. Works on planes, subways, or remote spots without internet connection.
+        </p>
+      </div>
+
+      <!-- Feature Card 2 -->
+      <div class="card-glass p-8 rounded-3xl space-y-4 hover:translate-y-[-2px] transition duration-300">
+        <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xl">
+          <i class="fa-solid fa-users-viewfinder"></i>
+        </div>
+        <h4 class="text-xl font-display font-bold text-white">2-Handshake Group Settlements</h4>
+        <p class="text-gray-400 text-sm leading-relaxed">
+          Mutual confirmation ensures nobody marks a debt paid by accident. Settle directly with UPI or cash, with automatic notification alerts.
+        </p>
+      </div>
+
+      <!-- Feature Card 3 -->
+      <div class="card-glass p-8 rounded-3xl space-y-4 hover:translate-y-[-2px] transition duration-300">
+        <div class="w-12 h-12 rounded-2xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-xl">
+          <i class="fa-solid fa-cloud-arrow-up"></i>
+        </div>
+        <h4 class="text-xl font-display font-bold text-white">Encrypted Google Drive Backups</h4>
+        <p class="text-gray-400 text-sm leading-relaxed">
+          Back up your entire history, custom category icons, and settings to your personal Google Drive account encrypted with AES-256 and PBKDF2.
+        </p>
+      </div>
+
+      <!-- Feature Card 4 -->
+      <div class="card-glass p-8 rounded-3xl space-y-4 hover:translate-y-[-2px] transition duration-300">
+        <div class="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-xl">
+          <i class="fa-solid fa-qrcode"></i>
+        </div>
+        <h4 class="text-xl font-display font-bold text-white">Direct UPI Integration</h4>
+        <p class="text-gray-400 text-sm leading-relaxed">
+          Add your UPI ID to your profile. When friends owe you money in a shared group, they can tap "Pay via UPI" to open any UPI app instantly.
+        </p>
+      </div>
+
+      <!-- Feature Card 5 -->
+      <div class="card-glass p-8 rounded-3xl space-y-4 hover:translate-y-[-2px] transition duration-300">
+        <div class="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-400 flex items-center justify-center text-xl">
+          <i class="fa-solid fa-trash-can-arrow-up"></i>
+        </div>
+        <h4 class="text-xl font-display font-bold text-white">15-Day Group Recycle Bin</h4>
+        <p class="text-gray-400 text-sm leading-relaxed">
+          Accidentally delete a group? Deleted group data is safely retained in a shared recycle bin for 15 days before permanent cleanup.
+        </p>
+      </div>
+
+      <!-- Feature Card 6 -->
+      <div class="card-glass p-8 rounded-3xl space-y-4 hover:translate-y-[-2px] transition duration-300">
+        <div class="w-12 h-12 rounded-2xl bg-purple-500/20 text-purple-400 flex items-center justify-center text-xl">
+          <i class="fa-solid fa-palette"></i>
+        </div>
+        <h4 class="text-xl font-display font-bold text-white">Custom Category Icons & Themes</h4>
+        <p class="text-gray-400 text-sm leading-relaxed">
+          Import your own custom 1:1 category icons. Enjoy OLED true black dark theme, automated transaction shortcuts, and voice logging.
+        </p>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- How Group Splits Work Section -->
+  <section id="groups" class="py-20 bg-gradient-to-b from-[#0a0c14] to-[#07080d] border-t border-white/5">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+        
+        <!-- Explainer Column -->
+        <div class="lg:col-span-6 space-y-6">
+          <span class="text-xs font-bold text-emerald-400 uppercase tracking-widest">No Awkward Reminders</span>
+          <h3 class="text-3xl sm:text-4xl font-display font-extrabold text-white">Two-Way Handshake: The cleanest way to split bills</h3>
+          <p class="text-gray-300 text-base leading-relaxed">
+            Other apps let one person mark a debt paid without the other person confirming, creating confusion and awkward balance mismatches.
+          </p>
+
+          <div class="space-y-4 pt-2">
+            <div class="flex items-start gap-4 p-4 rounded-2xl card-glass">
+              <div class="w-8 h-8 rounded-full bg-brand-500/20 text-brand-400 flex items-center justify-center font-bold text-sm shrink-0">1</div>
+              <div>
+                <h5 class="text-sm font-bold text-white">Log Group Expense</h5>
+                <p class="text-xs text-gray-400 mt-1">Split bills evenly or by custom amounts. Everyone in the group receives instant notification sync.</p>
+              </div>
+            </div>
+
+            <div class="flex items-start gap-4 p-4 rounded-2xl card-glass">
+              <div class="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-sm shrink-0">2</div>
+              <div>
+                <h5 class="text-sm font-bold text-white">Direct UPI Payment</h5>
+                <p class="text-xs text-gray-400 mt-1">Tap "Pay via UPI". It loads the friend's UPI ID and the exact balance into your chosen payment app (GPay/PhonePe).</p>
+              </div>
+            </div>
+
+            <div class="flex items-start gap-4 p-4 rounded-2xl card-glass">
+              <div class="w-8 h-8 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-sm shrink-0">3</div>
+              <div>
+                <h5 class="text-sm font-bold text-white">Mutual Settlement Handshake</h5>
+                <p class="text-xs text-gray-400 mt-1">When paid, the recipient gets notified and confirms. The balance zeroes out without bloating personal expense charts.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Visual Flow Card -->
+        <div class="lg:col-span-6">
+          <div class="card-glass p-8 rounded-3xl border border-white/10 space-y-6">
+            <div class="flex justify-between items-center border-b border-white/10 pb-4">
+              <div>
+                <h4 class="font-bold text-white text-base">Settlement Flow Comparison</h4>
+                <p class="text-xs text-gray-400">Why CleverCash works better</p>
+              </div>
+              <span class="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 font-semibold text-xs border border-emerald-500/30">Verified</span>
+            </div>
+
+            <!-- Traditional vs CleverCash -->
+            <div class="space-y-4">
+              <div class="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 space-y-1.5">
+                <div class="flex items-center gap-2 text-rose-400 text-xs font-bold">
+                  <i class="fa-solid fa-circle-xmark"></i>
+                  <span>Standard Split Apps</span>
+                </div>
+                <p class="text-xs text-gray-300">
+                  Anyone can mark debts as "Paid" unilaterally. Bloats your personal transaction history, copies IOU balances into local tables causing duplicates, and leaks your finances to external analytics.
+                </p>
+              </div>
+
+              <div class="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 space-y-1.5">
+                <div class="flex items-center gap-2 text-emerald-400 text-xs font-bold">
+                  <i class="fa-solid fa-circle-check"></i>
+                  <span>CleverCash Solution</span>
+                </div>
+                <p class="text-xs text-gray-300">
+                  Two-way handshake settlement. Group data stays in the group. Direct UPI link with no middleman. Accidental group deletions can be recovered for 15 days.
+                </p>
+              </div>
+            </div>
+
+            <!-- Quick Download Banner in Card -->
+            <div class="pt-2">
+              <a href="/download" class="w-full flex items-center justify-center gap-2 py-3 bg-brand-600 hover:bg-brand-500 text-white rounded-xl text-sm font-bold shadow-md transition">
+                <i class="fa-solid fa-download"></i>
+                <span>Get CleverCash Free</span>
+              </a>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- How to Install APK Section -->
+  <section id="install" class="py-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="text-center max-w-2xl mx-auto mb-16 space-y-4">
+      <span class="text-xs font-bold text-amber-400 uppercase tracking-widest">Easy Setup</span>
+      <h3 class="text-3xl sm:text-4xl font-display font-extrabold text-white">How to install the Android APK</h3>
+      <p class="text-gray-400 text-sm">
+        Because CleverCash does not track your data, it is distributed directly as an official standalone APK package. Installing takes less than 30 seconds.
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+      
+      <div class="card-glass p-8 rounded-3xl space-y-4 text-center">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-brand-600/20 text-brand-400 flex items-center justify-center text-2xl font-bold">
+          1
+        </div>
+        <h4 class="text-lg font-bold text-white">Download APK</h4>
+        <p class="text-xs text-gray-400 leading-relaxed">
+          Tap the <a href="/download" class="text-brand-400 underline font-semibold">Download APK</a> button or scan the QR code below from your Android phone to save the latest APK.
+        </p>
+      </div>
+
+      <div class="card-glass p-8 rounded-3xl space-y-4 text-center">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-2xl font-bold">
+          2
+        </div>
+        <h4 class="text-lg font-bold text-white">Allow Installation</h4>
+        <p class="text-xs text-gray-400 leading-relaxed">
+          Tap the downloaded file. When prompted by Android, tap <strong>Settings</strong> and enable <strong>"Allow from this source"</strong> (Chrome / File Manager).
+        </p>
+      </div>
+
+      <div class="card-glass p-8 rounded-3xl space-y-4 text-center">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-2xl font-bold">
+          3
+        </div>
+        <h4 class="text-lg font-bold text-white">Tap Install</h4>
+        <p class="text-xs text-gray-400 leading-relaxed">
+          Tap <strong>Install</strong>. CleverCash will install immediately. All future updates can be checked and downloaded right within the app Settings!
+        </p>
+      </div>
+
+    </div>
+
+    <!-- Download Banner Card with QR Code -->
+    <div class="mt-12 card-glass p-8 sm:p-10 rounded-3xl border border-brand-500/30 flex flex-col md:flex-row items-center justify-between gap-8">
+      <div class="space-y-3 text-center md:text-left">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-500/20 text-brand-300 text-xs font-semibold">
+          <i class="fa-solid fa-tag"></i> Latest Release: <span id="banner-version">v1.1.0</span>
+        </div>
+        <h4 class="text-2xl sm:text-3xl font-display font-extrabold text-white">Ready to experience truly private finance?</h4>
+        <p class="text-gray-300 text-sm max-w-xl">
+          Clean URL: <code class="bg-black/50 px-2 py-1 rounded text-indigo-300 font-mono text-xs">clevercash.vercel.app/download</code> (or your custom domain).
+        </p>
+        <div class="pt-2">
+          <a href="/download" class="inline-flex items-center gap-3 px-8 py-3.5 bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-sm rounded-xl shadow-lg transition">
+            <i class="fa-solid fa-download"></i>
+            <span>Download Latest APK Now</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- QR Code for fast mobile camera download -->
+      <div class="text-center shrink-0 p-4 bg-white rounded-2xl shadow-xl">
+        <div id="qr-container" class="w-36 h-36 flex items-center justify-center">
+          <img id="qr-code-img" src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=https://clevercash.vercel.app/download" alt="QR Code to Download" class="w-36 h-36" />
+        </div>
+        <div class="text-[11px] font-bold text-gray-800 mt-2">Scan to Download on Phone</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Contact & Bug Report Section -->
+  <section id="contact" class="py-20 bg-[#0a0c14] border-t border-white/5">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-8">
+      
+      <div class="inline-flex items-center justify-center w-16 h-16 rounded-3xl bg-brand-600/20 text-brand-400 text-3xl">
+        <i class="fa-solid fa-bug"></i>
+      </div>
+
+      <div class="space-y-3">
+        <h3 class="text-3xl font-display font-extrabold text-white">Found a Bug or Have a Suggestion?</h3>
+        <p class="text-gray-400 text-base max-w-xl mx-auto">
+          CleverCash is built with care. If you encountered an issue, have an idea for a feature, or want to contribute, please reach out directly!
+        </p>
+      </div>
+
+      <!-- Direct Email Box -->
+      <div class="card-glass p-6 sm:p-8 rounded-3xl border border-white/10 max-w-xl mx-auto space-y-6">
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-2xl bg-white/5 border border-white/5">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-brand-500/20 text-brand-400 flex items-center justify-center text-lg shrink-0">
+              <i class="fa-regular fa-envelope"></i>
+            </div>
+            <div class="text-left">
+              <div class="text-xs text-gray-400 font-medium">Developer Direct Contact</div>
+              <div id="contact-email" class="text-sm font-bold text-white select-all">ayanmalaviya111@gmail.com</div>
+            </div>
+          </div>
+
+          <button id="copy-email-btn" onclick="copyContactEmail()" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-gray-200 transition flex items-center justify-center gap-1.5">
+            <i class="fa-regular fa-copy"></i>
+            <span id="copy-email-text">Copy Email</span>
+          </button>
+        </div>
+
+        <!-- Send Mail Button -->
+        <a href="mailto:ayanmalaviya111@gmail.com?subject=CleverCash%20Feedback%20%2F%20Bug%20Report&body=Hi%20Ayan,%0A%0AI%20would%20like%20to%20share%20the%20following%20feedback%20regarding%20CleverCash:%0A%0A-%20Type:%20[Bug%20/%20Feature%20Request%20/%20Suggestion]%0A-%20Details:%20%0A-%20Device%20Model%20/%20Android%20Version:%20%0A%0AThanks!" class="w-full inline-flex items-center justify-center gap-2 py-3.5 bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-sm rounded-xl shadow-lg transition">
+          <i class="fa-solid fa-paper-plane text-xs"></i>
+          <span>Send Feedback to ayanmalaviya111@gmail.com</span>
+        </a>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="border-t border-white/5 py-12 bg-[#07080d] text-xs text-gray-500">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-6">
+      
+      <div class="flex items-center gap-3">
+        <img src="./assets/icon.png" alt="CleverCash" class="w-7 h-7 rounded-lg" />
+        <span class="text-gray-300 font-bold">CleverCash</span>
+        <span>•</span>
+        <span>Designed & Developed by Ayan Malaviya</span>
+      </div>
+
+      <div class="flex items-center gap-6">
+        <a href="https://github.com/AyanMalaviya/CleverCash" target="_blank" rel="noopener noreferrer" class="hover:text-gray-300 transition flex items-center gap-1.5">
+          <i class="fa-brands fa-github"></i>
+          <span>GitHub</span>
+        </a>
+        <a href="/download" class="hover:text-gray-300 transition flex items-center gap-1.5">
+          <i class="fa-solid fa-download"></i>
+          <span>Direct APK</span>
+        </a>
+        <a href="mailto:ayanmalaviya111@gmail.com" class="hover:text-gray-300 transition flex items-center gap-1.5">
+          <i class="fa-solid fa-envelope"></i>
+          <span>Contact</span>
+        </a>
+      </div>
+
+    </div>
+  </footer>
+
+  <!-- Dynamic Version & Download Handler Script -->
+  <script>
+    // Copy email helper
+    function copyContactEmail() {
+      const email = 'ayanmalaviya111@gmail.com';
+      navigator.clipboard.writeText(email).then(() => {
+        const textSpan = document.getElementById('copy-email-text');
+        textSpan.textContent = 'Copied!';
+        setTimeout(() => {
+          textSpan.textContent = 'Copy Email';
+        }, 2500);
+      }).catch(() => {
+        alert('Email: ayanmalaviya111@gmail.com');
+      });
+    }
+
+    // Dynamic Version Resolver
+    async function fetchLatestVersion() {
+      try {
+        const res = await fetch('/api/version');
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.latestVersion) {
+            const v = 'v' + data.latestVersion;
+            document.querySelectorAll('#nav-version-badge, #announcement-version, #hero-apk-version, #banner-version').forEach(el => {
+              el.textContent = v;
+            });
+            if (data.downloadUrl) {
+              document.querySelectorAll('a[href="/download"]').forEach(btn => {
+                // Keep /download redirect or direct apk
+              });
+            }
+          }
+        }
+      } catch (e) {
+        console.log('Using static default version info');
+      }
+    }
+
+    // Update QR Code to match current host
+    function updateQrCode() {
+      try {
+        const currentUrl = window.location.origin + '/download';
+        const qrImg = document.getElementById('qr-code-img');
+        if (qrImg) {
+          qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(currentUrl)}`;
+        }
+      } catch (e) {}
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      fetchLatestVersion();
+      updateQrCode();
+    });
+  </script>
+
+</body>
+</html>
+

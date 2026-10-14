@@ -13,6 +13,7 @@ export interface VersionInfo {
  * Update this file in your repo whenever a new build is published.
  */
 export const VERSION_JSON_URLS = [
+    'https://raw.githubusercontent.com/AyanMalaviya/CleverCash/main/version.json',
     'https://raw.githubusercontent.com/AyanMalaviya/clevercash.prod/main/version.json',
     'https://ayanmalaviya.github.io/clevercash.prod/version.json',
 ];

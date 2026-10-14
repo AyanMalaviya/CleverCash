@@ -6,6 +6,8 @@ import {
     ScrollView,
     TouchableOpacity,
     TextInput,
+    Linking,
+    Alert,
 } from 'react-native';
 import { Text, Divider } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -255,6 +257,23 @@ export default function HelpScreen() {
                 next.add(questionId);
             }
             return next;
+        });
+    }, []);
+
+    const handleContactDeveloper = useCallback(() => {
+        const email = 'ayanmalaviya111@gmail.com';
+        const subject = encodeURIComponent('CleverCash Bug Report / Suggestion');
+        const body = encodeURIComponent(
+            'Hi Ayan,\n\nI would like to share the following feedback / bug regarding CleverCash:\n\n- Type: [Bug / Feature Request / Suggestion]\n- Details: \n- Steps to reproduce (if bug): \n\nThanks!'
+        );
+        const mailUrl = `mailto:${email}?subject=${subject}&body=${body}`;
+
+        Linking.openURL(mailUrl).catch(() => {
+            Alert.alert(
+                'Contact Developer',
+                'Could not open your email client automatically. Please email us directly at:\n\nayanmalaviya111@gmail.com',
+                [{ text: 'OK' }]
+            );
         });
     }, []);
 
@@ -544,6 +563,33 @@ export default function HelpScreen() {
                         );
                     })
                 )}
+
+                {/* ── Contact Developer / Bug Report Card ── */}
+                <View style={styles.contactSupportCard}>
+                    <View style={styles.contactHeaderRow}>
+                        <View style={[styles.contactIconBg, { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.15)' : '#eef2ff' }]}>
+                            <MaterialCommunityIcons 
+                                name="bug-outline" 
+                                size={22} 
+                                color={colors.primary} 
+                            />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                            <Text style={styles.contactCardTitle}>Found a Bug or Have a Suggestion?</Text>
+                            <Text style={styles.contactCardDesc}>
+                                Help us make CleverCash even better. If you found a bug or have an idea for a feature, email the developer directly.
+                            </Text>
+                        </View>
+                    </View>
+                    <TouchableOpacity
+                        activeOpacity={0.8}
+                        onPress={handleContactDeveloper}
+                        style={[styles.contactEmailBtn, { backgroundColor: colors.primary }]}
+                    >
+                        <MaterialCommunityIcons name="email-fast-outline" size={18} color="#ffffff" style={{ marginRight: 8 }} />
+                        <Text style={styles.contactEmailBtnText}>Email ayanmalaviya111@gmail.com</Text>
+                    </TouchableOpacity>
+                </View>
 
                 {/* ── Help / Privacy Footer Card ── */}
                 <View style={styles.supportFooterCard}>
@@ -985,6 +1031,54 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         color: '#ffffff',
         fontWeight: '700',
         fontSize: 13,
+    },
+
+    // Contact Support Card
+    contactSupportCard: {
+        marginHorizontal: 16,
+        marginTop: 18,
+        marginBottom: 8,
+        padding: 16,
+        borderRadius: 16,
+        backgroundColor: colors.surfaceVariant,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    contactHeaderRow: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: 12,
+        marginBottom: 14,
+    },
+    contactIconBg: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    contactCardTitle: {
+        fontSize: 14,
+        fontWeight: '800',
+        color: colors.text,
+        marginBottom: 4,
+    },
+    contactCardDesc: {
+        fontSize: 12,
+        color: colors.textSecondary,
+        lineHeight: 17,
+    },
+    contactEmailBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 12,
+        borderRadius: 12,
+    },
+    contactEmailBtnText: {
+        color: '#ffffff',
+        fontSize: 13,
+        fontWeight: '800',
     },
 
     // Support Footer Card
