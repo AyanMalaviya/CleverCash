@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Terms of Service — CleverCash & CleverSplit</title>
+  <meta name="description" content="Terms of Service for CleverCash offline personal expense tracker and CleverSplit group expense sharing." />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png" />
+
+  <!-- Google Fonts: Inter & Outfit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            display: ['Outfit', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#f5f3ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4306cd',
+            }
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-[#07080d] text-gray-300 font-sans antialiased min-h-screen flex flex-col justify-between selection:bg-brand-600 selection:text-white">
+
+  <!-- Header Navigation -->
+  <header class="border-b border-white/5 bg-[#07080d]/80 backdrop-blur-xl sticky top-0 z-50">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <a href="/" class="flex items-center gap-3 group">
+        <img src="/assets/icon.png" alt="CleverCash Logo" class="w-8 h-8 rounded-xl shadow-md group-hover:scale-105 transition" />
+        <span class="font-display font-extrabold text-lg text-white tracking-tight">Clever<span class="text-indigo-400">Cash</span></span>
+      </a>
+      <div class="flex items-center gap-4 text-xs font-semibold">
+        <a href="/" class="text-gray-400 hover:text-white transition flex items-center gap-1.5">
+          <i class="fa-solid fa-arrow-left text-[11px]"></i>
+          <span>Back to Home</span>
+        </a>
+        <a href="/split" class="px-3 py-1.5 rounded-xl bg-brand-600/20 border border-brand-500/30 text-indigo-300 hover:bg-brand-600/30 transition">
+          Launch CleverSplit
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 flex-1">
+    
+    <!-- Title Section -->
+    <div class="mb-10 border-b border-white/10 pb-8">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs font-semibold mb-4">
+        <i class="fa-solid fa-scale-balanced text-[11px]"></i>
+        <span>Effective Date: October 14, 2026</span>
+      </div>
+      <h1 class="text-3xl sm:text-4xl font-display font-black text-white tracking-tight">Terms of Service</h1>
+      <p class="text-sm text-gray-400 mt-2 leading-relaxed">
+        Please review these Terms of Service before using <strong>CleverCash</strong> (Android App) or <strong>CleverSplit</strong> (PWA & Web).
+      </p>
+    </div>
+
+    <!-- Terms Content Container -->
+    <div class="space-y-10 text-sm leading-relaxed text-gray-300">
+
+      <!-- 1. Acceptance -->
+      <section class="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-3">
+        <h2 class="text-lg font-display font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-circle-check text-emerald-400 text-base"></i>
+          <span>1. Acceptance of Terms</span>
+        </h2>
+        <p>
+          By downloading, installing, accessing, or using CleverCash or CleverSplit, you agree to be bound by these Terms of Service. If you do not agree to these Terms, you may not use the services.
+        </p>
+      </section>
+
+      <!-- 2. Nature of Service & Financial Disclaimer -->
+      <section class="p-6 rounded-2xl bg-indigo-950/20 border border-indigo-500/20 space-y-3">
+        <h2 class="text-lg font-display font-bold text-indigo-300 flex items-center gap-2">
+          <i class="fa-solid fa-triangle-exclamation text-base"></i>
+          <span>2. Financial Record-Keeping Disclaimer</span>
+        </h2>
+        <p>
+          <strong>CleverCash and CleverSplit are ledger tracking and personal record-keeping tools only.</strong> We are <strong>NOT</strong> a bank, non-banking financial company (NBFC), money transmitter, or payment gateway.
+        </p>
+        <ul class="list-disc pl-5 space-y-1.5 text-xs text-gray-300">
+          <li><strong>No Custody of Funds:</strong> CleverCash does not hold, transmit, receive, or intermediate real money.</li>
+          <li><strong>Direct Peer Payments:</strong> When you tap "Pay via UPI", the app generates a standardized deep-link URL (<code class="text-indigo-300">upi://pay</code>) directed to third-party payment applications installed on your device (such as Google Pay, PhonePe, Paytm, or BHIM). We have no control over, nor liability for, transactions executed through external banking apps.</li>
+          <li><strong>Settlement Records:</strong> Recording a settlement in CleverSplit is an informational ledger update between group members and does not represent an automated monetary transaction by our platform.</li>
+        </ul>
+      </section>
+
+      <!-- 3. User Responsibility & Backups -->
+      <section class="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-3">
+        <h2 class="text-lg font-display font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-hard-drive text-brand-500 text-base"></i>
+          <span>3. User Data & Device Backup Responsibility</span>
+        </h2>
+        <p>
+          Because CleverCash is an offline-first app storing your personal financial ledger in a local SQLite database on your device:
+        </p>
+        <ul class="list-disc pl-5 space-y-1 text-gray-300">
+          <li>You are solely responsible for creating and maintaining backups of your financial records using the built-in AES-256 encrypted Google Drive backup or export feature.</li>
+          <li>If you uninstall the app, wipe your device, or lose your phone without having created an encrypted cloud backup, your local data cannot be recovered by CleverCash.</li>
+          <li>You are responsible for remembering your backup encryption password. Because we use zero-knowledge local encryption, forgotten passphrases cannot be reset.</li>
+        </ul>
+      </section>
+
+      <!-- 4. Appropriate Use -->
+      <section class="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-3">
+        <h2 class="text-lg font-display font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-user-shield text-amber-400 text-base"></i>
+          <span>4. Acceptable Use of CleverSplit</span>
+        </h2>
+        <p>
+          When using CleverSplit for group expense management, you agree not to:
+        </p>
+        <ul class="list-disc pl-5 space-y-1 text-gray-300">
+          <li>Upload abusive, defamatory, or unlawful content or images.</li>
+          <li>Spam or harass other members with repetitive settlement claims or notifications.</li>
+          <li>Attempt to reverse engineer, disrupt, or tamper with Firestore databases or security rules.</li>
+        </ul>
+      </section>
+
+      <!-- 5. Limitation of Liability -->
+      <section class="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-3">
+        <h2 class="text-lg font-display font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-gavel text-rose-400 text-base"></i>
+          <span>5. Limitation of Liability & Warranty Disclaimer</span>
+        </h2>
+        <p>
+          The services are provided on an <strong>"AS IS" and "AS AVAILABLE"</strong> basis without warranties of any kind. To the fullest extent permitted by law, CleverCash and its developer shall not be liable for any direct, indirect, incidental, or consequential damages resulting from lost financial data, mathematical discrepancies in peer splits, or external UPI payment failures.
+        </p>
+      </section>
+
+      <!-- 6. Modifications & Contact -->
+      <section class="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-3">
+        <h2 class="text-lg font-display font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-envelope text-brand-500 text-base"></i>
+          <span>6. Updates & Contact</span>
+        </h2>
+        <p>
+          We reserve the right to modify these Terms at any time. Continued use of the application following updates constitutes your acceptance of the revised Terms. For any inquiries, reach out to:
+        </p>
+        <div class="p-4 rounded-xl bg-white/5 border border-white/10 text-xs space-y-1 font-mono">
+          <div><strong class="text-white">Developer:</strong> Ayan Malaviya</div>
+          <div><strong class="text-white">Email:</strong> <a href="mailto:ayanmalaviya111@gmail.com" class="text-indigo-400 hover:underline">ayanmalaviya111@gmail.com</a></div>
+          <div><strong class="text-white">Website:</strong> <a href="https://clevercash.vercel.app" class="text-indigo-400 hover:underline">https://clevercash.vercel.app</a></div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-white/5 py-8 bg-[#07080d] text-xs text-gray-500">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div>
+        © 2026 CleverCash. Built with privacy & security.
+      </div>
+      <div class="flex items-center gap-6">
+        <a href="/" class="hover:text-gray-300 transition">Home</a>
+        <a href="/terms" class="text-indigo-400 font-semibold">Terms of Service</a>
+        <a href="/privacy" class="hover:text-gray-300 transition">Privacy Policy</a>
+        <a href="/split" class="hover:text-gray-300 transition">CleverSplit PWA</a>
+      </div>
+    </div>
+  </footer>
+
+</body>
+</html>

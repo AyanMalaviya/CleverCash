@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — CleverCash & CleverSplit</title>
+  <meta name="description" content="Privacy Policy for CleverCash offline personal expense tracker and CleverSplit group expense sharing." />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png" />
+
+  <!-- Google Fonts: Inter & Outfit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            display: ['Outfit', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#f5f3ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4306cd',
+            }
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-[#07080d] text-gray-300 font-sans antialiased min-h-screen flex flex-col justify-between selection:bg-brand-600 selection:text-white">
+
+  <!-- Header Navigation -->
+  <header class="border-b border-white/5 bg-[#07080d]/80 backdrop-blur-xl sticky top-0 z-50">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <a href="/" class="flex items-center gap-3 group">
+        <img src="/assets/icon.png" alt="CleverCash Logo" class="w-8 h-8 rounded-xl shadow-md group-hover:scale-105 transition" />
+        <span class="font-display font-extrabold text-lg text-white tracking-tight">Clever<span class="text-indigo-400">Cash</span></span>
+      </a>
+      <div class="flex items-center gap-4 text-xs font-semibold">
+        <a href="/" class="text-gray-400 hover:text-white transition flex items-center gap-1.5">
+          <i class="fa-solid fa-arrow-left text-[11px]"></i>
+          <span>Back to Home</span>
+        </a>
+        <a href="/split" class="px-3 py-1.5 rounded-xl bg-brand-600/20 border border-brand-500/30 text-indigo-300 hover:bg-brand-600/30 transition">
+          Launch CleverSplit
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 flex-1">
+    
+    <!-- Title Section -->
+    <div class="mb-10 border-b border-white/10 pb-8">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs font-semibold mb-4">
+        <i class="fa-solid fa-shield-halved text-[11px]"></i>
+        <span>Effective Date: October 14, 2026</span>
+      </div>
+      <h1 class="text-3xl sm:text-4xl font-display font-black text-white tracking-tight">Privacy Policy</h1>
+      <p class="text-sm text-gray-400 mt-2 leading-relaxed">
+        This Privacy Policy explains how <strong>CleverCash</strong> (Android Mobile Application) and <strong>CleverSplit</strong> (Web & Progressive Web Application) handle, protect, and respect your data.
+      </p>
+    </div>
+
+    <!-- Policy Content Container -->
+    <div class="space-y-10 text-sm leading-relaxed text-gray-300">
+
+      <!-- 1. Offline-First Architecture -->
+      <section class="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-3">
+        <h2 class="text-lg font-display font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-database text-brand-500 text-base"></i>
+          <span>1. Offline-First Personal Finance Architecture</span>
+        </h2>
+        <p>
+          CleverCash is designed from the ground up with a <strong>privacy-first, offline-first architecture</strong>. Your personal income, daily expenses, accounts, budget limits, transfers, and notes are stored <strong>strictly locally on your device in an SQLite database</strong>.
+        </p>
+        <p class="text-gray-400 text-xs">
+          We do not host or operate a centralized server holding your personal financial ledgers. We cannot view, monetize, harvest, or sell your personal expenses, financial balances, or transaction descriptions.
+        </p>
+      </section>
+
+      <!-- 2. Google OAuth & Firebase Data Collection -->
+      <section class="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-3">
+        <h2 class="text-lg font-display font-bold text-white flex items-center gap-2">
+          <i class="fa-brands fa-google text-red-400 text-base"></i>
+          <span>2. Authentication & CleverSplit Cloud Sync</span>
+        </h2>
+        <p>
+          When you use <strong>CleverSplit</strong> (collaborative group bill splitting) or sign in with Google OAuth, the following data is processed via Google Firebase services:
+        </p>
+        <ul class="list-disc pl-5 space-y-1.5 text-gray-300">
+          <li><strong>Google Account Information:</strong> Your Google User ID (UID), Email Address, Display Name, and Profile Picture URL. This is used solely to authenticate your identity, display your avatar to members in shared groups, and authorize your Firestore access.</li>
+          <li><strong>Group Ledgers:</strong> Group names, member lists, expense amounts, split shares, notes, and mutual settlement handshake statuses stored in Google Cloud Firestore.</li>
+          <li><strong>Receipt & Bill Images:</strong> Photos or attachments you voluntarily choose to link to group expenses. These are downscaled and compressed locally on your device prior to cloud storage and are accessible only to authorized members of that group.</li>
+          <li><strong>UPI Identifier (Optional):</strong> If you choose to configure a UPI ID in your profile, it is stored to facilitate 1-click peer-to-peer payment deep linking and clipboard copying for group settlements.</li>
+        </ul>
+      </section>
+
+      <!-- 3. Google API Limited Use Disclosure -->
+      <section class="p-6 rounded-2xl bg-indigo-950/20 border border-indigo-500/20 space-y-3">
+        <h2 class="text-lg font-display font-bold text-indigo-300 flex items-center gap-2">
+          <i class="fa-solid fa-cloud-arrow-up text-base"></i>
+          <span>3. Google Drive API & Limited Use Disclosure</span>
+        </h2>
+        <p>
+          CleverCash allows users to create automated or manual encrypted backups of their local database to their personal <strong>Google Drive</strong> account.
+        </p>
+        <div class="p-4 rounded-xl bg-black/40 border border-indigo-500/30 text-xs space-y-2">
+          <p class="font-bold text-white">Google API Services User Data Policy Compliance:</p>
+          <p class="italic text-gray-300">
+            CleverCash's use and transfer to any other app of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer" class="text-indigo-400 underline font-semibold hover:text-indigo-300">Google API Services User Data Policy</a>, including the Limited Use requirements.
+          </p>
+        </div>
+        <ul class="list-disc pl-5 space-y-1.5 text-xs text-gray-400">
+          <li><strong>Restricted Scope:</strong> CleverCash requests access strictly to its own dedicated application data folder (<code class="text-indigo-300">drive.appdata</code> or app-created files). It <strong>cannot</strong> read, view, or alter your personal documents, photos, or files outside the CleverCash backup file.</li>
+          <li><strong>Client-Side Encryption:</strong> All database backup files uploaded to your Google Drive are encrypted using <strong>AES-256</strong> with your personal backup passphrase. Neither CleverCash nor third parties have access to your decryption key.</li>
+          <li><strong>No AI Training or Transfer:</strong> Google Drive user data is never used to develop, train, or improve generalized artificial intelligence (AI) or machine learning (ML) models.</li>
+        </ul>
+      </section>
+
+      <!-- 4. Device Permissions -->
+      <section class="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-3">
+        <h2 class="text-lg font-display font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-mobile-screen-button text-amber-400 text-base"></i>
+          <span>4. Device Permissions (Android Native App)</span>
+        </h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div class="p-3 rounded-xl bg-white/5 border border-white/5">
+            <div class="font-bold text-white mb-1"><i class="fa-solid fa-clock text-indigo-400 mr-1.5"></i>SCHEDULE_EXACT_ALARM</div>
+            <p class="text-gray-400">Used strictly for scheduling time-sensitive payment reminders, bill dues, and loan EMI notifications.</p>
+          </div>
+          <div class="p-3 rounded-xl bg-white/5 border border-white/5">
+            <div class="font-bold text-white mb-1"><i class="fa-solid fa-bell text-indigo-400 mr-1.5"></i>POST_NOTIFICATIONS</div>
+            <p class="text-gray-400">Required on Android 13+ to display scheduled payment alerts and peer settlement confirmation notices.</p>
+          </div>
+          <div class="p-3 rounded-xl bg-white/5 border border-white/5">
+            <div class="font-bold text-white mb-1"><i class="fa-solid fa-camera text-indigo-400 mr-1.5"></i>Camera & Photos</div>
+            <p class="text-gray-400">Invoked only when you attach a receipt image or bill proof to an expense or settlement claim.</p>
+          </div>
+          <div class="p-3 rounded-xl bg-white/5 border border-white/5">
+            <div class="font-bold text-white mb-1"><i class="fa-solid fa-fingerprint text-indigo-400 mr-1.5"></i>Biometric Authentication</div>
+            <p class="text-gray-400">Used locally to lock the app with your device's fingerprint or Face Unlock. Biometric data never leaves hardware keystore.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Analytics & Telemetry -->
+      <section class="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-3">
+        <h2 class="text-lg font-display font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-chart-line text-emerald-400 text-base"></i>
+          <span>5. Anonymous Analytics & Diagnostics</span>
+        </h2>
+        <p>
+          We use <strong>PostHog</strong> solely to capture high-level, privacy-preserving aggregate metrics:
+        </p>
+        <ul class="list-disc pl-5 space-y-1 text-gray-300">
+          <li>Active installation count and application version</li>
+          <li>Crash logs and unhandled runtime exceptions to resolve bugs</li>
+        </ul>
+        <p class="text-gray-400 text-xs">
+          We strictly do not track financial values, expense amounts, personal notes, contact lists, or transaction categories in any analytics service.
+        </p>
+      </section>
+
+      <!-- 6. Data Retention & Deletion Rights -->
+      <section class="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-3">
+        <h2 class="text-lg font-display font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-trash-can text-rose-400 text-base"></i>
+          <span>6. Data Retention, Control & Deletion Rights</span>
+        </h2>
+        <p>
+          You have full authority over your data at all times:
+        </p>
+        <ul class="list-disc pl-5 space-y-1.5 text-gray-300">
+          <li><strong>Local Data:</strong> You can completely clear your local records at any time by clearing application data in your Android settings or uninstalling the application.</li>
+          <li><strong>15-Day Group Recycle Bin:</strong> Deleted groups in CleverSplit are soft-deleted and placed in a 15-day recovery bin, after which they are permanently purged.</li>
+          <li><strong>Account & Group Deletion:</strong> You can leave any group or request permanent deletion of your profile and associated group records by contacting the developer.</li>
+        </ul>
+      </section>
+
+      <!-- 7. Security -->
+      <section class="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-3">
+        <h2 class="text-lg font-display font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-lock text-indigo-400 text-base"></i>
+          <span>7. Security Measures</span>
+        </h2>
+        <p>
+          All network communications with Firebase and Google services occur exclusively over encrypted HTTPS and WSS protocols. Firestore databases are guarded by strict security rules verifying user authentication (`request.auth != null`) and ensuring users can only read or write to groups where their UID is an active member.
+        </p>
+      </section>
+
+      <!-- 8. Contact & Developer Details -->
+      <section class="p-6 rounded-2xl bg-white/[0.02] border border-white/5 space-y-3">
+        <h2 class="text-lg font-display font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-envelope text-brand-500 text-base"></i>
+          <span>8. Contact Information & Data Controller</span>
+        </h2>
+        <p>
+          If you have questions, privacy concerns, or data deletion requests regarding CleverCash or CleverSplit, please contact:
+        </p>
+        <div class="p-4 rounded-xl bg-white/5 border border-white/10 text-xs space-y-1 font-mono">
+          <div><strong class="text-white">Developer:</strong> Ayan Malaviya</div>
+          <div><strong class="text-white">Email:</strong> <a href="mailto:ayanmalaviya111@gmail.com" class="text-indigo-400 hover:underline">ayanmalaviya111@gmail.com</a></div>
+          <div><strong class="text-white">Website:</strong> <a href="https://clevercash.vercel.app" class="text-indigo-400 hover:underline">https://clevercash.vercel.app</a></div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-white/5 py-8 bg-[#07080d] text-xs text-gray-500">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div>
+        © 2026 CleverCash. Built with privacy & security.
+      </div>
+      <div class="flex items-center gap-6">
+        <a href="/" class="hover:text-gray-300 transition">Home</a>
+        <a href="/terms" class="hover:text-gray-300 transition">Terms of Service</a>
+        <a href="/privacy" class="text-indigo-400 font-semibold">Privacy Policy</a>
+        <a href="/split" class="hover:text-gray-300 transition">CleverSplit PWA</a>
+      </div>
+    </div>
+  </footer>
+
+</body>
+</html>
