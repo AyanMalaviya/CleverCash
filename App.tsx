@@ -10,7 +10,6 @@ import { PaperProvider, Text, MD3LightTheme } from 'react-native-paper';
 import { isAppLockEnabled, initializeSecuritySettings } from './src/services/SecurityLockService';
 import { checkAndRunAutoBackup } from './src/services/AutoBackupService';
 import AppLockOverlay from './src/components/AppLockOverlay';
-import { posthog } from './src/config/posthog';
 
 import { setupNotificationCategories, scheduleDelayNotification } from './src/services/NotificationService';
 import { checkAppUpdate } from './src/services/UpdateService';
@@ -53,11 +52,7 @@ class PostHogErrorBoundary extends Component<PostHogErrorBoundaryProps, PostHogE
     }
 
     componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-        // --- POSTHOG FIX: Use capture with $exception ---
-        posthog?.capture('$exception', {
-            error_message: error.message,
-            component_stack: errorInfo.componentStack ?? null,
-        });
+        console.error('App Boundary Error:', error, errorInfo);
     }
 
     render() {

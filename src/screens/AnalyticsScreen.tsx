@@ -444,7 +444,7 @@ export default function AnalyticsScreen({ navigation }: any) {
             }
 
             // Calculate last month savings according to budget
-            if (setPeriods.includes('MONTHLY')) {
+            if (setPeriods.includes('MONTHLY') && periodToUse === 'MONTHLY') {
                 const prevMonthDate = new Date(dateToUse.getFullYear(), dateToUse.getMonth() - 1, 1);
                 const prevMonthData = await getBudgetProgress('MONTHLY', prevMonthDate);
                 if (prevMonthData.summary.totalBudget > 0) {
@@ -1524,6 +1524,22 @@ export default function AnalyticsScreen({ navigation }: any) {
 
     const renderBudgetBarsWidget = () => {
         const hasConfiguredBudgets = availableBudgetPeriods.length > 0;
+
+        // Disappear if the current time filter does not support budgets (DAY, ALL, CUSTOM)
+        if (timeFilter === 'DAY' || timeFilter === 'ALL' || timeFilter === 'CUSTOM') {
+            return null;
+        }
+
+        // For WEEK filter: disappear if no WEEKLY budget is configured
+        if (timeFilter === 'WEEK' && !availableBudgetPeriods.includes('WEEKLY')) {
+            return null;
+        }
+
+        // For MONTH filter: disappear if budgets are configured but none for MONTHLY
+        if (timeFilter === 'MONTH' && hasConfiguredBudgets && !availableBudgetPeriods.includes('MONTHLY')) {
+            return null;
+        }
+
         const totalBudget = budgetSummary?.totalBudget || 0;
         const totalSpent = budgetSummary?.totalSpent || 0;
         const remaining = budgetSummary?.remaining || 0;
@@ -1539,7 +1555,7 @@ export default function AnalyticsScreen({ navigation }: any) {
         const periodSubtitle = budgetPeriod === 'MONTHLY'
             ? `${MONTH_NAMES[selectedDate.getMonth()]} ${selectedDate.getFullYear()} • ${budgetItems.length} ${budgetItems.length === 1 ? 'category' : 'categories'}`
             : budgetPeriod === 'WEEKLY'
-            ? `Weekly limits • ${budgetItems.length} ${budgetItems.length === 1 ? 'category' : 'categories'}`
+            ? `${getPeriodLabel()} • ${budgetItems.length} ${budgetItems.length === 1 ? 'category' : 'categories'}`
             : `Yearly ${selectedDate.getFullYear()} • ${budgetItems.length} ${budgetItems.length === 1 ? 'category' : 'categories'}`;
 
         return (
@@ -1624,8 +1640,8 @@ export default function AnalyticsScreen({ navigation }: any) {
                             </View>
                         )}
 
-                        {/* Quick Period Selector Tabs - ONLY show if multiple periods are configured! */}
-                        {availableBudgetPeriods.length > 1 && (
+                        {/* Quick Period Selector Tabs - ONLY show if multiple periods are configured and not on WEEK filter! */}
+                        {availableBudgetPeriods.length > 1 && timeFilter !== 'WEEK' && (
                             <View style={styles.budgetCycleTabs}>
                                 {availableBudgetPeriods.map((p) => {
                                     const isSelected = budgetPeriod === p;

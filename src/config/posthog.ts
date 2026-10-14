@@ -23,10 +23,7 @@ if (!isPostHogConfigured && __DEV__) {
 export const posthog = projectToken && host
   ? new PostHog(projectToken, {
       host,
-      logs: {
-        serviceName: 'clevercash-mobile',
-        environment: __DEV__ ? 'development' : 'production',
-        serviceVersion: Constants.expoConfig?.version,
-      },
+      captureAppLifecycleEvents: true, // Captures 'Application Installed' and 'Application Opened'
+      enableSessionReplay: false,
     })
   : undefined
