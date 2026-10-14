@@ -1,10 +1,14 @@
 // Service Worker for CleverSplit PWA
-const CACHE_NAME = 'cleversplit-cache-v1';
+const CACHE_NAME = 'cleversplit-cache-v2';
 const STATIC_ASSETS = [
+  '/',
   '/split',
+  '/manifest.json',
   '/split/manifest.json',
-  '/assets/icon.png',
-  '/assets/favicon.png'
+  '/assets/icon-192.png',
+  '/assets/icon-512.png',
+  '/assets/apple-touch-icon.png',
+  '/assets/favicon-32.png'
 ];
 
 self.addEventListener('install', event => {
@@ -25,10 +29,12 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
-  // Let network handle Firebase, firestore and dynamic API queries
+  // Let network handle Firebase, Google Auth, and dynamic API queries
   if (
-    event.request.url.includes('firestore.googleapis.com') ||
-    event.request.url.includes('identitytoolkit.googleapis.com') ||
+    event.request.url.includes('googleapis.com') ||
+    event.request.url.includes('google.com') ||
+    event.request.url.includes('gstatic.com') ||
+    event.request.url.includes('firebaseio.com') ||
     event.request.url.includes('/api/') ||
     event.request.method !== 'GET'
   ) {
@@ -39,4 +45,3 @@ self.addEventListener('fetch', event => {
     fetch(event.request).catch(() => caches.match(event.request))
   );
 });
-

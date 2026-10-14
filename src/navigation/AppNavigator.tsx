@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet, Modal, Pressable, Alert, ActivityIndicator } from 'react-native';
 import { NavigationContainer, getFocusedRouteNameFromRoute, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -646,7 +646,6 @@ export function navigate(name: string, params?: any) {
 // ─── 4. ROOT STACK (modals + PostHog) ────────────────────────────
 export default function AppNavigator() {
     const { colors, navTheme } = useAppTheme();
-    const routeNameRef = useRef<string | undefined>(undefined);
 
     const navigator = (
         <Stack.Navigator
@@ -675,20 +674,9 @@ export default function AppNavigator() {
         <NavigationContainer
             ref={globalNavigationRef}
             theme={navTheme}
-            onReady={() => {
-                routeNameRef.current = globalNavigationRef.current?.getCurrentRoute()?.name;
-            }}
-            onStateChange={() => {
-                const previousScreen = routeNameRef.current;
-                const currentScreen = globalNavigationRef.current?.getCurrentRoute()?.name;
-                if (currentScreen && currentScreen !== previousScreen) {
-                    posthog?.screen(currentScreen, { previous_screen: previousScreen ?? null });
-                }
-                routeNameRef.current = currentScreen;
-            }}
         >
             {posthog ? (
-                <PostHogProvider client={posthog} autocapture={{ captureScreens: false, captureTouches: true, propsToCapture: ['testID'] }}>
+                <PostHogProvider client={posthog} autocapture={{ captureScreens: false, captureTouches: false }}>
                     {navigator}
                 </PostHogProvider>
             ) : navigator}

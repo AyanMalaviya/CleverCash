@@ -1,0 +1,32 @@
+{
+  "id": "/split",
+  "name": "CleverSplit — Group Bill Split & Settlements",
+  "short_name": "CleverSplit",
+  "description": "2-way mutual bill splitting, direct UPI settlements, and real-time cloud sync for iOS and Web.",
+  "start_url": "/split",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#07080d",
+  "theme_color": "#4f46e5",
+  "icons": [
+    {
+      "src": "/assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
