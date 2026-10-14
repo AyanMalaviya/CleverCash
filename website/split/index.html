@@ -1,0 +1,2001 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-[#07080d]">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>CleverSplit — Group Bill Split & Settlements</title>
+  <meta name="description" content="CleverSplit PWA: 2-way handshake group bill splitting and instant UPI settlements. Works natively on iPhone, iPad, and Web." />
+  
+  <!-- PWA & iOS Native Standalone Meta Tags -->
+  <link rel="manifest" href="/split/manifest.json" />
+  <meta name="theme-color" content="#07080d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CleverSplit" />
+  <link rel="apple-touch-icon" href="/assets/icon.png" />
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+
+  <!-- Fonts & Icons -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            display: ['Outfit', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#f5f3ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4306cd',
+            },
+            surface: {
+              dark: '#07080d',
+              card: '#12141e',
+              elevated: '#1a1d2c',
+              border: 'rgba(255, 255, 255, 0.08)',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* iOS App-like styling */
+    body {
+      background-color: #07080d;
+      color: #f3f4f6;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      touch-action: manipulation;
+    }
+    input, textarea, select {
+      user-select: text;
+    }
+    .safe-top {
+      padding-top: env(safe-area-inset-top, 0px);
+    }
+    .safe-bottom {
+      padding-bottom: env(safe-area-inset-bottom, 16px);
+    }
+    .card-glass {
+      background: rgba(18, 20, 30, 0.85);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .text-gradient {
+      background: linear-gradient(135deg, #ffffff 30%, #a5b4fc 70%, #818cf8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    /* Hide scrollbars for smooth app feel */
+    ::-webkit-scrollbar {
+      display: none;
+    }
+    * {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="h-full flex flex-col justify-between overflow-x-hidden">
+
+  <!-- iOS Install Banner (Visible in Safari if not standalone) -->
+  <div id="ios-pwa-banner" class="hidden bg-gradient-to-r from-brand-900 via-indigo-900 to-purple-900 text-xs py-2.5 px-4 text-white border-b border-indigo-500/30 flex items-center justify-between safe-top">
+    <div class="flex items-center gap-2">
+      <span class="text-base">📲</span>
+      <span><strong>Install CleverSplit on iPhone:</strong> Tap <i class="fa-solid fa-arrow-up-from-bracket px-1"></i> then <strong>"Add to Home Screen"</strong></span>
+    </div>
+    <button onclick="dismissIosBanner()" class="text-gray-300 hover:text-white px-2 py-1">
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+  </div>
+
+  <!-- App Wrapper (Mobile Viewport Optimized) -->
+  <div class="flex-1 w-full max-w-lg mx-auto flex flex-col h-full safe-top">
+    
+    <!-- Top App Bar -->
+    <header class="h-16 px-4 flex items-center justify-between border-b border-white/5 bg-[#07080d]/90 backdrop-blur-md sticky top-0 z-40">
+      <!-- Left: Logo / Back -->
+      <div class="flex items-center gap-2.5">
+        <button id="btn-back" onclick="navigateToGroupsList()" class="hidden w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center text-gray-300 transition">
+          <i class="fa-solid fa-chevron-left text-sm"></i>
+        </button>
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-brand-700 to-indigo-500 p-0.5 shadow-md">
+            <img src="/assets/icon.png" alt="CleverSplit Icon" class="w-full h-full object-cover rounded-[10px]" />
+          </div>
+          <div>
+            <div class="font-display font-black text-lg tracking-tight text-white leading-tight">CleverSplit</div>
+            <div id="header-subtitle" class="text-[10px] text-indigo-300 font-semibold uppercase tracking-wider">Shared Expenses</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: User Avatar / Actions -->
+      <div class="flex items-center gap-2">
+        <button id="btn-recycle-bin" onclick="openRecycleBinModal()" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-gray-400 hover:text-gray-200 flex items-center justify-center transition" title="15-Day Recycle Bin">
+          <i class="fa-solid fa-trash-arrow-up text-xs"></i>
+        </button>
+        <button id="btn-profile" onclick="openProfileModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 transition">
+          <div id="user-avatar" class="w-6 h-6 rounded-full bg-brand-600 text-[11px] font-bold text-white flex items-center justify-center">
+            ?
+          </div>
+          <span id="user-display-name" class="text-xs font-semibold text-gray-200 max-w-[80px] truncate">Sign In</span>
+          <i class="fa-solid fa-chevron-down text-[9px] text-gray-400"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Dynamic Content Area -->
+    <main id="app-content" class="flex-1 overflow-y-auto p-4 space-y-4">
+      
+      <!-- Loading Spinner -->
+      <div id="view-loading" class="h-64 flex flex-col items-center justify-center gap-3">
+        <div class="w-9 h-9 border-3 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+        <div class="text-xs text-gray-400 font-medium">Syncing CleverSplit...</div>
+      </div>
+
+      <!-- ─── AUTH SCREEN (If not signed in) ─── -->
+      <div id="view-auth" class="hidden space-y-6 pt-6">
+        <div class="text-center space-y-3">
+          <div class="w-20 h-20 rounded-3xl bg-brand-600/20 text-brand-400 flex items-center justify-center text-3xl mx-auto shadow-inner">
+            <i class="fa-solid fa-users"></i>
+          </div>
+          <h2 class="font-display font-extrabold text-2xl text-white">CleverSplit on iOS & Web</h2>
+          <p class="text-xs text-gray-400 max-w-xs mx-auto leading-relaxed">
+            Split group bills, record shared dinners, and settle debts with 2-way handshake confirmation. 100% sync with friends on Android.
+          </p>
+        </div>
+
+        <div class="card-glass p-5 rounded-2xl border border-white/10 space-y-4">
+          <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider">Fast Sign-In</h3>
+          
+          <!-- Google Sign-in Button -->
+          <button onclick="handleGoogleSignIn()" class="w-full py-3.5 px-4 rounded-xl bg-white hover:bg-gray-100 text-gray-900 font-bold text-sm flex items-center justify-center gap-3 shadow-lg transition">
+            <i class="fa-brands fa-google text-base text-red-500"></i>
+            <span>Continue with Google</span>
+          </button>
+
+          <div class="flex items-center gap-2 my-2 text-xs text-gray-500">
+            <div class="flex-1 h-px bg-white/10"></div>
+            <span>or fast web access</span>
+            <div class="flex-1 h-px bg-white/10"></div>
+          </div>
+
+          <!-- Quick Name / Email Input -->
+          <div class="space-y-3">
+            <div>
+              <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Your Name</label>
+              <input id="auth-name-input" type="text" placeholder="e.g. Alex Sharma" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-card border border-white/10 text-white text-sm focus:border-brand-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Your Email</label>
+              <input id="auth-email-input" type="email" placeholder="alex@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-card border border-white/10 text-white text-sm focus:border-brand-500 outline-none" />
+            </div>
+            <button onclick="handleQuickSignIn()" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-sm shadow-md transition">
+              Start Splitting Bills
+            </button>
+          </div>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-white/5 border border-white/5 text-[11px] text-gray-400 flex items-start gap-2.5">
+          <i class="fa-solid fa-shield-halved text-emerald-400 text-sm mt-0.5"></i>
+          <div>
+            <strong class="text-gray-200">Private & Mutual:</strong>
+            Only groups you create or join are synchronized in Firestore. Your debts require mutual handshake confirmation before clearing.
+          </div>
+        </div>
+      </div>
+
+      <!-- ─── GROUPS LIST VIEW ─── -->
+      <div id="view-groups-list" class="hidden space-y-4">
+        
+        <!-- Net Debt Summary Card -->
+        <div class="card-glass p-4 rounded-2xl border border-white/10 space-y-3">
+          <div class="flex justify-between items-center text-xs text-gray-400 font-semibold">
+            <span>Overall CleverSplit Balance</span>
+            <span class="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 text-[10px]">Cloud Live</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+              <span class="text-[10px] text-emerald-300 font-bold uppercase block">Owed to you</span>
+              <span id="total-owed-to-you" class="text-xl font-display font-black text-emerald-400">₹0.00</span>
+            </div>
+            <div class="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20">
+              <span class="text-[10px] text-rose-300 font-bold uppercase block">You owe</span>
+              <span id="total-you-owe" class="text-xl font-display font-black text-rose-400">₹0.00</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Action Row: Create Group / Join Group -->
+        <div class="grid grid-cols-2 gap-3">
+          <button onclick="openCreateGroupModal()" class="py-3 px-4 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md transition">
+            <i class="fa-solid fa-plus"></i>
+            <span>Create Group</span>
+          </button>
+          <button onclick="openJoinGroupModal()" class="py-3 px-4 rounded-xl bg-surface-card border border-white/10 hover:border-white/20 text-gray-200 font-bold text-xs flex items-center justify-center gap-2 transition">
+            <i class="fa-solid fa-key text-indigo-400"></i>
+            <span>Join with Code</span>
+          </button>
+        </div>
+
+        <!-- Groups Section Header -->
+        <div class="flex justify-between items-center px-1 pt-1">
+          <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider">Your Shared Groups</h3>
+          <span id="groups-count" class="text-[11px] text-gray-500 font-semibold">0 active</span>
+        </div>
+
+        <!-- Groups Cards Container -->
+        <div id="groups-container" class="space-y-2.5">
+          <!-- Dynamically Rendered -->
+        </div>
+
+        <!-- Empty Groups State -->
+        <div id="empty-groups-state" class="hidden text-center py-12 px-4 card-glass rounded-2xl border border-white/5 space-y-3">
+          <div class="text-4xl">👥</div>
+          <h4 class="font-bold text-white text-sm">No Split Groups Yet</h4>
+          <p class="text-xs text-gray-400 max-w-xs mx-auto">
+            Create a group for trips, roommates, or dinner, or enter a 6-letter invite code from a friend!
+          </p>
+          <button onclick="openCreateGroupModal()" class="px-5 py-2.5 rounded-xl bg-brand-600 text-white text-xs font-bold mt-2">
+            Create Your First Group
+          </button>
+        </div>
+
+      </div>
+
+      <!-- ─── GROUP DETAIL VIEW ─── -->
+      <div id="view-group-detail" class="hidden space-y-4">
+        
+        <!-- Group Header Card -->
+        <div class="card-glass p-4 rounded-2xl border border-white/10 space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <span id="group-emoji" class="text-3xl">👥</span>
+              <div>
+                <h2 id="group-name" class="font-display font-extrabold text-lg text-white leading-tight">Group Name</h2>
+                <div class="text-[11px] text-gray-400 flex items-center gap-2 mt-0.5">
+                  <span id="group-members-count">1 member</span>
+                  <span>•</span>
+                  <span>Code: <strong id="group-invite-code" class="text-indigo-300 font-mono tracking-wider">ABC123</strong></span>
+                  <button onclick="copyInviteCode()" class="text-gray-400 hover:text-white" title="Copy code">
+                    <i class="fa-regular fa-copy text-xs"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Group Options -->
+            <button onclick="openGroupInfoModal()" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 flex items-center justify-center">
+              <i class="fa-solid fa-ellipsis-vertical text-sm"></i>
+            </button>
+          </div>
+
+          <!-- Pending Settlements Banner (2-way handshake) -->
+          <div id="pending-settlements-banner" class="hidden p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 space-y-2">
+            <div class="flex items-center justify-between text-xs font-bold text-amber-300">
+              <div class="flex items-center gap-1.5">
+                <i class="fa-solid fa-handshake"></i>
+                <span>Action Needed: Settlement Received</span>
+              </div>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200">2-Way Handshake</span>
+            </div>
+            <div id="pending-settlements-list" class="space-y-2">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+
+          <!-- Sub Tabs (Expenses / Balances / Stats) -->
+          <div class="flex border-b border-white/10 pt-1 text-xs font-bold">
+            <button id="tab-btn-expenses" onclick="switchGroupTab('expenses')" class="flex-1 py-2 text-center text-brand-400 border-b-2 border-brand-500 transition">
+              Expenses (<span id="count-expenses">0</span>)
+            </button>
+            <button id="tab-btn-balances" onclick="switchGroupTab('balances')" class="flex-1 py-2 text-center text-gray-400 hover:text-gray-200 border-b-2 border-transparent transition">
+              Balances & Settle
+            </button>
+            <button id="tab-btn-stats" onclick="switchGroupTab('stats')" class="flex-1 py-2 text-center text-gray-400 hover:text-gray-200 border-b-2 border-transparent transition">
+              Member Stats
+            </button>
+          </div>
+        </div>
+
+        <!-- Tab 1: Expenses List -->
+        <div id="tab-content-expenses" class="space-y-3">
+          <div class="flex justify-between items-center px-1">
+            <span class="text-xs font-bold text-gray-400 uppercase tracking-wider">Group Bills</span>
+            <button onclick="openAddExpenseModal()" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md">
+              <i class="fa-solid fa-plus text-[10px]"></i>
+              <span>Add Expense</span>
+            </button>
+          </div>
+
+          <div id="group-expenses-list" class="space-y-2.5">
+            <!-- Dynamically populated -->
+          </div>
+
+          <div id="empty-expenses-state" class="hidden text-center py-10 card-glass rounded-2xl border border-white/5 space-y-2">
+            <div class="text-3xl">🧾</div>
+            <div class="text-xs font-bold text-white">No Expenses Logged Yet</div>
+            <div class="text-[11px] text-gray-400">Add the first bill to split equally or by member.</div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Balances & Settlement -->
+        <div id="tab-content-balances" class="hidden space-y-3">
+          <div class="px-1">
+            <span class="text-xs font-bold text-gray-400 uppercase tracking-wider">Who Owes Whom</span>
+            <p class="text-[11px] text-gray-400 mt-0.5">Calculated using optimal debt simplification.</p>
+          </div>
+
+          <div id="group-balances-list" class="space-y-2.5">
+            <!-- Dynamically populated -->
+          </div>
+
+          <div id="empty-balances-state" class="hidden text-center py-10 card-glass rounded-2xl border border-white/5 space-y-2">
+            <div class="text-3xl">🎉</div>
+            <div class="text-xs font-bold text-emerald-400">All Settled Up!</div>
+            <div class="text-[11px] text-gray-400">Nobody in this group owes any money.</div>
+          </div>
+
+          <!-- Confirmed Settlements History -->
+          <div class="pt-4 border-t border-white/10 space-y-2">
+            <span class="text-xs font-bold text-gray-400 uppercase tracking-wider px-1">Confirmed Settlement History</span>
+            <div id="confirmed-settlements-list" class="space-y-2">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Member Spending Stats -->
+        <div id="tab-content-stats" class="hidden space-y-3">
+          <div class="px-1">
+            <span class="text-xs font-bold text-gray-400 uppercase tracking-wider">Spending Breakdown</span>
+          </div>
+
+          <div id="group-stats-list" class="space-y-2.5">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+
+      </div>
+
+    </main>
+
+    <!-- Floating Add Expense Button on Detail View -->
+    <div id="fab-add-expense" class="hidden fixed bottom-6 right-6 z-30">
+      <button onclick="openAddExpenseModal()" class="w-14 h-14 rounded-2xl bg-gradient-to-r from-brand-600 to-indigo-600 text-white flex items-center justify-center text-xl shadow-2xl hover:scale-105 active:scale-95 transition">
+        <i class="fa-solid fa-plus"></i>
+      </button>
+    </div>
+
+  </div>
+
+  <!-- ─── MODALS ─── -->
+
+  <!-- Modal: Create Group -->
+  <div id="modal-create-group" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="w-full max-w-sm card-glass rounded-3xl p-6 border border-white/10 space-y-4">
+      <div class="flex justify-between items-center">
+        <h3 class="font-display font-extrabold text-lg text-white">Create Split Group</h3>
+        <button onclick="closeModal('modal-create-group')" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <!-- Emoji Picker -->
+      <div>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-2">Group Emoji</label>
+        <div class="flex flex-wrap gap-2" id="emoji-picker-container">
+          <button type="button" onclick="selectGroupEmoji('🏖️')" class="w-10 h-10 rounded-xl bg-white/5 border border-brand-500 text-xl flex items-center justify-center emoji-opt">🏖️</button>
+          <button type="button" onclick="selectGroupEmoji('🏠')" class="w-10 h-10 rounded-xl bg-white/5 border border-white/10 text-xl flex items-center justify-center emoji-opt">🏠</button>
+          <button type="button" onclick="selectGroupEmoji('🍕')" class="w-10 h-10 rounded-xl bg-white/5 border border-white/10 text-xl flex items-center justify-center emoji-opt">🍕</button>
+          <button type="button" onclick="selectGroupEmoji('✈️')" class="w-10 h-10 rounded-xl bg-white/5 border border-white/10 text-xl flex items-center justify-center emoji-opt">✈️</button>
+          <button type="button" onclick="selectGroupEmoji('🍻')" class="w-10 h-10 rounded-xl bg-white/5 border border-white/10 text-xl flex items-center justify-center emoji-opt">🍻</button>
+          <button type="button" onclick="selectGroupEmoji('🚗')" class="w-10 h-10 rounded-xl bg-white/5 border border-white/10 text-xl flex items-center justify-center emoji-opt">🚗</button>
+        </div>
+      </div>
+
+      <!-- Group Name -->
+      <div>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Group Name</label>
+        <input id="create-group-name" type="text" placeholder="e.g. Goa Trip, Flat 402, Dinner" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-card border border-white/10 text-white text-sm focus:border-brand-500 outline-none" />
+      </div>
+
+      <button id="btn-submit-create-group" onclick="submitCreateGroup()" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 text-white font-bold text-sm shadow-md transition">
+        Create Group
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal: Join Group -->
+  <div id="modal-join-group" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="w-full max-w-sm card-glass rounded-3xl p-6 border border-white/10 space-y-4">
+      <div class="flex justify-between items-center">
+        <h3 class="font-display font-extrabold text-lg text-white">Join Group</h3>
+        <button onclick="closeModal('modal-join-group')" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <p class="text-xs text-gray-400">Ask the group creator for their 6-letter invite code.</p>
+
+      <div>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Invite Code</label>
+        <input id="join-invite-code" type="text" placeholder="e.g. K9X4M2" maxlength="8" class="w-full px-3.5 py-3 rounded-xl bg-surface-card border border-white/10 text-center font-mono font-black text-xl text-brand-400 tracking-widest uppercase focus:border-brand-500 outline-none" />
+      </div>
+
+      <button id="btn-submit-join-group" onclick="submitJoinGroup()" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 text-white font-bold text-sm shadow-md transition">
+        Join Group
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal: Add Expense -->
+  <div id="modal-add-expense" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm">
+    <div class="w-full max-w-md card-glass rounded-t-3xl sm:rounded-3xl p-6 border border-white/10 space-y-4 max-h-[90vh] overflow-y-auto safe-bottom">
+      <div class="flex justify-between items-center">
+        <h3 class="font-display font-extrabold text-lg text-white">Add Group Expense</h3>
+        <button onclick="closeModal('modal-add-expense')" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <!-- Expense Title -->
+      <div>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Expense Title</label>
+        <input id="expense-title-input" type="text" placeholder="e.g. Dinner, Uber, Groceries" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-card border border-white/10 text-white text-sm focus:border-brand-500 outline-none" />
+      </div>
+
+      <!-- Amount -->
+      <div>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Amount (₹)</label>
+        <input id="expense-amount-input" type="number" step="0.01" placeholder="0.00" oninput="updateSplitPerPerson()" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-card border border-white/10 font-bold text-xl text-emerald-400 focus:border-brand-500 outline-none" />
+      </div>
+
+      <!-- Category Selection -->
+      <div>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Category</label>
+        <div class="flex flex-wrap gap-2" id="expense-category-chips">
+          <button type="button" onclick="selectExpenseCat('Food 🍔')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-brand-500 text-xs text-white cat-chip">Food 🍔</button>
+          <button type="button" onclick="selectExpenseCat('Travel 🚗')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Travel 🚗</button>
+          <button type="button" onclick="selectExpenseCat('Stay 🏨')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Stay 🏨</button>
+          <button type="button" onclick="selectExpenseCat('Drinks 🍻')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Drinks 🍻</button>
+          <button type="button" onclick="selectExpenseCat('General 💰')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">General 💰</button>
+        </div>
+      </div>
+
+      <!-- Split Members Checkboxes -->
+      <div>
+        <div class="flex justify-between items-center mb-1">
+          <label class="text-[11px] font-bold text-gray-400 uppercase">Split Among</label>
+          <span id="split-per-person-label" class="text-xs font-bold text-brand-400">₹0.00 / person</span>
+        </div>
+        <div id="expense-members-selector" class="space-y-1.5 max-h-36 overflow-y-auto p-1 rounded-xl bg-surface-card border border-white/5">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Receipt / Bill Attachment -->
+      <div>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Receipt / Bill Photo (Optional)</label>
+        <div id="expense-receipt-preview-box" class="hidden relative rounded-xl overflow-hidden border border-white/15 h-28 mb-2">
+          <img id="expense-receipt-img" src="" alt="Receipt" class="w-full h-full object-cover" />
+          <button onclick="removeExpenseReceipt()" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-red-600 text-white flex items-center justify-center text-xs">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+        <input type="file" id="expense-receipt-file-input" accept="image/*" class="hidden" onchange="handleReceiptFilePicked(event, 'expense')" />
+        <button type="button" onclick="document.getElementById('expense-receipt-file-input').click()" class="w-full py-2 px-3 rounded-xl bg-white/5 border border-dashed border-white/20 hover:bg-white/10 text-xs text-gray-300 flex items-center justify-center gap-2">
+          <i class="fa-solid fa-camera text-brand-400"></i>
+          <span>Attach Receipt or Bill Photo</span>
+        </button>
+      </div>
+
+      <!-- Notes -->
+      <div>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Notes (Optional)</label>
+        <input id="expense-note-input" type="text" placeholder="e.g. Paid cash, bill split equally" class="w-full px-3 py-2 rounded-xl bg-surface-card border border-white/10 text-xs text-white focus:border-brand-500 outline-none" />
+      </div>
+
+      <button id="btn-submit-add-expense" onclick="submitAddExpense()" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 text-white font-bold text-sm shadow-md transition">
+        Add Expense
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal: Record Settlement -->
+  <div id="modal-settle" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm">
+    <div class="w-full max-w-sm card-glass rounded-t-3xl sm:rounded-3xl p-6 border border-white/10 space-y-4 safe-bottom">
+      <div class="flex justify-between items-center">
+        <h3 class="font-display font-extrabold text-lg text-white">Record Settlement</h3>
+        <button onclick="closeModal('modal-settle')" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="p-3 rounded-xl bg-white/5 border border-white/5 flex items-center justify-around text-center text-xs">
+        <div>
+          <span class="text-gray-400 text-[10px] uppercase block">Payer</span>
+          <strong id="settle-from-name" class="text-rose-400">You</strong>
+        </div>
+        <i class="fa-solid fa-arrow-right text-brand-400 text-sm"></i>
+        <div>
+          <span class="text-gray-400 text-[10px] uppercase block">Receiver</span>
+          <strong id="settle-to-name" class="text-emerald-400">Friend</strong>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Amount to Settle (₹)</label>
+        <input id="settle-amount-input" type="number" step="0.01" placeholder="0.00" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-card border border-white/10 font-bold text-xl text-emerald-400 focus:border-brand-500 outline-none" />
+      </div>
+
+      <!-- Payment Proof Attachment -->
+      <div>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Payment Proof / Screenshot (Optional)</label>
+        <div id="settle-proof-preview-box" class="hidden relative rounded-xl overflow-hidden border border-white/15 h-28 mb-2">
+          <img id="settle-proof-img" src="" alt="Proof" class="w-full h-full object-cover" />
+          <button onclick="removeSettleProof()" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-red-600 text-white flex items-center justify-center text-xs">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+        <input type="file" id="settle-proof-file-input" accept="image/*" class="hidden" onchange="handleReceiptFilePicked(event, 'settle')" />
+        <button type="button" onclick="document.getElementById('settle-proof-file-input').click()" class="w-full py-2 px-3 rounded-xl bg-white/5 border border-dashed border-white/20 hover:bg-white/10 text-xs text-gray-300 flex items-center justify-center gap-2">
+          <i class="fa-solid fa-image text-brand-400"></i>
+          <span>Attach Payment Screenshot</span>
+        </button>
+      </div>
+
+      <div>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Note (Optional)</label>
+        <input id="settle-note-input" type="text" placeholder="e.g. Paid via GPay / Cash" class="w-full px-3 py-2 rounded-xl bg-surface-card border border-white/10 text-xs text-white focus:border-brand-500 outline-none" />
+      </div>
+
+      <div class="text-[10px] text-gray-400 flex items-center gap-1.5 px-1">
+        <i class="fa-solid fa-bell text-brand-400"></i>
+        <span>The receiver will receive a 2-way handshake confirmation alert.</span>
+      </div>
+
+      <button id="btn-submit-settle" onclick="submitRecordSettlement()" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 text-white font-bold text-sm shadow-md transition">
+        Confirm Settlement Transfer
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal: Profile & UPI ID -->
+  <div id="modal-profile" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="w-full max-w-sm card-glass rounded-3xl p-6 border border-white/10 space-y-4">
+      <div class="flex justify-between items-center">
+        <h3 class="font-display font-extrabold text-lg text-white">Your Profile</h3>
+        <button onclick="closeModal('modal-profile')" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="p-3 rounded-2xl bg-white/5 border border-white/5 flex items-center gap-3">
+        <div id="profile-avatar-large" class="w-12 h-12 rounded-full bg-brand-600 font-bold text-white text-lg flex items-center justify-center">
+          ?
+        </div>
+        <div>
+          <div id="profile-name-text" class="font-bold text-white text-sm">User</div>
+          <div id="profile-email-text" class="text-xs text-gray-400">user@email.com</div>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Your UPI ID (For Direct Payments)</label>
+        <p class="text-[11px] text-gray-400 mb-2 leading-relaxed">
+          When friends owe you money, CleverSplit displays a "Pay via UPI" button that opens GPay/PhonePe directly with your UPI ID.
+        </p>
+        <input id="profile-upi-input" type="text" placeholder="e.g. name@okhdfcbank or 9876543210@paytm" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-card border border-white/10 text-white text-sm focus:border-brand-500 outline-none" />
+      </div>
+
+      <div class="flex gap-2">
+        <button onclick="saveUserProfileUpi()" class="flex-1 py-3 rounded-xl bg-brand-600 text-white font-bold text-xs shadow-md transition">
+          Save UPI ID
+        </button>
+        <button onclick="handleSignOut()" class="px-4 py-3 rounded-xl bg-red-600/20 text-red-400 border border-red-500/30 text-xs font-bold transition">
+          Sign Out
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Group Info & 15-Day Recycle Bin Actions -->
+  <div id="modal-group-info" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="w-full max-w-sm card-glass rounded-3xl p-6 border border-white/10 space-y-4">
+      <div class="flex justify-between items-center">
+        <h3 class="font-display font-extrabold text-lg text-white">Group Options</h3>
+        <button onclick="closeModal('modal-group-info')" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="p-3.5 rounded-2xl bg-white/5 border border-white/5 space-y-2 text-center">
+        <div id="info-modal-emoji" class="text-4xl">👥</div>
+        <div id="info-modal-name" class="font-bold text-white text-base">Group Name</div>
+        <div class="flex items-center justify-center gap-2 text-xs text-indigo-300">
+          <span>Invite Code:</span>
+          <strong id="info-modal-code" class="font-mono text-sm tracking-widest bg-brand-500/20 px-2 py-0.5 rounded">CODE</strong>
+        </div>
+        <button onclick="copyInviteCode()" class="text-xs text-brand-400 underline font-semibold">Copy Invite Link</button>
+      </div>
+
+      <div class="space-y-2">
+        <button onclick="leaveCurrentGroup()" class="w-full py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 font-bold text-xs border border-white/10">
+          Leave Group
+        </button>
+        <button id="btn-soft-delete-group" onclick="softDeleteCurrentGroup()" class="w-full py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 font-bold text-xs border border-red-500/30">
+          Move to 15-Day Recycle Bin
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: 15-Day Recycle Bin -->
+  <div id="modal-recycle-bin" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="w-full max-w-sm card-glass rounded-3xl p-6 border border-white/10 space-y-4 max-h-[85vh] overflow-y-auto">
+      <div class="flex justify-between items-center">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-trash-arrow-up text-amber-400 text-sm"></i>
+          <h3 class="font-display font-extrabold text-base text-white">15-Day Recycle Bin</h3>
+        </div>
+        <button onclick="closeModal('modal-recycle-bin')" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <p class="text-[11px] text-gray-400 leading-relaxed">
+        Deleted groups stay preserved here for 15 days so settlements and split records are never lost. You can restore them anytime.
+      </p>
+
+      <div id="recycle-bin-list" class="space-y-2">
+        <!-- Dynamically populated -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Full-Screen Proof / Receipt Viewer -->
+  <div id="modal-image-viewer" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/95">
+    <button onclick="closeModal('modal-image-viewer')" class="absolute top-6 right-6 w-10 h-10 rounded-full bg-white/20 text-white flex items-center justify-center text-base z-10">
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+    <div class="max-w-full max-h-[85vh] flex items-center justify-center">
+      <img id="image-viewer-src" src="" alt="Full Proof" class="max-w-full max-h-[85vh] object-contain rounded-xl" />
+    </div>
+  </div>
+
+  <!-- Toast Notification System -->
+  <div id="toast-container" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-300 opacity-0 translate-y-4">
+    <div id="toast-message" class="bg-gray-900/95 text-white text-xs font-bold px-4 py-2.5 rounded-full border border-white/20 shadow-2xl backdrop-blur-md flex items-center gap-2">
+      <i class="fa-solid fa-circle-check text-emerald-400"></i>
+      <span id="toast-text">Success</span>
+    </div>
+  </div>
+
+  <!-- ─── Firebase Modular Web SDK & CleverSplit Client Logic ─── -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import { 
+      getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged, signInAnonymously 
+    } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+    import { 
+      getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, 
+      query, where, onSnapshot, serverTimestamp, increment 
+    } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+    // Matching CleverCash Android Firebase Project configuration
+    const firebaseConfig = {
+      apiKey: "AIzaSyDLDpvr2dpE1r7IxSlqoheMlWvszxgViZo",
+      authDomain: "clevercash-2bd22.firebaseapp.com",
+      projectId: "clevercash-2bd22",
+      storageBucket: "clevercash-2bd22.firebasestorage.app",
+      messagingSenderId: "117552214252",
+      appId: "1:117552214252:web:clevercash"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // Global State
+    let currentUser = null;
+    let userProfile = null;
+    let userGroups = [];
+    let selectedGroup = null;
+    let groupExpenses = [];
+    let currentGroupTab = 'expenses';
+    let unsubscribeGroups = null;
+    let unsubscribeExpenses = null;
+
+    // Expense Form State
+    let selectedExpenseCategory = 'Food 🍔';
+    let selectedExpenseMembers = [];
+    let expenseReceiptBase64 = null;
+    let settleReceiptBase64 = null;
+    let currentSettlingBalance = null;
+    let selectedGroupEmoji = '🏖️';
+
+    // Toast helper
+    window.showToast = function(msg) {
+      const container = document.getElementById('toast-container');
+      const text = document.getElementById('toast-text');
+      if (!container || !text) return;
+      text.textContent = msg;
+      container.classList.remove('opacity-0', 'translate-y-4');
+      container.classList.add('opacity-100', 'translate-y-0');
+      setTimeout(() => {
+        container.classList.add('opacity-0', 'translate-y-4');
+        container.classList.remove('opacity-100', 'translate-y-0');
+      }, 2500);
+    };
+
+    // Modal helpers
+    window.openModal = function(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('hidden');
+    };
+    window.closeModal = function(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    };
+
+    // iOS Banner
+    window.dismissIosBanner = function() {
+      document.getElementById('ios-pwa-banner').classList.add('hidden');
+      localStorage.setItem('cleversplit_ios_banner_dismissed', 'true');
+    };
+
+    function checkIosBanner() {
+      const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+      const isStandalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+      if (isIos && !isStandalone && !localStorage.getItem('cleversplit_ios_banner_dismissed')) {
+        document.getElementById('ios-pwa-banner').classList.remove('hidden');
+      }
+    }
+
+    // ─── AUTHENTICATION ──────────────────────────────────────────────
+    onAuthStateChanged(auth, async (user) => {
+      document.getElementById('view-loading').classList.add('hidden');
+      if (user) {
+        currentUser = user;
+        await loadUserProfile(user);
+        document.getElementById('view-auth').classList.add('hidden');
+        document.getElementById('view-groups-list').classList.remove('hidden');
+        startGroupsListener(user);
+      } else {
+        // Check local quick login session
+        const localUid = localStorage.getItem('cleversplit_user_uid');
+        const localEmail = localStorage.getItem('cleversplit_user_email');
+        const localName = localStorage.getItem('cleversplit_user_name');
+        if (localUid && localEmail) {
+          currentUser = { uid: localUid, email: localEmail, displayName: localName || 'User' };
+          await loadUserProfile(currentUser);
+          document.getElementById('view-auth').classList.add('hidden');
+          document.getElementById('view-groups-list').classList.remove('hidden');
+          startGroupsListener(currentUser);
+        } else {
+          currentUser = null;
+          document.getElementById('view-auth').classList.remove('hidden');
+          document.getElementById('view-groups-list').classList.add('hidden');
+          document.getElementById('view-group-detail').classList.add('hidden');
+          updateNavProfileDisplay(null);
+        }
+      }
+    });
+
+    async function loadUserProfile(user) {
+      try {
+        const uDoc = await getDoc(doc(db, 'users', user.uid));
+        if (uDoc.exists()) {
+          userProfile = uDoc.data();
+        } else {
+          userProfile = {
+            uid: user.uid,
+            displayName: user.displayName || user.email?.split('@')[0] || 'User',
+            email: user.email || '',
+            upiId: localStorage.getItem('cleversplit_upi_id') || null,
+          };
+          await setDoc(doc(db, 'users', user.uid), userProfile, { merge: true });
+        }
+      } catch (e) {
+        userProfile = {
+          uid: user.uid,
+          displayName: user.displayName || 'User',
+          email: user.email || '',
+          upiId: localStorage.getItem('cleversplit_upi_id') || null,
+        };
+      }
+      updateNavProfileDisplay(userProfile);
+    }
+
+    function updateNavProfileDisplay(profile) {
+      const avatarEl = document.getElementById('user-avatar');
+      const nameEl = document.getElementById('user-display-name');
+      if (!profile) {
+        avatarEl.textContent = '?';
+        nameEl.textContent = 'Sign In';
+        return;
+      }
+      const initial = (profile.displayName || profile.email || 'U')[0].toUpperCase();
+      avatarEl.textContent = initial;
+      nameEl.textContent = (profile.displayName || profile.email || 'User').split(' ')[0];
+      
+      document.getElementById('profile-avatar-large').textContent = initial;
+      document.getElementById('profile-name-text').textContent = profile.displayName || 'User';
+      document.getElementById('profile-email-text').textContent = profile.email || '';
+      document.getElementById('profile-upi-input').value = profile.upiId || '';
+    }
+
+    window.handleGoogleSignIn = async function() {
+      try {
+        const provider = new GoogleAuthProvider();
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        alert('Google Sign-In note: If popup is blocked in Safari, use the quick name/email login below.');
+      }
+    };
+
+    window.handleQuickSignIn = async function() {
+      const name = document.getElementById('auth-name-input').value.trim();
+      const email = document.getElementById('auth-email-input').value.trim().toLowerCase();
+      if (!name || !email || !email.includes('@')) {
+        alert('Please enter your name and a valid email address.');
+        return;
+      }
+
+      // Generate deterministic or random UID for web user
+      let webUid = 'web_' + btoa(email).replace(/[^a-zA-Z0-9]/g, '').slice(0, 20);
+      localStorage.setItem('cleversplit_user_uid', webUid);
+      localStorage.setItem('cleversplit_user_email', email);
+      localStorage.setItem('cleversplit_user_name', name);
+
+      currentUser = { uid: webUid, email, displayName: name };
+      await loadUserProfile(currentUser);
+      document.getElementById('view-auth').classList.add('hidden');
+      document.getElementById('view-groups-list').classList.remove('hidden');
+      startGroupsListener(currentUser);
+      showToast('Welcome to CleverSplit!');
+    };
+
+    window.handleSignOut = async function() {
+      localStorage.removeItem('cleversplit_user_uid');
+      localStorage.removeItem('cleversplit_user_email');
+      localStorage.removeItem('cleversplit_user_name');
+      closeModal('modal-profile');
+      try { await signOut(auth); } catch {}
+      currentUser = null;
+      userProfile = null;
+      document.getElementById('view-auth').classList.remove('hidden');
+      document.getElementById('view-groups-list').classList.add('hidden');
+      document.getElementById('view-group-detail').classList.add('hidden');
+      updateNavProfileDisplay(null);
+    };
+
+    window.openProfileModal = function() {
+      if (!currentUser) {
+        document.getElementById('view-auth').classList.remove('hidden');
+        document.getElementById('view-groups-list').classList.add('hidden');
+        document.getElementById('view-group-detail').classList.add('hidden');
+        return;
+      }
+      openModal('modal-profile');
+    };
+
+    window.saveUserProfileUpi = async function() {
+      if (!currentUser) return;
+      const upi = document.getElementById('profile-upi-input').value.trim();
+      localStorage.setItem('cleversplit_upi_id', upi);
+      try {
+        await updateDoc(doc(db, 'users', currentUser.uid), { upiId: upi || null });
+        if (userProfile) userProfile.upiId = upi;
+        showToast('UPI ID saved successfully!');
+        closeModal('modal-profile');
+      } catch (e) {
+        showToast('UPI ID saved locally.');
+        closeModal('modal-profile');
+      }
+    };
+
+    // ─── GROUPS LISTENER & CALCULATIONS ───────────────────────────────
+    function startGroupsListener(user) {
+      if (unsubscribeGroups) unsubscribeGroups();
+      const q = query(collection(db, 'groups'), where('memberUids', 'array-contains', user.uid));
+      
+      unsubscribeGroups = onSnapshot(q, (snap) => {
+        const list = [];
+        snap.docs.forEach(d => {
+          const data = d.data();
+          if (!data.isDeleted) {
+            list.push({ id: d.id, ...data });
+          }
+        });
+        list.sort((a, b) => (b.updatedAt?.toMillis ? b.updatedAt.toMillis() : 0) - (a.updatedAt?.toMillis ? a.updatedAt.toMillis() : 0));
+        userGroups = list;
+        renderGroupsList();
+        calculateOverallNetDebts();
+      }, (err) => {
+        console.warn('Groups listener error:', err);
+      });
+    }
+
+    function renderGroupsList() {
+      const container = document.getElementById('groups-container');
+      const emptyState = document.getElementById('empty-groups-state');
+      const countEl = document.getElementById('groups-count');
+      countEl.textContent = `${userGroups.length} active`;
+
+      if (userGroups.length === 0) {
+        container.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+      emptyState.classList.add('hidden');
+
+      container.innerHTML = userGroups.map(grp => {
+        return `
+          <div onclick="openGroupDetail('${grp.id}')" class="card-glass p-3.5 rounded-2xl border border-white/10 hover:border-brand-500/30 active:scale-[0.99] transition cursor-pointer flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <span class="text-3xl">${grp.emoji || '👥'}</span>
+              <div>
+                <div class="font-bold text-white text-sm leading-tight">${escapeHtml(grp.name)}</div>
+                <div class="text-[11px] text-gray-400 mt-0.5">
+                  <span>${grp.members ? grp.members.length : 1} members</span>
+                  <span>•</span>
+                  <span class="font-mono text-indigo-300">${grp.inviteCode || ''}</span>
+                </div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <i class="fa-solid fa-chevron-right text-xs text-gray-500"></i>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function calculateOverallNetDebts() {
+      if (!currentUser || userGroups.length === 0) {
+        document.getElementById('total-owed-to-you').textContent = '₹0.00';
+        document.getElementById('total-you-owe').textContent = '₹0.00';
+        return;
+      }
+
+      let grandYouOwe = 0;
+      let grandYouAreOwed = 0;
+
+      for (const grp of userGroups) {
+        try {
+          const expSnap = await getDocs(collection(db, 'groups', grp.id, 'expenses'));
+          const expenses = expSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+          for (const exp of expenses) {
+            if (exp.isSettlement && (exp.settlementStatus === 'PENDING' || exp.settlementStatus === 'DECLINED' || exp.settlementStatus === 'CANCELLED')) {
+              continue;
+            }
+            if (exp.paidBy === currentUser.uid) {
+              if (Array.isArray(exp.splits)) {
+                for (const split of exp.splits) {
+                  if (split.uid !== currentUser.uid && !split.isPaid) {
+                    grandYouAreOwed += (split.amount || 0);
+                  }
+                }
+              }
+            } else {
+              if (Array.isArray(exp.splits)) {
+                const mySplit = exp.splits.find(s => s.uid === currentUser.uid);
+                if (mySplit && !mySplit.isPaid) {
+                  grandYouOwe += (mySplit.amount || 0);
+                }
+              }
+            }
+          }
+        } catch (e) {}
+      }
+
+      document.getElementById('total-owed-to-you').textContent = `₹${grandYouAreOwed.toFixed(2)}`;
+      document.getElementById('total-you-owe').textContent = `₹${grandYouOwe.toFixed(2)}`;
+    }
+
+    // ─── CREATE & JOIN GROUP ──────────────────────────────────────────
+    window.openCreateGroupModal = () => openModal('modal-create-group');
+    window.openJoinGroupModal = () => openModal('modal-join-group');
+
+    window.selectGroupEmoji = function(emoji) {
+      selectedGroupEmoji = emoji;
+      document.querySelectorAll('.emoji-opt').forEach(b => {
+        if (b.textContent === emoji) {
+          b.classList.add('border-brand-500');
+          b.classList.remove('border-white/10');
+        } else {
+          b.classList.remove('border-brand-500');
+          b.classList.add('border-white/10');
+        }
+      });
+    };
+
+    function generateInviteCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 6; i++) {
+        code += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      return code;
+    }
+
+    window.submitCreateGroup = async function() {
+      const name = document.getElementById('create-group-name').value.trim();
+      if (!name) { alert('Enter a group name!'); return; }
+      if (!currentUser) return;
+
+      const btn = document.getElementById('btn-submit-create-group');
+      btn.disabled = true;
+      btn.textContent = 'Creating...';
+
+      try {
+        const member = {
+          uid: currentUser.uid,
+          displayName: currentUser.displayName || 'You',
+          email: currentUser.email || '',
+          joinedAt: Date.now(),
+          upiId: userProfile?.upiId || null,
+        };
+
+        const groupData = {
+          name,
+          emoji: selectedGroupEmoji || '👥',
+          createdBy: currentUser.uid,
+          createdByName: currentUser.displayName || 'You',
+          createdByEmail: currentUser.email || '',
+          memberUids: [currentUser.uid],
+          memberEmails: currentUser.email ? [currentUser.email] : [],
+          members: [member],
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          inviteCode: generateInviteCode(),
+          totalExpenses: 0,
+          isDeleted: false,
+          deletedAt: null,
+          deletedBy: null,
+        };
+
+        const ref = await addDoc(collection(db, 'groups'), groupData);
+        closeModal('modal-create-group');
+        document.getElementById('create-group-name').value = '';
+        showToast('Group created!');
+        openGroupDetail(ref.id);
+      } catch (e) {
+        alert('Failed to create group: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Create Group';
+      }
+    };
+
+    window.submitJoinGroup = async function() {
+      const code = document.getElementById('join-invite-code').value.trim().toUpperCase();
+      if (code.length < 4) { alert('Enter a valid 6-letter invite code.'); return; }
+      if (!currentUser) return;
+
+      const btn = document.getElementById('btn-submit-join-group');
+      btn.disabled = true;
+      btn.textContent = 'Joining...';
+
+      try {
+        const q = query(collection(db, 'groups'), where('inviteCode', '==', code));
+        const snap = await getDocs(q);
+        if (snap.empty) {
+          alert('Group not found. Check the code and try again.');
+          return;
+        }
+
+        const grpDoc = snap.docs[0];
+        const data = grpDoc.data();
+        if (data.isDeleted) {
+          alert('This group has been deleted.');
+          return;
+        }
+
+        const memberUids = Array.isArray(data.memberUids) ? data.memberUids : [];
+        const members = Array.isArray(data.members) ? data.members : [];
+
+        if (memberUids.includes(currentUser.uid)) {
+          showToast('You are already in this group!');
+          closeModal('modal-join-group');
+          openGroupDetail(grpDoc.id);
+          return;
+        }
+
+        const newMember = {
+          uid: currentUser.uid,
+          displayName: currentUser.displayName || 'Friend',
+          email: currentUser.email || '',
+          joinedAt: Date.now(),
+          upiId: userProfile?.upiId || null,
+        };
+
+        const updatedMembers = [...members, newMember];
+        const updatedUids = [...memberUids, currentUser.uid];
+        const updatedEmails = currentUser.email ? [...(data.memberEmails || []), currentUser.email] : (data.memberEmails || []);
+
+        await updateDoc(grpDoc.ref, {
+          members: updatedMembers,
+          memberUids: updatedUids,
+          memberEmails: updatedEmails,
+          updatedAt: serverTimestamp(),
+        });
+
+        closeModal('modal-join-group');
+        document.getElementById('join-invite-code').value = '';
+        showToast('Joined group successfully!');
+        openGroupDetail(grpDoc.id);
+      } catch (e) {
+        alert('Failed to join group: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Join Group';
+      }
+    };
+
+    // ─── GROUP DETAIL & TABS ──────────────────────────────────────────
+    window.openGroupDetail = function(groupId) {
+      const grp = userGroups.find(g => g.id === groupId);
+      if (!grp) return;
+      selectedGroup = grp;
+
+      document.getElementById('view-groups-list').classList.add('hidden');
+      document.getElementById('view-group-detail').classList.remove('hidden');
+      document.getElementById('btn-back').classList.remove('hidden');
+      document.getElementById('fab-add-expense').classList.remove('hidden');
+
+      document.getElementById('group-emoji').textContent = grp.emoji || '👥';
+      document.getElementById('group-name').textContent = grp.name;
+      document.getElementById('header-subtitle').textContent = grp.name;
+      document.getElementById('group-members-count').textContent = `${grp.members ? grp.members.length : 1} members`;
+      document.getElementById('group-invite-code').textContent = grp.inviteCode || 'N/A';
+
+      // Setup Info modal
+      document.getElementById('info-modal-emoji').textContent = grp.emoji || '👥';
+      document.getElementById('info-modal-name').textContent = grp.name;
+      document.getElementById('info-modal-code').textContent = grp.inviteCode || 'N/A';
+
+      // Only creator can soft delete
+      const isCreator = grp.createdBy === currentUser?.uid;
+      const deleteBtn = document.getElementById('btn-soft-delete-group');
+      if (isCreator) {
+        deleteBtn.classList.remove('hidden');
+      } else {
+        deleteBtn.classList.add('hidden');
+      }
+
+      startExpensesListener(groupId);
+      switchGroupTab('expenses');
+    };
+
+    window.navigateToGroupsList = function() {
+      selectedGroup = null;
+      if (unsubscribeExpenses) unsubscribeExpenses();
+      document.getElementById('view-group-detail').classList.add('hidden');
+      document.getElementById('view-groups-list').classList.remove('hidden');
+      document.getElementById('btn-back').classList.add('hidden');
+      document.getElementById('fab-add-expense').classList.add('hidden');
+      document.getElementById('header-subtitle').textContent = 'Shared Expenses';
+    };
+
+    window.switchGroupTab = function(tab) {
+      currentGroupTab = tab;
+      const tabs = ['expenses', 'balances', 'stats'];
+      tabs.forEach(t => {
+        const btn = document.getElementById(`tab-btn-${t}`);
+        const content = document.getElementById(`tab-content-${t}`);
+        if (t === tab) {
+          btn.classList.add('text-brand-400', 'border-brand-500');
+          btn.classList.remove('text-gray-400', 'border-transparent');
+          content.classList.remove('hidden');
+        } else {
+          btn.classList.remove('text-brand-400', 'border-brand-500');
+          btn.classList.add('text-gray-400', 'border-transparent');
+          content.classList.add('hidden');
+        }
+      });
+    };
+
+    function startExpensesListener(groupId) {
+      if (unsubscribeExpenses) unsubscribeExpenses();
+      const colRef = collection(db, 'groups', groupId, 'expenses');
+      
+      unsubscribeExpenses = onSnapshot(colRef, (snap) => {
+        const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        list.sort((a, b) => (b.createdAt?.toMillis ? b.createdAt.toMillis() : 0) - (a.createdAt?.toMillis ? a.createdAt.toMillis() : 0));
+        groupExpenses = list;
+        renderExpensesTab();
+        renderPendingSettlementsBanner();
+        renderBalancesTab();
+        renderStatsTab();
+      });
+    }
+
+    // ─── EXPENSES TAB ────────────────────────────────────────────────
+    function renderExpensesTab() {
+      const container = document.getElementById('group-expenses-list');
+      const emptyState = document.getElementById('empty-expenses-state');
+      const pureExpenses = groupExpenses.filter(e => !e.isSettlement);
+      document.getElementById('count-expenses').textContent = pureExpenses.length;
+
+      if (pureExpenses.length === 0) {
+        container.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+      emptyState.classList.add('hidden');
+
+      container.innerHTML = pureExpenses.map(exp => {
+        const isPayer = exp.paidBy === currentUser?.uid;
+        const payerText = isPayer ? 'You paid' : `${escapeHtml(exp.paidByName)} paid`;
+        
+        let mySplitText = '';
+        if (Array.isArray(exp.splits)) {
+          const mySplit = exp.splits.find(s => s.uid === currentUser?.uid);
+          if (mySplit) {
+            mySplitText = isPayer 
+              ? `<span class="text-emerald-400 text-[11px] font-bold">+₹${(exp.amount - mySplit.amount).toFixed(2)} (owed)</span>`
+              : `<span class="text-rose-400 text-[11px] font-bold">-₹${mySplit.amount.toFixed(2)} (your share)</span>`;
+          }
+        }
+
+        const receiptThumb = exp.receiptImage ? `
+          <div onclick="event.stopPropagation(); openImageViewer('${exp.receiptImage}')" class="w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-white/20 cursor-pointer">
+            <img src="${exp.receiptImage}" class="w-full h-full object-cover" />
+          </div>
+        ` : '';
+
+        return `
+          <div class="card-glass p-3 rounded-2xl border border-white/10 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 flex-1 min-w-0">
+              <span class="text-2xl">${exp.category ? exp.category.split(' ')[1] || '💰' : '💰'}</span>
+              <div class="truncate">
+                <div class="font-bold text-white text-xs truncate">${escapeHtml(exp.title)}</div>
+                <div class="text-[10px] text-gray-400 mt-0.5">${payerText} ₹${exp.amount.toFixed(2)}</div>
+              </div>
+            </div>
+            
+            <div class="flex items-center gap-2 text-right shrink-0">
+              <div>
+                <div class="font-extrabold text-white text-xs">₹${exp.amount.toFixed(2)}</div>
+                ${mySplitText}
+              </div>
+              ${receiptThumb}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ─── 2-WAY HANDSHAKE PENDING SETTLEMENTS ──────────────────────────
+    function renderPendingSettlementsBanner() {
+      const banner = document.getElementById('pending-settlements-banner');
+      const listEl = document.getElementById('pending-settlements-list');
+      
+      if (!currentUser) {
+        banner.classList.add('hidden');
+        return;
+      }
+
+      // Pending settlements where current user is receiver
+      const pendingIncoming = groupExpenses.filter(e => 
+        e.isSettlement && 
+        e.settlementStatus === 'PENDING' &&
+        Array.isArray(e.splits) &&
+        e.splits[0]?.uid === currentUser.uid
+      );
+
+      if (pendingIncoming.length === 0) {
+        banner.classList.add('hidden');
+        return;
+      }
+      banner.classList.remove('hidden');
+
+      listEl.innerHTML = pendingIncoming.map(claim => {
+        const proofThumb = claim.receiptImage ? `
+          <div onclick="openImageViewer('${claim.receiptImage}')" class="w-8 h-8 rounded-lg overflow-hidden shrink-0 border border-amber-400/40 cursor-pointer">
+            <img src="${claim.receiptImage}" class="w-full h-full object-cover" />
+          </div>
+        ` : '';
+
+        return `
+          <div class="p-2.5 rounded-lg bg-black/40 border border-amber-500/20 flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-xs font-bold text-white">${escapeHtml(claim.paidByName)} claims paid you ₹${claim.amount.toFixed(2)}</div>
+                <div class="text-[10px] text-amber-200/80">${claim.note ? escapeHtml(claim.note) : 'Cash / UPI settlement'}</div>
+              </div>
+              ${proofThumb}
+            </div>
+
+            <div class="flex items-center gap-2 pt-1">
+              <button onclick="confirmSettlementClaim('${claim.id}')" class="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center justify-center gap-1">
+                <i class="fa-solid fa-check"></i>
+                <span>Confirm Received</span>
+              </button>
+              <button onclick="declineSettlementClaim('${claim.id}', '${claim.paidBy}')" class="flex-1 py-1.5 rounded-lg bg-red-600/20 border border-red-500/30 text-red-300 font-bold text-[11px] flex items-center justify-center gap-1">
+                <i class="fa-solid fa-xmark"></i>
+                <span>Decline</span>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    window.confirmSettlementClaim = async function(expenseId) {
+      if (!selectedGroup || !currentUser) return;
+      if (!confirm('Did you receive this money? Confirming will clear this debt from both your balances.')) return;
+
+      try {
+        const targetRef = doc(db, 'groups', selectedGroup.id, 'expenses', expenseId);
+        const snap = await getDoc(targetRef);
+        if (!snap.exists()) return;
+        const claim = snap.data();
+
+        // 1. Mark this settlement CONFIRMED
+        await updateDoc(targetRef, {
+          settlementStatus: 'CONFIRMED',
+          settlementConfirmedBy: currentUser.uid,
+          settlementConfirmedByName: currentUser.displayName || 'Receiver',
+          settlementConfirmedAt: Date.now(),
+          updatedAt: serverTimestamp(),
+        });
+
+        // 2. Auto-cancel sibling pending settlements between same payer and receiver
+        const payerUid = claim.paidBy;
+        const siblingQuery = query(
+          collection(db, 'groups', selectedGroup.id, 'expenses'),
+          where('isSettlement', '==', true),
+          where('settlementStatus', '==', 'PENDING'),
+          where('paidBy', '==', payerUid)
+        );
+        const siblingSnap = await getDocs(siblingQuery);
+        for (const sDoc of siblingSnap.docs) {
+          if (sDoc.id !== expenseId && sDoc.data().splits?.[0]?.uid === currentUser.uid) {
+            await updateDoc(sDoc.ref, {
+              settlementStatus: 'CANCELLED',
+              declineReason: 'Auto-resolved: Settled by confirmed payment',
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
+
+        showToast('Settlement confirmed! Balance cleared.');
+      } catch (e) {
+        alert('Error: ' + e.message);
+      }
+    };
+
+    window.declineSettlementClaim = async function(expenseId, payerUid) {
+      if (!selectedGroup || !currentUser) return;
+      
+      // Check if debt was already settled
+      const alreadySettled = groupExpenses.some(e =>
+        e.isSettlement &&
+        e.settlementStatus === 'CONFIRMED' &&
+        e.paidBy === payerUid &&
+        e.splits?.[0]?.uid === currentUser.uid
+      );
+
+      const promptMsg = alreadySettled
+        ? 'This debt was already confirmed settled. Dismiss this duplicate claim?'
+        : 'Are you sure you want to decline this settlement claim? The debt will NOT be cleared.';
+
+      if (!confirm(promptMsg)) return;
+
+      try {
+        const targetRef = doc(db, 'groups', selectedGroup.id, 'expenses', expenseId);
+        await updateDoc(targetRef, {
+          settlementStatus: 'DECLINED',
+          settlementDeclinedBy: currentUser.uid,
+          settlementDeclinedByName: currentUser.displayName || 'Receiver',
+          settlementDeclinedAt: Date.now(),
+          updatedAt: serverTimestamp(),
+        });
+        showToast(alreadySettled ? 'Duplicate claim dismissed.' : 'Settlement declined.');
+      } catch (e) {
+        alert('Error: ' + e.message);
+      }
+    };
+
+    // ─── BALANCES & SETTLEMENT CALCULATION ───────────────────────────
+    function calculateGroupBalancesAlgorithm(expenses) {
+      const net = {};
+      const names = {};
+
+      for (const expense of expenses) {
+        if (expense.isSettlement && (expense.settlementStatus === 'PENDING' || expense.settlementStatus === 'DECLINED' || expense.settlementStatus === 'CANCELLED')) {
+          continue;
+        }
+
+        const payer = expense.paidBy;
+        names[payer] = expense.paidByName;
+
+        if (Array.isArray(expense.splits)) {
+          for (const split of expense.splits) {
+            if (split.uid === payer || split.isPaid) continue;
+            names[split.uid] = split.displayName;
+
+            if (!net[payer]) net[payer] = {};
+            if (!net[split.uid]) net[split.uid] = {};
+
+            net[payer][split.uid] = (net[payer][split.uid] || 0) + split.amount;
+            net[split.uid][payer] = (net[split.uid][payer] || 0) - split.amount;
+          }
+        }
+      }
+
+      const balances = [];
+      const processed = new Set();
+
+      for (const a of Object.keys(net)) {
+        for (const b of Object.keys(net[a] || {})) {
+          const pairKey = [a, b].sort().join('|');
+          if (processed.has(pairKey)) continue;
+          processed.add(pairKey);
+
+          const netAmount = net[a]?.[b] || 0;
+          if (Math.abs(netAmount) < 0.01) continue;
+
+          if (netAmount > 0) {
+            balances.push({ from: b, fromName: names[b] || 'Member', to: a, toName: names[a] || 'Member', amount: parseFloat(netAmount.toFixed(2)) });
+          } else {
+            balances.push({ from: a, fromName: names[a] || 'Member', to: b, toName: names[b] || 'Member', amount: parseFloat(Math.abs(netAmount).toFixed(2)) });
+          }
+        }
+      }
+
+      return balances.sort((a, b) => b.amount - a.amount);
+    }
+
+    function renderBalancesTab() {
+      const container = document.getElementById('group-balances-list');
+      const emptyState = document.getElementById('empty-balances-state');
+      const balances = calculateGroupBalancesAlgorithm(groupExpenses);
+
+      if (balances.length === 0) {
+        container.innerHTML = '';
+        emptyState.classList.remove('hidden');
+      } else {
+        emptyState.classList.add('hidden');
+        container.innerHTML = balances.map((bal, idx) => {
+          const isUserFrom = bal.from === currentUser?.uid;
+          const isUserTo = bal.to === currentUser?.uid;
+
+          // Find receiver's UPI ID if available
+          let upiId = null;
+          if (selectedGroup && Array.isArray(selectedGroup.members)) {
+            const receiverMember = selectedGroup.members.find(m => m.uid === bal.to);
+            upiId = receiverMember?.upiId || null;
+          }
+
+          let actionButtons = '';
+          if (isUserFrom) {
+            // User owes money: Pay via UPI or Record Settlement
+            const cleanUpi = upiId ? upiId.trim() : '';
+            const upiUrl = `upi://pay?pa=${encodeURIComponent(cleanUpi)}&pn=${encodeURIComponent(bal.toName)}&am=${bal.amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('CleverSplit: ' + selectedGroup.name)}`;
+            
+            actionButtons = `
+              <div class="flex items-center gap-2 mt-2 pt-2 border-t border-white/5">
+                ${cleanUpi ? `
+                  <a href="${upiUrl}" class="flex-1 py-1.5 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md">
+                    <i class="fa-solid fa-bolt text-[10px]"></i>
+                    <span>Pay via UPI</span>
+                  </a>
+                ` : ''}
+                <button onclick="openSettleModal(${idx})" class="flex-1 py-1.5 px-2.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs flex items-center justify-center gap-1.5">
+                  <i class="fa-solid fa-handshake"></i>
+                  <span>Record Transfer</span>
+                </button>
+              </div>
+            `;
+          } else if (isUserTo) {
+            // User is owed money
+            actionButtons = `
+              <div class="flex items-center justify-between mt-2 pt-2 border-t border-white/5 text-[11px] text-gray-400">
+                <span>Waiting for ${escapeHtml(bal.fromName)} to send money</span>
+                <span class="text-emerald-400 font-bold">You are owed</span>
+              </div>
+            `;
+          }
+
+          return `
+            <div class="card-glass p-3.5 rounded-2xl border border-white/10 space-y-1">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <div class="w-7 h-7 rounded-lg ${isUserFrom ? 'bg-rose-500/20 text-rose-400' : isUserTo ? 'bg-emerald-500/20 text-emerald-400' : 'bg-white/10 text-gray-300'} flex items-center justify-center text-xs font-bold">
+                    ${escapeHtml(bal.fromName[0].toUpperCase())}
+                  </div>
+                  <span class="text-xs font-bold text-white">${isUserFrom ? 'You' : escapeHtml(bal.fromName)}</span>
+                  <i class="fa-solid fa-arrow-right text-[10px] text-gray-500"></i>
+                  <span class="text-xs font-bold text-white">${isUserTo ? 'You' : escapeHtml(bal.toName)}</span>
+                </div>
+                <span class="font-extrabold text-sm ${isUserFrom ? 'text-rose-400' : isUserTo ? 'text-emerald-400' : 'text-white'}">₹${bal.amount.toFixed(2)}</span>
+              </div>
+              ${actionButtons}
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Render Confirmed Settlements History
+      const confirmed = groupExpenses.filter(e => e.isSettlement && e.settlementStatus === 'CONFIRMED');
+      const histContainer = document.getElementById('confirmed-settlements-list');
+      if (confirmed.length === 0) {
+        histContainer.innerHTML = '<div class="text-[11px] text-gray-500 italic px-1">No settled transfers yet.</div>';
+      } else {
+        histContainer.innerHTML = confirmed.map(s => {
+          const proofThumb = s.receiptImage ? `
+            <div onclick="openImageViewer('${s.receiptImage}')" class="w-7 h-7 rounded-md overflow-hidden border border-white/20 shrink-0 cursor-pointer">
+              <img src="${s.receiptImage}" class="w-full h-full object-cover" />
+            </div>
+          ` : '';
+
+          return `
+            <div class="p-2.5 rounded-xl bg-white/5 border border-white/5 flex items-center justify-between text-xs">
+              <div class="flex items-center gap-2">
+                <i class="fa-solid fa-circle-check text-emerald-400 text-xs"></i>
+                <div>
+                  <div class="text-white font-semibold">${escapeHtml(s.paidByName)} paid ${escapeHtml(s.splits?.[0]?.displayName || 'Member')}</div>
+                  <div class="text-[10px] text-gray-400">${s.note ? escapeHtml(s.note) : 'Mutual Handshake Verified'}</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="font-extrabold text-emerald-400">₹${s.amount.toFixed(2)}</span>
+                ${proofThumb}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    // ─── MEMBER STATS TAB ─────────────────────────────────────────────
+    function renderStatsTab() {
+      const container = document.getElementById('group-stats-list');
+      if (!selectedGroup || !Array.isArray(selectedGroup.members)) return;
+
+      const members = selectedGroup.members;
+      const totalSpent = groupExpenses.filter(e => !e.isSettlement).reduce((acc, cur) => acc + (cur.amount || 0), 0);
+
+      container.innerHTML = `
+        <div class="p-3.5 rounded-2xl bg-gradient-to-r from-brand-900/50 to-indigo-900/50 border border-brand-500/20 mb-3 text-center">
+          <div class="text-[10px] text-indigo-300 font-bold uppercase tracking-wider">Total Group Spending</div>
+          <div class="text-2xl font-display font-black text-white mt-0.5">₹${totalSpent.toFixed(2)}</div>
+        </div>
+      ` + members.map(m => {
+        let paid = 0;
+        let share = 0;
+
+        for (const exp of groupExpenses) {
+          if (exp.isSettlement) continue;
+          if (exp.paidBy === m.uid) paid += exp.amount;
+          if (Array.isArray(exp.splits)) {
+            const sp = exp.splits.find(s => s.uid === m.uid);
+            if (sp) share += sp.amount;
+          }
+        }
+
+        const net = paid - share;
+        const netColor = net > 0 ? 'text-emerald-400' : net < 0 ? 'text-rose-400' : 'text-gray-400';
+        const netText = net > 0 ? `+₹${net.toFixed(2)} (gets back)` : net < 0 ? `-₹${Math.abs(net).toFixed(2)} (owes)` : 'Settled up';
+
+        return `
+          <div class="card-glass p-3 rounded-2xl border border-white/10 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-white text-xs">${escapeHtml(m.displayName)} ${m.uid === currentUser?.uid ? '(You)' : ''}</span>
+              <span class="text-xs font-bold ${netColor}">${netText}</span>
+            </div>
+            <div class="flex justify-between text-[11px] text-gray-400">
+              <span>Paid: ₹${paid.toFixed(2)}</span>
+              <span>Share: ₹${share.toFixed(2)}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ─── ADD EXPENSE MODAL & COMPRESSION ──────────────────────────────
+    window.openAddExpenseModal = function() {
+      if (!selectedGroup) return;
+      document.getElementById('expense-title-input').value = '';
+      document.getElementById('expense-amount-input').value = '';
+      document.getElementById('expense-note-input').value = '';
+      expenseReceiptBase64 = null;
+      document.getElementById('expense-receipt-preview-box').classList.add('hidden');
+
+      // Populate member checkboxes
+      const selector = document.getElementById('expense-members-selector');
+      selectedExpenseMembers = (selectedGroup.members || []).map(m => m.uid);
+      
+      selector.innerHTML = (selectedGroup.members || []).map(m => {
+        return `
+          <label class="flex items-center justify-between p-2 rounded-lg bg-white/5 cursor-pointer hover:bg-white/10">
+            <span class="text-xs text-white font-medium">${escapeHtml(m.displayName)} ${m.uid === currentUser?.uid ? '(You)' : ''}</span>
+            <input type="checkbox" value="${m.uid}" checked onchange="toggleExpenseMember('${m.uid}')" class="rounded text-brand-600 focus:ring-0 w-4 h-4 cursor-pointer" />
+          </label>
+        `;
+      }).join('');
+
+      updateSplitPerPerson();
+      openModal('modal-add-expense');
+    };
+
+    window.toggleExpenseMember = function(uid) {
+      if (selectedExpenseMembers.includes(uid)) {
+        selectedExpenseMembers = selectedExpenseMembers.filter(id => id !== uid);
+      } else {
+        selectedExpenseMembers.push(uid);
+      }
+      updateSplitPerPerson();
+    };
+
+    window.updateSplitPerPerson = function() {
+      const amt = parseFloat(document.getElementById('expense-amount-input').value) || 0;
+      const count = selectedExpenseMembers.length;
+      const label = document.getElementById('split-per-person-label');
+      if (count > 0 && amt > 0) {
+        label.textContent = `₹${(amt / count).toFixed(2)} / person`;
+      } else {
+        label.textContent = '₹0.00 / person';
+      }
+    };
+
+    window.selectExpenseCat = function(cat) {
+      selectedExpenseCategory = cat;
+      document.querySelectorAll('.cat-chip').forEach(c => {
+        if (c.textContent === cat) {
+          c.classList.add('border-brand-500', 'text-white');
+          c.classList.remove('border-white/10', 'text-gray-300');
+        } else {
+          c.classList.remove('border-brand-500', 'text-white');
+          c.classList.add('border-white/10', 'text-gray-300');
+        }
+      });
+    };
+
+    // Fast Canvas Image Compressor (< 150 KB for safe Firestore storage)
+    window.handleReceiptFilePicked = function(event, target) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          let width = img.width;
+          let height = img.height;
+          const maxDim = 800;
+
+          if (width > height && width > maxDim) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else if (height > maxDim) {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressed = canvas.toDataURL('image/jpeg', 0.5);
+
+          if (target === 'expense') {
+            expenseReceiptBase64 = compressed;
+            document.getElementById('expense-receipt-img').src = compressed;
+            document.getElementById('expense-receipt-preview-box').classList.remove('hidden');
+          } else {
+            settleReceiptBase64 = compressed;
+            document.getElementById('settle-proof-img').src = compressed;
+            document.getElementById('settle-proof-preview-box').classList.remove('hidden');
+          }
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.removeExpenseReceipt = function() {
+      expenseReceiptBase64 = null;
+      document.getElementById('expense-receipt-preview-box').classList.add('hidden');
+      document.getElementById('expense-receipt-file-input').value = '';
+    };
+
+    window.removeSettleProof = function() {
+      settleReceiptBase64 = null;
+      document.getElementById('settle-proof-preview-box').classList.add('hidden');
+      document.getElementById('settle-proof-file-input').value = '';
+    };
+
+    window.submitAddExpense = async function() {
+      const title = document.getElementById('expense-title-input').value.trim();
+      const amount = parseFloat(document.getElementById('expense-amount-input').value);
+      const note = document.getElementById('expense-note-input').value.trim();
+
+      if (!title || isNaN(amount) || amount <= 0) {
+        alert('Please enter a title and valid amount.');
+        return;
+      }
+      if (selectedExpenseMembers.length === 0) {
+        alert('Select at least one member to split with.');
+        return;
+      }
+      if (!selectedGroup || !currentUser) return;
+
+      const btn = document.getElementById('btn-submit-add-expense');
+      btn.disabled = true;
+      btn.textContent = 'Adding...';
+
+      try {
+        const splitMembers = selectedGroup.members.filter(m => selectedExpenseMembers.includes(m.uid));
+        const perPerson = parseFloat((amount / splitMembers.length).toFixed(2));
+        const remainder = parseFloat((amount - perPerson * splitMembers.length).toFixed(2));
+
+        const splits = splitMembers.map((m, idx) => ({
+          uid: m.uid,
+          displayName: m.displayName,
+          amount: idx === 0 ? perPerson + remainder : perPerson,
+          isPaid: m.uid === currentUser.uid,
+        }));
+
+        const expData = {
+          groupId: selectedGroup.id,
+          title,
+          amount,
+          paidBy: currentUser.uid,
+          paidByName: currentUser.displayName || 'You',
+          splits,
+          category: selectedExpenseCategory,
+          createdAt: serverTimestamp(),
+          ...(note ? { note } : {}),
+          ...(expenseReceiptBase64 ? { receiptImage: expenseReceiptBase64 } : {}),
+        };
+
+        await addDoc(collection(db, 'groups', selectedGroup.id, 'expenses'), expData);
+        await updateDoc(doc(db, 'groups', selectedGroup.id), {
+          totalExpenses: increment(amount),
+          updatedAt: serverTimestamp(),
+        });
+
+        closeModal('modal-add-expense');
+        showToast('Expense added!');
+      } catch (e) {
+        alert('Failed to add expense: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Add Expense';
+      }
+    };
+
+    // ─── RECORD SETTLEMENT MODAL ──────────────────────────────────────
+    window.openSettleModal = function(balanceIndex) {
+      const balances = calculateGroupBalancesAlgorithm(groupExpenses);
+      const bal = balances[balanceIndex];
+      if (!bal) return;
+
+      currentSettlingBalance = bal;
+      document.getElementById('settle-from-name').textContent = bal.fromName;
+      document.getElementById('settle-to-name').textContent = bal.toName;
+      document.getElementById('settle-amount-input').value = bal.amount.toFixed(2);
+      document.getElementById('settle-note-input').value = '';
+      settleReceiptBase64 = null;
+      document.getElementById('settle-proof-preview-box').classList.add('hidden');
+
+      openModal('modal-settle');
+    };
+
+    window.submitRecordSettlement = async function() {
+      if (!currentSettlingBalance || !selectedGroup || !currentUser) return;
+      const amt = parseFloat(document.getElementById('settle-amount-input').value);
+      const note = document.getElementById('settle-note-input').value.trim();
+
+      if (isNaN(amt) || amt <= 0) {
+        alert('Please enter a valid settlement amount.');
+        return;
+      }
+
+      const btn = document.getElementById('btn-submit-settle');
+      btn.disabled = true;
+      btn.textContent = 'Recording...';
+
+      try {
+        const isRecordedByReceiver = currentUser.uid === currentSettlingBalance.to;
+        const settlementStatus = isRecordedByReceiver ? 'CONFIRMED' : 'PENDING';
+
+        const splits = [{
+          uid: currentSettlingBalance.to,
+          displayName: currentSettlingBalance.toName,
+          amount: amt,
+          isPaid: false,
+        }];
+
+        const settlementData = {
+          groupId: selectedGroup.id,
+          title: `Settlement • ${currentSettlingBalance.fromName} paid ${currentSettlingBalance.toName}`,
+          amount: amt,
+          paidBy: currentSettlingBalance.from,
+          paidByName: currentSettlingBalance.fromName,
+          splits,
+          category: 'Settlement',
+          isSettlement: true,
+          settlementStatus,
+          createdAt: serverTimestamp(),
+          ...(note ? { note } : {}),
+          ...(settleReceiptBase64 ? { receiptImage: settleReceiptBase64 } : {}),
+          ...(isRecordedByReceiver ? {
+            settlementConfirmedBy: currentUser.uid,
+            settlementConfirmedByName: currentUser.displayName || 'Receiver',
+            settlementConfirmedAt: Date.now(),
+          } : {}),
+        };
+
+        await addDoc(collection(db, 'groups', selectedGroup.id, 'expenses'), settlementData);
+        await updateDoc(doc(db, 'groups', selectedGroup.id), {
+          updatedAt: serverTimestamp(),
+        });
+
+        closeModal('modal-settle');
+        showToast(isRecordedByReceiver ? 'Settlement confirmed!' : 'Payment recorded! Notified recipient for confirmation.');
+      } catch (e) {
+        alert('Failed to record settlement: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Confirm Settlement Transfer';
+      }
+    };
+
+    // ─── RECYCLE BIN & GROUP OPTIONS ──────────────────────────────────
+    window.openGroupInfoModal = () => openModal('modal-group-info');
+
+    window.copyInviteCode = function() {
+      if (!selectedGroup) return;
+      const code = selectedGroup.inviteCode || '';
+      const shareUrl = `${window.location.origin}/split?join=${code}`;
+      navigator.clipboard.writeText(shareUrl).then(() => {
+        showToast(`Invite link copied: ${code}`);
+      }).catch(() => {
+        showToast(`Invite code: ${code}`);
+      });
+    };
+
+    window.softDeleteCurrentGroup = async function() {
+      if (!selectedGroup || !currentUser) return;
+      if (!confirm(`Move "${selectedGroup.name}" to 15-day Recycle Bin? You can restore it anytime within 15 days.`)) return;
+
+      try {
+        await updateDoc(doc(db, 'groups', selectedGroup.id), {
+          isDeleted: true,
+          deletedAt: Date.now(),
+          deletedBy: currentUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+        closeModal('modal-group-info');
+        navigateToGroupsList();
+        showToast('Group moved to 15-Day Recycle Bin.');
+      } catch (e) {
+        alert('Error: ' + e.message);
+      }
+    };
+
+    window.leaveCurrentGroup = async function() {
+      if (!selectedGroup || !currentUser) return;
+      if (!confirm(`Are you sure you want to leave "${selectedGroup.name}"?`)) return;
+
+      try {
+        const updatedMembers = (selectedGroup.members || []).filter(m => m.uid !== currentUser.uid);
+        const updatedUids = (selectedGroup.memberUids || []).filter(uid => uid !== currentUser.uid);
+        await updateDoc(doc(db, 'groups', selectedGroup.id), {
+          members: updatedMembers,
+          memberUids: updatedUids,
+          updatedAt: serverTimestamp(),
+        });
+        closeModal('modal-group-info');
+        navigateToGroupsList();
+        showToast('Left group.');
+      } catch (e) {
+        alert('Error: ' + e.message);
+      }
+    };
+
+    window.openRecycleBinModal = async function() {
+      if (!currentUser) return;
+      openModal('modal-recycle-bin');
+      const listEl = document.getElementById('recycle-bin-list');
+      listEl.innerHTML = '<div class="text-xs text-gray-400 py-4 text-center">Loading deleted groups...</div>';
+
+      try {
+        const q = query(collection(db, 'groups'), where('memberUids', 'array-contains', currentUser.uid));
+        const snap = await getDocs(q);
+        const deleted = [];
+        const now = Date.now();
+        const FIFTEEN_DAYS_MS = 15 * 86400000;
+
+        snap.docs.forEach(d => {
+          const data = d.data();
+          if (data.isDeleted) {
+            const delTime = data.deletedAt?.toMillis ? data.deletedAt.toMillis() : (data.deletedAt || 0);
+            const daysLeft = Math.max(0, Math.ceil((FIFTEEN_DAYS_MS - (now - delTime)) / 86400000));
+            deleted.push({ id: d.id, ...data, daysLeft });
+          }
+        });
+
+        if (deleted.length === 0) {
+          listEl.innerHTML = '<div class="text-xs text-gray-500 py-6 text-center italic">No deleted groups in the last 15 days.</div>';
+          return;
+        }
+
+        listEl.innerHTML = deleted.map(g => {
+          return `
+            <div class="p-3 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between">
+              <div>
+                <div class="font-bold text-white text-xs">${g.emoji || '👥'} ${escapeHtml(g.name)}</div>
+                <div class="text-[10px] text-amber-300/80">${g.daysLeft} days until permanent deletion</div>
+              </div>
+              <button onclick="restoreDeletedGroup('${g.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 font-bold text-xs">
+                Restore
+              </button>
+            </div>
+          `;
+        }).join('');
+      } catch (e) {
+        listEl.innerHTML = `<div class="text-xs text-red-400 py-2">Error: ${e.message}</div>`;
+      }
+    };
+
+    window.restoreDeletedGroup = async function(groupId) {
+      try {
+        await updateDoc(doc(db, 'groups', groupId), {
+          isDeleted: false,
+          deletedAt: null,
+          deletedBy: null,
+          updatedAt: serverTimestamp(),
+        });
+        showToast('Group restored!');
+        closeModal('modal-recycle-bin');
+      } catch (e) {
+        alert('Failed to restore group: ' + e.message);
+      }
+    };
+
+    // ─── FULL-SCREEN IMAGE VIEWER ─────────────────────────────────────
+    window.openImageViewer = function(src) {
+      if (!src) return;
+      document.getElementById('image-viewer-src').src = src;
+      openModal('modal-image-viewer');
+    };
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str).replace(/[&<>"']/g, function(m) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m];
+      });
+    }
+
+    // Check URL parameters for ?join=CODE
+    window.addEventListener('DOMContentLoaded', () => {
+      checkIosBanner();
+      const urlParams = new URLSearchParams(window.location.search);
+      const joinCode = urlParams.get('join');
+      if (joinCode) {
+        document.getElementById('join-invite-code').value = joinCode;
+        openJoinGroupModal();
+      }
+
+      // Register PWA Service Worker
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/split/sw.js').catch(() => {});
+      }
+    });
+  </script>
+
+</body>
+</html>
+

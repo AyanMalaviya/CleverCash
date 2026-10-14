@@ -38,6 +38,7 @@ import { Account, Category } from '../types/database';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { formatTxDateTime } from '../utils/dateUtils';
+import { pickAndCompressReceipt } from '../services/ReceiptImageService';
 
 // ─── Group categories matching main app ───────────────────────────
 export interface GroupCategoryDef {
@@ -1015,6 +1016,71 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
         gap: 10,
     },
 
+    // Receipt & Screenshot attachment styles
+    attachBtnRow: {
+        flexDirection: 'row',
+        gap: 10,
+        marginTop: 6,
+    },
+    attachBtn: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        paddingVertical: 10,
+        paddingHorizontal: 8,
+        borderRadius: 12,
+        borderWidth: 1,
+    },
+    attachBtnText: {
+        fontSize: 12,
+        fontWeight: '700',
+    },
+    receiptPreviewContainer: {
+        marginTop: 8,
+        position: 'relative',
+        borderRadius: 14,
+        overflow: 'hidden',
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    receiptPreviewWrapper: {
+        width: '100%',
+        height: 140,
+        position: 'relative',
+    },
+    receiptPreviewImg: {
+        width: '100%',
+        height: '100%',
+        backgroundColor: colors.surfaceVariant,
+    },
+    receiptPreviewOverlay: {
+        position: 'absolute',
+        bottom: 6,
+        right: 6,
+        backgroundColor: 'rgba(0,0,0,0.65)',
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 6,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+    },
+    receiptPreviewOverlayText: {
+        color: '#ffffff',
+        fontSize: 10,
+        fontWeight: '700',
+    },
+    receiptRemoveBtn: {
+        position: 'absolute',
+        top: 6,
+        right: 6,
+        backgroundColor: colors.surface,
+        borderRadius: 14,
+        padding: 2,
+    },
+
     // Admin Delete Modal styles
     adminDangerBanner: {
         backgroundColor: isDark ? '#450a0a' : '#ffebee',
@@ -1271,7 +1337,15 @@ export default function GroupsScreen() {
     const [settlingBalance, setSettlingBalance] = useState<MemberBalance | null>(null);
     const [settleAmount, setSettleAmount] = useState('');
     const [settleNote, setSettleNote] = useState('');
+    const [settleReceiptImage, setSettleReceiptImage] = useState<string | null>(null);
     const [isSubmittingSettlement, setIsSubmittingSettlement] = useState(false);
+    const isSubmittingSettlementRef = useRef(false);
+
+    // Expense receipt & image viewer modal
+    const [expenseReceiptImage, setExpenseReceiptImage] = useState<string | null>(null);
+    const [fullScreenImageUri, setFullScreenImageUri] = useState<string | null>(null);
+    const [showFullScreenImage, setShowFullScreenImage] = useState(false);
+    const [isPickingImage, setIsPickingImage] = useState(false);
 
     // Personal expenses sync modal
     const [showAddToPersonalModal, setShowAddToPersonalModal] = useState(false);
@@ -1543,6 +1617,7 @@ export default function GroupsScreen() {
         setSettlingBalance(item.memberBalance);
         setSettleAmount(item.amount.toFixed(2));
         setSettleNote(`Settlement for ${item.groupName}`);
+        setSettleReceiptImage(null);
         setShowSettleModal(true);
     };
 
@@ -1817,6 +1892,22 @@ export default function GroupsScreen() {
         ]);
     };
 
+    const handlePickReceipt = async (target: 'expense' | 'settlement', source: 'camera' | 'gallery') => {
+        setIsPickingImage(true);
+        try {
+            const dataUri = await pickAndCompressReceipt(source);
+            if (dataUri) {
+                if (target === 'expense') {
+                    setExpenseReceiptImage(dataUri);
+                } else {
+                    setSettleReceiptImage(dataUri);
+                }
+            }
+        } finally {
+            setIsPickingImage(false);
+        }
+    };
+
     const handleAddExpense = async () => {
         if (!expenseTitle.trim() || !expenseAmount.trim()) {
             Alert.alert('Oops', 'Enter a title and amount.');
@@ -1844,7 +1935,8 @@ export default function GroupsScreen() {
                 membersToSplit,
                 expenseCategory,
                 expenseNote || undefined,
-                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined,
+                expenseReceiptImage || undefined
             );
             setShowAddExpense(false);
             resetExpenseForm();
@@ -1909,17 +2001,21 @@ export default function GroupsScreen() {
         setSettlingBalance(bal);
         setSettleAmount(bal.amount > 0 ? bal.amount.toFixed(2) : '');
         setSettleNote('');
+        setSettleReceiptImage(null);
         setShowSettleModal(true);
     }, []);
 
     const handleRecordSettlement = async () => {
         if (!selectedGroup || !settlingBalance) return;
+        if (isSubmittingSettlementRef.current || isSubmittingSettlement) return;
+
         const amt = parseFloat(settleAmount);
         if (isNaN(amt) || amt <= 0) {
             Alert.alert('Invalid Amount', 'Please enter a valid settlement amount.');
             return;
         }
 
+        isSubmittingSettlementRef.current = true;
         setIsSubmittingSettlement(true);
         try {
             await recordGroupSettlement(
@@ -1928,7 +2024,8 @@ export default function GroupsScreen() {
                 { uid: settlingBalance.to, displayName: settlingBalance.toName },
                 amt,
                 settleNote || undefined,
-                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined,
+                settleReceiptImage || undefined
             );
 
             // Counterpart identification: notify the other party
@@ -1939,6 +2036,7 @@ export default function GroupsScreen() {
             setSettlingBalance(null);
             setSettleAmount('');
             setSettleNote('');
+            setSettleReceiptImage(null);
 
             const isUserPayer = settlingBalance.from === currentUserId;
             const notifType = isUserPayer ? 'SETTLEMENT_RECORDED' : 'SETTLEMENT_CONFIRMED';
@@ -1967,6 +2065,7 @@ export default function GroupsScreen() {
         } catch (e: any) {
             Alert.alert('Error', e.message || 'Failed to record settlement.');
         } finally {
+            isSubmittingSettlementRef.current = false;
             setIsSubmittingSettlement(false);
         }
     };
@@ -2023,13 +2122,29 @@ export default function GroupsScreen() {
 
     const handleDeclineSettlement = useCallback(async (expense: GroupExpense) => {
         if (!selectedGroup) return;
+
+        if (expense.settlementStatus === 'CANCELLED') {
+            Alert.alert('Notice', 'This settlement was already auto-resolved because the debt was cleared.');
+            return;
+        }
+
+        // Check if there is already a confirmed settlement for this payer in this group
+        const isDebtAlreadySettled = groupExpenses.some(e => 
+            e.isSettlement &&
+            e.settlementStatus === 'CONFIRMED' &&
+            e.paidBy === expense.paidBy &&
+            e.splits?.[0]?.uid === currentUserId
+        );
+
         Alert.alert(
             'Decline Settlement ❌',
-            `Are you sure you want to decline this ₹${expense.amount.toFixed(2)} cash settlement claim from ${expense.paidByName}?\n\nThe outstanding debt will NOT be cleared.`,
+            isDebtAlreadySettled
+                ? `This debt from ${expense.paidByName} was already confirmed settled.\n\nDo you want to dismiss this duplicate claim?`
+                : `Are you sure you want to decline this ₹${expense.amount.toFixed(2)} cash settlement claim from ${expense.paidByName}?\n\nThe outstanding debt will NOT be cleared.`,
             [
                 { text: 'Cancel', style: 'cancel' },
                 {
-                    text: 'Decline Claim',
+                    text: isDebtAlreadySettled ? 'Dismiss Claim' : 'Decline Claim',
                     style: 'destructive',
                     onPress: async () => {
                         try {
@@ -2040,17 +2155,20 @@ export default function GroupsScreen() {
                                 user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
                             );
 
-                            try {
-                                await sendGroupNotification({
-                                    groupId: expense.groupId,
-                                    groupName: selectedGroup.name,
-                                    toUid: expense.paidBy,
-                                    toName: expense.paidByName,
-                                    amount: expense.amount,
-                                    type: 'SETTLEMENT_DECLINED',
-                                }, user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined);
-                            } catch (nErr) {
-                                console.warn('Failed to send declined notification:', nErr);
+                            // Only notify the payer of rejection if the debt was NOT already settled!
+                            if (!isDebtAlreadySettled) {
+                                try {
+                                    await sendGroupNotification({
+                                        groupId: expense.groupId,
+                                        groupName: selectedGroup.name,
+                                        toUid: expense.paidBy,
+                                        toName: expense.paidByName,
+                                        amount: expense.amount,
+                                        type: 'SETTLEMENT_DECLINED',
+                                    }, user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined);
+                                } catch (nErr) {
+                                    console.warn('Failed to send declined notification:', nErr);
+                                }
                             }
 
                             if (selectedExpenseForDetail?.id === expense.id) {
@@ -2063,7 +2181,7 @@ export default function GroupsScreen() {
                                 } : null);
                             }
 
-                            toast('Settlement claim declined.');
+                            toast(isDebtAlreadySettled ? 'Duplicate claim dismissed.' : 'Settlement claim declined.');
                         } catch (err: any) {
                             Alert.alert('Error', err.message || 'Failed to decline settlement.');
                         }
@@ -2071,7 +2189,7 @@ export default function GroupsScreen() {
                 },
             ]
         );
-    }, [selectedGroup, user, selectedExpenseForDetail, currentUserId]);
+    }, [selectedGroup, user, selectedExpenseForDetail, currentUserId, groupExpenses]);
 
     const handleSendSettlementReminder = async (bal: MemberBalance) => {
         if (!selectedGroup) return;
@@ -2190,6 +2308,7 @@ export default function GroupsScreen() {
         setExpenseCategory(GROUP_CATEGORIES[0].name);
         setExpenseNote('');
         setSelectedSplitMembers([]);
+        setExpenseReceiptImage(null);
     };
 
     const openGroupDetail = useCallback((group: Group, initialTab: 'expenses' | 'balances' | 'spending' = 'expenses') => {
@@ -2220,6 +2339,7 @@ export default function GroupsScreen() {
             setSelectedSplitMembers(selectedGroup.memberUids);
         }
         setExpenseCategory(GROUP_CATEGORIES[0].name);
+        setExpenseReceiptImage(null);
         setShowAddExpense(true);
     }, [selectedGroup]);
 
@@ -2262,8 +2382,8 @@ export default function GroupsScreen() {
                 <ScrollView contentContainerStyle={styles.authScrollContent} showsVerticalScrollIndicator={false}>
                     {/* Header */}
                     <View style={styles.headerSection}>
-                        <Text style={styles.screenSubtitle}>SPLIT EXPENSES</Text>
-                        <Text style={styles.screenTitle}>Groups</Text>
+                        <Text style={styles.screenSubtitle}>SHARED EXPENSES & SETTLEMENTS</Text>
+                        <Text style={styles.screenTitle}>CleverSplit</Text>
                     </View>
 
                     {/* Hero Card */}
@@ -2271,7 +2391,7 @@ export default function GroupsScreen() {
                         <View style={styles.authIconCircle}>
                             <MaterialCommunityIcons name="account-group" size={42} color={colors.primary} />
                         </View>
-                        <Text style={styles.authHeroTitle}>Split Expenses with Anyone</Text>
+                        <Text style={styles.authHeroTitle}>CleverSplit — Shared Expenses</Text>
                         <Text style={styles.authHeroSubtitle}>
                             {"Track shared bills with roommates, friends, trips & family. Balances sync live and update across everyone's devices."}
                         </Text>
@@ -2358,8 +2478,8 @@ export default function GroupsScreen() {
                 <View style={styles.headerSection}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                         <View>
-                            <Text style={styles.screenSubtitle}>SPLIT EXPENSES</Text>
-                            <Text style={styles.screenTitle}>Groups</Text>
+                            <Text style={styles.screenSubtitle}>SHARED EXPENSES & SETTLEMENTS</Text>
+                            <Text style={styles.screenTitle}>CleverSplit</Text>
                         </View>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                             <TouchableOpacity
@@ -2834,6 +2954,41 @@ export default function GroupsScreen() {
                                                     <Text style={styles.pendingSettlementDesc}>
                                                         {exp.note ? `Note: "${exp.note}"\n` : ''}Did you receive this cash in person? Debt will only be cleared after your confirmation.
                                                     </Text>
+                                                    {exp.receiptImage && (
+                                                        <TouchableOpacity
+                                                            activeOpacity={0.85}
+                                                            onPress={() => {
+                                                                setFullScreenImageUri(exp.receiptImage || null);
+                                                                setShowFullScreenImage(true);
+                                                            }}
+                                                            style={{
+                                                                flexDirection: 'row',
+                                                                alignItems: 'center',
+                                                                gap: 10,
+                                                                backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : '#ffffff',
+                                                                padding: 8,
+                                                                borderRadius: 10,
+                                                                marginBottom: 10,
+                                                                borderWidth: 1,
+                                                                borderColor: colors.border,
+                                                            }}
+                                                        >
+                                                            <Image
+                                                                source={{ uri: exp.receiptImage }}
+                                                                style={{ width: 44, height: 44, borderRadius: 8, backgroundColor: colors.surfaceVariant }}
+                                                                resizeMode="cover"
+                                                            />
+                                                            <View style={{ flex: 1 }}>
+                                                                <Text style={{ fontSize: 12, fontWeight: '800', color: colors.text }}>
+                                                                    Payment Screenshot Attached
+                                                                </Text>
+                                                                <Text style={{ fontSize: 11, color: colors.primary, fontWeight: '700' }}>
+                                                                    Tap to inspect full proof &rarr;
+                                                                </Text>
+                                                            </View>
+                                                            <MaterialCommunityIcons name="magnify-plus-outline" size={20} color={colors.primary} />
+                                                        </TouchableOpacity>
+                                                    )}
                                                     <View style={styles.pendingSettlementActions}>
                                                         <TouchableOpacity
                                                             style={styles.pendingConfirmBtn}
@@ -3408,6 +3563,8 @@ export default function GroupsScreen() {
                                                         ? 'clock-outline'
                                                         : expDetail.settlementStatus === 'DECLINED'
                                                         ? 'close-circle-outline'
+                                                        : expDetail.settlementStatus === 'CANCELLED'
+                                                        ? 'cancel'
                                                         : 'check-circle-outline'
                                                 }
                                                 size={18}
@@ -3416,6 +3573,8 @@ export default function GroupsScreen() {
                                                         ? '#d97706'
                                                         : expDetail.settlementStatus === 'DECLINED'
                                                         ? colors.error
+                                                        : expDetail.settlementStatus === 'CANCELLED'
+                                                        ? colors.textMuted
                                                         : '#10b981'
                                                 }
                                             />
@@ -3426,12 +3585,16 @@ export default function GroupsScreen() {
                                                     ? '#d97706'
                                                     : expDetail.settlementStatus === 'DECLINED'
                                                     ? colors.error
+                                                    : expDetail.settlementStatus === 'CANCELLED'
+                                                    ? colors.textMuted
                                                     : '#10b981',
                                             }}>
                                                 {expDetail.settlementStatus === 'PENDING'
                                                     ? 'AWAITING RECIPIENT CONFIRMATION'
                                                     : expDetail.settlementStatus === 'DECLINED'
                                                     ? 'SETTLEMENT DECLINED'
+                                                    : expDetail.settlementStatus === 'CANCELLED'
+                                                    ? 'SETTLEMENT AUTO-RESOLVED'
                                                     : 'VERIFIED CASH SETTLEMENT'}
                                             </Text>
                                         </View>
@@ -3445,6 +3608,8 @@ export default function GroupsScreen() {
                                                     : `${expDetail.paidByName} recorded payment to ${expDetail.splits[0]?.displayName}. Waiting for receiver confirmation.`)
                                                 : expDetail.settlementStatus === 'DECLINED'
                                                 ? `Declined by ${expDetail.settlementDeclinedByName || 'recipient'}. The outstanding debt remains active in this group.${expDetail.declineReason ? `\nReason: "${expDetail.declineReason}"` : ''}`
+                                                : expDetail.settlementStatus === 'CANCELLED'
+                                                ? `This settlement claim was auto-resolved because the debt between both parties was confirmed settled by another payment.`
                                                 : `Confirmed by ${expDetail.settlementConfirmedByName || expDetail.splits[0]?.displayName || 'recipient'}. Both balances have been cleared.`}
                                         </Text>
 
@@ -3517,6 +3682,29 @@ export default function GroupsScreen() {
                                         <Text style={{ fontSize: 13, color: colors.text, fontStyle: 'italic', lineHeight: 18 }}>
                                             {`"${expDetail.note}"`}
                                         </Text>
+                                    </View>
+                                ) : null}
+
+                                {/* Attached Receipt / Payment Proof */}
+                                {expDetail.receiptImage ? (
+                                    <View style={{ marginBottom: 14 }}>
+                                        <Text style={[styles.detailLabel, { marginBottom: 6 }]}>
+                                            {expDetail.isSettlement ? 'PAYMENT PROOF / SCREENSHOT' : 'ATTACHED RECEIPT / BILL'}
+                                        </Text>
+                                        <TouchableOpacity
+                                            activeOpacity={0.85}
+                                            onPress={() => {
+                                                setFullScreenImageUri(expDetail.receiptImage || null);
+                                                setShowFullScreenImage(true);
+                                            }}
+                                            style={styles.receiptPreviewWrapper}
+                                        >
+                                            <Image source={{ uri: expDetail.receiptImage }} style={styles.receiptPreviewImg} resizeMode="cover" />
+                                            <View style={styles.receiptPreviewOverlay}>
+                                                <MaterialCommunityIcons name="magnify-plus-outline" size={14} color="#ffffff" />
+                                                <Text style={styles.receiptPreviewOverlayText}>Tap to view full</Text>
+                                            </View>
+                                        </TouchableOpacity>
                                     </View>
                                 ) : null}
 
@@ -3769,6 +3957,55 @@ export default function GroupsScreen() {
                                 maxLength={140}
                             />
 
+                            {/* Receipt / Bill Attachment (Optional) */}
+                            <Text style={[styles.inputLabel, { marginTop: 14 }]}>RECEIPT / BILL (OPTIONAL)</Text>
+                            {expenseReceiptImage ? (
+                                <View style={styles.receiptPreviewContainer}>
+                                    <View style={styles.receiptPreviewWrapper}>
+                                        <Image
+                                            source={{ uri: expenseReceiptImage }}
+                                            style={styles.receiptPreviewImg}
+                                            resizeMode="cover"
+                                        />
+                                        <TouchableOpacity
+                                            style={styles.receiptPreviewOverlay}
+                                            onPress={() => {
+                                                setFullScreenImageUri(expenseReceiptImage);
+                                                setShowFullScreenImage(true);
+                                            }}
+                                        >
+                                            <MaterialCommunityIcons name="eye-outline" size={12} color="#ffffff" />
+                                            <Text style={styles.receiptPreviewOverlayText}>Preview</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            style={styles.receiptRemoveBtn}
+                                            onPress={() => setExpenseReceiptImage(null)}
+                                        >
+                                            <MaterialCommunityIcons name="close-circle" size={24} color={colors.error} />
+                                        </TouchableOpacity>
+                                    </View>
+                                </View>
+                            ) : (
+                                <View style={styles.attachBtnRow}>
+                                    <TouchableOpacity
+                                        style={[styles.attachBtn, { borderColor: colors.border, backgroundColor: colors.surfaceVariant }]}
+                                        onPress={() => handlePickReceipt('expense', 'camera')}
+                                        disabled={isPickingImage}
+                                    >
+                                        <MaterialCommunityIcons name="camera-outline" size={18} color={colors.primary} />
+                                        <Text style={[styles.attachBtnText, { color: colors.text }]}>Take Photo</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        style={[styles.attachBtn, { borderColor: colors.border, backgroundColor: colors.surfaceVariant }]}
+                                        onPress={() => handlePickReceipt('expense', 'gallery')}
+                                        disabled={isPickingImage}
+                                    >
+                                        <MaterialCommunityIcons name="image-outline" size={18} color={colors.primary} />
+                                        <Text style={[styles.attachBtnText, { color: colors.text }]}>From Gallery</Text>
+                                    </TouchableOpacity>
+                                </View>
+                            )}
+
                             <Button
                                 mode="contained"
                                 buttonColor={colors.primary}
@@ -3953,6 +4190,55 @@ export default function GroupsScreen() {
                                 onChangeText={setSettleNote}
                                 maxLength={100}
                             />
+
+                            {/* Payment Proof / Screenshot Attachment (Optional) */}
+                            <Text style={[styles.inputLabel, { marginTop: 14 }]}>PAYMENT PROOF / SCREENSHOT (OPTIONAL)</Text>
+                            {settleReceiptImage ? (
+                                <View style={styles.receiptPreviewContainer}>
+                                    <View style={styles.receiptPreviewWrapper}>
+                                        <Image
+                                            source={{ uri: settleReceiptImage }}
+                                            style={styles.receiptPreviewImg}
+                                            resizeMode="cover"
+                                        />
+                                        <TouchableOpacity
+                                            style={styles.receiptPreviewOverlay}
+                                            onPress={() => {
+                                                setFullScreenImageUri(settleReceiptImage);
+                                                setShowFullScreenImage(true);
+                                            }}
+                                        >
+                                            <MaterialCommunityIcons name="eye-outline" size={12} color="#ffffff" />
+                                            <Text style={styles.receiptPreviewOverlayText}>Preview</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            style={styles.receiptRemoveBtn}
+                                            onPress={() => setSettleReceiptImage(null)}
+                                        >
+                                            <MaterialCommunityIcons name="close-circle" size={24} color={colors.error} />
+                                        </TouchableOpacity>
+                                    </View>
+                                </View>
+                            ) : (
+                                <View style={styles.attachBtnRow}>
+                                    <TouchableOpacity
+                                        style={[styles.attachBtn, { borderColor: colors.border, backgroundColor: colors.surfaceVariant }]}
+                                        onPress={() => handlePickReceipt('settlement', 'camera')}
+                                        disabled={isPickingImage}
+                                    >
+                                        <MaterialCommunityIcons name="camera-outline" size={18} color={colors.primary} />
+                                        <Text style={[styles.attachBtnText, { color: colors.text }]}>Take Photo</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        style={[styles.attachBtn, { borderColor: colors.border, backgroundColor: colors.surfaceVariant }]}
+                                        onPress={() => handlePickReceipt('settlement', 'gallery')}
+                                        disabled={isPickingImage}
+                                    >
+                                        <MaterialCommunityIcons name="image-outline" size={18} color={colors.primary} />
+                                        <Text style={[styles.attachBtnText, { color: colors.text }]}>Screenshot / Proof</Text>
+                                    </TouchableOpacity>
+                                </View>
+                            )}
 
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, paddingHorizontal: 4 }}>
                                 <MaterialCommunityIcons name="bell-ring-outline" size={14} color={colors.primary} />
@@ -4566,6 +4852,40 @@ export default function GroupsScreen() {
                         </View>
                     </View>
                 </KeyboardAvoidingView>
+            </Modal>
+
+            {/* ══════════════════════════════════════════════════════ */}
+            {/* ─── FULL SCREEN RECEIPT / PROOF VIEWER MODAL ─── */}
+            {/* ══════════════════════════════════════════════════════ */}
+            <Modal
+                visible={showFullScreenImage}
+                animationType="fade"
+                transparent={true}
+                onRequestClose={() => setShowFullScreenImage(false)}
+            >
+                <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center', alignItems: 'center' }}>
+                    <TouchableOpacity
+                        style={{
+                            position: 'absolute',
+                            top: Math.max(insets.top + 10, 30),
+                            right: 20,
+                            zIndex: 10,
+                            backgroundColor: 'rgba(255,255,255,0.2)',
+                            borderRadius: 20,
+                            padding: 8,
+                        }}
+                        onPress={() => setShowFullScreenImage(false)}
+                    >
+                        <MaterialCommunityIcons name="close" size={24} color="#ffffff" />
+                    </TouchableOpacity>
+                    {fullScreenImageUri && (
+                        <Image
+                            source={{ uri: fullScreenImageUri }}
+                            style={{ width: '92%', height: '80%' }}
+                            resizeMode="contain"
+                        />
+                    )}
+                </View>
             </Modal>
         </View>
     );

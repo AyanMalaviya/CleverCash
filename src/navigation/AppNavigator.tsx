@@ -74,6 +74,7 @@ function BottomTabs() {
                 name="Groups"
                 component={GroupsScreen}
                 options={{ 
+                    tabBarLabel: 'CleverSplit',
                     tabBarIcon: ({ color }) => <MaterialCommunityIcons name="account-group-outline" size={26} color={color} />,
                 }}
             />
@@ -511,7 +512,7 @@ function DrawerNavigator() {
             drawerContent={(props) => <CustomDrawerContent {...props} />}
             screenOptions={({ navigation, route }) => {
                 const routeName = getFocusedRouteNameFromRoute(route) ?? 'Dashboard';
-                const screenTitle = routeName === 'Analytics' ? 'Analytics' : routeName === 'Groups' ? 'Groups' : 'Dashboard';
+                const screenTitle = routeName === 'Analytics' ? 'Analytics' : routeName === 'Groups' ? 'CleverSplit' : 'Dashboard';
 
                 return {
                     headerStyle: { backgroundColor: colors.headerBg },
