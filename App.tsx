@@ -16,8 +16,8 @@ import { checkAppUpdate } from './src/services/UpdateService';
 import {
     setupQuickActionCategories,
     publishQuickActionNotification,
+    dismissQuickActionNotification,
     isQuickActionsEnabled,
-    isVoiceShortcutsEnabled,
     isNotificationWarningDisabled,
     setNotificationWarningDisabled,
 } from './src/services/QuickActionService';
@@ -144,13 +144,10 @@ const RootHarness = () => {
             }
         });
 
-        // 3. Deep link handler for Google Assistant voice actions and custom schemes (clevercash://...)
+        // 3. Deep link handler for custom schemes (clevercash://...)
         const handleIncomingUrl = async (urlStr: string | null) => {
             if (!urlStr) return;
             try {
-                const voiceEnabled = await isVoiceShortcutsEnabled();
-                if (!voiceEnabled) return;
-
                 const clean = urlStr.replace(/^clevercash:\/\//i, '').replace(/^https?:\/\/[^/]+\//i, '');
                 const [pathPart, queryPart] = clean.split('?');
                 const path = (pathPart || '').toLowerCase().replace(/^\/+|\/+$/g, '');
@@ -200,17 +197,30 @@ const RootHarness = () => {
         // 4. Notification setup with prompt suppression check & quick actions initialization
         const setupNotifications = async () => {
             try {
-                const { status: existingStatus } = await Notifications.getPermissionsAsync();
-                let finalStatus = existingStatus;
-                
-                if (existingStatus !== 'granted') {
-                    const { status } = await Notifications.requestPermissionsAsync();
-                    finalStatus = status;
+                await setupNotificationCategories();
+                await setupQuickActionCategories();
+
+                const quickEnabled = await isQuickActionsEnabled();
+                if (quickEnabled) {
+                    const { status: existingStatus } = await Notifications.getPermissionsAsync();
+                    let finalStatus = existingStatus;
+                    
+                    if (existingStatus !== 'granted') {
+                        const { status } = await Notifications.requestPermissionsAsync();
+                        finalStatus = status;
+                    }
+                    
+                    if (finalStatus === 'granted') {
+                        await publishQuickActionNotification();
+                    }
+                } else {
+                    await dismissQuickActionNotification();
                 }
-                
-                if (finalStatus !== 'granted') {
-                    const warningDisabled = await isNotificationWarningDisabled();
-                    if (!warningDisabled) {
+
+                const warningDisabled = await isNotificationWarningDisabled();
+                if (!warningDisabled) {
+                    const { status } = await Notifications.getPermissionsAsync();
+                    if (status !== 'granted') {
                         const schedules = await getScheduledPayments();
                         const hasActiveSchedules = schedules.some(s => s.is_active === 1);
                         
@@ -231,16 +241,9 @@ const RootHarness = () => {
                             );
                         }
                     }
-                } else {
-                    await setupNotificationCategories();
-                    await setupQuickActionCategories();
-                    const quickEnabled = await isQuickActionsEnabled();
-                    if (quickEnabled) {
-                        await publishQuickActionNotification();
-                    }
                 }
             } catch (err) {
-                console.warn('Notification permission request failed:', err);
+                console.warn('Notification setup failed:', err);
             }
         };
         

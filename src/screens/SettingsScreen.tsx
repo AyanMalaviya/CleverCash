@@ -35,7 +35,6 @@ import { TIMEZONE_OPTIONS, loadStoredTimezone, saveAppTimezone, DEFAULT_TIMEZONE
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { 
     isQuickActionsEnabled, setQuickActionsEnabled,
-    isVoiceShortcutsEnabled, setVoiceShortcutsEnabled,
     isNotificationWarningDisabled, setNotificationWarningDisabled
 } from '../services/QuickActionService';
 import { checkAppUpdate } from '../services/UpdateService';
@@ -112,18 +111,12 @@ export default function SettingsScreen({ navigation }: any) {
     const [selectedTimezone, setSelectedTimezone] = useState<string>(DEFAULT_TIMEZONE);
     const [showTimezoneDialog, setShowTimezoneDialog] = useState(false);
 
-    const [quickActionsActive, setQuickActionsActive] = useState(true);
-    const [voiceShortcutsActive, setVoiceShortcutsActive] = useState(true);
-    const [notificationWarningActive, setNotificationWarningActive] = useState(true);
+    const [quickActionsActive, setQuickActionsActive] = useState(false);
+    const [notificationWarningActive, setNotificationWarningActive] = useState(false);
 
     const handleToggleQuickActions = async (val: boolean) => {
         setQuickActionsActive(val);
         await setQuickActionsEnabled(val);
-    };
-
-    const handleToggleVoiceShortcuts = async (val: boolean) => {
-        setVoiceShortcutsActive(val);
-        await setVoiceShortcutsEnabled(val);
     };
 
     const handleToggleNotificationWarning = async (val: boolean) => {
@@ -134,11 +127,10 @@ export default function SettingsScreen({ navigation }: any) {
     useEffect(() => {
         const loadPreferences = async () => {
             try {
-                const [savedBalanceMode, savedTz, savedQuick, savedVoice, savedNotifWarn] = await Promise.all([
+                const [savedBalanceMode, savedTz, savedQuick, savedNotifWarn] = await Promise.all([
                     AsyncStorage.getItem('@transaction_balance_mode'),
                     loadStoredTimezone(),
                     isQuickActionsEnabled(),
-                    isVoiceShortcutsEnabled(),
                     isNotificationWarningDisabled(),
                 ]);
                 if (isMounted.current) {
@@ -149,7 +141,6 @@ export default function SettingsScreen({ navigation }: any) {
                         setSelectedTimezone(savedTz);
                     }
                     setQuickActionsActive(savedQuick);
-                    setVoiceShortcutsActive(savedVoice);
                     setNotificationWarningActive(!savedNotifWarn);
                 }
             } catch (e) {
@@ -1085,28 +1076,7 @@ export default function SettingsScreen({ navigation }: any) {
                         />
                     )}
                 />
-                <Divider style={styles.divider} />
-                <List.Item
-                    title="Voice Logging (Google Assistant)"
-                    description="Record transactions hands-free with voice commands like 'Hey Google, add 500 rupees expense on CleverCash'."
-                    descriptionStyle={styles.listDescription}
-                    titleStyle={styles.listTitle}
-                    left={props => (
-                        <View style={props.style}>
-                            <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#ede9fe' }]}>
-                                <MaterialCommunityIcons name="microphone-outline" size={24} color={isDark ? '#a78bfa' : '#7c3aed'} />
-                            </View>
-                        </View>
-                    )}
-                    right={() => (
-                        <Switch
-                            value={voiceShortcutsActive}
-                            onValueChange={handleToggleVoiceShortcuts}
-                            color={colors.primary}
-                            style={{ alignSelf: 'center' }}
-                        />
-                    )}
-                />
+
                 <Divider style={styles.divider} />
                 <List.Item
                     title="Payment Reminder Alerts"
