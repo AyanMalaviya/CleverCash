@@ -1,6 +1,7 @@
 // src/services/UpdateService.ts
 import { Alert, Linking } from 'react-native';
 import * as Application from 'expo-application';
+import Constants from 'expo-constants';
 
 export interface VersionInfo {
     latestVersion: string;
@@ -9,17 +10,19 @@ export interface VersionInfo {
 }
 
 /**
- * URL pointing to the raw version.json file in the repository.
- * Update this file in your repo whenever a new build is published.
+ * URLs pointing to version.json metadata.
+ * Vercel is queried first for instantaneous, un-cached updates managed by the repo.
  */
 export const VERSION_JSON_URLS = [
+    'https://clevercash.vercel.app/api/version',
+    'https://clevercash.vercel.app/version.json',
     'https://raw.githubusercontent.com/AyanMalaviya/CleverCash/main/version.json',
     'https://raw.githubusercontent.com/AyanMalaviya/clevercash.prod/main/version.json',
     'https://ayanmalaviya.github.io/clevercash.prod/version.json',
 ];
 
 /**
- * Fetches the latest version metadata from GitHub.
+ * Fetches the latest version metadata from Vercel or GitHub.
  */
 export const fetchRemoteVersionInfo = async (): Promise<VersionInfo | null> => {
     for (const url of VERSION_JSON_URLS) {
@@ -46,7 +49,7 @@ export const fetchRemoteVersionInfo = async (): Promise<VersionInfo | null> => {
 };
 
 /**
- * Compares two semantic version strings (e.g. "1.1.0" vs "1.0.7").
+ * Compares two semantic version strings (e.g. "1.1.1" vs "1.1.0").
  * Returns true if remoteVersion is strictly greater than localVersion.
  */
 export const isNewerVersion = (remoteVersion: string, localVersion: string): boolean => {
@@ -58,7 +61,7 @@ export const isNewerVersion = (remoteVersion: string, localVersion: string): boo
 };
 
 /**
- * Opens the download URL directly to install the APK from GitHub releases.
+ * Opens the download URL directly to install the APK from Vercel or GitHub releases.
  */
 export const openAppDownloadUrl = async (downloadUrl: string) => {
     try {
@@ -80,30 +83,47 @@ export interface UpdateCheckResult {
 }
 
 /**
- * Returns true if running in development mode (__DEV__) or using the dev package name.
+ * Returns true if running in development mode (__DEV__), a preview build, or non-production environment.
  */
-export const isDevelopmentApp = (): boolean => {
+export const isDevelopmentOrPreviewApp = (): boolean => {
     if (__DEV__) return true;
+
+    // Check EXPO_PUBLIC_APP_ENV or APP_ENV
+    const appEnv = (process.env.EXPO_PUBLIC_APP_ENV || process.env.APP_ENV || '').toLowerCase();
+    if (appEnv === 'preview' || appEnv === 'development') return true;
+
+    // Check extra passed from app.config.js
+    const extra = (Constants?.expoConfig as any)?.extra;
+    if (extra?.isPreview === true || extra?.isProduction === false) return true;
+    if (extra?.appEnv === 'preview' || extra?.appEnv === 'development') return true;
+    if (extra?.easBuildProfile === 'preview' || extra?.easBuildProfile === 'development') return true;
+
+    // Check package name (production is 'com.ayanmalaviya.CleverCash.prod')
     const appId = Application.applicationId;
-    return appId ? appId !== 'com.ayanmalaviya.CleverCash.prod' : false;
+    if (appId && appId !== 'com.ayanmalaviya.CleverCash.prod') return true;
+
+    return false;
 };
+
+export const isDevelopmentApp = isDevelopmentOrPreviewApp;
 
 /**
  * Checks for updates and optionally prompts the user with an alert.
+ * Preview and development builds NEVER receive automatic startup update prompts.
  */
 export const checkAppUpdate = async (manual: boolean = false): Promise<UpdateCheckResult> => {
-    const currentVersion = Application.nativeApplicationVersion || '1.1.0';
+    const currentVersion = Application.nativeApplicationVersion || '1.1.1';
 
-    // Disable automatic startup update prompts completely in development app
-    if (!manual && isDevelopmentApp()) {
+    // Disable automatic startup update prompts completely in development or preview builds
+    if (!manual && isDevelopmentOrPreviewApp()) {
         return { updateAvailable: false, currentVersion, info: null };
     }
 
-    // If user manually tapped "Check for updates" while in dev mode, show a clear message
-    if (manual && isDevelopmentApp()) {
+    // If user manually tapped "Check for updates" while in preview/dev mode, show a friendly explanation
+    if (manual && isDevelopmentOrPreviewApp()) {
         Alert.alert(
-            'Development Build',
-            `You are running the development build (${Application.applicationId || 'dev'}). App update prompts are disabled for development builds.`
+            'Preview / Development Build 🛠️',
+            `You are running a preview build (v${currentVersion}, ${Application.applicationId || 'preview'}).\n\nAutomatic update prompts are disabled for preview builds so you can test features without interruptions.`
         );
         return { updateAvailable: false, currentVersion, info: null };
     }
