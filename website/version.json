@@ -1,7 +1,7 @@
 {
   "latestVersion": "1.1.0",
   "downloadUrl": "https://github.com/AyanMalaviya/CleverCash/releases/latest/download/CleverCash.apk",
-  "releaseNotes": "• 2-way handshake settlement in shared groups\n• Direct UPI payment deep-linking\n• AES-encrypted Google Drive cloud backups\n• Custom category icon support\n• Offline-first SQLite architecture\n• In-app feedback & bug reporting",
+  "releaseNotes": "• CleverSplit™ PWA for iOS & Web with 2-way handshake settlements\n• Direct UPI payment deep-linking\n• Receipt & bill screenshot attachments with image compression\n• AES-encrypted Google Drive cloud backups\n• Custom category icon support\n• Offline-first SQLite architecture\n• 15-Day group recycle bin protection",
   "publishedAt": "2026-10-14",
   "minAppVersion": "1.0.0"
 }

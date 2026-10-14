@@ -48,7 +48,7 @@ export interface Group {
     deletedBy?: string | null;
 }
 
-export type SettlementStatus = 'PENDING' | 'CONFIRMED' | 'DECLINED';
+export type SettlementStatus = 'PENDING' | 'CONFIRMED' | 'DECLINED' | 'CANCELLED';
 
 export interface GroupNotification {
     id?: string;
@@ -107,6 +107,7 @@ export interface GroupExpense {
     category: string;
     createdAt: number;
     note?: string;
+    receiptImage?: string;
     isSettlement?: boolean;
     settlementStatus?: SettlementStatus;
     settlementConfirmedBy?: string;
@@ -837,6 +838,7 @@ export const addGroupExpense = async (
     category: string = '💰',
     note?: string,
     paidByUser?: { uid: string; displayName: string; email: string },
+    receiptImage?: string
 ): Promise<GroupExpense> => {
     const db = getRequiredDb();
     const user = getCurrentUser(paidByUser);
@@ -860,6 +862,7 @@ export const addGroupExpense = async (
         category,
         createdAt: serverTimestamp(),
         ...(note ? { note: note.trim() } : {}),
+        ...(receiptImage ? { receiptImage } : {}),
     };
 
     const docRef = await addDoc(collection(db, 'groups', groupId, 'expenses'), expenseData);
@@ -924,7 +927,8 @@ export const recordGroupSettlement = async (
     toMember: { uid: string; displayName: string },
     amount: number,
     note?: string,
-    recordedByUser?: { uid: string; displayName: string; email: string }
+    recordedByUser?: { uid: string; displayName: string; email: string },
+    receiptImage?: string
 ): Promise<GroupExpense> => {
     const db = getRequiredDb();
     const user = getCurrentUser(recordedByUser);
@@ -944,6 +948,48 @@ export const recordGroupSettlement = async (
     const isRecordedByReceiver = user.uid === toMember.uid;
     const settlementStatus: SettlementStatus = isRecordedByReceiver ? 'CONFIRMED' : 'PENDING';
 
+    // Duplicate protection: If this is a PENDING settlement, check if an identical or pending settlement
+    // already exists between fromMember and toMember to prevent multi-click duplicate spam
+    if (!isRecordedByReceiver) {
+        try {
+            const pendingQuery = query(
+                collection(db, 'groups', groupId, 'expenses'),
+                where('isSettlement', '==', true),
+                where('settlementStatus', '==', 'PENDING'),
+                where('paidBy', '==', fromMember.uid)
+            );
+            const pendingSnap = await withTimeout(
+                getDocs(pendingQuery),
+                8000,
+                'Checking existing settlements'
+            );
+            const existingDuplicate = pendingSnap.docs.find(d => {
+                const data = d.data();
+                return data.splits?.[0]?.uid === toMember.uid;
+            });
+
+            if (existingDuplicate) {
+                const existingData = existingDuplicate.data();
+                // If the user attached a receipt that was missing, update it
+                if (receiptImage && !existingData.receiptImage) {
+                    await updateDoc(existingDuplicate.ref, {
+                        receiptImage,
+                        updatedAt: serverTimestamp(),
+                    });
+                }
+                // Return the existing pending settlement instead of creating a duplicate document!
+                return {
+                    id: existingDuplicate.id,
+                    ...existingData,
+                    ...(receiptImage ? { receiptImage } : {}),
+                    createdAt: existingData.createdAt?.toMillis?.() || Date.now(),
+                } as unknown as GroupExpense;
+            }
+        } catch (checkErr) {
+            console.warn('Warning during duplicate settlement check, proceeding:', checkErr);
+        }
+    }
+
     const expenseData = {
         groupId,
         title: `Settlement • ${fromMember.displayName} paid ${toMember.displayName}`,
@@ -961,6 +1007,7 @@ export const recordGroupSettlement = async (
         } : {}),
         createdAt: serverTimestamp(),
         ...(note && note.trim().length > 0 ? { note: note.trim() } : {}),
+        ...(receiptImage ? { receiptImage } : {}),
     };
 
     const docRef = await withTimeout(
@@ -1006,6 +1053,34 @@ export const confirmGroupSettlement = async (
 
     await updateDoc(expenseRef, updates);
 
+    // Auto-resolve any sibling duplicate PENDING settlements between this payer and receiver
+    // so they do not stay dangling or prompt rejection notifications
+    const payerUid = data.paidBy;
+    if (payerUid && receiverUid) {
+        try {
+            const siblingQuery = query(
+                collection(db, 'groups', groupId, 'expenses'),
+                where('isSettlement', '==', true),
+                where('settlementStatus', '==', 'PENDING'),
+                where('paidBy', '==', payerUid)
+            );
+            const siblingSnap = await getDocs(siblingQuery);
+            for (const docSnap of siblingSnap.docs) {
+                if (docSnap.id === expenseId) continue;
+                const sibData = docSnap.data();
+                if (sibData.splits?.[0]?.uid === receiverUid) {
+                    await updateDoc(docSnap.ref, {
+                        settlementStatus: 'CANCELLED' as SettlementStatus,
+                        note: sibData.note ? `${sibData.note} (Auto-resolved by confirmed settlement)` : 'Auto-resolved: Debt settled by confirmed payment',
+                        updatedAt: serverTimestamp(),
+                    });
+                }
+            }
+        } catch (sibErr) {
+            console.warn('Error resolving sibling settlements:', sibErr);
+        }
+    }
+
     await updateDoc(doc(db, 'groups', groupId), {
         updatedAt: serverTimestamp(),
     });
@@ -1027,6 +1102,13 @@ export const declineGroupSettlement = async (
 
     const data = snap.data() as any;
     if (!data.isSettlement) throw new Error('Target expense is not a settlement.');
+
+    if (data.settlementStatus === 'CANCELLED') {
+        throw new Error('This settlement claim was already auto-resolved because the debt was cleared.');
+    }
+    if (data.settlementStatus === 'CONFIRMED') {
+        throw new Error('This settlement has already been confirmed.');
+    }
 
     const receiverUid = data.splits?.[0]?.uid;
     const payerUid = data.paidBy;
@@ -1059,8 +1141,8 @@ export const calculateGroupBalances = (expenses: GroupExpense[]): MemberBalance[
     const names: Record<string, string> = {};
 
     for (const expense of expenses) {
-        // Exclude pending or declined settlements from debt deductions
-        if (expense.isSettlement && (expense.settlementStatus === 'PENDING' || expense.settlementStatus === 'DECLINED')) {
+        // Exclude pending, declined, or cancelled settlements from debt deductions
+        if (expense.isSettlement && (expense.settlementStatus === 'PENDING' || expense.settlementStatus === 'DECLINED' || expense.settlementStatus === 'CANCELLED')) {
             continue;
         }
 
@@ -1114,8 +1196,8 @@ export const getMyNetBalance = (
     let youAreOwed = 0;
 
     for (const expense of expenses) {
-        // Exclude pending or declined settlements from debt deductions
-        if (expense.isSettlement && (expense.settlementStatus === 'PENDING' || expense.settlementStatus === 'DECLINED')) {
+        // Exclude pending, declined, or cancelled settlements from debt deductions
+        if (expense.isSettlement && (expense.settlementStatus === 'PENDING' || expense.settlementStatus === 'DECLINED' || expense.settlementStatus === 'CANCELLED')) {
             continue;
         }
 
@@ -1179,8 +1261,8 @@ export const calculateMemberSpendingSummary = (
     const memberCatMap: Record<string, Record<string, { amount: number; count: number }>> = {};
 
     for (const exp of expenses) {
-        // Exclude pending or declined settlements from spending summary
-        if (exp.isSettlement && (exp.settlementStatus === 'PENDING' || exp.settlementStatus === 'DECLINED')) {
+        // Exclude pending, declined, or cancelled settlements from spending summary
+        if (exp.isSettlement && (exp.settlementStatus === 'PENDING' || exp.settlementStatus === 'DECLINED' || exp.settlementStatus === 'CANCELLED')) {
             continue;
         }
 
