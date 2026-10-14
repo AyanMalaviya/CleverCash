@@ -5,7 +5,7 @@ module.exports = (req, res) => {
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
 
   const rawUrl = (versionData.directApkUrl || versionData.downloadUrl || '').trim();
-  const isCircular = rawUrl.includes('/download') && (rawUrl.includes('clevercash.vercel.app') || rawUrl.startsWith('/'));
+  const isCircular = rawUrl.includes('/download') && (rawUrl.includes('clevercash.online') || rawUrl.includes('clevercash.vercel.app') || rawUrl.startsWith('/'));
   const isPrivateGitHub = rawUrl.includes('github.com/AyanMalaviya/CleverCash');
 
   // If a valid external URL (not circular and not private github release) is configured:

@@ -14,6 +14,8 @@ export interface VersionInfo {
  * Vercel is queried first for instantaneous, un-cached updates managed by the repo.
  */
 export const VERSION_JSON_URLS = [
+    'https://clevercash.online/api/version',
+    'https://clevercash.online/version.json',
     'https://clevercash.vercel.app/api/version',
     'https://clevercash.vercel.app/version.json',
     'https://raw.githubusercontent.com/AyanMalaviya/CleverCash/main/version.json',
