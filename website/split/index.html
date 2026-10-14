@@ -105,12 +105,17 @@
   <!-- Browser Mode Install Banner (Visible only if NOT running as standalone PWA) -->
   <div id="pwa-browser-banner" class="hidden bg-gradient-to-r from-brand-900 via-indigo-950 to-purple-950 text-xs py-2 px-4 text-white border-b border-indigo-500/30 flex items-center justify-between safe-top">
     <div class="flex items-center gap-2 truncate">
-      <span class="text-base shrink-0">📲</span>
+      <div class="flex items-center gap-1.5 text-xs text-indigo-300 shrink-0">
+        <i class="fa-brands fa-apple"></i>
+        <i class="fa-brands fa-windows text-[11px]"></i>
+      </div>
       <span class="truncate">Running in browser. <strong>Install CleverSplit App</strong> for the full standalone experience.</span>
     </div>
     <div class="flex items-center gap-2 shrink-0 ml-2">
-      <button onclick="openInstallModal()" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] shadow transition">
-        Install App
+      <button onclick="openInstallModal()" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] shadow transition flex items-center gap-1.5">
+        <i class="fa-brands fa-apple text-[10px]"></i>
+        <i class="fa-brands fa-windows text-[9px]"></i>
+        <span>Install App</span>
       </button>
       <button onclick="dismissBrowserBanner()" class="text-gray-400 hover:text-white px-1">
         <i class="fa-solid fa-xmark"></i>
@@ -142,8 +147,9 @@
       <!-- Right: Actions & User Avatar -->
       <div class="flex items-center gap-2">
         <button id="btn-header-install" onclick="openInstallModal()" class="hidden px-2.5 py-1.5 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-semibold hover:bg-indigo-500/25 transition flex items-center gap-1.5" title="Install App">
-          <i class="fa-solid fa-download text-[11px]"></i>
-          <span class="hidden sm:inline">Install PWA</span>
+          <i class="fa-brands fa-apple text-xs"></i>
+          <i class="fa-brands fa-windows text-[10px]"></i>
+          <span class="hidden sm:inline">Install App</span>
         </button>
         <button id="btn-recycle-bin" onclick="openRecycleBinModal()" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-gray-400 hover:text-gray-200 flex items-center justify-center transition" title="15-Day Recycle Bin">
           <i class="fa-solid fa-trash-arrow-up text-xs"></i>
@@ -170,10 +176,11 @@
       <!-- ─── AUTH SCREEN (If not signed in) ─── -->
       <div id="view-auth" class="hidden space-y-6 pt-6">
         <div class="text-center space-y-3">
-          <div class="w-20 h-20 rounded-3xl bg-brand-600/20 text-brand-400 flex items-center justify-center text-3xl mx-auto shadow-inner">
-            <i class="fa-solid fa-users"></i>
+          <div class="w-20 h-20 rounded-3xl bg-brand-600/20 text-brand-400 flex items-center justify-center gap-2 text-2xl mx-auto shadow-inner">
+            <i class="fa-brands fa-apple text-white text-2xl"></i>
+            <i class="fa-brands fa-windows text-xl text-indigo-400"></i>
           </div>
-          <h2 class="font-display font-extrabold text-2xl text-white">CleverSplit on iOS & Web</h2>
+          <h2 class="font-display font-extrabold text-2xl text-white">CleverSplit for iOS, Windows &amp; Web</h2>
           <p class="text-xs text-gray-400 max-w-xs mx-auto leading-relaxed">
             Split group bills, record shared dinners, and settle debts with 2-way handshake confirmation. 100% sync with friends on Android.
           </p>
@@ -413,8 +420,9 @@
 
       <div class="space-y-1.5">
         <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-          <i class="fa-solid fa-bolt"></i>
-          <span>Standalone PWA Experience</span>
+          <i class="fa-brands fa-apple text-xs text-white"></i>
+          <i class="fa-brands fa-windows text-[11px] text-white"></i>
+          <span>iOS, Windows &amp; Web Progressive App</span>
         </div>
         <h3 class="font-display font-extrabold text-xl text-white">Install CleverSplit</h3>
         <p class="text-xs text-gray-400 leading-relaxed">
@@ -442,7 +450,8 @@
 
         <!-- Android / Desktop One-Click Install Button -->
         <button id="btn-trigger-pwa-install" onclick="promptPwaInstall()" class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 transition">
-          <i class="fa-solid fa-download"></i>
+          <i class="fa-brands fa-apple text-sm"></i>
+          <i class="fa-brands fa-windows text-xs"></i>
           <span>Install CleverSplit App</span>
         </button>
 

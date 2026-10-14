@@ -91,30 +91,49 @@
     .glow-effect {
       box-shadow: 0 0 45px -10px rgba(99, 102, 241, 0.4);
     }
+    /* Standalone PWA Navbar behavior: Hide download APK and keep CleverSplit only */
+    @media (display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui) {
+      .nav-download-apk {
+        display: none !important;
+      }
+      .nav-cleversplit-pwa {
+        display: inline-flex !important;
+      }
+    }
+    .is-pwa .nav-download-apk {
+      display: none !important;
+    }
+    .is-pwa .nav-cleversplit-pwa {
+      display: inline-flex !important;
+    }
   </style>
 </head>
 <body class="min-h-screen selection:bg-brand-600 selection:text-white overflow-x-hidden">
 
   <!-- Top Announcement Bar -->
   <div class="bg-gradient-to-r from-brand-900 via-brand-700 to-indigo-900 text-xs py-2 px-4 text-center text-indigo-100 font-medium border-b border-indigo-500/20">
-    <span>🚀 <strong>CleverSplit™ is live!</strong> iOS & iPhone users can now split bills directly in Safari via our fast PWA.</span>
-    <a href="/split" class="underline ml-2 font-bold hover:text-white transition">Launch CleverSplit PWA &rarr;</a>
+    <span>🚀 <strong>CleverSplit™ is live!</strong> iOS, Windows &amp; Web users can now split bills directly via our fast PWA.</span>
+    <a href="/split" class="underline ml-2 font-bold hover:text-white transition inline-flex items-center gap-1.5">
+      <i class="fa-brands fa-apple text-xs"></i>
+      <i class="fa-brands fa-windows text-[11px]"></i>
+      <span>Launch CleverSplit PWA &rarr;</span>
+    </a>
     <span class="mx-2 text-indigo-400">•</span>
     <a href="/download" class="underline font-bold hover:text-white transition">Download Android APK &rarr;</a>
   </div>
 
   <!-- Navigation Bar -->
   <header class="sticky top-0 z-50 backdrop-blur-xl bg-[#07080d]/85 border-b border-white/[0.08] transition-all duration-300">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-3">
       <!-- Logo & Brand -->
-      <a href="#" class="flex items-center gap-3 group">
-        <div class="relative w-11 h-11 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-purple-600 p-[1.5px] shadow-lg shadow-indigo-600/20 group-hover:shadow-indigo-500/40 group-hover:scale-105 transition-all duration-300">
+      <a href="#" class="flex items-center gap-2.5 sm:gap-3 group shrink min-w-0">
+        <div class="relative w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-purple-600 p-[1.5px] shadow-lg shadow-indigo-600/20 group-hover:shadow-indigo-500/40 group-hover:scale-105 transition-all duration-300 shrink-0">
           <img src="./assets/icon.png" alt="CleverCash Icon" class="w-full h-full object-cover rounded-[14px]" />
         </div>
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="font-display font-extrabold text-xl tracking-tight text-white group-hover:text-indigo-200 transition">CleverCash</span>
-            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5 sm:gap-2">
+            <span class="font-display font-extrabold text-lg sm:text-xl tracking-tight text-white group-hover:text-indigo-200 transition truncate">CleverCash</span>
+            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 shrink-0">
               <span class="relative flex h-1.5 w-1.5">
                 <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                 <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
@@ -122,7 +141,7 @@
               <span id="nav-version-badge">v1.1.1</span>
             </span>
           </div>
-          <span class="text-[11px] text-gray-400 block -mt-0.5 font-medium">Smart & Private Finance</span>
+          <span class="text-[10px] sm:text-[11px] text-gray-400 block -mt-0.5 font-medium truncate">Smart &amp; Private Finance</span>
         </div>
       </a>
 
@@ -130,23 +149,29 @@
       <nav class="hidden lg:flex items-center gap-1 text-sm font-medium text-gray-300 bg-white/[0.02] border border-white/[0.06] px-3 py-1.5 rounded-full backdrop-blur-md">
         <a href="#features" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">Features</a>
         <a href="#cleversplit" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">CleverSplit™</a>
-        <a href="#ios-pwa" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">iOS / PWA</a>
+        <a href="#ios-pwa" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">iOS &amp; Windows PWA</a>
         <a href="#security" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">Security</a>
         <a href="#install" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">Install</a>
         <a href="#contact" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">Contact</a>
       </nav>
 
       <!-- Nav CTA & Mobile Menu Button -->
-      <div class="flex items-center gap-2.5">
-        <a href="/split" class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-gray-200 hover:text-white bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 hover:border-white/20 rounded-xl transition duration-200">
-          <i class="fa-brands fa-apple text-sm text-indigo-400"></i>
-          <span>CleverSplit PWA</span>
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- CleverSplit CTA: Keeps CleverSplit on navbar in PWA & mobile, showing Apple + Windows logos -->
+        <a href="/split" class="nav-cleversplit-pwa inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs font-semibold text-gray-200 hover:text-white bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 rounded-xl transition duration-200 shadow-sm">
+          <i class="fa-brands fa-apple text-xs text-indigo-400"></i>
+          <i class="fa-brands fa-windows text-[11px] text-indigo-400"></i>
+          <span class="font-bold">CleverSplit</span>
         </a>
-        <a href="/download" class="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 rounded-xl shadow-lg shadow-indigo-600/25 hover:shadow-indigo-500/40 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200">
+
+        <!-- Download APK Button: Hidden in PWA mode and on small mobile viewports so hamburger menu is NEVER crowded/hidden -->
+        <a href="/download" class="nav-download-apk hidden sm:inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-white bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 rounded-xl shadow-lg shadow-indigo-600/25 hover:shadow-indigo-500/40 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200">
           <i class="fa-solid fa-download text-xs"></i>
           <span>Download APK</span>
         </a>
-        <button id="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Toggle navigation menu" class="lg:hidden w-10 h-10 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition">
+
+        <!-- Mobile Hamburger Button: ALWAYS shrink-0 and fully visible on < lg screens -->
+        <button id="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Toggle navigation menu" class="lg:hidden w-10 h-10 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition shrink-0 ml-1">
           <i id="mobile-menu-icon" class="fa-solid fa-bars text-sm"></i>
         </button>
       </div>
@@ -164,11 +189,15 @@
           <i class="fa-solid fa-chevron-right text-[10px] text-gray-500"></i>
         </a>
         <a href="#ios-pwa" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:text-white hover:bg-white/[0.06] transition flex items-center justify-between">
-          <span>iOS / Safari PWA</span>
+          <div class="flex items-center gap-2">
+            <i class="fa-brands fa-apple text-xs text-indigo-400"></i>
+            <i class="fa-brands fa-windows text-[11px] text-indigo-400"></i>
+            <span>iOS, Windows &amp; Web PWA</span>
+          </div>
           <i class="fa-solid fa-chevron-right text-[10px] text-gray-500"></i>
         </a>
         <a href="#security" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:text-white hover:bg-white/[0.06] transition flex items-center justify-between">
-          <span>Security & Backups</span>
+          <span>Security &amp; Backups</span>
           <i class="fa-solid fa-chevron-right text-[10px] text-gray-500"></i>
         </a>
         <a href="#install" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:text-white hover:bg-white/[0.06] transition flex items-center justify-between">
@@ -176,7 +205,7 @@
           <i class="fa-solid fa-chevron-right text-[10px] text-gray-500"></i>
         </a>
         <a href="#contact" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:text-white hover:bg-white/[0.06] transition flex items-center justify-between">
-          <span>Feedback & Contact</span>
+          <span>Feedback &amp; Contact</span>
           <i class="fa-solid fa-chevron-right text-[10px] text-gray-500"></i>
         </a>
       </nav>
@@ -184,7 +213,8 @@
       <div class="pt-3 border-t border-white/[0.08] flex flex-col gap-2.5">
         <a href="/split" class="w-full py-3 px-4 rounded-xl text-center text-xs font-bold text-indigo-300 bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center gap-2 transition hover:bg-indigo-500/25">
           <i class="fa-brands fa-apple text-sm"></i>
-          <span>Open CleverSplit PWA (iOS & Web)</span>
+          <i class="fa-brands fa-windows text-xs"></i>
+          <span>Open CleverSplit PWA (iOS, Windows &amp; Web)</span>
         </a>
         <a href="/download" class="w-full py-3 px-4 rounded-xl text-center text-xs font-bold text-white bg-gradient-to-r from-indigo-600 to-purple-600 flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 transition hover:from-indigo-500 hover:to-purple-500">
           <i class="fa-solid fa-download text-xs"></i>
@@ -211,7 +241,7 @@
           </h1>
 
           <p class="text-base sm:text-lg text-gray-300 max-w-2xl mx-auto lg:mx-0 leading-relaxed font-normal">
-            CleverCash keeps your personal transactions strictly on your phone in high-performance local SQLite. Split shared bills with friends using <strong class="text-white">CleverSplit™</strong>, settle debts with a seamless <strong class="text-emerald-400">two-way handshake</strong>, and launch direct <strong class="text-indigo-300">UPI payments</strong> on both Android and iOS!
+            CleverCash keeps your personal transactions strictly on your phone in high-performance local SQLite. Split shared bills with friends using <strong class="text-white">CleverSplit™</strong>, settle debts with a seamless <strong class="text-emerald-400">two-way handshake</strong>, and launch direct <strong class="text-indigo-300">UPI payments</strong> on Android, iOS &amp; Windows!
           </p>
 
           <!-- Action Buttons -->
@@ -225,9 +255,12 @@
             </a>
 
             <a href="/split" class="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-6 py-4 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-bold text-base border border-white/20 shadow-lg transition-all transform hover:-translate-y-0.5">
-              <i class="fa-brands fa-apple text-2xl text-gray-200"></i>
+              <div class="flex items-center gap-2 text-2xl text-gray-200">
+                <i class="fa-brands fa-apple"></i>
+                <i class="fa-brands fa-windows text-xl"></i>
+              </div>
               <div class="text-left">
-                <div class="text-xs font-medium text-indigo-300">iPhone / iPad / Web</div>
+                <div class="text-xs font-medium text-indigo-300">iOS • Windows • Web</div>
                 <div class="text-base font-extrabold leading-tight">Launch CleverSplit PWA</div>
               </div>
             </a>
@@ -548,6 +581,7 @@
             <div class="grid grid-cols-2 gap-3 pt-2">
               <a href="/split" class="flex items-center justify-center gap-2 py-3 bg-brand-600 hover:bg-brand-500 text-white rounded-xl text-xs font-bold shadow-md transition">
                 <i class="fa-brands fa-apple text-sm"></i>
+                <i class="fa-brands fa-windows text-xs"></i>
                 <span>Open CleverSplit PWA</span>
               </a>
               <a href="/download" class="flex items-center justify-center gap-2 py-3 bg-white/10 hover:bg-white/15 text-gray-200 rounded-xl text-xs font-bold border border-white/10 transition">
@@ -562,7 +596,7 @@
     </div>
   </section>
 
-  <!-- Dedicated iOS PWA Section -->
+  <!-- Dedicated iOS & Windows PWA Section -->
   <section id="ios-pwa" class="py-20 bg-[#0d0f17] border-t border-white/5 overflow-hidden">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="card-glass p-5 sm:p-8 md:p-12 rounded-[36px] border border-brand-500/30 shadow-2xl relative overflow-hidden">
@@ -575,41 +609,43 @@
           <div class="lg:col-span-7 space-y-5">
             <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-brand-500/20 border border-brand-500/40 text-indigo-300 text-xs font-bold">
               <i class="fa-brands fa-apple text-sm text-white"></i>
-              <span>iOS & Safari Progressive Web App</span>
+              <i class="fa-brands fa-windows text-xs text-white"></i>
+              <span>iOS, Windows &amp; Web Progressive Web App</span>
             </div>
 
             <h3 class="font-display font-extrabold text-3xl sm:text-4xl text-white tracking-tight">
-              Have friends on iPhone? They can use CleverSplit with zero install.
+              Have friends on iPhone, iPad, or Windows? They can use CleverSplit with zero install.
             </h3>
 
             <p class="text-gray-300 text-sm sm:text-base leading-relaxed">
-              You don't need all your friends to have Android phones. <strong class="text-white">CleverSplit™</strong> runs natively as a Progressive Web App (PWA) in Safari on iOS. Your iPhone friends can join your groups with your 6-letter invite code, split expenses, attach receipt photos, and confirm settlements via UPI in real time!
+              You don't need all your friends to have Android phones. <strong class="text-white">CleverSplit™</strong> runs natively as a Progressive Web App (PWA) in Safari on iOS, Chrome, Edge, and Windows desktop. Your friends can join your groups with your 6-letter invite code, split expenses, attach receipt photos, and confirm settlements via UPI in real time!
             </p>
 
-            <!-- 3 Steps for iOS users -->
+            <!-- 3 Steps for iOS & Windows users -->
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-              <div class="p-3.5 rounded-2xl bg-white/5 border border-white/5 space-y-1">
+              <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-1">
                 <div class="text-xs font-bold text-indigo-400">Step 1</div>
-                <div class="text-xs font-bold text-white">Open in Safari</div>
-                <div class="text-[11px] text-gray-400">Visit <code class="text-indigo-300">/split</code> on iPhone or scan the QR code.</div>
+                <div class="text-xs font-bold text-white">Open in Browser</div>
+                <div class="text-[11px] text-gray-400">Visit <code class="text-indigo-300 font-mono">/split</code> on iPhone, Windows, or scan the QR code.</div>
               </div>
-              <div class="p-3.5 rounded-2xl bg-white/5 border border-white/5 space-y-1">
+              <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-1">
                 <div class="text-xs font-bold text-emerald-400">Step 2</div>
-                <div class="text-xs font-bold text-white">Add to Home Screen</div>
-                <div class="text-[11px] text-gray-400">Tap Share (<i class="fa-solid fa-arrow-up-from-bracket text-[10px]"></i>) & select "Add to Home Screen".</div>
+                <div class="text-xs font-bold text-white">Install App</div>
+                <div class="text-[11px] text-gray-400">On iOS: Tap Share (<i class="fa-solid fa-arrow-up-from-bracket text-[10px]"></i>) &rarr; "Add to Home Screen". On Windows: click "Install App".</div>
               </div>
-              <div class="p-3.5 rounded-2xl bg-white/5 border border-white/5 space-y-1">
+              <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-1">
                 <div class="text-xs font-bold text-amber-400">Step 3</div>
                 <div class="text-xs font-bold text-white">Full Native Feel</div>
-                <div class="text-[11px] text-gray-400">Opens full-screen with offline support and live sync.</div>
+                <div class="text-[11px] text-gray-400">Opens in a standalone window with offline support and live sync.</div>
               </div>
             </div>
 
             <!-- CTA -->
             <div class="pt-2 flex flex-wrap items-center gap-4">
               <a href="/split" class="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-sm shadow-lg transition">
-                <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
-                <span>Launch CleverSplit on iPhone & Web</span>
+                <i class="fa-brands fa-apple text-sm"></i>
+                <i class="fa-brands fa-windows text-xs"></i>
+                <span>Launch CleverSplit on iOS, Windows &amp; Web</span>
               </a>
               <span class="text-xs text-gray-400">Direct URL: <code class="text-indigo-300 font-mono">clevercash.online/split</code></span>
             </div>
@@ -898,7 +934,8 @@
 
       <div class="flex flex-wrap items-center gap-5 sm:gap-6 text-xs">
         <a href="/split" class="hover:text-gray-300 transition flex items-center gap-1.5">
-          <i class="fa-solid fa-users text-indigo-400"></i>
+          <i class="fa-brands fa-apple text-xs text-indigo-400"></i>
+          <i class="fa-brands fa-windows text-[11px] text-indigo-400"></i>
           <span>CleverSplit PWA</span>
         </a>
         <a href="/download" class="hover:text-gray-300 transition flex items-center gap-1.5">
@@ -924,6 +961,27 @@
 
   <!-- Dynamic Version & Download Handler Script -->
   <script>
+    // Standalone PWA detection: adds .is-pwa class so navbar APK button is hidden
+    function checkPwaDisplayMode() {
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
+                           window.matchMedia('(display-mode: fullscreen)').matches ||
+                           window.matchMedia('(display-mode: minimal-ui)').matches ||
+                           window.navigator.standalone === true;
+      if (isStandalone) {
+        document.documentElement.classList.add('is-pwa');
+      }
+    }
+    checkPwaDisplayMode();
+    try {
+      window.matchMedia('(display-mode: standalone)').addEventListener('change', (e) => {
+        if (e.matches) {
+          document.documentElement.classList.add('is-pwa');
+        } else {
+          document.documentElement.classList.remove('is-pwa');
+        }
+      });
+    } catch (e) {}
+
     // Copy email helper
     function copyContactEmail() {
       const email = 'ayanmalaviya111@gmail.com';
