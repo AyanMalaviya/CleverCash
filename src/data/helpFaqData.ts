@@ -1,0 +1,877 @@
+// src/data/helpFaqData.ts
+
+export interface DetailedStep {
+    id: string;
+    stepNumber: number;
+    title: string;
+    summary: string;
+    detailedWalkthrough?: string[];
+    note?: string;
+    tip?: string;
+    example?: string;
+}
+
+export interface FaqQuestion {
+    id: string;
+    question: string;
+    summary: string;
+    badge?: string;
+    steps: DetailedStep[];
+    additionalNotes?: string[];
+}
+
+export interface FaqSection {
+    id: string;
+    title: string;
+    icon: string; // MaterialCommunityIcons name
+    color: string;
+    description: string;
+    questions: FaqQuestion[];
+}
+
+export const HELP_FAQ_SECTIONS: FaqSection[] = [
+    {
+        id: 'iou',
+        title: 'IOU & Peer Debts (Lending & Borrowing)',
+        icon: 'account-cash',
+        color: '#8b5cf6',
+        description: 'Track money lent to or borrowed from friends, family, and colleagues.',
+        questions: [
+            {
+                id: 'iou-concept',
+                question: 'What is an IOU Account and how does balance work?',
+                summary: 'An IOU account represents an individual person. The positive or negative balance clearly indicates who owes whom.',
+                badge: 'Core Concept',
+                steps: [
+                    {
+                        id: 'iou-concept-1',
+                        stepNumber: 1,
+                        title: 'Positive Balance (+₹) = They Owe You',
+                        summary: 'A positive balance means you lent money or paid on their behalf. This is an asset in your net worth.',
+                        detailedWalkthrough: [
+                            'Whenever you lend money from your Bank or Cash to this person, their IOU balance increases positively.',
+                            'Whenever you pay for their expenses (like a dinner bill or ticket), their balance increases.',
+                            'Your total Liquid Net Worth treats this positive balance as an asset (money that belongs to you and will be returned).'
+                        ],
+                        example: 'If Rahul has a balance of +₹1,500, it means Rahul owes you ₹1,500.',
+                        tip: 'You can tap on an IOU account on the Dashboard to see the exact breakdown of all loans and settlements.'
+                    },
+                    {
+                        id: 'iou-concept-2',
+                        stepNumber: 2,
+                        title: 'Negative Balance (-₹) = You Owe Them',
+                        summary: 'A negative balance means you borrowed money or they paid for you. This is a liability.',
+                        detailedWalkthrough: [
+                            'Whenever you borrow money into your Bank or Cash from this person, their IOU balance turns negative.',
+                            'Whenever a friend pays for your expense using "They paid for me", their balance becomes negative.',
+                            'Your total Liquid Net Worth subtracts this liability so you always see your true financial standing.'
+                        ],
+                        example: 'If Priya has a balance of -₹800, it means you owe Priya ₹800.',
+                        note: 'CleverCash highlights negative IOU balances in red or orange so you never forget outstanding debts.'
+                    },
+                    {
+                        id: 'iou-concept-3',
+                        stepNumber: 3,
+                        title: 'Zero Balance (₹0) = Fully Settled',
+                        summary: 'When debts are paid back completely, the balance returns to ₹0.00.',
+                        detailedWalkthrough: [
+                            'You do not need to delete an IOU account when settled.',
+                            'Keeping the account allows you to retain transaction history and quickly reuse it for future shared expenses.'
+                        ]
+                    }
+                ],
+                additionalNotes: [
+                    'IOU accounts are completely local and private to your device. The other person does not need to install the app.'
+                ]
+            },
+            {
+                id: 'iou-create',
+                question: 'How to add a new IOU Account for a person?',
+                summary: 'Create a dedicated account for each person you lend money to or borrow money from.',
+                badge: 'Getting Started',
+                steps: [
+                    {
+                        id: 'iou-create-1',
+                        stepNumber: 1,
+                        title: 'Navigate to Accounts Screen',
+                        summary: 'Tap the "Accounts" icon in the bottom navigation bar, or select "Manage Accounts" from Settings.',
+                        detailedWalkthrough: [
+                            'Go to the Accounts tab.',
+                            'Tap the floating "+" or "Add Account" button at the bottom right.'
+                        ]
+                    },
+                    {
+                        id: 'iou-create-2',
+                        stepNumber: 2,
+                        title: 'Choose Account Type as IOU',
+                        summary: 'Select "IOU" from the Account Type selector.',
+                        detailedWalkthrough: [
+                            'Tap the "IOU" pill in the account type options.',
+                            'Enter the person\'s name (e.g. "Amit Sharma", "Roommate - David").'
+                        ],
+                        tip: 'Use descriptive names if you have multiple friends with similar names.'
+                    },
+                    {
+                        id: 'iou-create-3',
+                        stepNumber: 3,
+                        title: 'Set Starting Balance (Default ₹0)',
+                        summary: 'Leave as ₹0 unless they already owe you money or you already owe them.',
+                        detailedWalkthrough: [
+                            'If starting fresh, keep the starting balance at ₹0.',
+                            'If they already owe you ₹500 before using the app, enter 500 as positive starting balance.',
+                            'If you already owe them ₹500, enter -500 as negative starting balance.'
+                        ],
+                        note: 'Starting balance is only editable when creating the account or from the account edit dialog.'
+                    }
+                ]
+            },
+            {
+                id: 'iou-lend',
+                question: 'How to Lend Money to someone?',
+                summary: 'Record giving cash or transferring money from your bank to a friend so it tracks as money they owe you.',
+                badge: 'Lending',
+                steps: [
+                    {
+                        id: 'iou-lend-1',
+                        stepNumber: 1,
+                        title: 'Tap "Transfer" on Dashboard',
+                        summary: 'Lending money is recorded as a Transfer from your asset account to their IOU account.',
+                        detailedWalkthrough: [
+                            'Open Dashboard.',
+                            'Tap the "Transfer" quick action button in the action bar, or tap "+" and choose Transfer.'
+                        ]
+                    },
+                    {
+                        id: 'iou-lend-2',
+                        stepNumber: 2,
+                        title: 'Set "From" Account to your Bank or Cash',
+                        summary: 'Select where the money left from (e.g., HDFC Bank via UPI, or Cash from wallet).',
+                        detailedWalkthrough: [
+                            'In the "From Account" dropdown, choose the account you paid from.',
+                            'This correctly reduces your liquid bank/cash balance.'
+                        ]
+                    },
+                    {
+                        id: 'iou-lend-3',
+                        stepNumber: 3,
+                        title: 'Set "To" Account to the Person\'s IOU Account',
+                        summary: 'Select the friend\'s IOU account as the recipient.',
+                        detailedWalkthrough: [
+                            'In the "To Account" dropdown, pick the person (e.g. "Rahul").',
+                            'Enter the lent amount (e.g., ₹2,000).',
+                            'Add a note if desired (e.g. "Lent for concert tickets").',
+                            'Tap "Save Transfer".'
+                        ],
+                        example: 'Your HDFC Bank is debited ₹2,000, and Rahul\'s IOU balance becomes +₹2,000 (Rahul owes you ₹2,000).',
+                        note: 'Because this is recorded as a Transfer rather than an Expense, it will NOT count against your monthly spending budget!'
+                    }
+                ]
+            },
+            {
+                id: 'iou-borrow',
+                question: 'How to Borrow Money from someone?',
+                summary: 'Record receiving cash or bank transfer from a friend that you need to repay later.',
+                badge: 'Borrowing',
+                steps: [
+                    {
+                        id: 'iou-borrow-1',
+                        stepNumber: 1,
+                        title: 'Tap "Transfer" on Dashboard',
+                        summary: 'Borrowing money is recorded as a Transfer from their IOU account into your Bank or Cash.',
+                        detailedWalkthrough: [
+                            'Open Dashboard.',
+                            'Tap the "Transfer" quick action button.'
+                        ]
+                    },
+                    {
+                        id: 'iou-borrow-2',
+                        stepNumber: 2,
+                        title: 'Set "From" Account to the Person\'s IOU Account',
+                        summary: 'Select the friend who lent you the money as the source.',
+                        detailedWalkthrough: [
+                            'In the "From Account" dropdown, select the person (e.g. "Priya").',
+                            'This reduces their balance into negative territory, marking that you owe them.'
+                        ]
+                    },
+                    {
+                        id: 'iou-borrow-3',
+                        stepNumber: 3,
+                        title: 'Set "To" Account to your Bank or Cash',
+                        summary: 'Select where the received funds entered (e.g. your Bank account).',
+                        detailedWalkthrough: [
+                            'In the "To Account" dropdown, choose your Bank or Cash account.',
+                            'Enter the borrowed amount (e.g. ₹5,000).',
+                            'Tap "Save Transfer".'
+                        ],
+                        example: 'Your Bank balance increases by ₹5,000, and Priya\'s IOU balance becomes -₹5,000 (You owe Priya ₹5,000).',
+                        tip: 'Transfers do not count as Income, keeping your true monthly earnings accurate.'
+                    }
+                ]
+            },
+            {
+                id: 'iou-payback',
+                question: 'How to Pay Back money you borrowed (Settling your debt)?',
+                summary: 'Record when you repay a friend to bring your debt back to zero.',
+                badge: 'Settlement',
+                steps: [
+                    {
+                        id: 'iou-payback-1',
+                        stepNumber: 1,
+                        title: 'Verify the Amount Owed',
+                        summary: 'Check the person\'s account card. It will show a negative balance (e.g. -₹1,000).',
+                        detailedWalkthrough: [
+                            'On Dashboard or Accounts screen, locate the friend\'s IOU account.',
+                            'Note down the amount you owe them.'
+                        ]
+                    },
+                    {
+                        id: 'iou-payback-2',
+                        stepNumber: 2,
+                        title: 'Initiate a Transfer to the IOU Account',
+                        summary: 'Transfer funds from your Bank/Cash back to their IOU account.',
+                        detailedWalkthrough: [
+                            'Tap "Transfer" on the Dashboard.',
+                            'Set "From Account" = Your Bank or Cash account.',
+                            'Set "To Account" = The Friend\'s IOU Account.',
+                            'Enter the repayment amount.',
+                            'Add a note (e.g. "Repaid borrowed amount via GPay").',
+                            'Tap "Save Transfer".'
+                        ],
+                        example: 'If Priya had -₹1,000 and you transfer ₹1,000 from Bank to Priya, her IOU balance becomes ₹0.00 (Fully Settled!).',
+                        tip: 'You can make partial repayments (e.g. transfer ₹400 now, remaining debt becomes -₹600).'
+                    }
+                ]
+            },
+            {
+                id: 'iou-receive-payback',
+                question: 'How to record when a friend pays you back?',
+                summary: 'Record receiving repayment for money you previously lent to a friend.',
+                badge: 'Settlement',
+                steps: [
+                    {
+                        id: 'iou-receive-payback-1',
+                        stepNumber: 1,
+                        title: 'Initiate a Transfer from the IOU Account',
+                        summary: 'Transfer funds from their IOU account into your Bank or Cash account.',
+                        detailedWalkthrough: [
+                            'Tap "Transfer" on the Dashboard.',
+                            'Set "From Account" = The Friend\'s IOU Account (who is paying you back).',
+                            'Set "To Account" = Your Bank or Cash account (where you received the money).',
+                            'Enter the amount received.',
+                            'Tap "Save Transfer".'
+                        ],
+                        example: 'If Rahul owed you +₹1,500 and transfers ₹1,500 to your Bank, transferring from Rahul to Bank adds ₹1,500 to Bank and reduces Rahul\'s balance to ₹0.00.',
+                        note: 'This moves the asset from an IOU receivable into your liquid cash/bank balance without double-counting income.'
+                    }
+                ]
+            },
+            {
+                id: 'iou-they-paid-for-me',
+                question: 'How does "They paid for me" work (Category Expense + IOU)?',
+                summary: 'Record expenses where a friend paid the bill on your behalf, tracking both the expense category and your debt to them.',
+                badge: 'Expense Split',
+                steps: [
+                    {
+                        id: 'iou-they-paid-for-me-1',
+                        stepNumber: 1,
+                        title: 'Tap "+" to Add a New Expense',
+                        summary: 'Start adding an expense just like any normal transaction.',
+                        detailedWalkthrough: [
+                            'Tap "+" on Dashboard.',
+                            'Select "Expense" tab at top.',
+                            'Enter the amount of your share (e.g. ₹600).'
+                        ]
+                    },
+                    {
+                        id: 'iou-they-paid-for-me-2',
+                        stepNumber: 2,
+                        title: 'Select Category and the Friend\'s IOU Account',
+                        summary: 'Choose the true category (e.g., Food & Dining) and select the person who paid for you.',
+                        detailedWalkthrough: [
+                            'Choose the expense category (e.g., Dining, Movies, Groceries).',
+                            'In the Account dropdown or "They paid for me" toggle, select the Friend\'s IOU Account.',
+                            'Add a title like "Dinner at Olive Garden (paid by Rohit)".'
+                        ]
+                    },
+                    {
+                        id: 'iou-they-paid-for-me-3',
+                        stepNumber: 3,
+                        title: 'Save Transaction & Inspect Analysis',
+                        summary: 'CleverCash records the expense in your spending reports and updates the IOU debt.',
+                        detailedWalkthrough: [
+                            'In Analytics, this ₹600 appears under Food & Dining spending.',
+                            'In Accounts, Rohit\'s IOU balance reflects -₹600 (You owe Rohit ₹600).',
+                            'On the Dashboard ledger, the transaction displays both the category logo and the handshake IOU badge.'
+                        ],
+                        tip: 'When you later pay back Rohit via Transfer, your Food & Dining expense is NOT duplicated!'
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        id: 'accounts',
+        title: 'Accounts & Balance Management',
+        icon: 'wallet-outline',
+        color: '#3b82f6',
+        description: 'Managing Bank, Cash, Credit Cards, starting balances, and account reordering.',
+        questions: [
+            {
+                id: 'accounts-types',
+                question: 'What account types are supported and what are their purposes?',
+                summary: 'CleverCash supports Bank, Cash, Credit Card, and IOU account types with distinct behaviors.',
+                badge: 'Overview',
+                steps: [
+                    {
+                        id: 'accounts-types-1',
+                        stepNumber: 1,
+                        title: 'Bank Accounts (Savings, Checking, Salary)',
+                        summary: 'Liquid bank balances where income is deposited and bills are paid.',
+                        detailedWalkthrough: [
+                            'Track individual bank accounts (e.g., HDFC, SBI, Chase).',
+                            'Positive balance represents your available money.',
+                            'Included in Liquid Net Worth.'
+                        ]
+                    },
+                    {
+                        id: 'accounts-types-2',
+                        stepNumber: 2,
+                        title: 'Cash Accounts (Wallet, Physical Currency)',
+                        summary: 'Track physical cash in your wallet, drawer, or travel envelope.',
+                        detailedWalkthrough: [
+                            'ATM cash withdrawals are recorded as a Transfer: Bank → Cash.',
+                            'Cash expenses directly deduct from this account.'
+                        ]
+                    },
+                    {
+                        id: 'accounts-types-3',
+                        stepNumber: 3,
+                        title: 'Credit Card Accounts',
+                        summary: 'Track revolving credit limits and credit card expenses.',
+                        detailedWalkthrough: [
+                            'Expenses paid via credit card reduce the card balance into negative.',
+                            'A negative balance of -₹12,000 represents your current outstanding statement due.',
+                            'Paying your credit card bill is recorded as a Transfer: Bank → Credit Card (restoring the balance to ₹0).'
+                        ],
+                        tip: 'Credit card debts are subtracted when calculating Liquid Net Worth.'
+                    },
+                    {
+                        id: 'accounts-types-4',
+                        stepNumber: 4,
+                        title: 'IOU Accounts',
+                        summary: 'Peer-to-peer lending and borrowing records for individuals.',
+                        detailedWalkthrough: [
+                            'Positive = They owe you. Negative = You owe them.'
+                        ]
+                    }
+                ]
+            },
+            {
+                id: 'accounts-reorder',
+                question: 'How to prioritize and reorder accounts on the Dashboard?',
+                summary: 'Arrange accounts in whatever order matters most to you using intuitive drag-and-drop handles.',
+                badge: 'Customization',
+                steps: [
+                    {
+                        id: 'accounts-reorder-1',
+                        stepNumber: 1,
+                        title: 'Open Manage Accounts Screen',
+                        summary: 'Navigate to Accounts tab or Settings → Manage Accounts.',
+                        detailedWalkthrough: [
+                            'You will see your list of accounts displayed in cards with a drag grip handle on the left.'
+                        ]
+                    },
+                    {
+                        id: 'accounts-reorder-2',
+                        stepNumber: 2,
+                        title: 'Press & Drag the Grip Handle',
+                        summary: 'Long press and drag any account card up or down.',
+                        detailedWalkthrough: [
+                            'Drag your primary bank account to the very top so it appears first in transaction forms.',
+                            'Release your finger; the new order is automatically saved.'
+                        ]
+                    }
+                ]
+            },
+            {
+                id: 'accounts-delete-data',
+                question: 'How to delete an account or delete account data with rollback?',
+                summary: 'Safe data deletion options with rollback for connected transfers and confirmation validation.',
+                badge: 'Data Safety',
+                steps: [
+                    {
+                        id: 'accounts-delete-data-1',
+                        stepNumber: 1,
+                        title: 'Single Account Options (Edit Dialog)',
+                        summary: 'Tap any account card to edit its name, type, balance, or delete it.',
+                        detailedWalkthrough: [
+                            'Tap the account card.',
+                            'You can choose "Delete or Clear Account Data".',
+                            'Choose between completely deleting the account or resetting balance to ₹0 while clearing transactions.'
+                        ]
+                    },
+                    {
+                        id: 'accounts-delete-data-2',
+                        stepNumber: 2,
+                        title: 'Delete Account Data Feature (Bulk or Single)',
+                        summary: 'Accessible from Manage Accounts header or Settings → Danger Zone.',
+                        detailedWalkthrough: [
+                            'Tap "Delete Account Data".',
+                            'Select the specific account(s) you wish to clean up.',
+                            'The dialog calculates all affected transactions and external transfers.',
+                            'Toggle "Rollback Connected Accounts" to restore transferred funds to other accounts.',
+                            'Type "confirm" to validate and permanently delete.'
+                        ],
+                        note: 'Typing "confirm" prevents accidental data loss.'
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        id: 'transactions',
+        title: 'Transactions & Expense Tracking',
+        icon: 'credit-card-plus-outline',
+        color: '#10b981',
+        description: 'Adding income/expense, category tagging, transfers, and ledger navigation.',
+        questions: [
+            {
+                id: 'tx-add',
+                question: 'How to add an Income or Expense transaction?',
+                summary: 'Quickly log daily spending or incoming salary/freelance revenue.',
+                badge: 'Basics',
+                steps: [
+                    {
+                        id: 'tx-add-1',
+                        stepNumber: 1,
+                        title: 'Tap the Floating "+" Button on Dashboard',
+                        summary: 'Opens the transaction creation modal.',
+                        detailedWalkthrough: [
+                            'Select "Expense" or "Income" at the top.',
+                            'Enter the transaction amount using the keypad.'
+                        ]
+                    },
+                    {
+                        id: 'tx-add-2',
+                        stepNumber: 2,
+                        title: 'Enter Title & Select Category',
+                        summary: 'Type what you bought and pick the matching category.',
+                        detailedWalkthrough: [
+                            'Enter a title like "Coffee with friends" or "Supermarket run".',
+                            'Tap any category icon to assign it from your custom categories, or leave empty.'
+                        ],
+                        tip: 'Categories help power your visual analytics and spending breakdowns.'
+                    },
+                    {
+                        id: 'tx-add-3',
+                        stepNumber: 3,
+                        title: 'Select Account, Date & Time',
+                        summary: 'Choose the payment account and adjust date if logging an earlier transaction.',
+                        detailedWalkthrough: [
+                            'Pick which Bank, Cash, or Credit Card was used.',
+                            'By default, current date/time in your selected timezone is filled.',
+                            'Tap the date/time chip if you want to backdate the entry.',
+                            'Tap "Save Transaction".'
+                        ]
+                    }
+                ]
+            },
+            {
+                id: 'tx-transfer',
+                question: 'How to transfer money between accounts (ATM, UPI, Credit Card)?',
+                summary: 'Move funds between your own accounts without distorting monthly expense metrics.',
+                badge: 'Transfers',
+                steps: [
+                    {
+                        id: 'tx-transfer-1',
+                        stepNumber: 1,
+                        title: 'Tap "Transfer" Button on Dashboard',
+                        summary: 'Select source and destination accounts.',
+                        detailedWalkthrough: [
+                            'Set "From Account" (e.g. Bank Account).',
+                            'Set "To Account" (e.g. Cash Wallet, or Credit Card to pay your bill).',
+                            'Enter the amount.'
+                        ],
+                        example: 'ATM Withdrawal: Transfer from HDFC Bank to Cash Wallet. Your Bank drops by ₹5,000, Cash increases by ₹5,000.',
+                        note: 'Transfers are strictly internal asset movements and are excluded from expense analytics.'
+                    }
+                ]
+            },
+            {
+                id: 'tx-subtext-mode',
+                question: 'What is Transaction Balance Subtext in Settings?',
+                summary: 'Customize the subtext displayed under each transaction on the Dashboard ledger.',
+                badge: 'Settings',
+                steps: [
+                    {
+                        id: 'tx-subtext-1',
+                        stepNumber: 1,
+                        title: 'Available Modes',
+                        summary: 'Go to Settings → Transaction Balance Subtext to choose your preferred display.',
+                        detailedWalkthrough: [
+                            'Affected Account (Default): Shows the account\'s balance right after this transaction occurred (e.g. "HDFC: ₹12,500").',
+                            'Liquid Net Worth: Shows your overall liquid net worth after this transaction (e.g. "Total: ₹45,200").',
+                            'Type Total: Shows the total balance for this account type (e.g. "Bank Total: ₹28,000").'
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        id: 'analytics',
+        title: 'Analytics, Budgets & Net Worth',
+        icon: 'chart-donut',
+        color: '#f59e0b',
+        description: 'Visual category spending charts, custom timeframe filters, and debt analysis.',
+        questions: [
+            {
+                id: 'analytics-filtering',
+                question: 'How to analyze spending over custom timeframes (e.g. 7, 30, 90, 365 days)?',
+                summary: 'Filter your analytics by any custom day count or presets.',
+                badge: 'Timeframes',
+                steps: [
+                    {
+                        id: 'analytics-filtering-1',
+                        stepNumber: 1,
+                        title: 'Open Analytics Screen',
+                        summary: 'Tap the Analytics tab in the bottom bar.',
+                        detailedWalkthrough: [
+                            'Tap the quick filter pills (Last 7 Days, Last 30 Days, 90 Days, This Year, All Time).',
+                            'Or tap the custom days input box and type any number (e.g. "14" or "45") to instantly render charts strictly for that period.'
+                        ],
+                        tip: 'All category charts, income vs expense breakdowns, and average daily spend update in real-time.'
+                    }
+                ]
+            },
+            {
+                id: 'analytics-net-worth',
+                question: 'How is Liquid Net Worth calculated in CleverCash?',
+                summary: 'Understand the exact formula used to compute your total financial position.',
+                badge: 'Formula',
+                steps: [
+                    {
+                        id: 'analytics-net-worth-1',
+                        stepNumber: 1,
+                        title: 'Net Worth Calculation Formula',
+                        summary: 'Liquid Assets minus Current Liabilities.',
+                        detailedWalkthrough: [
+                            '(+) All Bank Account balances',
+                            '(+) All Cash Wallet balances',
+                            '(+) Money Owed to You (Positive IOU balances)',
+                            '(-) Outstanding Credit Card dues (Negative credit balances)',
+                            '(-) Money You Owe to Others (Negative IOU balances)'
+                        ],
+                        note: 'This gives you a 100% accurate snapshot of your actual liquid wealth at any given moment.'
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        id: 'backup',
+        title: 'Backups, Cloud Sync & Data Security',
+        icon: 'cloud-sync',
+        color: '#06b6d4',
+        description: 'Google Drive auto-backups, retention policies, encrypted local exports, and restore warnings.',
+        questions: [
+            {
+                id: 'backup-auto',
+                question: 'How does Google Drive Auto-Backup work?',
+                summary: 'Keep your financial data backed up automatically in your personal Google Drive.',
+                badge: 'Auto-Backup',
+                steps: [
+                    {
+                        id: 'backup-auto-1',
+                        stepNumber: 1,
+                        title: 'Connect Google Drive Account',
+                        summary: 'Go to Settings → Backup & Restore Options → Link your Google Drive account.',
+                        detailedWalkthrough: [
+                            'Tap "Connect Google Drive".',
+                            'Sign in securely with your Google account.',
+                            'CleverCash only requests access to its own app data folder on your Drive.'
+                        ]
+                    },
+                    {
+                        id: 'backup-auto-2',
+                        stepNumber: 2,
+                        title: 'Enable Auto-Backup & Set Encryption Key',
+                        summary: 'Turn on the Auto-Backup toggle and choose your secure password.',
+                        detailedWalkthrough: [
+                            'Choose frequency (1 to 7 days, e.g. every 1 day or every 3 days).',
+                            'Enter your personal encryption password (minimum 4 characters).',
+                            'Your database is encrypted locally with AES-256 before upload.'
+                        ],
+                        note: 'CleverCash cannot decrypt your backup without this password. Be sure to remember it!'
+                    },
+                    {
+                        id: 'backup-auto-3',
+                        stepNumber: 3,
+                        title: 'Automatic Retention Policy Cleanup',
+                        summary: 'CleverCash automatically cleans up backups older than your retention period.',
+                        detailedWalkthrough: [
+                            'Choose retention days (default 7 days).',
+                            'Older backups beyond the retention period are pruned automatically.',
+                            'Safety Rule: The system ALWAYS preserves at least the 2 most recent backups regardless of age so you never lose your data.'
+                        ],
+                        tip: 'You can tap "Back Up Now" at any time in Settings to trigger an immediate encrypted cloud backup.'
+                    }
+                ]
+            },
+            {
+                id: 'backup-restore',
+                question: 'How to Restore from Google Drive or Local File (with Data Safety Warning)?',
+                summary: 'Restore your database from an encrypted cloud or local .enc backup file.',
+                badge: 'Restore',
+                steps: [
+                    {
+                        id: 'backup-restore-1',
+                        stepNumber: 1,
+                        title: 'Select Backup Source',
+                        summary: 'Settings → Restore from Google Drive, or Restore Local File.',
+                        detailedWalkthrough: [
+                            'For Google Drive: The app fetches your available backups and lets you pick the desired timestamp.',
+                            'For Local File: Pick a previously exported .enc file from your device files.'
+                        ]
+                    },
+                    {
+                        id: 'backup-restore-2',
+                        stepNumber: 2,
+                        title: 'Data Replacement Safety Warning',
+                        summary: 'If existing accounts or transactions exist on your device, CleverCash displays an explicit warning.',
+                        detailedWalkthrough: [
+                            'Warning Banner: "Existing data was found on this device. Restoring this backup will replace current accounts and transactions, and you will lose access if you continue."',
+                            'Confirmation Prompt: If data exists, an Alert will require you to tap "Replace & Restore" before overwriting.',
+                            'If the app database is completely empty (e.g. fresh install on a new phone), it restores directly without warning prompts.'
+                        ],
+                        note: 'Always export a manual local backup first if you want to keep a snapshot of current data before restoring.'
+                    },
+                    {
+                        id: 'backup-restore-3',
+                        stepNumber: 3,
+                        title: 'Enter Decryption Password & Load',
+                        summary: 'Enter the password used during export to decrypt and initialize the database.',
+                        detailedWalkthrough: [
+                            'Type the password and tap Decrypt.',
+                            'The database is reloaded, and all your accounts, transactions, and categories are restored instantly.'
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        id: 'security',
+        title: 'App Lock, Themes & Preferences',
+        icon: 'shield-lock-outline',
+        color: '#6366f1',
+        description: 'Biometric lock, 6-digit fallback PIN, Dark/Light theme mode, and timezone configuration.',
+        questions: [
+            {
+                id: 'security-lock',
+                question: 'How to enable App Lock with Biometrics & PIN?',
+                summary: 'Protect your financial privacy with Face ID, fingerprint, or a 6-digit security PIN.',
+                badge: 'Security',
+                steps: [
+                    {
+                        id: 'security-lock-1',
+                        stepNumber: 1,
+                        title: 'Toggle App Lock in Settings',
+                        summary: 'Go to Settings → Security section.',
+                        detailedWalkthrough: [
+                            'Turn on the "App Lock" switch.',
+                            'Set a secure 6-digit fallback PIN and confirm it.',
+                            'Once enabled, biometric authentication (Fingerprint or Face ID) will be used automatically when opening the app, with the 6-digit PIN as fallback.'
+                        ]
+                    },
+                    {
+                        id: 'security-lock-2',
+                        stepNumber: 2,
+                        title: 'Changing your App PIN',
+                        summary: 'Tap "Change PIN" under the App Lock row in Settings.',
+                        detailedWalkthrough: [
+                            'Enter your current 6-digit PIN for verification.',
+                            'Enter and confirm your new 6-digit PIN.'
+                        ]
+                    }
+                ]
+            },
+            {
+                id: 'security-theme',
+                question: 'How to switch between Light Theme, Dark Theme, and System Default?',
+                summary: 'Customize the visual style for daylight or comfortable night-time viewing.',
+                badge: 'Appearance',
+                steps: [
+                    {
+                        id: 'security-theme-1',
+                        stepNumber: 1,
+                        title: 'Select App Theme',
+                        summary: 'Go to Settings → App Preferences → App Theme.',
+                        detailedWalkthrough: [
+                            'Light Theme: Crisp white backgrounds, elevated cards, high contrast.',
+                            'Dark Theme: Deep dark slate backgrounds, gentle accents, low eye strain.',
+                            'System Default: Automatically matches your phone\'s OS setting.'
+                        ]
+                    }
+                ]
+            },
+            {
+                id: 'security-timezone',
+                question: 'How to change the App Timezone?',
+                summary: 'Ensure transaction timestamps and date filters match your geographical location.',
+                badge: 'Localization',
+                steps: [
+                    {
+                        id: 'security-timezone-1',
+                        stepNumber: 1,
+                        title: 'Open Timezone Settings',
+                        summary: 'Settings → App Preferences → Timezone.',
+                        detailedWalkthrough: [
+                            'Choose from supported timezones (e.g. India Standard Time UTC+05:30, US Eastern, US Pacific, UTC, etc.).',
+                            'Transactions and date-time filters will format according to your chosen timezone.'
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        id: 'split-groups',
+        title: 'Split Groups & Shared Expenses',
+        icon: 'account-group-outline',
+        color: '#ec4899',
+        description: 'Collaborative bill splitting and balance tracking for trips, roommates, and events.',
+        questions: [
+            {
+                id: 'split-groups-overview',
+                question: 'How does the Split Groups feature work?',
+                summary: 'Split Groups allow you and your friends to pool expenses together, calculate shared debts, and settle payments in real time.',
+                badge: 'Getting Started',
+                steps: [
+                    {
+                        id: 'split-groups-1',
+                        stepNumber: 1,
+                        title: 'Sign in with Google',
+                        summary: 'Split Groups use Google authentication to link you with your friends securely.',
+                        detailedWalkthrough: [
+                            'Open the Groups tab in the bottom bar.',
+                            'Tap "Sign in with Google" to connect your account.',
+                            'Your personal CleverCash transactions remain 100% offline and private. Only groups you create or join sync to the cloud.'
+                        ]
+                    },
+                    {
+                        id: 'split-groups-2',
+                        stepNumber: 2,
+                        title: 'Create or Join a Group',
+                        summary: 'Start a group for a trip or room, or join one with a 6-character code.',
+                        detailedWalkthrough: [
+                            'Tap "New Group", enter a name (e.g., "Goa Trip" or "Flat 402"), pick an emoji, and create.',
+                            'To join someone else\'s group, tap "Join Group" and enter the 6-character invite code.',
+                            'Share the invite code with other members by tapping the Info (ℹ️) button in group details.'
+                        ],
+                        tip: 'You can copy or share the invite code directly via WhatsApp or any messaging app.'
+                    },
+                    {
+                        id: 'split-groups-3',
+                        stepNumber: 3,
+                        title: 'Add Expenses & Split',
+                        summary: 'Log what you paid for, choose an icon category, and pick who shares the bill.',
+                        detailedWalkthrough: [
+                            'Open your group and tap the "+" button.',
+                            'Enter what it was for (e.g. Dinner, Groceries) and the total amount.',
+                            'Select which group members are included in this expense split.',
+                            'CleverCash divides the cost equally and calculates who owes what.'
+                        ],
+                        example: 'If you pay ₹1,200 for dinner among 4 members, each owes ₹300, and your net credit increases by ₹900.'
+                    },
+                    {
+                        id: 'split-groups-4',
+                        stepNumber: 4,
+                        title: 'Settling Group Splits',
+                        summary: 'Mark splits as paid when someone sends you their share.',
+                        detailedWalkthrough: [
+                            'In the group expenses list, each split shows who has paid.',
+                            'As the payer, simply tap on any unpaid split chip to mark it as settled (✓).',
+                            'The group balances update immediately across everyone\'s phones.'
+                        ]
+                    }
+                ],
+                additionalNotes: [
+                    'Group creators can delete the group when all expenses are cleared.',
+                    'Non-creator members can leave a group from the group info sheet.'
+                ]
+            }
+        ]
+    },
+    {
+        id: 'budgets',
+        title: 'Category Budgets & Spending Limits',
+        icon: 'wallet-travel',
+        color: '#0284c7',
+        description: 'Set weekly, monthly, and yearly budgets for categories to stay within your spending targets.',
+        questions: [
+            {
+                id: 'budgets-overview',
+                question: 'How do category budgets work in CleverCash?',
+                summary: 'Category budgets allow you to set maximum spending limits for any category on a weekly, monthly (default), or yearly basis.',
+                badge: 'Budgeting',
+                steps: [
+                    {
+                        id: 'budgets-overview-1',
+                        stepNumber: 1,
+                        title: 'Select Your Budget Period',
+                        summary: 'Choose between Monthly (default), Weekly, or Yearly cycles.',
+                        detailedWalkthrough: [
+                            'Open the Drawer Navigation and tap on "Category Budgets" under FINANCIAL DATA.',
+                            'Switch between the Weekly, Monthly, and Yearly tabs at the top.',
+                            'Monthly is the default cycle, resetting automatically on the 1st of each month.',
+                            'Weekly resets on Monday 00:00, and Yearly resets on January 1st.'
+                        ],
+                        tip: 'You can set different limits for the same category across multiple periods (e.g. ₹1,000 weekly and ₹4,000 monthly).'
+                    },
+                    {
+                        id: 'budgets-overview-2',
+                        stepNumber: 2,
+                        title: 'Add a Category Budget',
+                        summary: 'Pick a category and assign your maximum spending limit.',
+                        detailedWalkthrough: [
+                            'Tap the "+ New Budget" floating button or "Add Budget".',
+                            'Select the category (e.g. Food, Groceries, Shopping, Transport).',
+                            'Enter your target budget limit in Rupees (use the quick presets like ₹1k, ₹2k, ₹5k, ₹10k for convenience).',
+                            'Tap "Save Budget" to activate tracking immediately.'
+                        ]
+                    },
+                    {
+                        id: 'budgets-overview-3',
+                        stepNumber: 3,
+                        title: 'Understand Status Colors & Warnings',
+                        summary: 'Progress bars dynamically change color to warn you before you overspend.',
+                        detailedWalkthrough: [
+                            '🟢 Green (On Track): Less than 75% of the allocated budget has been spent.',
+                            '🟡 Amber (Caution): Between 75% and 99% used. You are approaching your target limit.',
+                            '🔴 Red (Over Budget): 100% or more spent. CleverCash alerts you with the exact amount exceeded.'
+                        ],
+                        example: 'If your Food budget is ₹5,000 and you have spent ₹4,200 (84%), the bar turns amber with "Caution • ₹800 left".'
+                    },
+                    {
+                        id: 'budgets-overview-4',
+                        stepNumber: 4,
+                        title: 'Budget Bars on the Analytics Screen',
+                        summary: 'See your real-time budget progress directly on top of the Analytics screen.',
+                        detailedWalkthrough: [
+                            'Go to the Analytics tab from the bottom navigation.',
+                            'The Budget Progress widget is prominently placed right below the date filters.',
+                            'It displays your overall spent vs limit, plus individual category progress bars.',
+                            'Tap "Manage ›" to jump straight into the Manage Budgets screen.'
+                        ]
+                    }
+                ],
+                additionalNotes: [
+                    'Budgets apply only to EXPENSE transactions (income and transfers do not consume your budget).',
+                    'Deleting a budget removes the spending target but does NOT delete your logged transactions.'
+                ]
+            }
+        ]
+    }
+];
+

@@ -6,7 +6,7 @@ import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { readAsStringAsync, writeAsStringAsync, documentDirectory, EncodingType } from 'expo-file-system/legacy';
 
 export const GOOGLE_DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'];
-export const GOOGLE_WEB_CLIENT_ID = '153752179759-10t3pb2dpujmk4098lbj5k76dicl7k1v.apps.googleusercontent.com';
+export const GOOGLE_WEB_CLIENT_ID = '117552214252-6j37oe0udmcin89ngr711k9s4affonok.apps.googleusercontent.com';
 
 let isGoogleConfigured = false;
 

@@ -1,8 +1,13 @@
 // src/database/services.ts
 import { openDatabase } from './db';
-import { Account, Transaction, AccountType, TransactionType, Category, ScheduledPayment, PendingApproval } from '../types/database';
+import { 
+    Account, Transaction, AccountType, TransactionType, Category, 
+    ScheduledPayment, PendingApproval, BudgetPeriod, CategoryBudget, 
+    CategoryBudgetProgress, BudgetPeriodSummary 
+} from '../types/database';
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { triggerAutoBackupAfterTransaction } from '../services/AutoBackupService';
 
 // --- HELPER: AUTO-DELETE OLD IMAGES ---
 const deleteOldImageSafely = async (imageUri: string | null) => {
@@ -163,6 +168,7 @@ export const deleteAccount = async (id: number, rollbackOtherAccounts: boolean =
         await db.runAsync('DELETE FROM pending_approvals WHERE account_id = ?', [id]);
         await db.runAsync('DELETE FROM accounts WHERE id = ?', [id]);
         await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
     } catch (error) {
         await db.execAsync('ROLLBACK;');
         throw error;
@@ -196,33 +202,43 @@ export const clearAccountTransactions = async (id: number, rollbackOtherAccounts
         await db.runAsync('DELETE FROM pending_approvals WHERE account_id = ?', [id]);
         await db.runAsync('UPDATE accounts SET balance = 0.0 WHERE id = ?', [id]);
         await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
     } catch (error) {
         await db.execAsync('ROLLBACK;');
         throw error;
     }
 };
 
-export interface AccountsByTypeSummary {
+export interface SelectedAccountsSummary {
     accounts: Account[];
     totalTransactions: number;
     externalTransferCount: number;
     externalAccountNames: string[];
 }
 
-export const getAccountsByTypeSummary = async (type: AccountType): Promise<AccountsByTypeSummary> => {
+export type AccountsByTypeSummary = SelectedAccountsSummary;
+
+export const getSelectedAccountsSummary = async (accountIds: number[]): Promise<SelectedAccountsSummary> => {
+    if (!accountIds || accountIds.length === 0) {
+        return { accounts: [], totalTransactions: 0, externalTransferCount: 0, externalAccountNames: [] };
+    }
     try {
         const db = await openDatabase();
-        const accounts = await db.getAllAsync<Account>('SELECT * FROM accounts WHERE type = ?', [type]);
+        const placeholders = accountIds.map(() => '?').join(',');
+        const accounts = await db.getAllAsync<Account>(
+            `SELECT * FROM accounts WHERE id IN (${placeholders})`,
+            accountIds
+        );
         if (accounts.length === 0) {
             return { accounts: [], totalTransactions: 0, externalTransferCount: 0, externalAccountNames: [] };
         }
 
-        const accountIds = accounts.map(a => a.id);
-        const placeholders = accountIds.map(() => '?').join(',');
+        const validIds = accounts.map(a => a.id);
+        const validPlaceholders = validIds.map(() => '?').join(',');
 
         const txs = await db.getAllAsync<Transaction>(
-            `SELECT * FROM transactions WHERE account_id IN (${placeholders}) OR to_account_id IN (${placeholders})`,
-            [...accountIds, ...accountIds]
+            `SELECT * FROM transactions WHERE account_id IN (${validPlaceholders}) OR to_account_id IN (${validPlaceholders})`,
+            [...validIds, ...validIds]
         );
 
         const allAccounts = await db.getAllAsync<Account>('SELECT * FROM accounts');
@@ -233,8 +249,8 @@ export const getAccountsByTypeSummary = async (type: AccountType): Promise<Accou
 
         for (const tx of txs) {
             if (tx.type === 'TRANSFER') {
-                const isFromInList = accountIds.includes(tx.account_id);
-                const isToInList = tx.to_account_id ? accountIds.includes(tx.to_account_id) : false;
+                const isFromInList = validIds.includes(tx.account_id);
+                const isToInList = tx.to_account_id ? validIds.includes(tx.to_account_id) : false;
                 if (isFromInList && tx.to_account_id && !isToInList) {
                     externalTransferCount++;
                     const name = accMap.get(tx.to_account_id);
@@ -254,31 +270,52 @@ export const getAccountsByTypeSummary = async (type: AccountType): Promise<Accou
             externalAccountNames: Array.from(externalNames)
         };
     } catch (e) {
+        console.error("Failed to get selected accounts summary:", e);
+        return { accounts: [], totalTransactions: 0, externalTransferCount: 0, externalAccountNames: [] };
+    }
+};
+
+export const getAccountsByTypeSummary = async (type: AccountType): Promise<AccountsByTypeSummary> => {
+    try {
+        const db = await openDatabase();
+        const accounts = await db.getAllAsync<Account>('SELECT * FROM accounts WHERE type = ?', [type]);
+        if (accounts.length === 0) {
+            return { accounts: [], totalTransactions: 0, externalTransferCount: 0, externalAccountNames: [] };
+        }
+        return await getSelectedAccountsSummary(accounts.map(a => a.id));
+    } catch (e) {
         console.error("Failed to get accounts by type summary:", e);
         return { accounts: [], totalTransactions: 0, externalTransferCount: 0, externalAccountNames: [] };
     }
 };
 
-export const purgeAccountsByType = async (
-    type: AccountType,
+export const purgeSelectedAccounts = async (
+    accountIds: number[],
     deleteAccounts: boolean = false,
     rollbackOtherAccounts: boolean = false
 ): Promise<{ affectedAccountsCount: number, deletedTransactionsCount: number }> => {
+    if (!accountIds || accountIds.length === 0) {
+        return { affectedAccountsCount: 0, deletedTransactionsCount: 0 };
+    }
     const db = await openDatabase();
     await db.execAsync('BEGIN TRANSACTION;');
     try {
-        const accounts = await db.getAllAsync<Account>('SELECT * FROM accounts WHERE type = ?', [type]);
+        const placeholders = accountIds.map(() => '?').join(',');
+        const accounts = await db.getAllAsync<Account>(
+            `SELECT * FROM accounts WHERE id IN (${placeholders})`,
+            accountIds
+        );
         if (accounts.length === 0) {
             await db.execAsync('COMMIT;');
             return { affectedAccountsCount: 0, deletedTransactionsCount: 0 };
         }
 
-        const accountIds = accounts.map(a => a.id);
-        const placeholders = accountIds.map(() => '?').join(',');
+        const validIds = accounts.map(a => a.id);
+        const validPlaceholders = validIds.map(() => '?').join(',');
 
         const txs = await db.getAllAsync<Transaction>(
-            `SELECT * FROM transactions WHERE account_id IN (${placeholders}) OR to_account_id IN (${placeholders})`,
-            [...accountIds, ...accountIds]
+            `SELECT * FROM transactions WHERE account_id IN (${validPlaceholders}) OR to_account_id IN (${validPlaceholders})`,
+            [...validIds, ...validIds]
         );
 
         for (const tx of txs) {
@@ -288,8 +325,8 @@ export const purgeAccountsByType = async (
         if (rollbackOtherAccounts) {
             for (const tx of txs) {
                 if (tx.type === 'TRANSFER') {
-                    const isFromInList = accountIds.includes(tx.account_id);
-                    const isToInList = tx.to_account_id ? accountIds.includes(tx.to_account_id) : false;
+                    const isFromInList = validIds.includes(tx.account_id);
+                    const isToInList = tx.to_account_id ? validIds.includes(tx.to_account_id) : false;
 
                     if (isFromInList && tx.to_account_id && !isToInList) {
                         await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [tx.amount, tx.to_account_id]);
@@ -301,23 +338,50 @@ export const purgeAccountsByType = async (
         }
 
         await db.runAsync(
-            `DELETE FROM transactions WHERE account_id IN (${placeholders}) OR to_account_id IN (${placeholders})`,
-            [...accountIds, ...accountIds]
+            `DELETE FROM transactions WHERE account_id IN (${validPlaceholders}) OR to_account_id IN (${validPlaceholders})`,
+            [...validIds, ...validIds]
         );
-        await db.runAsync(`DELETE FROM scheduled_payments WHERE account_id IN (${placeholders})`, accountIds);
-        await db.runAsync(`DELETE FROM pending_approvals WHERE account_id IN (${placeholders})`, accountIds);
+        await db.runAsync(`DELETE FROM scheduled_payments WHERE account_id IN (${validPlaceholders})`, validIds);
+        await db.runAsync(`DELETE FROM pending_approvals WHERE account_id IN (${validPlaceholders})`, validIds);
 
         if (deleteAccounts) {
-            await db.runAsync(`DELETE FROM accounts WHERE id IN (${placeholders})`, accountIds);
+            await db.runAsync(`DELETE FROM accounts WHERE id IN (${validPlaceholders})`, validIds);
         } else {
-            await db.runAsync(`UPDATE accounts SET balance = 0.0 WHERE id IN (${placeholders})`, accountIds);
+            await db.runAsync(`UPDATE accounts SET balance = 0.0 WHERE id IN (${validPlaceholders})`, validIds);
         }
 
         await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
         return { affectedAccountsCount: accounts.length, deletedTransactionsCount: txs.length };
     } catch (error) {
         await db.execAsync('ROLLBACK;');
         throw error;
+    }
+};
+
+export const purgeAccountsByType = async (
+    type: AccountType,
+    deleteAccounts: boolean = false,
+    rollbackOtherAccounts: boolean = false
+): Promise<{ affectedAccountsCount: number, deletedTransactionsCount: number }> => {
+    const db = await openDatabase();
+    const accounts = await db.getAllAsync<Account>('SELECT * FROM accounts WHERE type = ?', [type]);
+    if (accounts.length === 0) {
+        return { affectedAccountsCount: 0, deletedTransactionsCount: 0 };
+    }
+    return await purgeSelectedAccounts(accounts.map(a => a.id), deleteAccounts, rollbackOtherAccounts);
+};
+
+export const hasExistingAppData = async (): Promise<boolean> => {
+    try {
+        const db = await openDatabase();
+        const txCount = await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) as count FROM transactions');
+        if (txCount && txCount.count > 0) return true;
+        const accCount = await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) as count FROM accounts');
+        if (accCount && accCount.count > 0) return true;
+        return false;
+    } catch {
+        return false;
     }
 };
 
@@ -342,6 +406,7 @@ export const addTransaction = async (
         const balanceModifier = type === 'EXPENSE' ? -safeAmount : safeAmount;
         await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [balanceModifier, Number(accountId)]);
         await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
         return result.lastInsertRowId;
     } catch (error) {
         await db.execAsync('ROLLBACK;');
@@ -366,6 +431,7 @@ export const addTransfer = async (
         await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [safeAmount, fromAccountId]);
         await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [safeAmount, toAccountId]);
         await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
         return result.lastInsertRowId;
     } catch (error) {
         await db.execAsync('ROLLBACK;');
@@ -412,6 +478,7 @@ export const addIouTransaction = async (
             await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [safeAmount, sourceAccountId]);
             await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [safeAmount, iouAccountId]);
             await db.execAsync('COMMIT;');
+            triggerAutoBackupAfterTransaction();
             return result.lastInsertRowId;
         } else {
             // They paid for me: my money untouched, I now owe them (IOU goes negative), recorded with expense category
@@ -421,6 +488,7 @@ export const addIouTransaction = async (
             );
             await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [safeAmount, iouAccountId]);
             await db.execAsync('COMMIT;');
+            triggerAutoBackupAfterTransaction();
             return result.lastInsertRowId;
         }
     } catch (error) {
@@ -481,6 +549,7 @@ export const updateIouTransaction = async (
         }
 
         await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
     } catch (error) {
         await db.execAsync('ROLLBACK;');
         throw error;
@@ -523,6 +592,7 @@ export const updateTransaction = async (
             [safeAmount, newType, newAccountId, newCategoryId ? Number(newCategoryId) : null, title?.trim() || 'Untitled', date || new Date().toISOString(), notes?.trim() || null, imageUri || null, id]
         );
         await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
     } catch (error) {
         await db.execAsync('ROLLBACK;');
         throw error;
@@ -565,6 +635,7 @@ export const updateTransfer = async (
             [safeAmount, from_account_id, to_account_id, title?.trim() || 'Transfer', finalDate, notes?.trim() || null, id]
         );
         await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
     } catch (error) {
         await db.execAsync('ROLLBACK;');
         throw error;
@@ -593,6 +664,7 @@ export const deleteTransaction = async (id: number): Promise<void> => {
             await db.runAsync('DELETE FROM transactions WHERE id = ?', [id]);
         }
         await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
     } catch (error) {
         await db.execAsync('ROLLBACK;');
         throw error;
@@ -636,10 +708,16 @@ export const addCategory = async (name: string, icon?: string, color?: string): 
     return result.lastInsertRowId;
 };
 
-export const updateCategory = async (id: number, name: string): Promise<void> => {
+export const updateCategory = async (id: number, name: string, icon?: string | null, color?: string | null): Promise<void> => {
     if (!id || isNaN(id)) throw new Error("Invalid ID.");
     const db = await openDatabase();
-    await db.runAsync('UPDATE categories SET name = ? WHERE id = ?', [name?.trim() || 'Updated Category', id]);
+    if (icon !== undefined && color !== undefined) {
+        await db.runAsync('UPDATE categories SET name = ?, icon = ?, color = ? WHERE id = ?', [name?.trim() || 'Updated Category', icon, color, id]);
+    } else if (icon !== undefined) {
+        await db.runAsync('UPDATE categories SET name = ?, icon = ? WHERE id = ?', [name?.trim() || 'Updated Category', icon, id]);
+    } else {
+        await db.runAsync('UPDATE categories SET name = ? WHERE id = ?', [name?.trim() || 'Updated Category', id]);
+    }
 };
 
 export const deleteCategory = async (id: number): Promise<void> => {
@@ -779,6 +857,7 @@ export const approvePendingPayment = async (pendingId: number): Promise<void> =>
 
         await db.runAsync('DELETE FROM pending_approvals WHERE id = ?', [pendingId]);
         await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
     } catch (error) {
         await db.execAsync('ROLLBACK;');
         throw error;
@@ -808,6 +887,7 @@ export const factoryResetDatabase = async (): Promise<void> => {
         await db.runAsync('DROP TABLE IF EXISTS transactions;');
         await db.runAsync('DROP TABLE IF EXISTS pending_approvals;'); 
         await db.runAsync('DROP TABLE IF EXISTS scheduled_payments;'); 
+        await db.runAsync('DROP TABLE IF EXISTS category_budgets;');
         await db.runAsync('DROP TABLE IF EXISTS accounts;');
         await db.runAsync('DROP TABLE IF EXISTS categories;');
         await db.runAsync('DROP TABLE IF EXISTS merchant_rules;');
@@ -866,4 +946,262 @@ export const setupDefaultCategories = async (): Promise<void> => {
             await AsyncStorage.setItem('@predefined_categories_v2_initialized', 'true');
         }
     }
+};
+
+// ==========================================
+// --- BUDGET MANAGEMENT OPERATIONS ---
+// ==========================================
+
+export const getCategoryBudgets = async (period?: BudgetPeriod): Promise<CategoryBudget[]> => {
+    try {
+        const db = await openDatabase();
+        if (period) {
+            return await db.getAllAsync<CategoryBudget>(
+                `SELECT b.id, b.category_id, b.amount, b.period, b.created_at,
+                        c.name as category_name, c.icon as category_icon, c.color as category_color
+                 FROM category_budgets b
+                 JOIN categories c ON b.category_id = c.id
+                 WHERE b.period = ?
+                 ORDER BY b.amount DESC, c.name ASC`,
+                [period]
+            );
+        }
+        return await db.getAllAsync<CategoryBudget>(
+            `SELECT b.id, b.category_id, b.amount, b.period, b.created_at,
+                    c.name as category_name, c.icon as category_icon, c.color as category_color
+             FROM category_budgets b
+             JOIN categories c ON b.category_id = c.id
+             ORDER BY b.period ASC, b.amount DESC, c.name ASC`
+        );
+    } catch (e) {
+        console.error("Error fetching category budgets:", e);
+        return [];
+    }
+};
+
+export const setCategoryBudget = async (categoryId: number, amount: number, period: BudgetPeriod): Promise<void> => {
+    if (!categoryId || isNaN(amount) || amount <= 0) {
+        throw new Error("Please select a category and enter a budget amount greater than 0.");
+    }
+    const db = await openDatabase();
+    await db.runAsync(
+        `INSERT INTO category_budgets (category_id, amount, period)
+         VALUES (?, ?, ?)
+         ON CONFLICT(category_id, period) DO UPDATE SET amount = excluded.amount`,
+        [Number(categoryId), Number(amount), period]
+    );
+};
+
+export const deleteCategoryBudget = async (id: number): Promise<void> => {
+    if (!id) return;
+    const db = await openDatabase();
+    await db.runAsync('DELETE FROM category_budgets WHERE id = ?', [id]);
+};
+
+export const getBudgetProgress = async (
+    period: BudgetPeriod = 'MONTHLY',
+    refDate: Date = new Date()
+): Promise<{ summary: BudgetPeriodSummary; items: CategoryBudgetProgress[] }> => {
+    try {
+        const budgets = await getCategoryBudgets(period);
+        const allTxs = await getAllTransactions();
+
+        // Calculate cycle boundaries
+        let startDate: Date;
+        let endDate: Date;
+
+        const currentYear = refDate.getFullYear();
+        const currentMonth = refDate.getMonth();
+        const currentDate = refDate.getDate();
+
+        if (period === 'WEEKLY') {
+            const dayOfWeek = refDate.getDay();
+            const distToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+            startDate = new Date(currentYear, currentMonth, currentDate + distToMonday, 0, 0, 0, 0);
+            endDate = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + 6, 23, 59, 59, 999);
+        } else if (period === 'YEARLY') {
+            startDate = new Date(currentYear, 0, 1, 0, 0, 0, 0);
+            endDate = new Date(currentYear, 11, 31, 23, 59, 59, 999);
+        } else {
+            // MONTHLY
+            startDate = new Date(currentYear, currentMonth, 1, 0, 0, 0, 0);
+            endDate = new Date(currentYear, currentMonth + 1, 0, 23, 59, 59, 999);
+        }
+
+        // Tally expense transactions for each category within cycle
+        const spentByCategory: Record<number, number> = {};
+        for (const tx of allTxs) {
+            const rawType = String(tx.type || '').trim().toUpperCase();
+            if ((rawType === 'EXPENSE' || rawType === 'DEBIT') && tx.category_id) {
+                const txDate = parseTxDate(tx.date);
+                if (txDate >= startDate && txDate <= endDate) {
+                    spentByCategory[tx.category_id] = (spentByCategory[tx.category_id] || 0) + Math.abs(Number(tx.amount) || 0);
+                }
+            }
+        }
+
+        let totalBudget = 0;
+        let totalSpent = 0;
+        let overBudgetCount = 0;
+
+        const items: CategoryBudgetProgress[] = budgets.map(b => {
+            const spent = spentByCategory[b.category_id] || 0;
+            const remaining = Math.max(0, b.amount - spent);
+            const percentage = b.amount > 0 ? (spent / b.amount) * 100 : 0;
+            const isOverBudget = spent > b.amount;
+
+            totalBudget += b.amount;
+            totalSpent += spent;
+            if (isOverBudget) overBudgetCount++;
+
+            return {
+                id: b.id,
+                category_id: b.category_id,
+                category_name: b.category_name || 'Category',
+                category_icon: b.category_icon,
+                category_color: b.category_color,
+                amount: b.amount,
+                period: b.period,
+                spent,
+                remaining,
+                percentage,
+                isOverBudget,
+            };
+        });
+
+        const overallPercentage = totalBudget > 0 ? (totalSpent / totalBudget) * 100 : 0;
+        const overallRemaining = Math.max(0, totalBudget - totalSpent);
+        const isOverallOverBudget = totalSpent > totalBudget;
+
+        const summary: BudgetPeriodSummary = {
+            period,
+            totalBudget,
+            totalSpent,
+            remaining: overallRemaining,
+            percentage: overallPercentage,
+            isOverBudget: isOverallOverBudget,
+            budgetsCount: budgets.length,
+            overBudgetCount,
+        };
+
+        return { summary, items };
+    } catch (e) {
+        console.error("Error computing budget progress:", e);
+        return {
+            summary: {
+                period,
+                totalBudget: 0,
+                totalSpent: 0,
+                remaining: 0,
+                percentage: 0,
+                isOverBudget: false,
+                budgetsCount: 0,
+                overBudgetCount: 0,
+            },
+            items: [],
+        };
+    }
+};
+
+// ==========================================
+// --- GROUP TO LOCAL IOU SYNC OPERATIONS ---
+// ==========================================
+
+export interface GroupIouSyncResult {
+    accountId: number;
+    accountName: string;
+    previousBalance: number;
+    newBalance: number;
+    direction: 'THEY_OWE_YOU' | 'YOU_OWE_THEM';
+    amountAdded: number;
+}
+
+export const syncGroupBalanceToLocalIou = async (
+    personName: string,
+    amount: number,
+    direction: 'THEY_OWE_YOU' | 'YOU_OWE_THEM',
+    groupName: string
+): Promise<GroupIouSyncResult> => {
+    if (!personName || isNaN(amount) || amount <= 0) {
+        throw new Error('Invalid person name or amount for IOU sync.');
+    }
+    const db = await openDatabase();
+    await db.execAsync('BEGIN TRANSACTION;');
+    try {
+        const cleanName = personName.trim();
+        // Check if IOU account with this name already exists
+        const existingAccs = await db.getAllAsync<Account>(
+            "SELECT * FROM accounts WHERE type = 'IOU' AND LOWER(name) = LOWER(?) LIMIT 1;",
+            [cleanName]
+        );
+
+        let accountId: number;
+        let prevBal = 0;
+        let newBal = 0;
+        const delta = direction === 'THEY_OWE_YOU' ? amount : -amount;
+
+        if (existingAccs.length > 0) {
+            const acc = existingAccs[0];
+            accountId = acc.id;
+            prevBal = acc.balance;
+            newBal = parseFloat((prevBal + delta).toFixed(2));
+            await db.runAsync(
+                'UPDATE accounts SET balance = ? WHERE id = ?;',
+                [newBal, accountId]
+            );
+        } else {
+            prevBal = 0;
+            newBal = parseFloat(delta.toFixed(2));
+            const insertRes = await db.runAsync(
+                'INSERT INTO accounts (name, type, balance, currency) VALUES (?, ?, ?, ?);',
+                [cleanName, 'IOU', newBal, 'INR']
+            );
+            accountId = insertRes.lastInsertRowId;
+        }
+
+        const nowIso = new Date().toISOString();
+        const txType = direction === 'THEY_OWE_YOU' ? 'INCOME' : 'EXPENSE';
+        const title = direction === 'THEY_OWE_YOU'
+            ? `${cleanName} owes you`
+            : `You owe ${cleanName}`;
+        const note = `Synced from Group: ${groupName}`;
+
+        await db.runAsync(
+            `INSERT INTO transactions (amount, type, account_id, to_account_id, category_id, title, notes, image_uri, date)
+             VALUES (?, ?, ?, NULL, NULL, ?, ?, NULL, ?);`,
+            [amount, txType, accountId, title, note, nowIso]
+        );
+
+        await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
+        return {
+            accountId,
+            accountName: cleanName,
+            previousBalance: prevBal,
+            newBalance: newBal,
+            direction,
+            amountAdded: amount,
+        };
+    } catch (error) {
+        await db.execAsync('ROLLBACK;');
+        throw error;
+    }
+};
+
+export const syncMultipleGroupBalancesToLocalIou = async (
+    items: Array<{
+        personName: string;
+        amount: number;
+        direction: 'THEY_OWE_YOU' | 'YOU_OWE_THEM';
+    }>,
+    groupName: string
+): Promise<GroupIouSyncResult[]> => {
+    const results: GroupIouSyncResult[] = [];
+    for (const item of items) {
+        if (item.amount > 0 && item.personName) {
+            const res = await syncGroupBalanceToLocalIou(item.personName, item.amount, item.direction, groupName);
+            results.push(res);
+        }
+    }
+    return results;
 };

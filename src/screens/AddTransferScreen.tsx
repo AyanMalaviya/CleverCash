@@ -8,10 +8,12 @@ import { getAccounts, addTransfer, updateTransfer } from '../database/services';
 import { Account } from '../types/database';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 
 export default function AddTransferScreen({ route, navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const editingTransfer = route.params?.transferToEdit;
@@ -188,6 +190,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
     return (
         <KeyboardAwareScrollView 
             style={styles.container} 
+            contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 40 }}
             showsVerticalScrollIndicator={false} 
             keyboardShouldPersistTaps="handled"
             enableOnAndroid={true}
@@ -362,7 +365,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
                 {isSaving ? 'Processing Transfer...' : (editingTransfer ? 'Update Transfer' : 'Complete Transfer')}
             </Button>
             
-            <View style={{ height: 70 }} />
+            <View style={{ height: Math.max(insets.bottom, 16) + 40 }} />
         </KeyboardAwareScrollView>
     );
 }

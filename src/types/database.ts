@@ -61,3 +61,44 @@ export interface PendingApproval {
     account_id: number;
     category_id?: number;
 }
+
+// ==========================================
+// --- BUDGET MANAGEMENT TYPES ---
+// ==========================================
+export type BudgetPeriod = 'WEEKLY' | 'MONTHLY' | 'YEARLY';
+
+export interface CategoryBudget {
+    id: number;
+    category_id: number;
+    amount: number;
+    period: BudgetPeriod;
+    created_at?: string;
+    category_name?: string;
+    category_icon?: string | null;
+    category_color?: string | null;
+}
+
+export interface CategoryBudgetProgress {
+    id: number;
+    category_id: number;
+    category_name: string;
+    category_icon?: string | null;
+    category_color?: string | null;
+    amount: number;
+    period: BudgetPeriod;
+    spent: number;
+    remaining: number;
+    percentage: number;
+    isOverBudget: boolean;
+}
+
+export interface BudgetPeriodSummary {
+    period: BudgetPeriod;
+    totalBudget: number;
+    totalSpent: number;
+    remaining: number;
+    percentage: number;
+    isOverBudget: boolean;
+    budgetsCount: number;
+    overBudgetCount: number;
+}

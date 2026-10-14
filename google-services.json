@@ -12,7 +12,20 @@
           "package_name": "com.ayanmalaviya.CleverCash"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "117552214252-9ggp3sa1m8km4dkipbcp4l4d30nenhn3.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.ayanmalaviya.CleverCash",
+            "certificate_hash": ""
+          }
+        },
+        {
+          "client_id": "117552214252-6j37oe0udmcin89ngr711k9s4affonok.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDLDpvr2dpE1r7IxSlqoheMlWvszxgViZo"
@@ -28,10 +41,23 @@
       "client_info": {
         "mobilesdk_app_id": "1:117552214252:android:763ba5c3b3d38e8c6135c9",
         "android_client_info": {
-          "package_name": "com.ayanmalaviya.CleverCash"
+          "package_name": "com.ayanmalaviya.CleverCash.prod"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "117552214252-iien563bfb31p42019241mded7ohv26f.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.ayanmalaviya.CleverCash.prod",
+            "certificate_hash": ""
+          }
+        },
+        {
+          "client_id": "117552214252-6j37oe0udmcin89ngr711k9s4affonok.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDLDpvr2dpE1r7IxSlqoheMlWvszxgViZo"

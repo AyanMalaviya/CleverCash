@@ -1,18 +1,20 @@
 // src/screens/ManageAccountsScreen.tsx
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
-import { View, StyleSheet, Alert, Keyboard, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, Alert, Keyboard, TouchableOpacity, Platform } from 'react-native';
 import { Card, Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, SegmentedButtons, ActivityIndicator, Switch } from 'react-native-paper';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DraggableFlatList, { ScaleDecorator } from 'react-native-draggable-flatlist';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { 
     getAccounts, updateAccount, deleteAccount, clearAccountTransactions, 
-    getAccountDeletionInfo, AccountDeletionInfo,
-    getAccountsByTypeSummary, purgeAccountsByType, AccountsByTypeSummary 
+    getAccountDeletionInfo, AccountDeletionInfo 
 } from '../database/services';
+import { DeleteAccountDataDialog } from '../components/DeleteAccountDataDialog';
 import { Account, AccountType } from '../types/database';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 
@@ -48,57 +50,65 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
         <Portal>
             <Dialog visible={visible} onDismiss={() => !isProcessing && onDismiss()} style={styles.dialogCard}>
                 <Dialog.Title style={styles.dialogTitle}>Edit Account</Dialog.Title>
-                <Dialog.Content>
-                    <SegmentedButtons
-                        value={type}
-                        onValueChange={(val) => setType(val as AccountType)}
-                        buttons={[
-                            { value: 'CASH', label: 'Cash' },
-                            { value: 'BANK', label: 'Bank' },
-                            { value: 'CREDIT', label: 'Credit' },
-                            { value: 'IOU', label: 'IOU' }
-                        ]}
-                        style={styles.dialogInput}
-                        density="small"
-                    />
-                    <PaperInput 
-                        label="Account Name" 
-                        value={name} 
-                        onChangeText={setName} 
-                        mode="outlined" 
-                        style={styles.dialogInput} 
-                        disabled={isProcessing}
-                        autoCorrect={false}
-                        textColor={colors.text}
-                        outlineColor={colors.border}
-                        activeOutlineColor={colors.primary}
-                    />
-                    <PaperInput 
-                        label="Current Balance (₹)" 
-                        value={balance} 
-                        onChangeText={setBalance} 
-                        keyboardType="numeric" 
-                        mode="outlined" 
-                        disabled={isProcessing}
-                        textColor={colors.text}
-                        outlineColor={colors.border}
-                        activeOutlineColor={colors.primary}
-                    />
-                    {account && onDeleteRequest && (
-                        <Button 
-                            mode="text" 
-                            textColor={colors.error} 
-                            icon="trash-can-outline" 
-                            onPress={() => {
-                                onDismiss();
-                                onDeleteRequest(account);
-                            }}
-                            style={{ marginTop: 4 }}
-                        >
-                            Delete or Clear Account Data
-                        </Button>
-                    )}
-                </Dialog.Content>
+                <Dialog.ScrollArea style={{ maxHeight: 380, paddingHorizontal: 0 }}>
+                    <KeyboardAwareScrollView
+                        showsVerticalScrollIndicator={false}
+                        keyboardShouldPersistTaps="handled"
+                        enableOnAndroid={true}
+                        extraScrollHeight={Platform.OS === 'ios' ? 40 : 25}
+                        contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                    >
+                        <SegmentedButtons
+                            value={type}
+                            onValueChange={(val) => setType(val as AccountType)}
+                            buttons={[
+                                { value: 'CASH', label: 'Cash' },
+                                { value: 'BANK', label: 'Bank' },
+                                { value: 'CREDIT', label: 'Credit' },
+                                { value: 'IOU', label: 'IOU' }
+                            ]}
+                            style={styles.dialogInput}
+                            density="small"
+                        />
+                        <PaperInput 
+                            label="Account Name" 
+                            value={name} 
+                            onChangeText={setName} 
+                            mode="outlined" 
+                            style={styles.dialogInput} 
+                            disabled={isProcessing}
+                            autoCorrect={false}
+                            textColor={colors.text}
+                            outlineColor={colors.border}
+                            activeOutlineColor={colors.primary}
+                        />
+                        <PaperInput 
+                            label="Current Balance (₹)" 
+                            value={balance} 
+                            onChangeText={setBalance} 
+                            keyboardType="numeric" 
+                            mode="outlined" 
+                            disabled={isProcessing}
+                            textColor={colors.text}
+                            outlineColor={colors.border}
+                            activeOutlineColor={colors.primary}
+                        />
+                        {account && onDeleteRequest && (
+                            <Button 
+                                mode="text" 
+                                textColor={colors.error} 
+                                icon="trash-can-outline" 
+                                onPress={() => {
+                                    onDismiss();
+                                    onDeleteRequest(account);
+                                }}
+                                style={{ marginTop: 4 }}
+                            >
+                                Delete or Clear Account Data
+                            </Button>
+                        )}
+                    </KeyboardAwareScrollView>
+                </Dialog.ScrollArea>
                 <Dialog.Actions>
                     <Button onPress={onDismiss} disabled={isProcessing} textColor={colors.textSecondary}>Cancel</Button>
                     <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSave} loading={isProcessing} disabled={isProcessing} style={{ borderRadius: 8 }}>Save</Button>
@@ -279,176 +289,11 @@ const DeleteAccountDialog = React.memo(function DeleteAccountDialog({
     );
 });
 
-interface PurgeCashDialogProps {
-    visible: boolean;
-    onDismiss: () => void;
-    onPurgeComplete: () => Promise<void>;
-}
 
-const PurgeCashDialog = React.memo(function PurgeCashDialog({
-    visible,
-    onDismiss,
-    onPurgeComplete,
-}: PurgeCashDialogProps) {
-    const { colors, isDark } = useAppTheme();
-    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
-    const [summary, setSummary] = useState<AccountsByTypeSummary | null>(null);
-    const [isLoading, setIsLoading] = useState(true);
-    const [deleteAccounts, setDeleteAccounts] = useState(false);
-    const [rollbackOtherAccounts, setRollbackOtherAccounts] = useState(true);
-    const [isExecuting, setIsExecuting] = useState(false);
-
-    useEffect(() => {
-        if (!visible) return;
-        let isActive = true;
-        getAccountsByTypeSummary('CASH')
-            .then((res) => {
-                if (isActive) {
-                    setSummary(res);
-                    setIsLoading(false);
-                }
-            })
-            .catch((err) => {
-                if (isActive) {
-                    console.error('Error loading cash summary', err);
-                    setIsLoading(false);
-                }
-            });
-        return () => {
-            isActive = false;
-        };
-    }, [visible]);
-
-    const handlePurge = async () => {
-        setIsExecuting(true);
-        try {
-            await purgeAccountsByType('CASH', deleteAccounts, rollbackOtherAccounts);
-            if (deleteAccounts) {
-                const savedOrder = await AsyncStorage.getItem('@account_order');
-                if (savedOrder && summary) {
-                    const deletedIds = summary.accounts.map(a => a.id);
-                    const orderedIds: number[] = JSON.parse(savedOrder);
-                    const newOrder = orderedIds.filter(id => !deletedIds.includes(id));
-                    await AsyncStorage.setItem('@account_order', JSON.stringify(newOrder));
-                }
-            }
-            onDismiss();
-            await onPurgeComplete();
-            Alert.alert("Success", "All cash transactions and data have been purged successfully.");
-        } catch (e: any) {
-            Alert.alert("Error", e.message || "Failed to purge cash accounts.");
-        } finally {
-            setIsExecuting(false);
-        }
-    };
-
-    return (
-        <Portal>
-            <Dialog visible={visible} onDismiss={() => !isExecuting && onDismiss()} style={styles.dialogCard}>
-                <Dialog.Title style={[styles.dialogTitle, { color: colors.warning }]}>
-                    Purge All Cash Data
-                </Dialog.Title>
-                <Dialog.Content>
-                    {isLoading ? (
-                        <View style={{ paddingVertical: 24, alignItems: 'center' }}>
-                            <ActivityIndicator size="small" color={colors.warning} />
-                            <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 8 }}>Scanning cash accounts...</Text>
-                        </View>
-                    ) : summary && summary.accounts.length === 0 ? (
-                        <View style={{ paddingVertical: 16, alignItems: 'center' }}>
-                            <MaterialCommunityIcons name="information-outline" size={32} color={colors.textMuted} style={{ marginBottom: 8 }} />
-                            <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>No Cash accounts found in your database.</Text>
-                        </View>
-                    ) : (
-                        <View style={{ marginTop: 4 }}>
-                            <View style={styles.infoSummaryBox}>
-                                <View style={styles.infoRow}>
-                                    <MaterialCommunityIcons name="wallet" size={16} color={colors.textSecondary} style={{ marginRight: 6 }} />
-                                    <Text style={styles.infoRowText}>
-                                        <Text style={{ fontWeight: '700', color: colors.text }}>{summary?.accounts.length}</Text> Cash account{(summary?.accounts.length ?? 0) !== 1 ? 's' : ''} ({summary?.accounts.map(a => a.name).join(', ')})
-                                    </Text>
-                                </View>
-                                <View style={[styles.infoRow, { marginTop: 6 }]}>
-                                    <MaterialCommunityIcons name="receipt" size={16} color={colors.textSecondary} style={{ marginRight: 6 }} />
-                                    <Text style={styles.infoRowText}>
-                                        <Text style={{ fontWeight: '700', color: colors.text }}>{summary?.totalTransactions}</Text> cash transaction{(summary?.totalTransactions ?? 0) !== 1 ? 's' : ''} to delete
-                                    </Text>
-                                </View>
-                                {(summary?.externalTransferCount ?? 0) > 0 && (
-                                    <View style={[styles.infoRow, { marginTop: 6 }]}>
-                                        <MaterialCommunityIcons name="swap-horizontal" size={16} color="#6366f1" style={{ marginRight: 6 }} />
-                                        <Text style={styles.infoRowText}>
-                                            <Text style={{ fontWeight: '700', color: colors.text }}>{summary?.externalTransferCount}</Text> transfer{(summary?.externalTransferCount ?? 0) !== 1 ? 's' : ''} connected with {summary?.externalAccountNames.join(', ')}
-                                        </Text>
-                                    </View>
-                                )}
-                            </View>
-
-                            {(summary?.externalTransferCount ?? 0) > 0 && (
-                                <View style={styles.rollbackOptionBox}>
-                                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                                        <View style={{ flex: 1, paddingRight: 8 }}>
-                                            <Text style={styles.rollbackTitle}>Rollback Connected Accounts</Text>
-                                            <Text style={styles.rollbackSubtitle}>
-                                                {rollbackOtherAccounts 
-                                                    ? 'Reverses transfers on connected accounts (e.g. restores Bank balances).' 
-                                                    : 'Leaves other accounts unchanged.'}
-                                            </Text>
-                                        </View>
-                                        <Switch 
-                                            value={rollbackOtherAccounts} 
-                                            onValueChange={setRollbackOtherAccounts} 
-                                            color={colors.primary} 
-                                            disabled={isExecuting}
-                                        />
-                                    </View>
-                                </View>
-                            )}
-
-                            <View style={[styles.rollbackOptionBox, { marginTop: 10 }]}>
-                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                                    <View style={{ flex: 1, paddingRight: 8 }}>
-                                        <Text style={styles.rollbackTitle}>Delete Cash Accounts</Text>
-                                        <Text style={styles.rollbackSubtitle}>
-                                            {deleteAccounts 
-                                                ? 'Permanently deletes cash account entries from database.' 
-                                                : 'Keeps cash accounts, sets balance to ₹0, and deletes all transactions.'}
-                                        </Text>
-                                    </View>
-                                    <Switch 
-                                        value={deleteAccounts} 
-                                        onValueChange={setDeleteAccounts} 
-                                        color={colors.warning} 
-                                        disabled={isExecuting}
-                                    />
-                                </View>
-                            </View>
-                        </View>
-                    )}
-                </Dialog.Content>
-                <Dialog.Actions>
-                    <Button onPress={onDismiss} disabled={isExecuting} textColor={colors.textSecondary}>Cancel</Button>
-                    {summary && summary.accounts.length > 0 && (
-                        <Button 
-                            mode="contained" 
-                            buttonColor={colors.warning} 
-                            textColor="#fff"
-                            onPress={handlePurge} 
-                            loading={isExecuting} 
-                            disabled={isExecuting || isLoading}
-                            style={{ borderRadius: 8 }}
-                        >
-                            Purge Cash Data
-                        </Button>
-                    )}
-                </Dialog.Actions>
-            </Dialog>
-        </Portal>
-    );
-});
 
 export default function ManageAccountsScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -459,7 +304,7 @@ export default function ManageAccountsScreen({ navigation }: any) {
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
     const [accountToDelete, setAccountToDelete] = useState<Account | null>(null);
 
-    const [isPurgeCashVisible, setIsPurgeCashVisible] = useState(false);
+    const [isDeleteAccountDataVisible, setIsDeleteAccountDataVisible] = useState(false);
     const [isProcessing, setIsProcessing] = useState(false);
 
     // --- OPTIMIZATION: Track mounted state ---
@@ -593,14 +438,14 @@ export default function ManageAccountsScreen({ navigation }: any) {
         <GestureHandlerRootView style={styles.container}>
             <View style={styles.subHeaderArea}>
                 <Text style={styles.subHeaderText}>Drag handles to prioritize</Text>
-                {accounts.some(a => a.type === 'CASH') && (
+                {accounts.length > 0 && (
                     <TouchableOpacity 
-                        style={styles.purgeCashHeaderBtn} 
-                        onPress={() => setIsPurgeCashVisible(true)}
+                        style={styles.deleteAccountDataHeaderBtn} 
+                        onPress={() => setIsDeleteAccountDataVisible(true)}
                         activeOpacity={0.7}
                     >
-                        <MaterialCommunityIcons name="cash-remove" size={14} color={colors.warning} />
-                        <Text style={styles.purgeCashHeaderText}>Purge Cash Data</Text>
+                        <MaterialCommunityIcons name="delete-sweep-outline" size={14} color={colors.error} />
+                        <Text style={styles.deleteAccountDataHeaderText}>Delete Account Data</Text>
                     </TouchableOpacity>
                 )}
             </View>
@@ -617,6 +462,7 @@ export default function ManageAccountsScreen({ navigation }: any) {
                             onDragEnd={({ data }) => handleDragEnd(data)}
                             keyExtractor={(item) => item.id.toString()}
                             showsVerticalScrollIndicator={false}
+                            contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 80 }}
                             renderItem={({ item, drag, isActive, getIndex }) => {
                                 const index = getIndex();
                                 const isDefault = index === 0;
@@ -673,7 +519,7 @@ export default function ManageAccountsScreen({ navigation }: any) {
                 )}
             </Card>
 
-            <FAB icon="plus" style={styles.fab} onPress={() => navigation.navigate('AddAccount')} label="Add Account" color={colors.onPrimary} />
+            <FAB icon="plus" style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} onPress={() => navigation.navigate('AddAccount')} label="Add Account" color={colors.onPrimary} />
 
             {isDialogVisible && editingAccount && (
                 <EditAccountDialog 
@@ -703,12 +549,11 @@ export default function ManageAccountsScreen({ navigation }: any) {
                 />
             )}
 
-            {isPurgeCashVisible && (
-                <PurgeCashDialog
-                    key={isPurgeCashVisible ? 'open' : 'closed'}
-                    visible={isPurgeCashVisible}
-                    onDismiss={() => setIsPurgeCashVisible(false)}
-                    onPurgeComplete={loadData}
+            {isDeleteAccountDataVisible && (
+                <DeleteAccountDataDialog
+                    visible={isDeleteAccountDataVisible}
+                    onDismiss={() => setIsDeleteAccountDataVisible(false)}
+                    onComplete={loadData}
                 />
             )}
         </GestureHandlerRootView>
@@ -719,8 +564,8 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
     subHeaderArea: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
     subHeaderText: { color: colors.textMuted, fontWeight: 'bold', fontSize: 12, textTransform: 'uppercase', letterSpacing: 1 },
-    purgeCashHeaderBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? colors.surfaceElevated : '#fff3e0', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, borderWidth: 1, borderColor: isDark ? colors.border : '#ffe0b2' },
-    purgeCashHeaderText: { fontSize: 11, fontWeight: '700', color: colors.warning, marginLeft: 4 },
+    deleteAccountDataHeaderBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : '#fee2e2', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(239, 68, 68, 0.3)' : '#fecaca' },
+    deleteAccountDataHeaderText: { fontSize: 11, fontWeight: '700', color: colors.error, marginLeft: 4 },
     
     card: { marginHorizontal: 16, marginBottom: 16, backgroundColor: colors.card, borderRadius: 20, elevation: 1, overflow: 'hidden', borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder },
     noDataText: { color: colors.textMuted, fontStyle: 'italic', textAlign: 'center', marginVertical: 20 },

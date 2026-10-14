@@ -8,25 +8,31 @@ import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { addTransaction, updateTransaction, getAccounts, getCategories, addIouTransaction, updateIouTransaction } from '../database/services';
-import { guessCategoryWithAI } from '../services/aiService';
 import { Account, TransactionType, Category } from '../types/database';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import CategoryIcon from '../components/CategoryIcon';
 
 export default function AddTransactionScreen({ route, navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const editingTx = route.params?.transactionToEdit;
     const preselectedIouAccountId = route.params?.iouAccountId;
     const isParamIou = !!route.params?.isIou;
 
-    const [title, setTitle] = useState(editingTx ? editingTx.title : '');
-    const [amount, setAmount] = useState(editingTx ? editingTx.amount.toString() : '');
-    const [type, setType] = useState<TransactionType>(
-        editingTx ? (editingTx.type === 'TRANSFER' ? 'EXPENSE' : editingTx.type) : 'EXPENSE'
-    );
+    const initialTitle = editingTx ? editingTx.title : (route.params?.title || route.params?.prefilledTitle || '');
+    const initialAmount = editingTx ? editingTx.amount.toString() : (route.params?.amount ? String(route.params.amount) : '');
+    const initialType: TransactionType = editingTx 
+        ? (editingTx.type === 'TRANSFER' ? 'EXPENSE' : editingTx.type) 
+        : (route.params?.type?.toUpperCase() === 'INCOME' || route.params?.prefilledType?.toUpperCase() === 'INCOME' ? 'INCOME' : 'EXPENSE');
+
+    const [title, setTitle] = useState(initialTitle);
+    const [amount, setAmount] = useState(initialAmount);
+    const [type, setType] = useState<TransactionType>(initialType);
     const [date, setDate] = useState(editingTx ? new Date(editingTx.date) : new Date());
     const [notes, setNotes] = useState(editingTx ? (editingTx.notes || '') : ''); 
     
@@ -298,44 +304,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             }
         };
 
-        // 1. If user already picked a category, save immediately.
-        if (selectedCategoryId) {
-            await executeDatabaseWrite(selectedCategoryId);
-            return;
-        }
-
-        // 2. Wait for AI response safely
-        const aiGuessedId = await guessCategoryWithAI(title, categories);
-        
-        if (!isMounted.current) return; 
-        
-        // 3. --- FIX: Prompt user if AI fails ---
-        if (aiGuessedId !== null) {
-            // AI Succeeded, save immediately!
-            await executeDatabaseWrite(aiGuessedId); 
-        } else {
-            // AI Failed, prompt the user
-            Alert.alert(
-                "Category Unavailable",
-                "The AI couldn't automatically categorize this transaction (Network issue or unclear title).\n\nWould you like to pick a category manually or save it anyway?",
-                [
-                    { 
-                        text: "Pick Manually", 
-                        style: "cancel",
-                        onPress: () => {
-                            if (isMounted.current) setIsSaving(false); // Unlocks the UI so they can pick!
-                        }
-                    },
-                    { 
-                        text: "Save Anyway", 
-                        style: "default",
-                        onPress: async () => {
-                            await executeDatabaseWrite(null); // Saves it as uncategorized
-                        }
-                    }
-                ]
-            );
-        }
+        await executeDatabaseWrite(selectedCategoryId);
     };
 
     const executeIouSave = async (numericAmount: number, overrideCategoryId?: number | null) => {
@@ -383,15 +352,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     };
 
     const handleIouSaveFlow = async (numericAmount: number) => {
-        // If "They Paid for Me" and no category is selected, attempt AI auto-categorization
-        if (type === 'INCOME' && !selectedCategoryId && categories.length > 0) {
-            setIsSaving(true);
-            const aiGuessedId = await guessCategoryWithAI(title, categories);
-            if (!isMounted.current) return;
-            await executeIouSave(numericAmount, aiGuessedId);
-        } else {
-            await executeIouSave(numericAmount, selectedCategoryId);
-        }
+        await executeIouSave(numericAmount, selectedCategoryId);
     };
 
     const navigateSafely = (screenName: string) => {
@@ -413,6 +374,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     return (
         <KeyboardAwareScrollView 
             style={styles.container} 
+            contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 40 }}
             showsVerticalScrollIndicator={false} 
             keyboardShouldPersistTaps="handled"
             enableOnAndroid={true} 
@@ -655,10 +617,8 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                             : 'Category '}
                         <Text style={{color: isIouMode && type === 'INCOME' ? '#f59e0b' : colors.textMuted, fontSize: 12}}>
                             {isIouMode && type === 'INCOME' 
-                                ? '(Auto AI • Included in Expense Analysis)' 
-                                : isIouMode 
-                                ? '(Optional)' 
-                                : '(Auto AI if empty)'}
+                                ? '(Included in Expense Analysis)' 
+                                : '(Optional)'}
                         </Text>
                     </Text>
                     <Button mode="text" compact onPress={() => navigateSafely('AddCategory')} textColor={colors.primary} disabled={isSaving}>+ New</Button>
@@ -681,7 +641,13 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                         onPress={() => { Keyboard.dismiss(); setSelectedCategoryId(isSelected ? null : cat.id); }} 
                                         style={[styles.gridChip, { backgroundColor: colors.chipBg }, isSelected && { backgroundColor: cat.color || colors.primary }]} 
                                         showSelectedOverlay 
-                                        icon={cat.icon || undefined}
+                                        icon={() => (
+                                            <CategoryIcon
+                                                icon={cat.icon || 'folder'}
+                                                size={18}
+                                                color={isSelected ? '#fff' : (cat.color || colors.primary)}
+                                            />
+                                        )}
                                         textStyle={[styles.chipText, { color: isSelected ? '#fff' : colors.chipText }, isSelected && { fontWeight: 'bold' }]}
                                         disabled={isSaving}
                                     >

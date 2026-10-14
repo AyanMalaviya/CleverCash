@@ -1,7 +1,7 @@
 // src/screens/AnalyticsScreen.tsx
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { View, StyleSheet, ScrollView, Dimensions, TouchableOpacity, Modal, Pressable } from 'react-native';
-import { Text, Card, Divider, List, Button, Chip, IconButton, Switch, ActivityIndicator } from 'react-native-paper';
+import { Text, Card, Divider, List, Button, Chip, IconButton, Switch, ActivityIndicator, ProgressBar } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { PieChart, LineChart } from 'react-native-gifted-charts';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -9,15 +9,17 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import DraggableFlatList, { ScaleDecorator } from 'react-native-draggable-flatlist';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { getAllTransactions, getAccounts, getCategories, parseTxDate } from '../database/services';
+import { getAllTransactions, getAccounts, getCategories, parseTxDate, getBudgetProgress, getCategoryBudgets } from '../database/services';
 import { formatTxDate, getTxDateSeparatorLabel, loadStoredTimezone } from '../utils/dateUtils';
-import { Transaction, Category, Account } from '../types/database';
+import { Transaction, Category, Account, BudgetPeriod, CategoryBudgetProgress, BudgetPeriodSummary } from '../types/database';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { OverlapAvatar } from '../components/OverlapAvatar';
+import CategoryIcon from '../components/CategoryIcon';
 
 type TimeFilter = "ALL" | "MONTH" | "WEEK" | "DAY" | "CUSTOM";
-type WidgetId = 'WEALTH' | 'SUMMARY' | 'CHART' | 'TREND' | 'PEAK_DAY' | 'TOP_EXPENSES';
+type WidgetId = 'BUDGET' | 'WEALTH' | 'CHART' | 'TREND' | 'PEAK_DAY' | 'TOP_EXPENSES';
 export type BalanceDisplayMode = 'ACCOUNT' | 'TOTAL' | 'TYPE_TOTAL';
 
 interface WidgetConfig {
@@ -27,8 +29,8 @@ interface WidgetConfig {
 }
 
 const DEFAULT_LAYOUT: WidgetConfig[] = [
+    { id: 'BUDGET', title: 'Category Budgets', visible: true },
     { id: 'WEALTH', title: 'Cash Flow & Balances', visible: true },
-    { id: 'SUMMARY', title: 'Summary Stats', visible: true },
     { id: 'CHART', title: 'Category Breakdown', visible: true },
     { id: 'TREND', title: 'Spending Trend', visible: true },
     { id: 'PEAK_DAY', title: 'Highest Spend Day', visible: true },
@@ -97,12 +99,49 @@ const createAnalyticsStyles = (colors: AppColors, isDark: boolean) => StyleSheet
     activePillText: { fontSize: 8, fontWeight: 'bold', color: colors.primary },
     noAccountsText: { fontSize: 11, color: colors.textMuted, fontStyle: 'italic', paddingVertical: 8, textAlign: 'center' },
 
-    summaryGrid: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, marginBottom: 16 },
-    gridCard: { flex: 1, borderRadius: 20, elevation: 1 },
-    
-    rowStats: { flexDirection: 'row', backgroundColor: colors.card, borderRadius: 20, padding: 16, marginBottom: 24, elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
-    statBox: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-    statIconBg: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+    budgetSavingsBanner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        backgroundColor: isDark ? colors.surfaceVariant : '#f8f9fe',
+        borderRadius: 14,
+        padding: 10,
+        marginBottom: 12,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    budgetSavingsLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        flex: 1,
+    },
+    budgetSavingsIcon: {
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    budgetSavingsTitle: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: colors.text,
+    },
+    budgetSavingsSubtitle: {
+        fontSize: 10,
+        color: colors.textSecondary,
+        marginTop: 2,
+    },
+    budgetSavingsBadge: {
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 8,
+        marginLeft: 8,
+    },
+    budgetSavingsBadgeText: {
+        fontSize: 10,
+        fontWeight: '800',
+    },
     
     sectionTitle: { fontWeight: 'bold', color: colors.textSecondary, marginBottom: 8, marginLeft: 4, letterSpacing: 0.5, textTransform: 'uppercase' },
     sectionTitleNoPad: { color: colors.textSecondary, fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: 0.5 },
@@ -112,7 +151,7 @@ const createAnalyticsStyles = (colors: AppColors, isDark: boolean) => StyleSheet
     transactionIconBox: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginRight: 10, alignSelf: 'center' },
     txBalanceSubtext: { fontSize: 11, color: colors.textSecondary, marginTop: 2, fontWeight: '500' },
     
-    emptyStateContainer: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, borderRadius: 20, padding: 32, marginTop: 12, elevation: 1, marginHorizontal: 16, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
+    emptyStateContainer: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, borderRadius: 20, padding: 32, marginTop: 12, elevation: 1, marginHorizontal: 0, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
     emptyIconCircle: { width: 80, height: 80, borderRadius: 40, backgroundColor: colors.surfaceVariant, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
     emptyStateTitle: { fontWeight: 'bold', color: colors.text, marginBottom: 8 },
     emptyStateText: { textAlign: 'center', color: colors.textSecondary, marginBottom: 4, lineHeight: 22 },
@@ -132,6 +171,39 @@ const createAnalyticsStyles = (colors: AppColors, isDark: boolean) => StyleSheet
     balanceModeText: { fontSize: 11, fontWeight: '600', color: colors.textSecondary },
     balanceModeTextActive: { color: '#fff', fontWeight: 'bold' },
     balanceModeHint: { fontSize: 10, color: colors.textSecondary, marginTop: 8, fontStyle: 'italic', textAlign: 'center' },
+
+    // --- Budget Progress Widget Styles ---
+    budgetCard: { backgroundColor: colors.card, borderRadius: 20, padding: 16, marginBottom: 16, elevation: 1, borderWidth: 1, borderColor: colors.border },
+    budgetHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+    budgetHeaderLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+    budgetHeaderIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginRight: 10 },
+    budgetTitle: { fontSize: 14, fontWeight: '800', color: colors.text },
+    budgetSubtitle: { fontSize: 11, color: colors.textSecondary, marginTop: 1 },
+    budgetManageBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff' },
+    budgetManageText: { fontSize: 11, fontWeight: '700', color: colors.primary, marginRight: 2 },
+    budgetCycleTabs: { flexDirection: 'row', gap: 6, marginBottom: 12 },
+    budgetCycleChip: { flex: 1, paddingVertical: 5, alignItems: 'center', borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceVariant },
+    budgetCycleChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    budgetCycleChipText: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
+    budgetCycleChipTextActive: { color: '#ffffff' },
+    budgetMainProgressRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
+    budgetMainSpent: { fontSize: 13, fontWeight: '800', color: colors.text },
+    budgetMainRemaining: { fontSize: 12, fontWeight: '700' },
+    budgetMainProgressBar: { height: 9, borderRadius: 4.5, backgroundColor: isDark ? '#374151' : '#e5e7eb', marginBottom: 12 },
+    budgetCategoryBarItem: { marginTop: 10 },
+    budgetCategoryHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+    budgetCategoryNameRow: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+    budgetCategoryIconCircle: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', marginRight: 6 },
+    budgetCategoryName: { fontSize: 12, fontWeight: '700', color: colors.text, maxWidth: 130 },
+    budgetCategorySpent: { fontSize: 11, fontWeight: '700', color: colors.text },
+    budgetCategoryRemainingBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, marginLeft: 6 },
+    budgetCategoryRemainingText: { fontSize: 10, fontWeight: '700' },
+    budgetCategoryProgressBar: { height: 6, borderRadius: 3, backgroundColor: isDark ? '#374151' : '#e5e7eb' },
+    budgetExpandBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 12, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.divider },
+    budgetExpandText: { fontSize: 11, fontWeight: '700', color: colors.primary, marginRight: 4 },
+    budgetEmptyCard: { backgroundColor: colors.card, borderRadius: 16, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: colors.border, alignItems: 'center' },
+    budgetEmptyTitle: { fontSize: 14, fontWeight: '800', color: colors.text, marginTop: 8, marginBottom: 4 },
+    budgetEmptyText: { fontSize: 12, color: colors.textSecondary, textAlign: 'center', marginBottom: 12, lineHeight: 16 },
 });
 
 interface AnalyticsTxRowProps {
@@ -220,6 +292,7 @@ const AnalyticsTxRow = React.memo(function AnalyticsTxRow({
 
 export default function AnalyticsScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const insets = useSafeAreaInsets();
     const styles = useMemo(() => createAnalyticsStyles(colors, isDark), [colors, isDark]);
     const [isLoading, setIsLoading] = useState(true);
     const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -240,6 +313,20 @@ export default function AnalyticsScreen({ navigation }: any) {
     const [showEndPicker, setShowEndPicker] = useState(false);
     
     const [topExpensesLimit, setTopExpensesLimit] = useState<number>(5);
+
+    // --- Budget Progress Widget State ---
+    const [budgetPeriod, setBudgetPeriod] = useState<BudgetPeriod>('MONTHLY');
+    const [availableBudgetPeriods, setAvailableBudgetPeriods] = useState<BudgetPeriod[]>([]);
+    const [budgetSummary, setBudgetSummary] = useState<BudgetPeriodSummary | null>(null);
+    const [budgetItems, setBudgetItems] = useState<CategoryBudgetProgress[]>([]);
+    const [isBudgetsExpanded, setIsBudgetsExpanded] = useState(false);
+    const [lastMonthSavingsInfo, setLastMonthSavingsInfo] = useState<{
+        hasData: boolean;
+        monthName: string;
+        budget: number;
+        spent: number;
+        savings: number;
+    } | null>(null);
 
     // --- Performance: O(1) Maps ---
     const accountsMap = useMemo(() => {
@@ -276,12 +363,19 @@ export default function AnalyticsScreen({ navigation }: any) {
                     if (isMounted.current) setBalanceDisplayMode(savedMode as BalanceDisplayMode);
                 }
                 if (savedLayout && isMounted.current) {
-                    const parsed = JSON.parse(savedLayout);
+                    let parsed: WidgetConfig[] = JSON.parse(savedLayout);
+                    // Remove deprecated SUMMARY widget
+                    parsed = parsed.filter((w: any) => w.id !== 'SUMMARY');
+                    // Ensure BUDGET widget exists
+                    if (!parsed.find((w: any) => w.id === 'BUDGET')) {
+                        parsed.unshift({ id: 'BUDGET', title: 'Category Budgets', visible: true });
+                    }
                     if (!parsed.find((w: any) => w.id === 'PEAK_DAY')) {
                         parsed.splice(4, 0, { id: 'PEAK_DAY', title: 'Highest Spend Day', visible: true });
                     }
                     parsed.forEach((w: any) => {
                         if (w.id === 'WEALTH') w.title = 'Cash Flow & Balances';
+                        if (w.id === 'BUDGET') w.title = 'Category Budgets';
                     });
                     setLayout(parsed);
                 }
@@ -304,6 +398,112 @@ export default function AnalyticsScreen({ navigation }: any) {
             // ignore
         }
     }, []);
+
+    const loadBudgetData = useCallback(async (targetPeriod?: BudgetPeriod, targetDate?: Date) => {
+        try {
+            const allBudgets = await getCategoryBudgets();
+            const setPeriods = (['WEEKLY', 'MONTHLY', 'YEARLY'] as BudgetPeriod[]).filter(p =>
+                allBudgets.some(b => b.period === p)
+            );
+            if (isMounted.current) {
+                setAvailableBudgetPeriods(setPeriods);
+            }
+
+            if (setPeriods.length === 0) {
+                if (isMounted.current) {
+                    setBudgetSummary(null);
+                    setBudgetItems([]);
+                    setLastMonthSavingsInfo(null);
+                }
+                return;
+            }
+
+            // Determine active period
+            const dateToUse = targetDate || selectedDate;
+            let periodToUse = targetPeriod || budgetPeriod;
+
+            // Auto-align budget period with time filter if not explicitly specified:
+            if (!targetPeriod) {
+                if (timeFilter === 'WEEK' && setPeriods.includes('WEEKLY')) {
+                    periodToUse = 'WEEKLY';
+                } else if (timeFilter === 'MONTH' && setPeriods.includes('MONTHLY')) {
+                    periodToUse = 'MONTHLY';
+                } else if (!setPeriods.includes(periodToUse)) {
+                    periodToUse = setPeriods.includes('MONTHLY') ? 'MONTHLY' : setPeriods[0];
+                }
+            }
+
+            if (isMounted.current) {
+                setBudgetPeriod(periodToUse);
+            }
+
+            const data = await getBudgetProgress(periodToUse, dateToUse);
+            if (isMounted.current) {
+                setBudgetSummary(data.summary);
+                setBudgetItems(data.items);
+            }
+
+            // Calculate last month savings according to budget
+            if (setPeriods.includes('MONTHLY')) {
+                const prevMonthDate = new Date(dateToUse.getFullYear(), dateToUse.getMonth() - 1, 1);
+                const prevMonthData = await getBudgetProgress('MONTHLY', prevMonthDate);
+                if (prevMonthData.summary.totalBudget > 0) {
+                    const savings = prevMonthData.summary.totalBudget - prevMonthData.summary.totalSpent;
+                    if (isMounted.current) {
+                        setLastMonthSavingsInfo({
+                            hasData: true,
+                            monthName: MONTH_NAMES[prevMonthDate.getMonth()],
+                            budget: prevMonthData.summary.totalBudget,
+                            spent: prevMonthData.summary.totalSpent,
+                            savings,
+                        });
+                    }
+                } else {
+                    if (isMounted.current) setLastMonthSavingsInfo(null);
+                }
+            } else if (setPeriods.includes('WEEKLY') && periodToUse === 'WEEKLY') {
+                const prevWeekDate = new Date(dateToUse.getTime() - 7 * 24 * 60 * 60 * 1000);
+                const prevWeekData = await getBudgetProgress('WEEKLY', prevWeekDate);
+                if (prevWeekData.summary.totalBudget > 0) {
+                    const savings = prevWeekData.summary.totalBudget - prevWeekData.summary.totalSpent;
+                    if (isMounted.current) {
+                        setLastMonthSavingsInfo({
+                            hasData: true,
+                            monthName: 'Last Week',
+                            budget: prevWeekData.summary.totalBudget,
+                            spent: prevWeekData.summary.totalSpent,
+                            savings,
+                        });
+                    }
+                } else {
+                    if (isMounted.current) setLastMonthSavingsInfo(null);
+                }
+            } else {
+                if (isMounted.current) setLastMonthSavingsInfo(null);
+            }
+        } catch (e) {
+            if (isMounted.current) console.error("Budget Progress Error:", e);
+        }
+    }, [budgetPeriod, selectedDate, timeFilter]);
+
+    const handleBudgetPeriodChange = useCallback((p: BudgetPeriod) => {
+        setBudgetPeriod(p);
+        loadBudgetData(p, selectedDate);
+    }, [loadBudgetData, selectedDate]);
+
+    // Automatically refresh budget progress when date, filter, or transactions change
+    useEffect(() => {
+        let active = true;
+        const syncBudget = async () => {
+            if (active) {
+                await loadBudgetData();
+            }
+        };
+        syncBudget();
+        return () => {
+            active = false;
+        };
+    }, [loadBudgetData, selectedDate, timeFilter, transactions]);
 
     // --- OPTIMIZATION: Removed timeFilter dependency to stop N+1 database queries! ---
     useFocusEffect(
@@ -351,8 +551,9 @@ export default function AnalyticsScreen({ navigation }: any) {
                 }
             };
             loadData();
+            loadBudgetData();
             return () => { isActive = false; };
-        }, []) 
+        }, [loadBudgetData]) 
     );
 
     // --- OPTIMIZATION: Consolidated State Update to prevent Double Renders ---
@@ -629,7 +830,7 @@ export default function AnalyticsScreen({ navigation }: any) {
     }, [transactions, timeFilter, customStart, customEnd, selectedDate]);
 
     // --- OPTIMIZATION: Single-Pass Array Calculation to stop 5x JS Thread Blocking! ---
-    const { expenseTransactions, incomeTotal, expenseTotal, netFlow, dailyAverage } = useMemo(() => {
+    const { expenseTransactions, incomeTotal, expenseTotal, netFlow } = useMemo(() => {
         let income = 0; let expense = 0;
         const expenses: Transaction[] = [];
         
@@ -645,31 +846,13 @@ export default function AnalyticsScreen({ navigation }: any) {
             }
         });
 
-        let daysToAverage = 1; 
-        const now = new Date();
-        if (timeFilter === "ALL") {
-            const diffTime = Math.max(1, Math.abs(maxDate.getTime() - minDate.getTime()));
-            daysToAverage = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) || 1;
-        } else if (timeFilter === "WEEK") daysToAverage = 7;
-        else if (timeFilter === "MONTH") {
-            if (selectedDate.getMonth() === now.getMonth() && selectedDate.getFullYear() === now.getFullYear()) {
-                daysToAverage = now.getDate() || 1; 
-            } else {
-                daysToAverage = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0).getDate(); 
-            }
-        } else if (timeFilter === "CUSTOM") {
-            const diffTime = Math.abs(customEnd.getTime() - customStart.getTime());
-            daysToAverage = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) || 1;
-        }
-
         return { 
             expenseTransactions: expenses, 
             incomeTotal: income, 
             expenseTotal: expense, 
             netFlow: income - expense, 
-            dailyAverage: expense / daysToAverage 
         };
-    }, [filteredTransactions, timeFilter, selectedDate, customStart, customEnd, minDate, maxDate]);
+    }, [filteredTransactions]);
 
     const { 
         openingBalance, 
@@ -1192,50 +1375,6 @@ export default function AnalyticsScreen({ navigation }: any) {
         );
     };
 
-    const renderSummary = () => (
-        <View key="SUMMARY">
-            <View style={styles.summaryGrid}>
-                <Card style={[styles.gridCard, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }]}>
-                    <Card.Content style={{ padding: 16 }}>
-                        <Text variant="labelMedium" style={{ color: colors.textSecondary, letterSpacing: 0.5, fontWeight: 'bold' }}>NET FLOW</Text>
-                        <Text variant="headlineSmall" style={{ color: colors.text, fontWeight: '900', marginTop: 4 }} numberOfLines={1} adjustsFontSizeToFit>
-                            {netFlow >= 0 ? '+' : '-'}₹{Math.abs(netFlow).toFixed(0)}
-                        </Text>
-                    </Card.Content>
-                </Card>
-                <Card style={[styles.gridCard, { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }]}>
-                    <Card.Content style={{ padding: 16 }}>
-                        <Text variant="labelMedium" style={{ color: colors.textSecondary, letterSpacing: 0.5, fontWeight: 'bold' }}>DAILY AVG</Text>
-                        <Text variant="headlineSmall" style={{ color: colors.text, fontWeight: '900', marginTop: 4 }} numberOfLines={1} adjustsFontSizeToFit>
-                            ₹{dailyAverage.toFixed(0)}
-                        </Text>
-                    </Card.Content>
-                </Card>
-            </View>
-
-            <View style={styles.rowStats}>
-                <View style={styles.statBox}>
-                    <View style={[styles.statIconBg, { backgroundColor: isDark ? '#052e16' : '#e8f5e9' }]}>
-                        <MaterialCommunityIcons name="arrow-bottom-left" size={20} color={colors.success} />
-                    </View>
-                    <View style={{ marginLeft: 12, flexShrink: 1 }}>
-                        <Text variant="labelSmall" style={{ color: colors.textSecondary, fontWeight: 'bold' }}>INCOME</Text>
-                        <Text variant="titleMedium" style={{ fontWeight: '900', color: colors.text }} numberOfLines={1}>₹{incomeTotal.toFixed(0)}</Text>
-                    </View>
-                </View>
-                <View style={styles.statBox}>
-                    <View style={[styles.statIconBg, { backgroundColor: isDark ? '#450a0a' : '#ffebee' }]}>
-                        <MaterialCommunityIcons name="arrow-top-right" size={20} color={colors.error} />
-                    </View>
-                    <View style={{ marginLeft: 12, flexShrink: 1 }}>
-                        <Text variant="labelSmall" style={{ color: colors.textSecondary, fontWeight: 'bold' }}>EXPENSE</Text>
-                        <Text variant="titleMedium" style={{ fontWeight: '900', color: colors.text }} numberOfLines={1}>₹{expenseTotal.toFixed(0)}</Text>
-                    </View>
-                </View>
-            </View>
-        </View>
-    );
-
     const renderChart = () => {
         const hasExpenses = expenseTransactions.length > 0 && expenseTotal > 0;
         return (
@@ -1383,6 +1522,238 @@ export default function AnalyticsScreen({ navigation }: any) {
         </View>
     );
 
+    const renderBudgetBarsWidget = () => {
+        const hasConfiguredBudgets = availableBudgetPeriods.length > 0;
+        const totalBudget = budgetSummary?.totalBudget || 0;
+        const totalSpent = budgetSummary?.totalSpent || 0;
+        const remaining = budgetSummary?.remaining || 0;
+        const percentage = budgetSummary?.percentage || 0;
+        const isOver = budgetSummary?.isOverBudget || false;
+
+        const getBarColor = (pct: number) => {
+            if (pct >= 100) return colors.error;
+            if (pct >= 75) return colors.warning;
+            return colors.success;
+        };
+
+        const periodSubtitle = budgetPeriod === 'MONTHLY'
+            ? `${MONTH_NAMES[selectedDate.getMonth()]} ${selectedDate.getFullYear()} • ${budgetItems.length} ${budgetItems.length === 1 ? 'category' : 'categories'}`
+            : budgetPeriod === 'WEEKLY'
+            ? `Weekly limits • ${budgetItems.length} ${budgetItems.length === 1 ? 'category' : 'categories'}`
+            : `Yearly ${selectedDate.getFullYear()} • ${budgetItems.length} ${budgetItems.length === 1 ? 'category' : 'categories'}`;
+
+        return (
+            <View key="BUDGET" style={{ marginBottom: 16 }}>
+                {!hasConfiguredBudgets ? (
+                    <Card style={styles.budgetEmptyCard}>
+                        <View style={[styles.budgetHeaderIcon, { backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff', width: 44, height: 44, borderRadius: 22, marginRight: 0 }]}>
+                            <MaterialCommunityIcons name="wallet-plus-outline" size={24} color={colors.primary} />
+                        </View>
+                        <Text style={styles.budgetEmptyTitle}>Category Budgets</Text>
+                        <Text style={styles.budgetEmptyText}>
+                            Set weekly or monthly spending limits for your categories to track your financial goals.
+                        </Text>
+                        <Button
+                            mode="contained"
+                            onPress={() => navigation.navigate('ManageBudgets')}
+                            style={{ backgroundColor: colors.primary, borderRadius: 12 }}
+                            labelStyle={{ fontSize: 12, fontWeight: '700' }}
+                            icon="plus"
+                            compact
+                        >
+                            Set Category Budgets
+                        </Button>
+                    </Card>
+                ) : (
+                    <Card style={styles.budgetCard}>
+                        {/* Header */}
+                        <View style={styles.budgetHeader}>
+                            <View style={styles.budgetHeaderLeft}>
+                                <View style={[styles.budgetHeaderIcon, { backgroundColor: isDark ? colors.primaryLight : '#f0e6ff' }]}>
+                                    <MaterialCommunityIcons name="chart-arc" size={18} color={colors.primary} />
+                                </View>
+                                <View>
+                                    <Text style={styles.budgetTitle}>Budget Progress</Text>
+                                    <Text style={styles.budgetSubtitle}>
+                                        {periodSubtitle}
+                                    </Text>
+                                </View>
+                            </View>
+
+                            <TouchableOpacity
+                                activeOpacity={0.7}
+                                onPress={() => navigation.navigate('ManageBudgets')}
+                                style={styles.budgetManageBtn}
+                            >
+                                <Text style={styles.budgetManageText}>Manage</Text>
+                                <MaterialCommunityIcons name="chevron-right" size={14} color={colors.primary} />
+                            </TouchableOpacity>
+                        </View>
+
+                        {/* Last Month Savings Mention according to budget */}
+                        {lastMonthSavingsInfo?.hasData && (
+                            <View style={styles.budgetSavingsBanner}>
+                                <View style={styles.budgetSavingsLeft}>
+                                    <View style={[styles.budgetSavingsIcon, { backgroundColor: lastMonthSavingsInfo.savings >= 0 ? (isDark ? '#064e3b' : '#ecfdf5') : (isDark ? '#450a0a' : '#fef2f2') }]}>
+                                        <MaterialCommunityIcons 
+                                            name={lastMonthSavingsInfo.savings >= 0 ? "piggy-bank-outline" : "alert-circle-outline"} 
+                                            size={18} 
+                                            color={lastMonthSavingsInfo.savings >= 0 ? colors.success : colors.error} 
+                                        />
+                                    </View>
+                                    <View style={{ flex: 1, marginLeft: 10 }}>
+                                        <Text style={styles.budgetSavingsTitle}>
+                                            {lastMonthSavingsInfo.savings >= 0 
+                                                ? `Saved ₹${lastMonthSavingsInfo.savings.toLocaleString('en-IN')} in ${lastMonthSavingsInfo.monthName}` 
+                                                : `Over budget by ₹${Math.abs(lastMonthSavingsInfo.savings).toLocaleString('en-IN')} in ${lastMonthSavingsInfo.monthName}`}
+                                        </Text>
+                                        <Text style={styles.budgetSavingsSubtitle}>
+                                            {lastMonthSavingsInfo.savings >= 0
+                                                ? `Spent ₹${lastMonthSavingsInfo.spent.toLocaleString('en-IN')} of ₹${lastMonthSavingsInfo.budget.toLocaleString('en-IN')} budget`
+                                                : `Spent ₹${lastMonthSavingsInfo.spent.toLocaleString('en-IN')} against ₹${lastMonthSavingsInfo.budget.toLocaleString('en-IN')} budget`}
+                                        </Text>
+                                    </View>
+                                </View>
+                                <View style={[styles.budgetSavingsBadge, { backgroundColor: lastMonthSavingsInfo.savings >= 0 ? (isDark ? '#065f46' : '#d1fae5') : (isDark ? '#991b1b' : '#fee2e2') }]}>
+                                    <Text style={[styles.budgetSavingsBadgeText, { color: lastMonthSavingsInfo.savings >= 0 ? colors.success : colors.error }]}>
+                                        {lastMonthSavingsInfo.savings >= 0
+                                            ? `+${Math.round((lastMonthSavingsInfo.savings / lastMonthSavingsInfo.budget) * 100)}% Saved`
+                                            : `Over`}
+                                    </Text>
+                                </View>
+                            </View>
+                        )}
+
+                        {/* Quick Period Selector Tabs - ONLY show if multiple periods are configured! */}
+                        {availableBudgetPeriods.length > 1 && (
+                            <View style={styles.budgetCycleTabs}>
+                                {availableBudgetPeriods.map((p) => {
+                                    const isSelected = budgetPeriod === p;
+                                    return (
+                                        <TouchableOpacity
+                                            key={p}
+                                            activeOpacity={0.7}
+                                            onPress={() => handleBudgetPeriodChange(p)}
+                                            style={[
+                                                styles.budgetCycleChip,
+                                                isSelected && styles.budgetCycleChipActive,
+                                            ]}
+                                        >
+                                            <Text
+                                                style={[
+                                                    styles.budgetCycleChipText,
+                                                    isSelected && styles.budgetCycleChipTextActive,
+                                                ]}
+                                            >
+                                                {p === 'WEEKLY' ? 'Weekly' : p === 'MONTHLY' ? 'Monthly' : 'Yearly'}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </View>
+                        )}
+
+                        {/* Total Summary Row */}
+                        <View style={styles.budgetMainProgressRow}>
+                            <Text style={styles.budgetMainSpent}>
+                                Spent ₹{totalSpent.toLocaleString('en-IN')}{' '}
+                                <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: 'normal' }}>
+                                    of ₹{totalBudget.toLocaleString('en-IN')}
+                                </Text>
+                            </Text>
+                            <Text
+                                style={[
+                                    styles.budgetMainRemaining,
+                                    { color: isOver ? colors.error : colors.success },
+                                ]}
+                            >
+                                {isOver
+                                    ? `Over by ₹${Math.abs(totalSpent - totalBudget).toLocaleString('en-IN')} (${percentage.toFixed(0)}%)`
+                                    : `₹${remaining.toLocaleString('en-IN')} left (${percentage.toFixed(0)}%)`}
+                            </Text>
+                        </View>
+
+                        {/* Total Progress Bar */}
+                        <ProgressBar
+                            progress={Math.min(1, totalBudget > 0 ? totalSpent / totalBudget : 0)}
+                            color={getBarColor(percentage)}
+                            style={styles.budgetMainProgressBar}
+                        />
+
+                        {/* Category Budget Bars */}
+                        {(isBudgetsExpanded ? budgetItems : budgetItems.slice(0, 3)).map((item) => {
+                            const barColor = getBarColor(item.percentage);
+                            const catColor = item.category_color || colors.primary;
+                            return (
+                                <View key={item.id} style={styles.budgetCategoryBarItem}>
+                                    <View style={styles.budgetCategoryHeaderRow}>
+                                        <View style={styles.budgetCategoryNameRow}>
+                                            <View style={[styles.budgetCategoryIconCircle, { backgroundColor: catColor + '20' }]}>
+                                                <CategoryIcon
+                                                    icon={item.category_icon || 'folder'}
+                                                    size={12}
+                                                    color={catColor}
+                                                />
+                                            </View>
+                                            <Text style={styles.budgetCategoryName} numberOfLines={1}>
+                                                {item.category_name}
+                                            </Text>
+                                        </View>
+
+                                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                            <Text style={styles.budgetCategorySpent}>
+                                                ₹{item.spent.toLocaleString('en-IN')} / ₹{item.amount.toLocaleString('en-IN')}
+                                            </Text>
+                                            <View
+                                                style={[
+                                                    styles.budgetCategoryRemainingBadge,
+                                                    { backgroundColor: item.isOverBudget ? (isDark ? '#450a0a' : '#fef2f2') : (isDark ? '#064e3b' : '#ecfdf5') },
+                                                ]}
+                                            >
+                                                <Text
+                                                    style={[
+                                                        styles.budgetCategoryRemainingText,
+                                                        { color: item.isOverBudget ? colors.error : colors.success },
+                                                    ]}
+                                                >
+                                                    {item.isOverBudget ? `+₹${Math.abs(item.spent - item.amount).toLocaleString('en-IN')}` : `₹${item.remaining.toLocaleString('en-IN')}`}
+                                                </Text>
+                                            </View>
+                                        </View>
+                                    </View>
+
+                                    <ProgressBar
+                                        progress={Math.min(1, item.amount > 0 ? item.spent / item.amount : 0)}
+                                        color={barColor}
+                                        style={styles.budgetCategoryProgressBar}
+                                    />
+                                </View>
+                            );
+                        })}
+
+                        {/* Expand / Collapse toggle if > 3 items */}
+                        {budgetItems.length > 3 && (
+                            <TouchableOpacity
+                                activeOpacity={0.7}
+                                onPress={() => setIsBudgetsExpanded(!isBudgetsExpanded)}
+                                style={styles.budgetExpandBtn}
+                            >
+                                <Text style={styles.budgetExpandText}>
+                                    {isBudgetsExpanded ? 'Show Less' : `Show ${budgetItems.length - 3} More Categories`}
+                                </Text>
+                                <MaterialCommunityIcons
+                                    name={isBudgetsExpanded ? 'chevron-up' : 'chevron-down'}
+                                    size={16}
+                                    color={colors.primary}
+                                />
+                            </TouchableOpacity>
+                        )}
+                    </Card>
+                )}
+            </View>
+        );
+    };
+
     return (
         <View style={styles.container}>
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
@@ -1434,46 +1805,51 @@ export default function AnalyticsScreen({ navigation }: any) {
                     )}
                 </View>
 
-                {filteredTransactions.length === 0 ? (
-                    <View style={styles.emptyStateContainer}>
-                        <View style={styles.emptyIconCircle}>
-                            <MaterialCommunityIcons name="chart-pie-outline" size={48} color={colors.textMuted} />
+                <View style={{ paddingHorizontal: 16 }}>
+                    {/* DYNAMIC LAYOUT ENGINE */}
+                    {layout.filter(w => w.visible).map(widget => {
+                        if (widget.id === 'BUDGET') {
+                            return renderBudgetBarsWidget();
+                        }
+                        if (filteredTransactions.length === 0) {
+                            return null;
+                        }
+                        switch(widget.id) {
+                            case 'WEALTH': return renderWealthFlow();
+                            case 'CHART': return renderChart();
+                            case 'TREND': return renderTrend();
+                            case 'PEAK_DAY': return renderPeakDay();
+                            case 'TOP_EXPENSES': return renderTopExpenses();
+                            default: return null;
+                        }
+                    })}
+
+                    {filteredTransactions.length === 0 && (
+                        <View style={styles.emptyStateContainer}>
+                            <View style={styles.emptyIconCircle}>
+                                <MaterialCommunityIcons name="chart-pie-outline" size={48} color={colors.textMuted} />
+                            </View>
+                            <Text variant="titleMedium" style={styles.emptyStateTitle}>No Data Found</Text>
+                            <Text variant="bodyMedium" style={styles.emptyStateText}>
+                                {transactions.length > 0 && timeFilter !== 'ALL'
+                                    ? `No transactions found for the selected ${timeFilter.toLowerCase()} period, but you have ${transactions.length} total transaction${transactions.length === 1 ? '' : 's'} recorded.`
+                                    : 'There are no transactions logged for this specific time period.'}
+                            </Text>
+                            {transactions.length > 0 && timeFilter !== 'ALL' && (
+                                <Button
+                                    mode="contained"
+                                    onPress={() => handleTimeFilterChange('ALL')}
+                                    style={{ marginTop: 16, backgroundColor: colors.primary }}
+                                    textColor="#fff"
+                                >
+                                    View All Time ({transactions.length})
+                                </Button>
+                            )}
                         </View>
-                        <Text variant="titleMedium" style={styles.emptyStateTitle}>No Data Found</Text>
-                        <Text variant="bodyMedium" style={styles.emptyStateText}>
-                            {transactions.length > 0 && timeFilter !== 'ALL'
-                                ? `No transactions found for the selected ${timeFilter.toLowerCase()} period, but you have ${transactions.length} total transaction${transactions.length === 1 ? '' : 's'} recorded.`
-                                : 'There are no transactions logged for this specific time period.'}
-                        </Text>
-                        {transactions.length > 0 && timeFilter !== 'ALL' && (
-                            <Button
-                                mode="contained"
-                                onPress={() => handleTimeFilterChange('ALL')}
-                                style={{ marginTop: 16, backgroundColor: colors.primary }}
-                                textColor="#fff"
-                            >
-                                View All Time ({transactions.length})
-                            </Button>
-                        )}
-                    </View>
-                ) : (
-                    <View style={{ paddingHorizontal: 16 }}>
-                        {/* DYNAMIC LAYOUT ENGINE */}
-                        {layout.filter(w => w.visible).map(widget => {
-                            switch(widget.id) {
-                                case 'WEALTH': return renderWealthFlow();
-                                case 'SUMMARY': return renderSummary();
-                                case 'CHART': return renderChart();
-                                case 'TREND': return renderTrend();
-                                case 'PEAK_DAY': return renderPeakDay();
-                                case 'TOP_EXPENSES': return renderTopExpenses();
-                                default: return null;
-                            }
-                        })}
-                    </View>
-                )}
+                    )}
+                </View>
                 
-                <View style={{ height: 60 }} />
+                <View style={{ height: Math.max(insets.bottom, 16) + 60 }} />
                 
                 {showStartPicker && ( <DateTimePicker value={customStart} mode="date" display="default" onValueChange={(e: any, date?: Date) => { setShowStartPicker(false); if (date) setCustomStart(date); }} onDismiss={() => setShowStartPicker(false)} /> )}
                 {showEndPicker && ( <DateTimePicker value={customEnd} mode="date" display="default" onValueChange={(e: any, date?: Date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} onDismiss={() => setShowEndPicker(false)} /> )}
@@ -1483,7 +1859,7 @@ export default function AnalyticsScreen({ navigation }: any) {
             <Modal visible={isEditingLayout} animationType="fade" transparent={true} onRequestClose={() => setIsEditingLayout(false)}>
                 <GestureHandlerRootView style={{ flex: 1 }}>
                     <Pressable style={styles.modalBackdrop} onPress={() => setIsEditingLayout(false)} />
-                    <View style={styles.bottomSheetContainer}>
+                    <View style={[styles.bottomSheetContainer, { paddingBottom: Math.max(insets.bottom, 24) }]}>
                         <View style={styles.modalHandleBar} />
                         <View style={styles.editLayoutHeader}>
                             <Text variant="titleMedium" style={{ fontWeight: 'bold', color: colors.text }}>Customize Analytics</Text>

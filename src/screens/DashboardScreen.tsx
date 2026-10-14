@@ -16,8 +16,10 @@ import {
 import { formatTxDate, formatTxDateTime, getTxDateSeparatorLabel, loadStoredTimezone } from '../utils/dateUtils';
 import { Account, Transaction, Category, PendingApproval } from "../types/database";
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { OverlapAvatar } from '../components/OverlapAvatar';
+import CategoryIcon from '../components/CategoryIcon';
 
 type TimeFilter = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 type AccountFilter = "ALL" | "CASH" | "BANK";
@@ -58,6 +60,7 @@ interface TransactionRowProps {
   };
   balanceDisplayMode: BalanceDisplayMode;
   showDateSeparator: boolean;
+  isFirstDateSeparator?: boolean;
   dateSeparatorLabel: string;
   showDivider: boolean;
   onPress: (t: Transaction) => void;
@@ -103,7 +106,7 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
   
   noDataText: { color: colors.textMuted, textAlign: 'center' },
   
-  ledgerCard: { backgroundColor: colors.card, borderRadius: 16, elevation: 1, paddingVertical: 4, marginTop: 8, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
+  ledgerCard: { backgroundColor: colors.card, borderRadius: 16, elevation: 1, paddingVertical: 0, marginTop: 8, borderWidth: isDark ? 1 : 0, borderColor: colors.border, overflow: 'hidden' },
   txItem: { paddingVertical: 6, paddingHorizontal: 12 },
   txTitle: { fontSize: 14, fontWeight: '700', color: colors.text, marginBottom: 2 },
   txDesc: { fontSize: 11, color: colors.textSecondary },
@@ -111,6 +114,7 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
   transactionAmount: { fontWeight: "900", fontSize: 14 },
   txBalanceSubtext: { fontSize: 11, color: colors.textSecondary, marginTop: 2, fontWeight: '500' },
   dateSeparatorHeader: { backgroundColor: isDark ? colors.surfaceVariant : '#f8f9fa', paddingVertical: 5, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  dateSeparatorHeaderFirst: { borderTopWidth: 0, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
   dateSeparatorText: { fontSize: 11, fontWeight: '700', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.6 },
   showMoreButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface, borderBottomLeftRadius: 16, borderBottomRightRadius: 16 },
   showMoreText: { fontSize: 13, fontWeight: '600', color: colors.primary, marginRight: 4 },
@@ -166,6 +170,7 @@ const TransactionRow = React.memo(function TransactionRow({
   balInfo,
   balanceDisplayMode,
   showDateSeparator,
+  isFirstDateSeparator,
   dateSeparatorLabel,
   showDivider,
   onPress,
@@ -243,7 +248,12 @@ const TransactionRow = React.memo(function TransactionRow({
   return (
     <View key={t.id}>
       {showDateSeparator && (
-        <View style={styles.dateSeparatorHeader}>
+        <View
+          style={[
+            styles.dateSeparatorHeader,
+            isFirstDateSeparator && styles.dateSeparatorHeaderFirst,
+          ]}
+        >
           <Text style={styles.dateSeparatorText}>{dateSeparatorLabel}</Text>
         </View>
       )}
@@ -331,6 +341,7 @@ const IouPillItem = React.memo(function IouPillItem({
 
 export default function DashboardScreen({ navigation }: any) {
   const { colors, isDark } = useAppTheme();
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => createDashboardStyles(colors, isDark), [colors, isDark]);
   const [isLoading, setIsLoading] = useState(true);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -1114,7 +1125,7 @@ export default function DashboardScreen({ navigation }: any) {
                         <Text variant="labelMedium" style={styles.noDataText}>No transactions found for this period.</Text>
                     </View>
                   ) : (
-                    <View>
+                    <View style={{ paddingBottom: filteredTransactions.length > visibleTxLimit ? 0 : 4 }}>
                       {visibleTransactions.map((t, index) => {
                         const txDate = parseTxDate(t.date);
                         const txKey = `${txDate.getFullYear()}-${txDate.getMonth()}-${txDate.getDate()}`;
@@ -1124,6 +1135,7 @@ export default function DashboardScreen({ navigation }: any) {
                             return `${pd.getFullYear()}-${pd.getMonth()}-${pd.getDate()}`;
                         })() : null;
                         const showDateSeparator = index === 0 || txKey !== prevKey;
+                        const isFirstDateSeparator = index === 0;
 
                         const nextTx = index < visibleTransactions.length - 1 ? visibleTransactions[index + 1] : null;
                         const nextKey = nextTx ? (() => {
@@ -1143,6 +1155,7 @@ export default function DashboardScreen({ navigation }: any) {
                             balInfo={txBalanceMap[t.id]}
                             balanceDisplayMode={balanceDisplayMode}
                             showDateSeparator={showDateSeparator}
+                            isFirstDateSeparator={isFirstDateSeparator}
                             dateSeparatorLabel={getDateSeparatorLabel(t.date)}
                             showDivider={showDivider}
                             onPress={handleTxPress}
@@ -1206,16 +1219,16 @@ export default function DashboardScreen({ navigation }: any) {
           </Card>
         )}
 
-        <View style={styles.bottomPadding} />
+        <View style={[styles.bottomPadding, { height: Math.max(insets.bottom, 16) + 80 }]} />
       </ScrollView>
       
-      <FAB icon="plus" color="#ffffff" style={styles.fab} onPress={() => navigation.navigate("AddTransaction")} />    
+      <FAB icon="plus" color="#ffffff" style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} onPress={() => navigation.navigate("AddTransaction")} />    
       
       {/* EDIT LAYOUT MODAL */}
       <Modal visible={isEditingLayout} animationType="fade" transparent={true} onRequestClose={() => setIsEditingLayout(false)}>
         <GestureHandlerRootView style={{ flex: 1 }}>
             <Pressable style={styles.modalBackdrop} onPress={() => setIsEditingLayout(false)} />
-            <View style={styles.bottomSheetContainer}>
+            <View style={[styles.bottomSheetContainer, { paddingBottom: Math.max(insets.bottom, 24) }]}>
                 <View style={styles.modalHandleBar} />
                 <View style={styles.editLayoutHeader}>
                     <Text variant="titleMedium" style={{ fontWeight: 'bold', color: colors.text }}>Customize Layout</Text>
@@ -1440,7 +1453,13 @@ export default function DashboardScreen({ navigation }: any) {
                                 <Text variant="labelSmall" style={styles.txDetailLabel}>Category</Text>
                                 <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: modalData?.activeCategory?.color ? (modalData?.activeCategory?.color + (isDark ? '30' : '15')) : modalData?.headerBgColor, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 }}>
                                     {modalData?.activeCategory?.icon && (
-                                        <MaterialCommunityIcons name={modalData.activeCategory.icon as any} size={14} color={modalData.activeCategory.color || modalData.primaryColor} style={{ marginRight: 4 }} />
+                                        <View style={{ marginRight: 4 }}>
+                                            <CategoryIcon 
+                                                icon={modalData.activeCategory.icon} 
+                                                size={14} 
+                                                color={modalData.activeCategory.color || modalData.primaryColor} 
+                                            />
+                                        </View>
                                     )}
                                     <Text variant="labelSmall" style={{ fontWeight: 'bold', color: modalData?.activeCategory?.color || modalData?.primaryColor }}>
                                         {modalData?.activeCategoryName}
@@ -1636,7 +1655,7 @@ export default function DashboardScreen({ navigation }: any) {
       {/* IOU ACCOUNT DETAILS MODAL */}
       <Modal visible={isIouModalVisible} animationType="slide" transparent={true} onRequestClose={() => setIsIouModalVisible(false)}>
         <Pressable style={styles.modalBackdrop} onPress={() => setIsIouModalVisible(false)} />
-        <View style={styles.bottomSheetContainer}>
+        <View style={[styles.bottomSheetContainer, { paddingBottom: Math.max(insets.bottom, 24) }]}>
           <View style={styles.modalHandleBar} />
           
           {selectedIouAccount && (

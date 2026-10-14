@@ -1,265 +1,1116 @@
 // src/screens/HelpScreen.tsx
-import React, { useState, useMemo } from 'react';
-import { View, StyleSheet, ScrollView, Modal, Image, Dimensions, SafeAreaView } from 'react-native';
-import { Text, List, Divider, Button, Card, Chip } from 'react-native-paper';
+import React, { useState, useMemo, useCallback } from 'react';
+import {
+    View,
+    StyleSheet,
+    ScrollView,
+    TouchableOpacity,
+    TextInput,
+    Linking,
+    Alert,
+} from 'react-native';
+import { Text, Divider } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { HELP_FAQ_SECTIONS, FaqSection, FaqQuestion, DetailedStep } from '../data/helpFaqData';
 
-const { width, height } = Dimensions.get('window');
+// ─── Sub-component: Step Item with Collapsible Details ─────────────
+interface StepItemProps {
+    step: DetailedStep;
+    colors: AppColors;
+    isDark: boolean;
+    styles: ReturnType<typeof createStyles>;
+}
 
-// --- TOGGLE THIS TO TRUE WHEN YOUR SCREENSHOTS ARE READY ---
-const TUTORIAL_READY = false;
+const StepItem = React.memo(function StepItem({ step, colors, isDark, styles }: StepItemProps) {
+    const [isStepExpanded, setIsStepExpanded] = useState(false);
+    const hasDetails = !!(step.detailedWalkthrough?.length || step.note || step.tip || step.example);
 
-const tutorialSteps = [
-    {
-        image: "https://via.placeholder.com/400x800.png?text=Dashboard+Screenshot",
-        screenRoute: "Dashboard"
-    },
-    {
-        image: "https://via.placeholder.com/400x800.png?text=Add+Transaction",
-        screenRoute: "AddTransaction"
-    },
-    {
-        image: "https://via.placeholder.com/400x800.png?text=Analytics+Screen",
-        screenRoute: "Analytics"
-    }
-];
+    return (
+        <View style={styles.stepContainer}>
+            {/* Step Header */}
+            <View style={styles.stepHeaderRow}>
+                <View style={[styles.stepNumberBadge, { backgroundColor: colors.primary }]}>
+                    <Text style={styles.stepNumberText}>{step.stepNumber}</Text>
+                </View>
+                <View style={styles.stepHeaderTextWrapper}>
+                    <Text style={styles.stepTitle}>{step.title}</Text>
+                    <Text style={styles.stepSummary}>{step.summary}</Text>
+                </View>
+            </View>
 
-export default function HelpScreen({ navigation }: any) {
+            {/* Toggle Dropdown for Walkthrough, Notes & Tips (Closed by Default) */}
+            {hasDetails && (
+                <View style={styles.stepDetailsWrapper}>
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        onPress={() => setIsStepExpanded(!isStepExpanded)}
+                        style={[styles.stepDropdownBtn, isStepExpanded && styles.stepDropdownBtnActive]}
+                    >
+                        <MaterialCommunityIcons 
+                            name={isStepExpanded ? "chevron-up" : "chevron-down"} 
+                            size={16} 
+                            color={colors.primary} 
+                            style={{ marginRight: 6 }}
+                        />
+                        <Text style={styles.stepDropdownBtnText}>
+                            {isStepExpanded ? "Hide Details & Examples" : "Show Details & Examples"}
+                        </Text>
+                    </TouchableOpacity>
+
+                    {isStepExpanded && (
+                        <View style={styles.stepDetailsCard}>
+                            {/* Detailed Walkthrough */}
+                            {step.detailedWalkthrough && step.detailedWalkthrough.length > 0 && (
+                                <View style={styles.stepSectionBlock}>
+                                    <Text style={styles.stepSectionHeader}>Detailed Steps:</Text>
+                                    {step.detailedWalkthrough.map((point, idx) => (
+                                        <View key={idx} style={styles.bulletRow}>
+                                            <MaterialCommunityIcons 
+                                                name="check-circle" 
+                                                size={15} 
+                                                color={colors.success} 
+                                                style={{ marginTop: 2, marginRight: 8 }} 
+                                            />
+                                            <Text style={styles.bulletText}>{point}</Text>
+                                        </View>
+                                    ))}
+                                </View>
+                            )}
+
+                            {/* Real-life Scenario Example */}
+                            {step.example && (
+                                <View style={[styles.calloutCard, styles.exampleCallout]}>
+                                    <View style={styles.calloutHeaderRow}>
+                                        <MaterialCommunityIcons 
+                                            name="calculator-variant-outline" 
+                                            size={16} 
+                                            color={isDark ? '#38bdf8' : '#0284c7'} 
+                                            style={{ marginRight: 6 }} 
+                                        />
+                                        <Text style={[styles.calloutHeaderTitle, { color: isDark ? '#38bdf8' : '#0369a1' }]}>
+                                            Example Scenario
+                                        </Text>
+                                    </View>
+                                    <Text style={styles.calloutBodyText}>{step.example}</Text>
+                                </View>
+                            )}
+
+                            {/* Important Note */}
+                            {step.note && (
+                                <View style={[styles.calloutCard, styles.noteCallout]}>
+                                    <View style={styles.calloutHeaderRow}>
+                                        <MaterialCommunityIcons 
+                                            name="alert-circle-outline" 
+                                            size={16} 
+                                            color={isDark ? '#fb923c' : '#ea580c'} 
+                                            style={{ marginRight: 6 }} 
+                                        />
+                                        <Text style={[styles.calloutHeaderTitle, { color: isDark ? '#fb923c' : '#c2410c' }]}>
+                                            Important Note
+                                        </Text>
+                                    </View>
+                                    <Text style={styles.calloutBodyText}>{step.note}</Text>
+                                </View>
+                            )}
+
+                            {/* Pro Tip */}
+                            {step.tip && (
+                                <View style={[styles.calloutCard, styles.tipCallout]}>
+                                    <View style={styles.calloutHeaderRow}>
+                                        <MaterialCommunityIcons 
+                                            name="lightbulb-on-outline" 
+                                            size={16} 
+                                            color={colors.primary} 
+                                            style={{ marginRight: 6 }} 
+                                        />
+                                        <Text style={[styles.calloutHeaderTitle, { color: colors.primary }]}>
+                                            Pro Tip
+                                        </Text>
+                                    </View>
+                                    <Text style={styles.calloutBodyText}>{step.tip}</Text>
+                                </View>
+                            )}
+                        </View>
+                    )}
+                </View>
+            )}
+        </View>
+    );
+});
+
+// ─── Sub-component: Question Accordion Card ────────────────────────
+interface QuestionItemProps {
+    question: FaqQuestion;
+    colors: AppColors;
+    isDark: boolean;
+    styles: ReturnType<typeof createStyles>;
+    isExpanded: boolean;
+    onToggle: () => void;
+}
+
+const QuestionItem = React.memo(function QuestionItem({
+    question,
+    colors,
+    isDark,
+    styles,
+    isExpanded,
+    onToggle,
+}: QuestionItemProps) {
+    return (
+        <View style={[styles.questionCard, isExpanded && styles.questionCardExpanded]}>
+            <TouchableOpacity 
+                activeOpacity={0.7} 
+                onPress={onToggle}
+                style={styles.questionHeader}
+            >
+                <View style={{ flex: 1, paddingRight: 10 }}>
+                    {question.badge && (
+                        <View style={styles.badgePill}>
+                            <Text style={styles.badgePillText}>{question.badge}</Text>
+                        </View>
+                    )}
+                    <Text style={styles.questionTitle}>{question.question}</Text>
+                </View>
+                <View style={[styles.questionChevronBox, isExpanded && styles.questionChevronBoxActive]}>
+                    <MaterialCommunityIcons 
+                        name={isExpanded ? "chevron-up" : "chevron-down"} 
+                        size={20} 
+                        color={isExpanded ? colors.primary : colors.textSecondary} 
+                    />
+                </View>
+            </TouchableOpacity>
+
+            {isExpanded && (
+                <View style={styles.questionContent}>
+                    {/* Summary Callout */}
+                    <View style={styles.summaryCallout}>
+                        <MaterialCommunityIcons 
+                            name="information-outline" 
+                            size={18} 
+                            color={colors.primary} 
+                            style={{ marginRight: 8, marginTop: 1 }} 
+                        />
+                        <Text style={styles.summaryCalloutText}>{question.summary}</Text>
+                    </View>
+
+                    {/* Step-by-Step Walkthrough */}
+                    <Text style={styles.stepsSectionLabel}>STEP-BY-STEP GUIDE</Text>
+                    {question.steps.map((step) => (
+                        <StepItem 
+                            key={step.id} 
+                            step={step} 
+                            colors={colors} 
+                            isDark={isDark} 
+                            styles={styles} 
+                        />
+                    ))}
+
+                    {/* Additional Notes */}
+                    {question.additionalNotes && question.additionalNotes.length > 0 && (
+                        <View style={styles.additionalNotesBox}>
+                            <Text style={styles.additionalNotesLabel}>Additional Information:</Text>
+                            {question.additionalNotes.map((note, nIdx) => (
+                                <Text key={nIdx} style={styles.additionalNoteText}>• {note}</Text>
+                            ))}
+                        </View>
+                    )}
+                </View>
+            )}
+        </View>
+    );
+});
+
+// ─── Main HelpScreen Component ─────────────────────────────────────
+export default function HelpScreen() {
     const { colors, isDark } = useAppTheme();
+    const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
-    const [isTutorialVisible, setIsTutorialVisible] = useState(false);
-    const [currentStepIndex, setCurrentStepIndex] = useState(0);
+    // Search and filter states
+    const [searchQuery, setSearchQuery] = useState('');
+    const [selectedSectionFilter, setSelectedSectionFilter] = useState<string>('ALL');
 
-    const handleNextStep = () => {
-        if (currentStepIndex < tutorialSteps.length - 1) {
-            setCurrentStepIndex(currentStepIndex + 1);
-        } else {
-            setIsTutorialVisible(false); 
-            setCurrentStepIndex(0);
+    // Section and question expanded state — NO dropdown open by default
+    const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
+    const [expandedQuestions, setExpandedQuestions] = useState<Set<string>>(new Set());
+
+    const toggleSection = useCallback((sectionId: string) => {
+        setExpandedSections((prev) => {
+            const next = new Set(prev);
+            if (next.has(sectionId)) {
+                next.delete(sectionId);
+            } else {
+                next.add(sectionId);
+            }
+            return next;
+        });
+    }, []);
+
+    const toggleQuestion = useCallback((questionId: string) => {
+        setExpandedQuestions((prev) => {
+            const next = new Set(prev);
+            if (next.has(questionId)) {
+                next.delete(questionId);
+            } else {
+                next.add(questionId);
+            }
+            return next;
+        });
+    }, []);
+
+    const handleContactDeveloper = useCallback(() => {
+        const email = 'ayanmalaviya111@gmail.com';
+        const subject = encodeURIComponent('CleverCash Bug Report / Suggestion');
+        const body = encodeURIComponent(
+            'Hi Ayan,\n\nI would like to share the following feedback / bug regarding CleverCash:\n\n- Type: [Bug / Feature Request / Suggestion]\n- Details: \n- Steps to reproduce (if bug): \n\nThanks!'
+        );
+        const mailUrl = `mailto:${email}?subject=${subject}&body=${body}`;
+
+        Linking.openURL(mailUrl).catch(() => {
+            Alert.alert(
+                'Contact Developer',
+                'Could not open your email client automatically. Please email us directly at:\n\nayanmalaviya111@gmail.com',
+                [{ text: 'OK' }]
+            );
+        });
+    }, []);
+
+    // Filtered sections and questions logic
+    const filteredSections = useMemo(() => {
+        const query = searchQuery.trim().toLowerCase();
+
+        return HELP_FAQ_SECTIONS.map((section) => {
+            if (selectedSectionFilter !== 'ALL' && section.id !== selectedSectionFilter) {
+                return null;
+            }
+
+            if (!query) {
+                return section;
+            }
+
+            const sectionMatches = 
+                section.title.toLowerCase().includes(query) || 
+                section.description.toLowerCase().includes(query);
+
+            const matchedQuestions = section.questions.filter((q) => {
+                const qMatches = 
+                    q.question.toLowerCase().includes(query) || 
+                    q.summary.toLowerCase().includes(query) || 
+                    q.badge?.toLowerCase().includes(query);
+
+                const stepMatches = q.steps.some((s) => 
+                    s.title.toLowerCase().includes(query) || 
+                    s.summary.toLowerCase().includes(query) || 
+                    s.detailedWalkthrough?.some(w => w.toLowerCase().includes(query)) ||
+                    s.note?.toLowerCase().includes(query) ||
+                    s.example?.toLowerCase().includes(query)
+                );
+                return qMatches || stepMatches;
+            });
+
+            if (sectionMatches || matchedQuestions.length > 0) {
+                return {
+                    ...section,
+                    questions: sectionMatches ? section.questions : matchedQuestions,
+                };
+            }
+
+            return null;
+        }).filter(Boolean) as FaqSection[];
+    }, [searchQuery, selectedSectionFilter]);
+
+    // Handle search input changes
+    const handleSearchChange = (text: string) => {
+        setSearchQuery(text);
+        if (text.trim().length > 1) {
+            // Auto-expand matching sections & questions during active search for quick reading
+            const matchedSecIds = new Set<string>();
+            const matchedQIds = new Set<string>();
+            const qLower = text.trim().toLowerCase();
+
+            HELP_FAQ_SECTIONS.forEach((s) => {
+                s.questions.forEach((q) => {
+                    const match = 
+                        q.question.toLowerCase().includes(qLower) || 
+                        q.summary.toLowerCase().includes(qLower) ||
+                        q.steps.some(st => 
+                            st.title.toLowerCase().includes(qLower) || 
+                            st.summary.toLowerCase().includes(qLower)
+                        );
+                    if (match) {
+                        matchedSecIds.add(s.id);
+                        matchedQIds.add(q.id);
+                    }
+                });
+            });
+
+            if (matchedSecIds.size > 0) {
+                setExpandedSections(matchedSecIds);
+                setExpandedQuestions(matchedQIds);
+            }
         }
     };
 
-    const handleSkip = () => {
-        setIsTutorialVisible(false);
-    };
-
-    const handleTryItNow = () => {
-        setIsTutorialVisible(false);
-        setTimeout(() => {
-            navigation.navigate(tutorialSteps[currentStepIndex].screenRoute);
-        }, 150);
-    };
+    const totalQuestionsCount = useMemo(() => {
+        return filteredSections.reduce((acc, s) => acc + s.questions.length, 0);
+    }, [filteredSections]);
 
     return (
-        <SafeAreaView style={styles.container}>
-            <ScrollView showsVerticalScrollIndicator={false}>
-                
-                <View style={styles.header}>
-                    <Text variant="headlineMedium" style={{ fontWeight: 'bold', color: colors.text }}>Help Center</Text>
-                    <Text variant="bodyMedium" style={{ color: colors.textSecondary, marginTop: 4 }}>Everything you need to master your finances.</Text>
+        <View style={styles.container}>
+            <ScrollView 
+                showsVerticalScrollIndicator={false} 
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 24) + 40 }]}
+            >
+                {/* ── Search Bar ── */}
+                <View style={styles.searchSection}>
+                    <View style={styles.searchBox}>
+                        <MaterialCommunityIcons 
+                            name="magnify" 
+                            size={22} 
+                            color={colors.textMuted} 
+                            style={{ marginRight: 8 }} 
+                        />
+                        <TextInput
+                            style={styles.searchInput}
+                            placeholder="Search guides, IOU, backups, splits..."
+                            placeholderTextColor={colors.textMuted}
+                            value={searchQuery}
+                            onChangeText={handleSearchChange}
+                            returnKeyType="search"
+                            autoCorrect={false}
+                        />
+                        {searchQuery.length > 0 && (
+                            <TouchableOpacity 
+                                onPress={() => handleSearchChange('')} 
+                                style={{ padding: 4 }}
+                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            >
+                                <MaterialCommunityIcons 
+                                    name="close-circle" 
+                                    size={18} 
+                                    color={colors.textMuted} 
+                                />
+                            </TouchableOpacity>
+                        )}
+                    </View>
                 </View>
 
-                {/* --- 1. THE VISUAL TUTORIAL TRIGGER (WITH COMING SOON LOGIC) --- */}
-                <Card 
-                    style={[styles.tutorialCard, !TUTORIAL_READY && { opacity: 0.7, elevation: 0, backgroundColor: isDark ? colors.surfaceElevated : '#f9f9f9' }]} 
-                    onPress={() => { if (TUTORIAL_READY) setIsTutorialVisible(true); }}
+                {/* ── Topic Filter Chips ── */}
+                <ScrollView 
+                    horizontal 
+                    showsHorizontalScrollIndicator={false} 
+                    contentContainerStyle={styles.filterChipScroll}
                 >
-                    <Card.Content style={styles.tutorialCardContent}>
-                        <View style={[styles.tutorialIconBg, !TUTORIAL_READY && { backgroundColor: isDark ? colors.surfaceVariant : '#e0e0e0' }]}>
-                            <MaterialCommunityIcons name="cellphone-play" size={32} color={TUTORIAL_READY ? colors.primary : colors.textMuted} />
-                        </View>
-                        <View style={{ flex: 1, marginLeft: 16 }}>
-                            <Text variant="titleMedium" style={{ fontWeight: 'bold', color: TUTORIAL_READY ? colors.text : colors.textSecondary }}>
-                                Visual App Tour
-                            </Text>
-                            <Text variant="bodySmall" style={{ color: colors.textMuted, marginTop: 2 }}>
-                                {TUTORIAL_READY 
-                                    ? (currentStepIndex > 0 ? `Resume tour (Step ${currentStepIndex + 1})` : "A quick, screenshot-guided tour of the app's features.")
-                                    : "We are putting the final touches on our interactive tour!"
-                                }
-                            </Text>
-                        </View>
-                        
-                        {TUTORIAL_READY ? (
-                            <MaterialCommunityIcons name="chevron-right" size={24} color={colors.textMuted} />
-                        ) : (
-                            <Chip style={{ backgroundColor: colors.chipBg, borderRadius: 8 }} textStyle={{ fontSize: 10, color: colors.chipText, fontWeight: 'bold' }} compact>
-                                SOON
-                            </Chip>
-                        )}
-                    </Card.Content>
-                </Card>
-
-                {/* --- 2. FAQ ACCORDIONS --- */}
-                <Text variant="titleMedium" style={styles.sectionTitle}>Frequently Asked Questions</Text>
-                
-                <List.Section style={styles.accordionSection}>
-                    
-                    <List.Accordion 
-                        title="How to add a transaction" 
-                        left={props => <List.Icon {...props} icon="plus-circle-outline" color="#34c759" />}
-                        titleStyle={{ fontWeight: '600', color: colors.text }}
-                        style={{ backgroundColor: colors.card }}
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        onPress={() => setSelectedSectionFilter('ALL')}
+                        style={[
+                            styles.filterPill, 
+                            selectedSectionFilter === 'ALL' && styles.filterPillActive
+                        ]}
                     >
-                        <View style={styles.accordionContent}>
-                            <Text style={styles.helpText}>{'1. Tap the big floating "+" button on the Dashboard.'}</Text>
-                            <Text style={styles.helpText}>2. Choose whether it is an Income or Expense at the top.</Text>
-                            <Text style={styles.helpText}>{'3. Enter the amount and a title (e.g., "Starbucks").'}</Text>
-                            <Text style={styles.helpText}>4. Select an account. Our AI will automatically guess the category for you!</Text>
-                        </View>
-                    </List.Accordion>
-                    <Divider style={{ backgroundColor: colors.divider }} />
+                        <MaterialCommunityIcons 
+                            name="view-grid-outline" 
+                            size={15} 
+                            color={selectedSectionFilter === 'ALL' ? '#ffffff' : colors.textSecondary} 
+                            style={{ marginRight: 6 }}
+                        />
+                        <Text style={[
+                            styles.filterPillText, 
+                            selectedSectionFilter === 'ALL' && styles.filterPillTextActive
+                        ]}>
+                            All Topics
+                        </Text>
+                    </TouchableOpacity>
 
-                    <List.Accordion 
-                        title="How to add a new account" 
-                        left={props => <List.Icon {...props} icon="wallet-outline" color="#6200ee" />}
-                        titleStyle={{ fontWeight: '600', color: colors.text }}
-                        style={{ backgroundColor: colors.card }}
-                    >
-                        <View style={styles.accordionContent}>
-                            <Text style={styles.helpText}>{'1. Go to the "Manage" or "Accounts" tab.'}</Text>
-                            <Text style={styles.helpText}>{'2. Tap "Add Account".'}</Text>
-                            <Text style={styles.helpText}>3. Choose a type (Bank, Cash, Credit, or IOU).</Text>
-                            <Text style={styles.helpText}>4. Enter the current starting balance of that account to keep your records accurate.</Text>
-                        </View>
-                    </List.Accordion>
-                    <Divider style={{ backgroundColor: colors.divider }} />
+                    {HELP_FAQ_SECTIONS.map((sec) => {
+                        const isSelected = selectedSectionFilter === sec.id;
+                        return (
+                            <TouchableOpacity
+                                key={sec.id}
+                                activeOpacity={0.7}
+                                onPress={() => {
+                                    setSelectedSectionFilter(sec.id);
+                                }}
+                                style={[
+                                    styles.filterPill, 
+                                    isSelected && styles.filterPillActive
+                                ]}
+                            >
+                                <MaterialCommunityIcons 
+                                    name={sec.icon as any} 
+                                    size={15} 
+                                    color={isSelected ? '#ffffff' : sec.color} 
+                                    style={{ marginRight: 6 }}
+                                />
+                                <Text style={[
+                                    styles.filterPillText, 
+                                    isSelected && styles.filterPillTextActive
+                                ]}>
+                                    {sec.title.split(' ')[0]}
+                                </Text>
+                            </TouchableOpacity>
+                        );
+                    })}
+                </ScrollView>
 
-                    <List.Accordion 
-                        title="How to transfer money" 
-                        left={props => <List.Icon {...props} icon="swap-horizontal" color="#ff9800" />}
-                        titleStyle={{ fontWeight: '600', color: colors.text }}
-                        style={{ backgroundColor: colors.card }}
-                    >
-                        <View style={styles.accordionContent}>
-                            <Text style={styles.helpText}>Use a Transfer when moving money between your own accounts (like withdrawing ATM cash from your Bank).</Text>
-                            <Text style={styles.helpText}>{'1. Tap the "Transfer" button on the Dashboard.'}</Text>
-                            <Text style={styles.helpText}>{'2. Select the "From" account and the "To" account.'}</Text>
-                            <Text style={styles.helpText}>{'3. Enter the amount. This automatically deducts from one and adds to the other without treating it as a true "Expense" in your analytics!'}</Text>
-                        </View>
-                    </List.Accordion>
-                    <Divider style={{ backgroundColor: colors.divider }} />
+                {/* ── Section Header Bar ── */}
+                <View style={styles.sectionHeaderRow}>
+                    <Text style={styles.sectionTitle}>
+                        {searchQuery 
+                            ? `Search Results (${totalQuestionsCount} question${totalQuestionsCount !== 1 ? 's' : ''})` 
+                            : "Categories & Guides"
+                        }
+                    </Text>
+                    {!searchQuery && (
+                        <Text style={styles.sectionSubtitle}>
+                            Tap any topic to view guides
+                        </Text>
+                    )}
+                </View>
 
-                    <List.Accordion 
-                        title="How to filter analytics data" 
-                        left={props => <List.Icon {...props} icon="filter-variant" color="#03dac6" />}
-                        titleStyle={{ fontWeight: '600', color: colors.text }}
-                        style={{ backgroundColor: colors.card }}
-                    >
-                        <View style={styles.accordionContent}>
-                            <Text style={styles.helpText}>1. Navigate to the Analytics screen.</Text>
-                            <Text style={styles.helpText}>{'2. Tap the input box under "Analyze the last X days".'}</Text>
-                            <Text style={styles.helpText}>3. Type any number (like 7, 30, or 365) to instantly generate charts strictly for that time period.</Text>
-                        </View>
-                    </List.Accordion>
-                    <Divider style={{ backgroundColor: colors.divider }} />
-
-                    <List.Accordion 
-                        title="Managing, editing, or deleting" 
-                        left={props => <List.Icon {...props} icon="pencil-outline" color="#ff3b30" />}
-                        titleStyle={{ fontWeight: '600', color: colors.text }}
-                        style={{ backgroundColor: colors.card }}
-                    >
-                        <View style={styles.accordionContent}>
-                            <Text style={styles.helpText}>• <Text style={{ fontWeight: 'bold' }}>Transactions</Text>: Tap any transaction on the Dashboard ledger to open its details, then click Edit or the Trash Can icon.</Text>
-                            <Text style={styles.helpText}>• <Text style={{ fontWeight: 'bold' }}>Accounts</Text>: Go to the Accounts management screen, tap an account, and edit its balance or delete it entirely.</Text>
-                            <Text style={styles.helpText}>• <Text style={{ fontWeight: 'bold' }}>Categories</Text>: Go to Settings → Manage Categories to create custom colors, icons, or delete old ones.</Text>
-                        </View>
-                    </List.Accordion>
-
-                </List.Section>
-                <View style={{ height: 60 }} />
-            </ScrollView>
-
-            {/* --- FULL SCREEN TUTORIAL MODAL --- */}
-            {TUTORIAL_READY && (
-                <Modal
-                    visible={isTutorialVisible}
-                    animationType="slide"
-                    transparent={false}
-                    onRequestClose={handleSkip}
-                >
-                    <View style={styles.modalContainer}>
-                        
-                        <View style={styles.modalHeader}>
-                            <View style={styles.progressRow}>
-                                {tutorialSteps.map((_, idx) => (
-                                    <View key={idx} style={[styles.progressDot, currentStepIndex === idx && styles.progressDotActive]} />
-                                ))}
-                            </View>
-                            <Button mode="text" textColor={colors.textSecondary} onPress={handleSkip}>Close</Button>
-                        </View>
-
-                        <View style={styles.imageContainer}>
-                            <Image 
-                                source={{ uri: tutorialSteps[currentStepIndex].image }} 
-                                style={styles.tutorialImage}
-                                resizeMode="contain"
+                {/* ── Sections & FAQ Accordions ── */}
+                {filteredSections.length === 0 ? (
+                    <View style={styles.noResultsBox}>
+                        <View style={styles.noResultsIconBg}>
+                            <MaterialCommunityIcons 
+                                name="text-search" 
+                                size={32} 
+                                color={colors.textMuted} 
                             />
                         </View>
-
-                        <View style={styles.bottomBar}>
-                            <Button 
-                                mode="outlined" 
-                                onPress={handleTryItNow} 
-                                style={[styles.actionBtn, { borderColor: colors.border }]}
-                                textColor={colors.text}
-                            >
-                                Try it now
-                            </Button>
-                            
-                            <Button 
-                                mode="contained" 
-                                onPress={handleNextStep} 
-                                style={styles.actionBtn}
-                                buttonColor={colors.primary}
-                                textColor={colors.onPrimary}
-                            >
-                                {currentStepIndex === tutorialSteps.length - 1 ? "Finish" : "Next"}
-                            </Button>
-                        </View>
-
+                        <Text style={styles.noResultsTitle}>No help topics found</Text>
+                        <Text style={styles.noResultsDesc}>
+                            {"Try searching with different keywords like 'IOU', 'lend', 'borrow', 'backup', 'split' or 'transfer'."}
+                        </Text>
+                        <TouchableOpacity
+                            activeOpacity={0.7}
+                            onPress={() => handleSearchChange('')}
+                            style={styles.clearSearchBtn}
+                        >
+                            <Text style={styles.clearSearchBtnText}>Clear Search</Text>
+                        </TouchableOpacity>
                     </View>
-                </Modal>
-            )}
+                ) : (
+                    filteredSections.map((section) => {
+                        const isSectionExpanded = expandedSections.has(section.id);
+                        return (
+                            <View key={section.id} style={styles.sectionCard}>
+                                {/* Section Header Accordion Trigger */}
+                                <TouchableOpacity 
+                                    activeOpacity={0.7}
+                                    onPress={() => toggleSection(section.id)}
+                                    style={[
+                                        styles.sectionCardHeader,
+                                        isSectionExpanded && styles.sectionCardHeaderExpanded
+                                    ]}
+                                >
+                                    <View style={[
+                                        styles.sectionIconBox, 
+                                        { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : `${section.color}15` }
+                                    ]}>
+                                        <MaterialCommunityIcons 
+                                            name={section.icon as any} 
+                                            size={22} 
+                                            color={section.color} 
+                                        />
+                                    </View>
+                                    <View style={styles.sectionCardTextWrapper}>
+                                        <Text style={styles.sectionCardTitle}>{section.title}</Text>
+                                        <Text 
+                                            style={styles.sectionCardDesc} 
+                                            numberOfLines={isSectionExpanded ? undefined : 2}
+                                        >
+                                            {section.description}
+                                        </Text>
+                                    </View>
+                                    <View style={styles.sectionCardRight}>
+                                        <View style={styles.questionCountBadge}>
+                                            <Text style={styles.questionCountText}>
+                                                {section.questions.length}
+                                            </Text>
+                                        </View>
+                                        <MaterialCommunityIcons 
+                                            name={isSectionExpanded ? "chevron-up" : "chevron-down"} 
+                                            size={20} 
+                                            color={colors.textMuted} 
+                                            style={{ marginTop: 4 }}
+                                        />
+                                    </View>
+                                </TouchableOpacity>
 
-        </SafeAreaView>
+                                {/* Questions inside this Section */}
+                                {isSectionExpanded && (
+                                    <View style={styles.sectionCardBody}>
+                                        <Divider style={styles.sectionDivider} />
+                                        {section.questions.map((question) => (
+                                            <QuestionItem
+                                                key={question.id}
+                                                question={question}
+                                                colors={colors}
+                                                isDark={isDark}
+                                                styles={styles}
+                                                isExpanded={expandedQuestions.has(question.id)}
+                                                onToggle={() => toggleQuestion(question.id)}
+                                            />
+                                        ))}
+                                    </View>
+                                )}
+                            </View>
+                        );
+                    })
+                )}
+
+                {/* ── Contact Developer / Bug Report Card ── */}
+                <View style={styles.contactSupportCard}>
+                    <View style={styles.contactHeaderRow}>
+                        <View style={[styles.contactIconBg, { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.15)' : '#eef2ff' }]}>
+                            <MaterialCommunityIcons 
+                                name="bug-outline" 
+                                size={22} 
+                                color={colors.primary} 
+                            />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                            <Text style={styles.contactCardTitle}>Found a Bug or Have a Suggestion?</Text>
+                            <Text style={styles.contactCardDesc}>
+                                Help us make CleverCash even better. If you found a bug or have an idea for a feature, email the developer directly.
+                            </Text>
+                        </View>
+                    </View>
+                    <TouchableOpacity
+                        activeOpacity={0.8}
+                        onPress={handleContactDeveloper}
+                        style={[styles.contactEmailBtn, { backgroundColor: colors.primary }]}
+                    >
+                        <MaterialCommunityIcons name="email-fast-outline" size={18} color="#ffffff" style={{ marginRight: 8 }} />
+                        <Text style={styles.contactEmailBtnText}>Email ayanmalaviya111@gmail.com</Text>
+                    </TouchableOpacity>
+                </View>
+
+                {/* ── Help / Privacy Footer Card ── */}
+                <View style={styles.supportFooterCard}>
+                    <View style={styles.supportFooterIconBg}>
+                        <MaterialCommunityIcons 
+                            name="shield-check-outline" 
+                            size={22} 
+                            color={colors.success} 
+                        />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                        <Text style={styles.supportFooterTitle}>Offline & Private by Design</Text>
+                        <Text style={styles.supportFooterDesc}>
+                            CleverCash stores your personal transactions locally on your phone. Need extra guidance? Reach out through Security & Backups.
+                        </Text>
+                    </View>
+                </View>
+
+                <View style={{ height: 40 }} />
+            </ScrollView>
+        </View>
     );
 }
 
+// ─── Stylesheet ────────────────────────────────────────────────────
 const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
-    header: { padding: 24, paddingBottom: 16 },
-    
-    tutorialCard: { marginHorizontal: 16, marginBottom: 24, backgroundColor: colors.card, borderRadius: 16, elevation: 2, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder },
-    tutorialCardContent: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
-    tutorialIconBg: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center' },
-    
-    sectionTitle: { paddingHorizontal: 20, marginBottom: 8, fontWeight: 'bold', color: colors.textSecondary },
-    accordionSection: { backgroundColor: colors.card, marginHorizontal: 16, borderRadius: 16, overflow: 'hidden', elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder },
-    accordionContent: { padding: 16, backgroundColor: colors.surfaceVariant, borderTopWidth: 1, borderTopColor: colors.border },
-    helpText: { fontSize: 14, color: colors.textSecondary, marginBottom: 12, lineHeight: 22 },
-
-    modalContainer: { flex: 1, backgroundColor: colors.background }, 
-    modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 50, paddingBottom: 10, zIndex: 10 },
-    
-    progressRow: { flexDirection: 'row', gap: 8 },
-    progressDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: isDark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.2)' },
-    progressDotActive: { width: 24, backgroundColor: colors.primary },
-    
-    imageContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-    tutorialImage: { width: width, height: height * 0.75 },
-    
-    bottomBar: { 
-        flexDirection: 'row', 
-        justifyContent: 'space-between', 
-        padding: 24, 
-        paddingBottom: 40,
-        backgroundColor: colors.surfaceVariant,
-        borderTopWidth: 1,
-        borderTopColor: colors.border
+    container: { 
+        flex: 1, 
+        backgroundColor: colors.background,
     },
-    actionBtn: { flex: 0.48, paddingVertical: 4, borderRadius: 12 }
+    scrollContent: {
+        paddingBottom: 24,
+    },
+
+    // Search Section
+    searchSection: { 
+        paddingHorizontal: 16, 
+        paddingTop: 14, 
+        paddingBottom: 10,
+    },
+    searchBox: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: colors.surfaceVariant,
+        borderRadius: 14,
+        paddingHorizontal: 12,
+        height: 46,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    searchInput: { 
+        flex: 1,
+        fontSize: 14,
+        color: colors.text,
+        paddingVertical: 0,
+    },
+
+    // Filter Chips
+    filterChipScroll: { 
+        paddingHorizontal: 16, 
+        paddingBottom: 12, 
+        gap: 8,
+    },
+    filterPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 14,
+        paddingVertical: 7,
+        borderRadius: 20,
+        backgroundColor: colors.card,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    filterPillActive: {
+        backgroundColor: colors.primary,
+        borderColor: colors.primary,
+    },
+    filterPillText: {
+        fontSize: 12,
+        fontWeight: '600',
+        color: colors.textSecondary,
+    },
+    filterPillTextActive: {
+        color: '#ffffff',
+        fontWeight: '700',
+    },
+
+    // Section Header Row
+    sectionHeaderRow: { 
+        paddingHorizontal: 16, 
+        marginTop: 6,
+        marginBottom: 10, 
+        flexDirection: 'row', 
+        alignItems: 'center', 
+        justifyContent: 'space-between',
+    },
+    sectionTitle: { 
+        fontWeight: '800', 
+        color: colors.text, 
+        fontSize: 14,
+        letterSpacing: 0.2,
+    },
+    sectionSubtitle: {
+        fontSize: 11,
+        color: colors.textMuted,
+        fontWeight: '500',
+    },
+
+    // Section Accordion Card
+    sectionCard: { 
+        marginHorizontal: 16, 
+        marginBottom: 12, 
+        backgroundColor: colors.card, 
+        borderRadius: 16, 
+        elevation: 1, 
+        borderWidth: isDark ? 1 : 0, 
+        borderColor: colors.cardBorder, 
+    },
+    sectionCardHeader: { 
+        flexDirection: 'row', 
+        alignItems: 'center', 
+        padding: 14,
+    },
+    sectionCardHeaderExpanded: {
+        backgroundColor: isDark ? colors.surfaceVariant : '#f8f9ff',
+        borderTopLeftRadius: 16,
+        borderTopRightRadius: 16,
+    },
+    sectionIconBox: { 
+        width: 42, 
+        height: 42, 
+        borderRadius: 12, 
+        alignItems: 'center', 
+        justifyContent: 'center',
+    },
+    sectionCardTextWrapper: {
+        flex: 1,
+        paddingHorizontal: 12,
+    },
+    sectionCardTitle: { 
+        fontSize: 14.5, 
+        fontWeight: '800', 
+        color: colors.text,
+    },
+    sectionCardDesc: { 
+        fontSize: 11.5, 
+        color: colors.textSecondary, 
+        marginTop: 2, 
+        lineHeight: 16,
+    },
+    sectionCardRight: { 
+        alignItems: 'center',
+    },
+    questionCountBadge: { 
+        paddingHorizontal: 7, 
+        paddingVertical: 2, 
+        borderRadius: 10,
+        backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9',
+    },
+    questionCountText: { 
+        fontSize: 11, 
+        fontWeight: '700', 
+        color: colors.textMuted,
+    },
+    sectionCardBody: { 
+        paddingHorizontal: 12, 
+        paddingBottom: 12, 
+    },
+    sectionDivider: {
+        backgroundColor: colors.divider,
+        marginBottom: 12,
+    },
+
+    // Question Accordion Card
+    questionCard: { 
+        backgroundColor: colors.surfaceVariant, 
+        borderRadius: 12, 
+        marginBottom: 10, 
+        borderWidth: 1, 
+        borderColor: colors.border, 
+    },
+    questionCardExpanded: { 
+        borderColor: colors.primary, 
+        borderWidth: 1.5, 
+        backgroundColor: isDark ? colors.surface : '#ffffff',
+    },
+    questionHeader: { 
+        flexDirection: 'row', 
+        alignItems: 'center', 
+        justifyContent: 'space-between', 
+        padding: 12,
+    },
+    badgePill: {
+        alignSelf: 'flex-start',
+        backgroundColor: isDark ? 'rgba(99, 102, 241, 0.2)' : '#e0e7ff',
+        paddingHorizontal: 7,
+        paddingVertical: 2,
+        borderRadius: 6,
+        marginBottom: 4,
+    },
+    badgePillText: {
+        fontSize: 10,
+        fontWeight: '800',
+        color: colors.primary,
+        letterSpacing: 0.2,
+    },
+    questionTitle: { 
+        fontSize: 13.5, 
+        fontWeight: '700', 
+        color: colors.text, 
+        lineHeight: 19,
+    },
+    questionChevronBox: {
+        width: 28,
+        height: 28,
+        borderRadius: 14,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    questionChevronBoxActive: {
+        backgroundColor: isDark ? colors.surfaceVariant : '#f0f4ff',
+    },
+    questionContent: { 
+        paddingHorizontal: 12, 
+        paddingBottom: 14, 
+    },
+
+    // Summary Callout
+    summaryCallout: { 
+        flexDirection: 'row', 
+        backgroundColor: isDark ? 'rgba(99, 102, 241, 0.12)' : '#f0f4ff', 
+        padding: 11, 
+        borderRadius: 10, 
+        borderWidth: 1, 
+        borderColor: isDark ? 'rgba(99, 102, 241, 0.25)' : '#dbeafe', 
+        marginBottom: 14,
+    },
+    summaryCalloutText: { 
+        flex: 1, 
+        fontSize: 12.5, 
+        color: colors.text, 
+        lineHeight: 18,
+    },
+
+    // Step-by-Step Guide
+    stepsSectionLabel: { 
+        fontSize: 11, 
+        fontWeight: '800', 
+        color: colors.textSecondary, 
+        letterSpacing: 0.8, 
+        marginBottom: 10,
+    },
+    stepContainer: { 
+        marginBottom: 12,
+    },
+    stepHeaderRow: { 
+        flexDirection: 'row', 
+        alignItems: 'flex-start',
+    },
+    stepNumberBadge: { 
+        width: 22, 
+        height: 22, 
+        borderRadius: 11, 
+        alignItems: 'center', 
+        justifyContent: 'center', 
+        marginTop: 1,
+    },
+    stepNumberText: { 
+        color: '#ffffff', 
+        fontSize: 11, 
+        fontWeight: '800',
+    },
+    stepHeaderTextWrapper: {
+        flex: 1,
+        paddingLeft: 10,
+    },
+    stepTitle: { 
+        fontSize: 13, 
+        fontWeight: '700', 
+        color: colors.text,
+    },
+    stepSummary: { 
+        fontSize: 12, 
+        color: colors.textSecondary, 
+        marginTop: 2, 
+        lineHeight: 17,
+    },
+
+    // Step Details & Walkthrough
+    stepDetailsWrapper: {
+        marginTop: 6,
+        paddingLeft: 32,
+    },
+    stepDropdownBtn: { 
+        flexDirection: 'row', 
+        alignItems: 'center', 
+        paddingVertical: 5, 
+        paddingHorizontal: 10, 
+        borderRadius: 8, 
+        backgroundColor: isDark ? colors.surface : '#ffffff', 
+        borderWidth: 1, 
+        borderColor: colors.border, 
+        alignSelf: 'flex-start',
+    },
+    stepDropdownBtnActive: { 
+        borderColor: colors.primary, 
+        backgroundColor: isDark ? 'rgba(99, 102, 241, 0.15)' : '#f5f3ff',
+    },
+    stepDropdownBtnText: { 
+        fontSize: 11, 
+        fontWeight: '700', 
+        color: colors.primary,
+    },
+    stepDetailsCard: { 
+        marginTop: 8, 
+        padding: 10, 
+        borderRadius: 10, 
+        backgroundColor: isDark ? colors.surfaceVariant : '#f9fafb', 
+        borderWidth: 1, 
+        borderColor: colors.border,
+    },
+    stepSectionBlock: { 
+        marginBottom: 8,
+    },
+    stepSectionHeader: { 
+        fontSize: 11, 
+        fontWeight: '800', 
+        color: colors.textSecondary, 
+        marginBottom: 6,
+    },
+    bulletRow: { 
+        flexDirection: 'row', 
+        alignItems: 'flex-start', 
+        marginBottom: 4,
+    },
+    bulletText: { 
+        flex: 1, 
+        fontSize: 12, 
+        color: colors.text, 
+        lineHeight: 17,
+    },
+
+    // Callout Cards for Example, Note, Tip
+    calloutCard: {
+        padding: 9,
+        borderRadius: 8,
+        borderWidth: 1,
+        marginTop: 6,
+    },
+    calloutHeaderRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 3,
+    },
+    calloutHeaderTitle: {
+        fontSize: 11,
+        fontWeight: '800',
+    },
+    calloutBodyText: {
+        fontSize: 11.5,
+        color: colors.text,
+        lineHeight: 16,
+    },
+    exampleCallout: {
+        backgroundColor: isDark ? 'rgba(56, 189, 248, 0.08)' : '#f0f9ff',
+        borderColor: isDark ? '#0284c7' : '#bae6fd',
+    },
+    noteCallout: {
+        backgroundColor: isDark ? 'rgba(251, 146, 60, 0.08)' : '#fff7ed',
+        borderColor: isDark ? '#ea580c' : '#fed7aa',
+    },
+    tipCallout: {
+        backgroundColor: isDark ? 'rgba(99, 102, 241, 0.08)' : '#f5f3ff',
+        borderColor: isDark ? '#6366f1' : '#ddd6fe',
+    },
+
+    // Additional Notes Box
+    additionalNotesBox: { 
+        marginTop: 8, 
+        padding: 10, 
+        borderRadius: 8, 
+        backgroundColor: isDark ? colors.surface : '#fafafa', 
+        borderWidth: 1, 
+        borderColor: colors.border,
+    },
+    additionalNotesLabel: { 
+        fontSize: 11, 
+        fontWeight: '800', 
+        color: colors.textSecondary, 
+        marginBottom: 4,
+    },
+    additionalNoteText: { 
+        fontSize: 11.5, 
+        color: colors.textSecondary, 
+        lineHeight: 17, 
+        marginBottom: 2,
+    },
+
+    // Empty Search Results
+    noResultsBox: { 
+        marginHorizontal: 16,
+        padding: 32, 
+        alignItems: 'center', 
+        justifyContent: 'center',
+        backgroundColor: colors.card,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    noResultsIconBg: {
+        width: 56,
+        height: 56,
+        borderRadius: 28,
+        backgroundColor: colors.surfaceVariant,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: 12,
+    },
+    noResultsTitle: { 
+        color: colors.text, 
+        fontWeight: '800', 
+        fontSize: 16,
+        marginBottom: 4,
+    },
+    noResultsDesc: { 
+        color: colors.textSecondary, 
+        textAlign: 'center', 
+        fontSize: 12.5,
+        lineHeight: 18,
+        marginBottom: 16,
+    },
+    clearSearchBtn: {
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        borderRadius: 10,
+        backgroundColor: colors.primary,
+    },
+    clearSearchBtnText: {
+        color: '#ffffff',
+        fontWeight: '700',
+        fontSize: 13,
+    },
+
+    // Contact Support Card
+    contactSupportCard: {
+        marginHorizontal: 16,
+        marginTop: 18,
+        marginBottom: 8,
+        padding: 16,
+        borderRadius: 16,
+        backgroundColor: colors.surfaceVariant,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    contactHeaderRow: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: 12,
+        marginBottom: 14,
+    },
+    contactIconBg: {
+        width: 40,
+        height: 40,
+        borderRadius: 20,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    contactCardTitle: {
+        fontSize: 14,
+        fontWeight: '800',
+        color: colors.text,
+        marginBottom: 4,
+    },
+    contactCardDesc: {
+        fontSize: 12,
+        color: colors.textSecondary,
+        lineHeight: 17,
+    },
+    contactEmailBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 12,
+        borderRadius: 12,
+    },
+    contactEmailBtnText: {
+        color: '#ffffff',
+        fontSize: 13,
+        fontWeight: '800',
+    },
+
+    // Support Footer Card
+    supportFooterCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginHorizontal: 16,
+        marginTop: 10,
+        padding: 14,
+        borderRadius: 14,
+        backgroundColor: colors.surfaceVariant,
+        borderWidth: 1,
+        borderColor: colors.border,
+        gap: 12,
+    },
+    supportFooterIconBg: {
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        backgroundColor: isDark ? 'rgba(34, 197, 94, 0.15)' : '#ecfdf5',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    supportFooterTitle: {
+        fontSize: 12.5,
+        fontWeight: '800',
+        color: colors.text,
+        marginBottom: 2,
+    },
+    supportFooterDesc: {
+        fontSize: 11,
+        color: colors.textSecondary,
+        lineHeight: 15,
+    },
 });

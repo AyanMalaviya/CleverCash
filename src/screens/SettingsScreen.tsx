@@ -1,36 +1,47 @@
 // src/screens/SettingsScreen.tsx
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { StyleSheet, Alert, ScrollView, View, TouchableOpacity, Linking } from 'react-native'; // --- ADDED: Linking ---
-import { List, Card, Text, Button, Divider, Dialog, Portal, TextInput as PaperInput, ActivityIndicator, Switch, RadioButton } from 'react-native-paper';
+import { StyleSheet, Alert, ScrollView, View, TouchableOpacity, Linking, Platform } from 'react-native';
+import { List, Card, Text, Button, Divider, Dialog, Portal, TextInput as PaperInput, ActivityIndicator, Switch, RadioButton, Checkbox } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import * as FileSystem from 'expo-file-system';
-import { documentDirectory, readAsStringAsync, writeAsStringAsync, EncodingType } from 'expo-file-system/legacy';
+import { documentDirectory } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
-import * as SQLite from 'expo-sqlite';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 
 import { encryptBackup, decryptBackup } from '../database/security';
 import { 
-    factoryResetDatabase, setupDefaultCategories, 
-    getAccountsByTypeSummary, purgeAccountsByType, AccountsByTypeSummary 
+    factoryResetDatabase, setupDefaultCategories, hasExistingAppData 
 } from '../database/services';
-import { initializeDatabase, resetDatabaseConnection } from '../database/db'; 
+import { DeleteAccountDataDialog } from '../components/DeleteAccountDataDialog';
+import { initializeDatabase } from '../database/db'; 
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { createBackupPayload, restoreBackupPayload } from '../services/BackupPayloadService';
 import { 
     uploadBackupToDriveDetailed, downloadBackupFromDrive, findExistingBackup, 
     deleteBackupFromDrive, listDriveBackups, cleanupOldBackups, DriveBackupFile,
     ensureGoogleConfigured, getValidGoogleAccessToken 
 } from '../services/GoogleDriveService';
 import { 
-    getAutoBackupConfig, saveAutoBackupConfig, performAutoBackup, 
+    getAutoBackupConfig, saveAutoBackupConfig, performAutoBackup, setBackupAfterTransaction,
     AutoBackupConfig, DEFAULT_FREQUENCY_DAYS, DEFAULT_RETENTION_DAYS 
 } from '../services/AutoBackupService';
 
 import { isAppLockEnabled, enableAppLock, disableAppLock, triggerBiometricAuth, verifyPin } from '../services/SecurityLockService';
 import { TIMEZONE_OPTIONS, loadStoredTimezone, saveAppTimezone, DEFAULT_TIMEZONE } from '../utils/dateUtils';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { 
+    isQuickActionsEnabled, setQuickActionsEnabled,
+    isVoiceShortcutsEnabled, setVoiceShortcutsEnabled,
+    isNotificationWarningDisabled, setNotificationWarningDisabled
+} from '../services/QuickActionService';
+import { checkAppUpdate } from '../services/UpdateService';
+import * as Application from 'expo-application';
+import { saveUserUpiId, getUserUpiId, getSavedUserProfile } from '../services/AuthService';
+import { updateUserUpiInAllGroups } from '../services/GroupService';
 
 const ensureAbsoluteUri = (path: string) => {
     if (!path) return '';
@@ -58,6 +69,7 @@ const formatBytes = (bytesStr?: string): string => {
 
 export default function SettingsScreen({ navigation }: any) {
     const isMounted = useRef(true);
+    const insets = useSafeAreaInsets();
     const { themeMode, setThemeMode, colors, isDark } = useAppTheme();
     const styles = useMemo(() => createSettingsStyles(colors, isDark), [colors, isDark]);
 
@@ -72,6 +84,10 @@ export default function SettingsScreen({ navigation }: any) {
     const [appLockEnabled, setAppLockEnabled] = useState(false);
     const [userEmail, setUserEmail] = useState<string | null>(null);
 
+    const [upiId, setUpiId] = useState<string>('');
+    const [tempUpiId, setTempUpiId] = useState<string>('');
+    const [showUpiDialog, setShowUpiDialog] = useState(false);
+
     useEffect(() => {
         const loadSavedCredentials = async () => {
             const savedEmail = await AsyncStorage.getItem('@google_drive_email');
@@ -82,6 +98,12 @@ export default function SettingsScreen({ navigation }: any) {
             }
         };
         loadSavedCredentials();
+        getUserUpiId().then(saved => {
+            if (isMounted.current && saved) {
+                setUpiId(saved);
+                setTempUpiId(saved);
+            }
+        });
     }, []);
 
     const [showThemeDialog, setShowThemeDialog] = useState(false);
@@ -90,12 +112,34 @@ export default function SettingsScreen({ navigation }: any) {
     const [selectedTimezone, setSelectedTimezone] = useState<string>(DEFAULT_TIMEZONE);
     const [showTimezoneDialog, setShowTimezoneDialog] = useState(false);
 
+    const [quickActionsActive, setQuickActionsActive] = useState(true);
+    const [voiceShortcutsActive, setVoiceShortcutsActive] = useState(true);
+    const [notificationWarningActive, setNotificationWarningActive] = useState(true);
+
+    const handleToggleQuickActions = async (val: boolean) => {
+        setQuickActionsActive(val);
+        await setQuickActionsEnabled(val);
+    };
+
+    const handleToggleVoiceShortcuts = async (val: boolean) => {
+        setVoiceShortcutsActive(val);
+        await setVoiceShortcutsEnabled(val);
+    };
+
+    const handleToggleNotificationWarning = async (val: boolean) => {
+        setNotificationWarningActive(val);
+        await setNotificationWarningDisabled(!val);
+    };
+
     useEffect(() => {
         const loadPreferences = async () => {
             try {
-                const [savedBalanceMode, savedTz] = await Promise.all([
+                const [savedBalanceMode, savedTz, savedQuick, savedVoice, savedNotifWarn] = await Promise.all([
                     AsyncStorage.getItem('@transaction_balance_mode'),
                     loadStoredTimezone(),
+                    isQuickActionsEnabled(),
+                    isVoiceShortcutsEnabled(),
+                    isNotificationWarningDisabled(),
                 ]);
                 if (isMounted.current) {
                     if (savedBalanceMode === 'ACCOUNT' || savedBalanceMode === 'TOTAL' || savedBalanceMode === 'TYPE_TOTAL') {
@@ -104,6 +148,9 @@ export default function SettingsScreen({ navigation }: any) {
                     if (savedTz) {
                         setSelectedTimezone(savedTz);
                     }
+                    setQuickActionsActive(savedQuick);
+                    setVoiceShortcutsActive(savedVoice);
+                    setNotificationWarningActive(!savedNotifWarn);
                 }
             } catch (e) {
                 // ignore
@@ -163,17 +210,13 @@ export default function SettingsScreen({ navigation }: any) {
     const [confirmExportPassword, setConfirmExportPassword] = useState('');
     const [restorePassword, setRestorePassword] = useState('');
     const [resetConfirmText, setResetConfirmText] = useState('');
-
-    const [showPurgeCashDialog, setShowPurgeCashDialog] = useState(false);
-    const [purgeCashSummary, setPurgeCashSummary] = useState<AccountsByTypeSummary | null>(null);
-    const [isLoadingCashSummary, setIsLoadingCashSummary] = useState(false);
-    const [purgeCashDeleteAccounts, setPurgeCashDeleteAccounts] = useState(false);
-    const [purgeCashRollbackOthers, setPurgeCashRollbackOthers] = useState(true);
-    const [isPurgingCash, setIsPurgingCash] = useState(false);
+    const [hasExistingDataForRestore, setHasExistingDataForRestore] = useState(false);
+    const [showDeleteAccountDataDialog, setShowDeleteAccountDataDialog] = useState(false);
 
     // --- AUTO-BACKUP & RETENTION STATES ---
     const [autoBackupConfig, setAutoBackupConfig] = useState<AutoBackupConfig>({
         enabled: false,
+        backupAfterTransaction: false,
         frequencyDays: DEFAULT_FREQUENCY_DAYS,
         retentionDays: DEFAULT_RETENTION_DAYS,
         hasPassword: false,
@@ -194,6 +237,11 @@ export default function SettingsScreen({ navigation }: any) {
     const [availableCloudBackups, setAvailableCloudBackups] = useState<DriveBackupFile[]>([]);
     const [showSelectCloudBackupDialog, setShowSelectCloudBackupDialog] = useState(false);
     const [selectedCloudBackupFileId, setSelectedCloudBackupFileId] = useState<string | null>(null);
+
+    // Multi-backup delete states
+    const [availableDeleteCloudBackups, setAvailableDeleteCloudBackups] = useState<DriveBackupFile[]>([]);
+    const [showDeleteCloudBackupDialog, setShowDeleteCloudBackupDialog] = useState(false);
+    const [selectedDeleteBackupIds, setSelectedDeleteBackupIds] = useState<string[]>([]);
 
     const reloadAutoBackupSettings = async () => {
         try {
@@ -384,11 +432,8 @@ export default function SettingsScreen({ navigation }: any) {
         setShowManualExportDialog(false); 
         setLoadingMessage("Encrypting & Preparing Local Backup...");
         try {
-            const dbName = 'finance_tracker.db';
-            const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
-            const absoluteDbPath = ensureAbsoluteUri(`${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`);
-            const dbBase64 = await readAsStringAsync(absoluteDbPath, { encoding: EncodingType.Base64 });
-            const encryptedData = await encryptBackup(dbBase64, exportPassword);
+            const payload = await createBackupPayload();
+            const encryptedData = await encryptBackup(payload, exportPassword);
             const backupUri = ensureAbsoluteUri(`${documentDirectory}FinanceBackup_${new Date().getTime()}.enc`);
             await new FileSystem.File(backupUri).write(encryptedData);
             
@@ -415,8 +460,12 @@ export default function SettingsScreen({ navigation }: any) {
         try {
             const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, type: '*/*' });
             if (!result.canceled && result.assets && result.assets.length > 0 && isMounted.current) {
-                setSelectedBackupUri(result.assets[0].uri); 
-                setShowManualRestoreDialog(true);
+                const dataExists = await hasExistingAppData();
+                if (isMounted.current) {
+                    setHasExistingDataForRestore(dataExists);
+                    setSelectedBackupUri(result.assets[0].uri); 
+                    setShowManualRestoreDialog(true);
+                }
             }
         } catch (error) { 
             if (isMounted.current) console.error("Document picking failed", error); 
@@ -425,22 +474,37 @@ export default function SettingsScreen({ navigation }: any) {
 
     const executeManualRestore = async () => { 
         if (!restorePassword || !selectedBackupUri) { showFeedback("Error", "Password is required to restore.", "ERROR"); return; }
+        const dataExists = await hasExistingAppData();
+        if (dataExists) {
+            Alert.alert(
+                "Replace Current Data?",
+                "Existing data was found on this device. Restoring this backup will replace all current accounts and transactions, and you will permanently lose access to them.\n\nDo you want to proceed?",
+                [
+                    { text: "Cancel", style: "cancel" },
+                    { 
+                        text: "Replace & Restore", 
+                        style: "destructive", 
+                        onPress: () => performActualManualRestore() 
+                    }
+                ]
+            );
+        } else {
+            await performActualManualRestore();
+        }
+    };
+
+    const performActualManualRestore = async () => {
         setShowManualRestoreDialog(false); 
         setLoadingMessage("Decrypting & Restoring Local Data...");
         try {
-            const backupFile = new FileSystem.File(ensureAbsoluteUri(selectedBackupUri));
+            const backupFile = new FileSystem.File(ensureAbsoluteUri(selectedBackupUri!));
             const encryptedData = await backupFile.text();
-            const decryptedBase64 = await decryptBackup(encryptedData, restorePassword);
-            const dbName = 'finance_tracker.db';
-            const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
-            const absoluteDbPath = ensureAbsoluteUri(`${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`);
-            await resetDatabaseConnection();
-            await writeAsStringAsync(absoluteDbPath, decryptedBase64, { encoding: EncodingType.Base64 });
-            const walFile = new FileSystem.File(`${absoluteDbPath}-wal`); if (walFile.exists) await walFile.delete();
-            const shmFile = new FileSystem.File(`${absoluteDbPath}-shm`); if (shmFile.exists) await shmFile.delete();
-            await initializeDatabase();
-            await setupDefaultCategories();
-            showFeedback("Restore Successful", "Your data has been restored and loaded successfully!", "SUCCESS");
+            const decryptedContent = await decryptBackup(encryptedData, restorePassword);
+            const { settingsCount, assetsCount } = await restoreBackupPayload(decryptedContent);
+            const extra = settingsCount > 0 || assetsCount > 0
+                ? ` (${settingsCount} settings & ${assetsCount} custom icons synced)`
+                : '';
+            showFeedback("Restore Successful", `Your data${extra} has been restored and loaded successfully!`, "SUCCESS");
         } catch (error: any) { 
             showFeedback("Restore Failed", "Incorrect password or corrupted backup file.", "ERROR");
         } finally { 
@@ -465,10 +529,38 @@ export default function SettingsScreen({ navigation }: any) {
         }
         setIsUpdatingAutoBackup(true);
         try {
-            await saveAutoBackupConfig(newVal, autoBackupConfig.frequencyDays, autoBackupConfig.retentionDays);
+            await saveAutoBackupConfig(
+                newVal,
+                autoBackupConfig.frequencyDays,
+                autoBackupConfig.retentionDays,
+                undefined,
+                autoBackupConfig.backupAfterTransaction
+            );
             await reloadAutoBackupSettings();
         } catch (e: any) {
             Alert.alert("Error", e.message || "Failed to update auto-backup status");
+        } finally {
+            if (isMounted.current) setIsUpdatingAutoBackup(false);
+        }
+    };
+
+    const handleToggleBackupAfterTransaction = async (newVal: boolean) => {
+        if (!accessToken) {
+            Alert.alert("Connect Google Drive", "Please connect your Google Drive account first.");
+            return;
+        }
+        if (newVal && !autoBackupConfig.hasPassword) {
+            setAutoBackupPasswordInput('');
+            setAutoBackupConfirmPasswordInput('');
+            setShowAutoBackupPasswordDialog(true);
+            return;
+        }
+        setIsUpdatingAutoBackup(true);
+        try {
+            await setBackupAfterTransaction(newVal);
+            await reloadAutoBackupSettings();
+        } catch (e: any) {
+            Alert.alert("Error", e.message || "Failed to update setting");
         } finally {
             if (isMounted.current) setIsUpdatingAutoBackup(false);
         }
@@ -489,7 +581,8 @@ export default function SettingsScreen({ navigation }: any) {
                 true,
                 autoBackupConfig.frequencyDays,
                 autoBackupConfig.retentionDays,
-                autoBackupPasswordInput
+                autoBackupPasswordInput,
+                autoBackupConfig.backupAfterTransaction
             );
             setShowAutoBackupPasswordDialog(false);
             setAutoBackupPasswordInput('');
@@ -507,7 +600,14 @@ export default function SettingsScreen({ navigation }: any) {
         setShowAutoBackupFreqDialog(false);
         setIsUpdatingAutoBackup(true);
         try {
-            await saveAutoBackupConfig(autoBackupConfig.enabled, days, autoBackupConfig.retentionDays);
+            const shouldEnableTx = days === 0 ? true : autoBackupConfig.backupAfterTransaction;
+            await saveAutoBackupConfig(
+                autoBackupConfig.enabled,
+                days,
+                autoBackupConfig.retentionDays,
+                undefined,
+                shouldEnableTx
+            );
             await reloadAutoBackupSettings();
         } catch (e: any) {
             Alert.alert("Error", e.message || "Failed to update frequency");
@@ -524,7 +624,13 @@ export default function SettingsScreen({ navigation }: any) {
         setShowAutoBackupRetentionDialog(false);
         setIsUpdatingAutoBackup(true);
         try {
-            await saveAutoBackupConfig(autoBackupConfig.enabled, autoBackupConfig.frequencyDays, days);
+            await saveAutoBackupConfig(
+                autoBackupConfig.enabled,
+                autoBackupConfig.frequencyDays,
+                days,
+                undefined,
+                autoBackupConfig.backupAfterTransaction
+            );
             await reloadAutoBackupSettings();
         } catch (e: any) {
             Alert.alert("Error", e.message || "Failed to update retention days");
@@ -569,6 +675,10 @@ export default function SettingsScreen({ navigation }: any) {
                 showFeedback("No Backups Found", "No CleverCash backups were found in your Google Drive.", "INFO");
                 return;
             }
+            const dataExists = await hasExistingAppData();
+            if (!isMounted.current) return;
+            setHasExistingDataForRestore(dataExists);
+
             if (backups.length === 1) {
                 setSelectedCloudBackupFileId(backups[0].id);
                 setRestorePassword('');
@@ -596,11 +706,8 @@ export default function SettingsScreen({ navigation }: any) {
         const fileName = `CleverCash_Backup_${dateFormatted}.enc`;
         const tempLocalPath = ensureAbsoluteUri(`${documentDirectory}Temp_Export_${now.getTime()}.enc`);
         try {
-            const dbName = 'finance_tracker.db';
-            const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
-            const absoluteDbPath = ensureAbsoluteUri(`${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`);
-            const dbBase64 = await readAsStringAsync(absoluteDbPath, { encoding: EncodingType.Base64 });
-            const encryptedData = await encryptBackup(dbBase64, exportPassword);
+            const payload = await createBackupPayload();
+            const encryptedData = await encryptBackup(payload, exportPassword);
             await new FileSystem.File(tempLocalPath).write(encryptedData);
             
             const validToken = (await getValidGoogleAccessToken()) || accessToken;
@@ -634,6 +741,26 @@ export default function SettingsScreen({ navigation }: any) {
 
     const executeCloudRestore = async () => { 
         if (!restorePassword) { showFeedback("Error", "Password is required to decrypt your backup.", "ERROR"); return; }
+        const dataExists = await hasExistingAppData();
+        if (dataExists) {
+            Alert.alert(
+                "Replace Current Data?",
+                "Existing data was found on this device. Restoring this cloud backup will replace all current accounts and transactions, and you will permanently lose access to them.\n\nDo you want to proceed?",
+                [
+                    { text: "Cancel", style: "cancel" },
+                    { 
+                        text: "Replace & Restore", 
+                        style: "destructive", 
+                        onPress: () => performActualCloudRestore() 
+                    }
+                ]
+            );
+        } else {
+            await performActualCloudRestore();
+        }
+    };
+
+    const performActualCloudRestore = async () => {
         setShowCloudRestoreDialog(false); 
         setLoadingMessage("Downloading & Decrypting from Google Drive...");
         let absoluteDownloadUri: string | null = null;
@@ -654,18 +781,12 @@ export default function SettingsScreen({ navigation }: any) {
             const downloadFile = new FileSystem.File(absoluteDownloadUri);
             const encryptedData = await downloadFile.text();
             
-            const decryptedBase64 = await decryptBackup(encryptedData, restorePassword);
-            const dbName = 'finance_tracker.db';
-            const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
-            const absoluteDbPath = ensureAbsoluteUri(`${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`);
-            
-            await resetDatabaseConnection();
-            await writeAsStringAsync(absoluteDbPath, decryptedBase64, { encoding: EncodingType.Base64 });
-            const walFile = new FileSystem.File(`${absoluteDbPath}-wal`); if (walFile.exists) await walFile.delete();
-            const shmFile = new FileSystem.File(`${absoluteDbPath}-shm`); if (shmFile.exists) await shmFile.delete();
-            await initializeDatabase();
-            await setupDefaultCategories();
-            showFeedback("Restore Successful", "Your cloud data has been restored and loaded successfully!", "SUCCESS");
+            const decryptedContent = await decryptBackup(encryptedData, restorePassword);
+            const { settingsCount, assetsCount } = await restoreBackupPayload(decryptedContent);
+            const extra = settingsCount > 0 || assetsCount > 0
+                ? ` (${settingsCount} settings & ${assetsCount} custom icons synced)`
+                : '';
+            showFeedback("Restore Successful", `Your cloud data${extra} has been restored and loaded successfully!`, "SUCCESS");
         } catch (error) { 
             showFeedback("Restore Failed", "Incorrect password or corrupted backup file.", "ERROR");
         } finally { 
@@ -682,29 +803,139 @@ export default function SettingsScreen({ navigation }: any) {
     };
 
     const handleCloudDelete = async () => {
-        if (!accessToken) return connectGoogleDrive();
-        Alert.alert("Delete Backup", "Are you sure you want to delete your cloud backup from Google Drive?", [
-            { text: "Cancel", style: "cancel" },
-            { text: "Delete", style: "destructive", onPress: async () => {
-                setLoadingMessage("Deleting Backup...");
-                
-                const validToken = (await getValidGoogleAccessToken()) || accessToken;
-                if (!validToken) {
-                    showFeedback("Session Expired", "Please re-connect your Google Drive account.", "ERROR");
-                    return;
-                }
+        if (!accessToken) {
+            connectGoogleDrive();
+            return;
+        }
+        setLoadingMessage("Fetching Cloud Backups...");
+        try {
+            const validToken = (await getValidGoogleAccessToken()) || accessToken;
+            if (!validToken) {
+                showFeedback("Session Expired", "Please re-connect your Google Drive account.", "ERROR");
+                return;
+            }
+            const backups = await listDriveBackups(validToken);
+            if (!isMounted.current) return;
+            setLoadingMessage(null);
+            if (backups.length === 0) {
+                showFeedback("No Backups Found", "No CleverCash backups were found in your Google Drive.", "INFO");
+                return;
+            }
 
-                const fileId = await findExistingBackup(validToken); 
-                if (fileId) {
-                    const success = await deleteBackupFromDrive(validToken, fileId);
-                    if (!isMounted.current) return;
-                    if (success) showFeedback("Deleted", "Cloud backup removed successfully.", "SUCCESS");
-                    else showFeedback("Error", "Failed to delete backup.", "ERROR");
-                } else {
-                    showFeedback("Not Found", "No backup exists on your Drive.", "INFO");
+            setAvailableDeleteCloudBackups(backups);
+            setSelectedDeleteBackupIds([]);
+            setShowDeleteCloudBackupDialog(true);
+        } catch (e: any) {
+            setLoadingMessage(null);
+            showFeedback("Error", "Failed to retrieve backup list from Google Drive.", "ERROR");
+        }
+    };
+
+    const toggleDeleteSelection = (fileId: string) => {
+        setSelectedDeleteBackupIds(prev =>
+            prev.includes(fileId) ? prev.filter(id => id !== fileId) : [...prev, fileId]
+        );
+    };
+
+    const toggleSelectAllDelete = () => {
+        if (selectedDeleteBackupIds.length === availableDeleteCloudBackups.length) {
+            setSelectedDeleteBackupIds([]);
+        } else {
+            setSelectedDeleteBackupIds(availableDeleteCloudBackups.map(b => b.id));
+        }
+    };
+
+    const handleDeleteSingleBackup = (item: DriveBackupFile) => {
+        Alert.alert(
+            "Delete Backup?",
+            `Permanently delete this backup (${item.name}) from Google Drive?\n\nThis cannot be undone.`,
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Delete",
+                    style: "destructive",
+                    onPress: async () => {
+                        setLoadingMessage("Deleting Backup...");
+                        try {
+                            const validToken = (await getValidGoogleAccessToken()) || accessToken;
+                            if (!validToken) {
+                                showFeedback("Session Expired", "Please re-connect your Google Drive account.", "ERROR");
+                                return;
+                            }
+                            const ok = await deleteBackupFromDrive(validToken, item.id);
+                            if (!isMounted.current) return;
+                            if (ok) {
+                                showFeedback("Backup Deleted", "Successfully removed backup from Google Drive.", "SUCCESS");
+                                const updated = availableDeleteCloudBackups.filter(b => b.id !== item.id);
+                                setAvailableDeleteCloudBackups(updated);
+                                setSelectedDeleteBackupIds(prev => prev.filter(id => id !== item.id));
+                                if (updated.length === 0) {
+                                    setShowDeleteCloudBackupDialog(false);
+                                }
+                                await reloadAutoBackupSettings();
+                            } else {
+                                showFeedback("Error", "Failed to delete backup.", "ERROR");
+                            }
+                        } catch (e: any) {
+                            showFeedback("Error", e.message || "Failed to delete backup.", "ERROR");
+                        } finally {
+                            if (isMounted.current) setLoadingMessage(null);
+                        }
+                    }
                 }
-            }}
-        ]);
+            ]
+        );
+    };
+
+    const executeDeleteSelectedCloudBackups = async () => {
+        if (selectedDeleteBackupIds.length === 0) return;
+        const count = selectedDeleteBackupIds.length;
+        Alert.alert(
+            "Delete Selected Backup(s)?",
+            `Are you sure you want to permanently delete ${count} selected cloud backup${count > 1 ? 's' : ''} from Google Drive?\n\nThis cannot be undone.`,
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: `Delete (${count})`,
+                    style: "destructive",
+                    onPress: async () => {
+                        setShowDeleteCloudBackupDialog(false);
+                        setLoadingMessage(`Deleting ${count} Backup${count > 1 ? 's' : ''}...`);
+                        try {
+                            const validToken = (await getValidGoogleAccessToken()) || accessToken;
+                            if (!validToken) {
+                                showFeedback("Session Expired", "Please re-connect your Google Drive account.", "ERROR");
+                                return;
+                            }
+                            let deletedCount = 0;
+                            for (const fileId of selectedDeleteBackupIds) {
+                                const ok = await deleteBackupFromDrive(validToken, fileId);
+                                if (ok) deletedCount++;
+                            }
+                            await reloadAutoBackupSettings();
+                            if (!isMounted.current) return;
+                            if (deletedCount > 0) {
+                                showFeedback(
+                                    "Backups Deleted",
+                                    `Successfully removed ${deletedCount} backup${deletedCount > 1 ? 's' : ''} from Google Drive.`,
+                                    "SUCCESS"
+                                );
+                            } else {
+                                showFeedback("Delete Failed", "Could not delete the selected backups.", "ERROR");
+                            }
+                        } catch (e: any) {
+                            showFeedback("Delete Failed", e.message || "An error occurred while deleting backups.", "ERROR");
+                        } finally {
+                            if (isMounted.current) {
+                                setLoadingMessage(null);
+                                setSelectedDeleteBackupIds([]);
+                                setAvailableDeleteCloudBackups([]);
+                            }
+                        }
+                    }
+                }
+            ]
+        );
     };
 
     const executeHardReset = async () => {
@@ -726,46 +957,30 @@ export default function SettingsScreen({ navigation }: any) {
         }
     };
 
-    const openPurgeCashDialog = async () => {
-        setShowPurgeCashDialog(true);
-        setIsLoadingCashSummary(true);
-        setPurgeCashRollbackOthers(true);
-        setPurgeCashDeleteAccounts(false);
-        try {
-            const summary = await getAccountsByTypeSummary('CASH');
-            if (isMounted.current) {
-                setPurgeCashSummary(summary);
-                setIsLoadingCashSummary(false);
-            }
-        } catch (e) {
-            if (isMounted.current) setIsLoadingCashSummary(false);
-        }
-    };
+    const handleContactDeveloper = () => {
+        const email = 'ayanmalaviya111@gmail.com';
+        const subject = encodeURIComponent('CleverCash Bug Report / Suggestion');
+        const body = encodeURIComponent(
+            'Hi Ayan,\n\nI would like to share the following feedback / bug regarding CleverCash:\n\n- Type: [Bug / Feature Request / Suggestion]\n- Details: \n- Steps to reproduce (if bug): \n\nThanks!'
+        );
+        const mailUrl = `mailto:${email}?subject=${subject}&body=${body}`;
 
-    const executePurgeCash = async () => {
-        setIsPurgingCash(true);
-        try {
-            const res = await purgeAccountsByType('CASH', purgeCashDeleteAccounts, purgeCashRollbackOthers);
-            if (purgeCashDeleteAccounts && purgeCashSummary) {
-                const savedOrder = await AsyncStorage.getItem('@account_order');
-                if (savedOrder) {
-                    const deletedIds = purgeCashSummary.accounts.map(a => a.id);
-                    const orderedIds: number[] = JSON.parse(savedOrder);
-                    const newOrder = orderedIds.filter(id => !deletedIds.includes(id));
-                    await AsyncStorage.setItem('@account_order', JSON.stringify(newOrder));
-                }
-            }
-            setShowPurgeCashDialog(false);
-            showFeedback("Success", `Purged ${res.deletedTransactionsCount} cash transaction(s) across ${res.affectedAccountsCount} cash account(s).${purgeCashRollbackOthers ? ' Connected account balances were rolled back.' : ''}`, "SUCCESS");
-        } catch (e: any) {
-            showFeedback("Error", e.message || "Failed to purge cash accounts.", "ERROR");
-        } finally {
-            if (isMounted.current) setIsPurgingCash(false);
-        }
+        Linking.openURL(mailUrl).catch(() => {
+            Alert.alert(
+                'Contact Developer',
+                'Could not open your email client automatically. Please email us directly at:\n\nayanmalaviya111@gmail.com',
+                [{ text: 'OK' }]
+            );
+        });
     };
 
     return (
-        <ScrollView style={styles.container} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <ScrollView 
+            style={styles.container} 
+            contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 40 }}
+            keyboardShouldPersistTaps="handled" 
+            showsVerticalScrollIndicator={false}
+        >
             
             <View style={styles.subHeaderArea}>
                 <Text style={styles.subHeaderText}>App Preferences</Text>
@@ -844,6 +1059,77 @@ export default function SettingsScreen({ navigation }: any) {
                 />
             </Card>
 
+            <View style={styles.subHeaderArea}>
+                <Text style={styles.subHeaderText}>Quick Access & Shortcuts</Text>
+            </View>
+
+            <Card style={styles.card}>
+                <List.Item
+                    title="Lock Screen Shortcuts"
+                    description="Add one-tap shortcuts to your lock screen & notification panel to log expenses, income, or transfers anytime."
+                    descriptionStyle={styles.listDescription}
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#fef3c7' }]}>
+                                <MaterialCommunityIcons name="lightning-bolt" size={24} color={isDark ? '#fbbf24' : '#d97706'} />
+                            </View>
+                        </View>
+                    )}
+                    right={() => (
+                        <Switch
+                            value={quickActionsActive}
+                            onValueChange={handleToggleQuickActions}
+                            color={colors.primary}
+                            style={{ alignSelf: 'center' }}
+                        />
+                    )}
+                />
+                <Divider style={styles.divider} />
+                <List.Item
+                    title="Voice Logging (Google Assistant)"
+                    description="Record transactions hands-free with voice commands like 'Hey Google, add 500 rupees expense on CleverCash'."
+                    descriptionStyle={styles.listDescription}
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#ede9fe' }]}>
+                                <MaterialCommunityIcons name="microphone-outline" size={24} color={isDark ? '#a78bfa' : '#7c3aed'} />
+                            </View>
+                        </View>
+                    )}
+                    right={() => (
+                        <Switch
+                            value={voiceShortcutsActive}
+                            onValueChange={handleToggleVoiceShortcuts}
+                            color={colors.primary}
+                            style={{ alignSelf: 'center' }}
+                        />
+                    )}
+                />
+                <Divider style={styles.divider} />
+                <List.Item
+                    title="Payment Reminder Alerts"
+                    description="Alert you if notifications are turned off so you never miss scheduled bills or reminders."
+                    descriptionStyle={styles.listDescription}
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#fee2e2' }]}>
+                                <MaterialCommunityIcons name="bell-alert-outline" size={24} color={isDark ? '#f87171' : '#dc2626'} />
+                            </View>
+                        </View>
+                    )}
+                    right={() => (
+                        <Switch
+                            value={notificationWarningActive}
+                            onValueChange={handleToggleNotificationWarning}
+                            color={colors.primary}
+                            style={{ alignSelf: 'center' }}
+                        />
+                    )}
+                />
+            </Card>
 
             <View style={styles.subHeaderArea}>
                 <Text style={styles.subHeaderText}>Data & Security</Text>
@@ -884,6 +1170,27 @@ export default function SettingsScreen({ navigation }: any) {
                 
                 <Divider style={{ height: 4, backgroundColor: isDark ? colors.surfaceVariant : '#f8f9fa' }} />
                 
+                <List.Item
+                    title="UPI ID (Split Settlements)"
+                    description={upiId ? `Active: ${upiId}` : "Set UPI ID so group members can pay you directly"}
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: upiId ? (isDark ? colors.primaryLight : '#f0e6ff') : colors.surfaceVariant }]}>
+                                <MaterialCommunityIcons name="qrcode-scan" size={24} color={upiId ? colors.primary : colors.textSecondary} />
+                            </View>
+                        </View>
+                    )}
+                    right={() => (
+                        <Button mode="text" compact onPress={() => { setTempUpiId(upiId); setShowUpiDialog(true); }} textColor={colors.primary}>
+                            {upiId ? 'Edit' : 'Set UPI'}
+                        </Button>
+                    )}
+                    onPress={() => { setTempUpiId(upiId); setShowUpiDialog(true); }}
+                />
+
+                <Divider style={{ height: 4, backgroundColor: isDark ? colors.surfaceVariant : '#f8f9fa' }} />
+                
                 <View style={styles.authRow}>
                     <View style={styles.authLeftPropsStyle}>
                         <View style={[styles.iconBox, { backgroundColor: accessToken ? (isDark ? colors.successLight : '#e8f5e9') : colors.surfaceVariant }]}>
@@ -911,7 +1218,7 @@ export default function SettingsScreen({ navigation }: any) {
                             title="Automatic Cloud Backup"
                             description={
                                 autoBackupConfig.enabled 
-                                    ? `Every ${autoBackupConfig.frequencyDays}d • Retain ${autoBackupConfig.retentionDays}d`
+                                    ? `${autoBackupConfig.backupAfterTransaction ? 'After every tx • ' : ''}${autoBackupConfig.frequencyDays > 0 ? `Every ${autoBackupConfig.frequencyDays}d` : 'No periodic schedule'} • Retain ${autoBackupConfig.retentionDays}d`
                                     : 'Automate encrypted backups to Drive'
                             }
                             titleStyle={styles.listTitle}
@@ -939,19 +1246,43 @@ export default function SettingsScreen({ navigation }: any) {
 
                         {autoBackupConfig.enabled && (
                             <View style={styles.autoBackupSubContainer}>
+                                <View style={styles.autoBackupSubRow}>
+                                    <View style={{ flex: 1, paddingRight: 8 }}>
+                                        <Text style={styles.subRowTitle}>Backup After Every Transaction</Text>
+                                        <Text style={styles.subRowSubtitle}>
+                                            Automatically upload an encrypted backup to Google Drive whenever you add, edit, or delete a transaction
+                                        </Text>
+                                    </View>
+                                    <Switch
+                                        value={autoBackupConfig.backupAfterTransaction}
+                                        onValueChange={handleToggleBackupAfterTransaction}
+                                        color={colors.success}
+                                        disabled={isUpdatingAutoBackup}
+                                        style={{ alignSelf: 'center' }}
+                                    />
+                                </View>
+
+                                <Divider style={{ marginVertical: 6, backgroundColor: colors.divider }} />
+
                                 <TouchableOpacity 
                                     style={styles.autoBackupSubRow} 
                                     onPress={() => setShowAutoBackupFreqDialog(true)}
                                     activeOpacity={0.7}
                                 >
                                     <View style={{ flex: 1 }}>
-                                        <Text style={styles.subRowTitle}>Backup Frequency</Text>
+                                        <Text style={styles.subRowTitle}>Periodic Backup Frequency</Text>
                                         <Text style={styles.subRowSubtitle}>
-                                            {autoBackupConfig.frequencyDays === 1 ? 'Every day (Daily)' : `Every ${autoBackupConfig.frequencyDays} days`}
+                                            {autoBackupConfig.frequencyDays === 0
+                                                ? 'Disabled (Transaction-based only)'
+                                                : autoBackupConfig.frequencyDays === 1 
+                                                    ? 'Every day (Daily)' 
+                                                    : `Every ${autoBackupConfig.frequencyDays} days`}
                                         </Text>
                                     </View>
                                     <View style={styles.badgePill}>
-                                        <Text style={styles.badgePillText}>{autoBackupConfig.frequencyDays}d</Text>
+                                        <Text style={styles.badgePillText}>
+                                            {autoBackupConfig.frequencyDays === 0 ? 'Off' : `${autoBackupConfig.frequencyDays}d`}
+                                        </Text>
                                         <MaterialCommunityIcons name="chevron-right" size={18} color={colors.textMuted} />
                                     </View>
                                 </TouchableOpacity>
@@ -1068,13 +1399,17 @@ export default function SettingsScreen({ navigation }: any) {
                     />
                     <Divider style={{ marginLeft: 64, backgroundColor: colors.divider }} />
                     <List.Item 
-                        title="Export Local File (.enc)" 
+                        title="Export Backup File" 
+                        description="Save an encrypted backup to your phone's storage"
+                        descriptionStyle={styles.listDescription}
                         titleStyle={styles.dropdownTitle}
                         left={props => <List.Icon {...props} icon="database-export" color={colors.primary} />}
                         onPress={() => setShowManualExportDialog(true)} 
                     />
                     <List.Item 
-                        title="Restore Local File" 
+                        title="Restore from Backup File" 
+                        description="Restore your accounts & transactions from a saved backup file"
+                        descriptionStyle={styles.listDescription}
                         titleStyle={styles.dropdownTitle}
                         left={props => <List.Icon {...props} icon="database-import" color={colors.success} />}
                         onPress={handleSelectManualBackupFile} 
@@ -1083,7 +1418,9 @@ export default function SettingsScreen({ navigation }: any) {
                     {accessToken && <Divider style={{ marginLeft: 64, backgroundColor: colors.divider }} />}
                     {accessToken && (
                         <List.Item 
-                            title="Delete Cloud Backup" 
+                            title="Delete Cloud Backups" 
+                            description="Select and remove specific backups from Google Drive"
+                            descriptionStyle={styles.listDescription}
                             titleStyle={[styles.dropdownTitle, { color: colors.error }]}
                             left={props => <List.Icon {...props} icon="cloud-off-outline" color={colors.error} />}
                             onPress={handleCloudDelete} 
@@ -1099,25 +1436,25 @@ export default function SettingsScreen({ navigation }: any) {
             
             <Card style={[styles.card, { borderColor: isDark ? '#7f1d1d' : '#ffebee', borderWidth: 1 }]}>
                 <List.Item
-                    title="Purge Cash Accounts Data"
-                    description="Delete all cash transactions and data with rollback options."
-                    descriptionStyle={{ color: colors.textSecondary }}
+                    title="Delete Account Data"
+                    description="Delete transactions and data for selected accounts with rollback options."
+                    descriptionStyle={styles.listDescription}
                     titleStyle={[styles.listTitle, { color: isDark ? '#fb923c' : '#e65100' }]}
                     left={props => (
                         <View style={props.style}>
                             <View style={[styles.iconBox, { backgroundColor: isDark ? 'rgba(230, 81, 0, 0.15)' : '#fff3e0' }]}>
-                                <MaterialCommunityIcons name="cash-remove" size={24} color={isDark ? '#fb923c' : '#e65100'} />
+                                <MaterialCommunityIcons name="wallet-outline" size={24} color={isDark ? '#fb923c' : '#e65100'} />
                             </View>
                         </View>
                     )}
                     right={props => <List.Icon {...props} icon="chevron-right" color={colors.textMuted} />}
-                    onPress={openPurgeCashDialog}
+                    onPress={() => setShowDeleteAccountDataDialog(true)}
                 />
                 <Divider style={{ marginLeft: 64, backgroundColor: colors.divider }} />
                 <List.Item
-                    title="Hard Reset Database"
-                    description="Permanently delete all accounts & transactions."
-                    descriptionStyle={{ color: colors.textSecondary }}
+                    title="Reset All App Data"
+                    description="Permanently delete all accounts, transactions, and categories."
+                    descriptionStyle={styles.listDescription}
                     titleStyle={[styles.listTitle, { color: colors.error }]}
                     left={props => (
                         <View style={props.style}>
@@ -1128,6 +1465,44 @@ export default function SettingsScreen({ navigation }: any) {
                     )}
                     right={props => <List.Icon {...props} icon="chevron-right" color={colors.textMuted} />}
                     onPress={() => setShowResetDialog(true)}
+                />
+            </Card>
+
+            <View style={styles.subHeaderArea}>
+                <Text style={styles.subHeaderText}>App Information</Text>
+            </View>
+
+            <Card style={styles.card}>
+                <List.Item
+                    title="Check for Updates"
+                    description={`Current Version: v${Application.nativeApplicationVersion || '1.1.0'} • Tap to check for updates`}
+                    descriptionStyle={styles.listDescription}
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#eff6ff' }]}>
+                                <MaterialCommunityIcons name="cloud-download-outline" size={24} color={isDark ? '#60a5fa' : '#2563eb'} />
+                            </View>
+                        </View>
+                    )}
+                    right={props => <List.Icon {...props} icon="chevron-right" color={colors.textMuted} />}
+                    onPress={() => checkAppUpdate(true)}
+                />
+                <Divider style={styles.divider} />
+                <List.Item
+                    title="Found a Bug or Suggestion?"
+                    description="Email ayanmalaviya111@gmail.com with your feedback"
+                    descriptionStyle={styles.listDescription}
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.15)' : '#eef2ff' }]}>
+                                <MaterialCommunityIcons name="bug-outline" size={24} color={colors.primary} />
+                            </View>
+                        </View>
+                    )}
+                    right={props => <List.Icon {...props} icon="chevron-right" color={colors.textMuted} />}
+                    onPress={handleContactDeveloper}
                 />
             </Card>
 
@@ -1160,31 +1535,39 @@ export default function SettingsScreen({ navigation }: any) {
                 {/* EXPORT / RESTORE DIALOGS */}
                 <Dialog visible={showCloudExportDialog} onDismiss={() => { setShowCloudExportDialog(false); setExportPassword(''); setConfirmExportPassword(''); }} style={styles.inputDialog}>
                     <Dialog.Title style={styles.dialogTitleText}>Secure Cloud Upload</Dialog.Title>
-                    <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 16, color: colors.textSecondary }}>Create an encryption password to secure your backup in the cloud.</Text>
-                        <PaperInput 
-                            label="Encryption Password" 
-                            value={exportPassword} 
-                            onChangeText={setExportPassword} 
-                            secureTextEntry 
-                            mode="outlined" 
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.primary} 
-                            style={{ marginBottom: 12, backgroundColor: colors.surfaceVariant }} 
-                        />
-                        <PaperInput 
-                            label="Confirm Password" 
-                            value={confirmExportPassword} 
-                            onChangeText={setConfirmExportPassword} 
-                            secureTextEntry 
-                            mode="outlined" 
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.primary} 
-                            style={{ backgroundColor: colors.surfaceVariant }} 
-                        />
-                    </Dialog.Content>
+                    <Dialog.ScrollArea style={{ maxHeight: 320, paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 25}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
+                            <Text variant="bodyMedium" style={{ marginBottom: 16, color: colors.textSecondary }}>Create an encryption password to secure your backup in the cloud.</Text>
+                            <PaperInput 
+                                label="Encryption Password" 
+                                value={exportPassword} 
+                                onChangeText={setExportPassword} 
+                                secureTextEntry 
+                                mode="outlined" 
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.primary} 
+                                style={{ marginBottom: 12, backgroundColor: colors.surfaceVariant }} 
+                            />
+                            <PaperInput 
+                                label="Confirm Password" 
+                                value={confirmExportPassword} 
+                                onChangeText={setConfirmExportPassword} 
+                                secureTextEntry 
+                                mode="outlined" 
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.primary} 
+                                style={{ backgroundColor: colors.surfaceVariant }} 
+                            />
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => { setShowCloudExportDialog(false); setExportPassword(''); setConfirmExportPassword(''); }} textColor={colors.textSecondary}>Cancel</Button>
                         <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} style={{ borderRadius: 8 }} onPress={executeCloudExport} disabled={!exportPassword || exportPassword !== confirmExportPassword}>Encrypt & Sync</Button>
@@ -1194,6 +1577,14 @@ export default function SettingsScreen({ navigation }: any) {
                 <Dialog visible={showCloudRestoreDialog} onDismiss={() => { setShowCloudRestoreDialog(false); setRestorePassword(''); }} style={styles.inputDialog}>
                     <Dialog.Title style={styles.dialogTitleText}>Restore from Cloud</Dialog.Title>
                     <Dialog.Content>
+                        {hasExistingDataForRestore && (
+                            <View style={{ backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : '#fef2f2', borderColor: isDark ? '#dc2626' : '#f87171', borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 16, flexDirection: 'row', alignItems: 'center' }}>
+                                <MaterialCommunityIcons name="alert-outline" size={22} color={colors.error} style={{ marginRight: 10 }} />
+                                <Text style={{ flex: 1, fontSize: 12, color: colors.error, fontWeight: '500', lineHeight: 16 }}>
+                                    Warning: Existing data was found on this device. Restoring this cloud backup will replace current accounts and transactions, and you will lose access if you continue.
+                                </Text>
+                            </View>
+                        )}
                         <Text variant="bodyMedium" style={{ marginBottom: 16, color: colors.textSecondary }}>Enter the password you used to encrypt your Google Drive backup.</Text>
                         <PaperInput 
                             label="Decryption Password" 
@@ -1215,31 +1606,39 @@ export default function SettingsScreen({ navigation }: any) {
 
                 <Dialog visible={showManualExportDialog} onDismiss={() => { setShowManualExportDialog(false); setExportPassword(''); setConfirmExportPassword(''); }} style={styles.inputDialog}>
                     <Dialog.Title style={styles.dialogTitleText}>Manual Export</Dialog.Title>
-                    <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 16, color: colors.textSecondary }}>Create a password to encrypt this local file securely.</Text>
-                        <PaperInput 
-                            label="Encryption Password" 
-                            value={exportPassword} 
-                            onChangeText={setExportPassword} 
-                            secureTextEntry 
-                            mode="outlined" 
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.primary} 
-                            style={{ marginBottom: 12, backgroundColor: colors.surfaceVariant }} 
-                        />
-                        <PaperInput 
-                            label="Confirm Password" 
-                            value={confirmExportPassword} 
-                            onChangeText={setConfirmExportPassword} 
-                            secureTextEntry 
-                            mode="outlined" 
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.primary} 
-                            style={{ backgroundColor: colors.surfaceVariant }} 
-                        />
-                    </Dialog.Content>
+                    <Dialog.ScrollArea style={{ maxHeight: 320, paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 25}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
+                            <Text variant="bodyMedium" style={{ marginBottom: 16, color: colors.textSecondary }}>Create a password to encrypt this local file securely.</Text>
+                            <PaperInput 
+                                label="Encryption Password" 
+                                value={exportPassword} 
+                                onChangeText={setExportPassword} 
+                                secureTextEntry 
+                                mode="outlined" 
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.primary} 
+                                style={{ marginBottom: 12, backgroundColor: colors.surfaceVariant }} 
+                            />
+                            <PaperInput 
+                                label="Confirm Password" 
+                                value={confirmExportPassword} 
+                                onChangeText={setConfirmExportPassword} 
+                                secureTextEntry 
+                                mode="outlined" 
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.primary} 
+                                style={{ backgroundColor: colors.surfaceVariant }} 
+                            />
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => { setShowManualExportDialog(false); setExportPassword(''); setConfirmExportPassword(''); }} textColor={colors.textSecondary}>Cancel</Button>
                         <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} style={{ borderRadius: 8 }} onPress={executeManualExport} disabled={!exportPassword || exportPassword !== confirmExportPassword}>Encrypt & Save</Button>
@@ -1249,6 +1648,14 @@ export default function SettingsScreen({ navigation }: any) {
                 <Dialog visible={showManualRestoreDialog} onDismiss={() => { setShowManualRestoreDialog(false); setSelectedBackupUri(null); setRestorePassword(''); }} style={styles.inputDialog}>
                     <Dialog.Title style={styles.dialogTitleText}>Manual Restore</Dialog.Title>
                     <Dialog.Content>
+                        {hasExistingDataForRestore && (
+                            <View style={{ backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : '#fef2f2', borderColor: isDark ? '#dc2626' : '#f87171', borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 16, flexDirection: 'row', alignItems: 'center' }}>
+                                <MaterialCommunityIcons name="alert-outline" size={22} color={colors.error} style={{ marginRight: 10 }} />
+                                <Text style={{ flex: 1, fontSize: 12, color: colors.error, fontWeight: '500', lineHeight: 16 }}>
+                                    Warning: Existing data was found on this device. Restoring this backup will replace current accounts and transactions, and you will lose access if you continue.
+                                </Text>
+                            </View>
+                        )}
                         <Text variant="bodyMedium" style={{ marginBottom: 16, color: colors.textSecondary }}>Enter the password you used to encrypt this backup file.</Text>
                         <PaperInput 
                             label="Decryption Password" 
@@ -1291,102 +1698,105 @@ export default function SettingsScreen({ navigation }: any) {
                     </Dialog.Actions>
                 </Dialog>
 
-                {/* PURGE CASH DIALOG */}
-                <Dialog visible={showPurgeCashDialog} onDismiss={() => !isPurgingCash && setShowPurgeCashDialog(false)} style={styles.inputDialog}>
-                    <Dialog.Title style={[styles.dialogTitleText, { color: isDark ? '#fb923c' : '#e65100' }]}>Purge All Cash Data</Dialog.Title>
+                {/* UPI ID DIALOG */}
+                <Dialog visible={showUpiDialog} onDismiss={() => setShowUpiDialog(false)} style={{ backgroundColor: colors.surface, borderRadius: 16 }}>
+                    <Dialog.Title style={{ color: colors.text, fontWeight: 'bold' }}>Split Settlements UPI ID</Dialog.Title>
                     <Dialog.Content>
-                        {isLoadingCashSummary ? (
-                            <View style={{ paddingVertical: 20, alignItems: 'center' }}>
-                                <ActivityIndicator size="small" color={isDark ? '#fb923c' : '#e65100'} />
-                                <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 8 }}>Scanning cash accounts...</Text>
-                            </View>
-                        ) : purgeCashSummary && purgeCashSummary.accounts.length === 0 ? (
-                            <View style={{ paddingVertical: 12, alignItems: 'center' }}>
-                                <MaterialCommunityIcons name="information-outline" size={32} color={colors.textMuted} style={{ marginBottom: 8 }} />
-                                <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>No Cash accounts found in your database.</Text>
-                            </View>
-                        ) : (
-                            <View>
-                                <View style={{ backgroundColor: colors.surfaceVariant, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, marginBottom: 12 }}>
-                                    <Text style={{ fontSize: 13, color: colors.textSecondary, marginBottom: 4 }}>
-                                        <Text style={{ fontWeight: '700', color: colors.text }}>{purgeCashSummary?.accounts.length}</Text> Cash account(s): {purgeCashSummary?.accounts.map(a => a.name).join(', ')}
-                                    </Text>
-                                    <Text style={{ fontSize: 13, color: colors.textSecondary, marginBottom: 4 }}>
-                                        <Text style={{ fontWeight: '700', color: colors.text }}>{purgeCashSummary?.totalTransactions}</Text> cash transaction(s) to be permanently deleted
-                                    </Text>
-                                    {(purgeCashSummary?.externalTransferCount ?? 0) > 0 && (
-                                        <Text style={{ fontSize: 13, color: isDark ? '#818cf8' : '#6366f1' }}>
-                                            <Text style={{ fontWeight: '700' }}>{purgeCashSummary?.externalTransferCount}</Text> transfer(s) connected with {purgeCashSummary?.externalAccountNames.join(', ')}
-                                        </Text>
-                                    )}
-                                </View>
-
-                                {(purgeCashSummary?.externalTransferCount ?? 0) > 0 && (
-                                    <View style={{ backgroundColor: isDark ? 'rgba(99, 102, 241, 0.15)' : '#f0f4ff', padding: 12, borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(99, 102, 241, 0.3)' : '#d0dcff', marginBottom: 12 }}>
-                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                                            <View style={{ flex: 1, paddingRight: 8 }}>
-                                                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text, marginBottom: 2 }}>Rollback Connected Accounts</Text>
-                                                <Text style={{ fontSize: 11, color: colors.textSecondary }}>
-                                                    {purgeCashRollbackOthers ? 'Restores transferred funds to Bank/other accounts.' : 'Leaves other accounts unchanged.'}
-                                                </Text>
-                                            </View>
-                                            <Switch value={purgeCashRollbackOthers} onValueChange={setPurgeCashRollbackOthers} color={colors.primary} disabled={isPurgingCash} />
-                                        </View>
-                                    </View>
-                                )}
-
-                                <View style={{ backgroundColor: isDark ? 'rgba(230, 81, 0, 0.15)' : '#fff3e0', padding: 12, borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(230, 81, 0, 0.3)' : '#ffe0b2' }}>
-                                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                                        <View style={{ flex: 1, paddingRight: 8 }}>
-                                            <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text, marginBottom: 2 }}>Delete Cash Accounts</Text>
-                                            <Text style={{ fontSize: 11, color: colors.textSecondary }}>
-                                                {purgeCashDeleteAccounts ? 'Completely deletes cash accounts from app.' : 'Keeps cash accounts, sets balance to ₹0, clears transactions.'}
-                                            </Text>
-                                        </View>
-                                        <Switch value={purgeCashDeleteAccounts} onValueChange={setPurgeCashDeleteAccounts} color={isDark ? '#fb923c' : '#e65100'} disabled={isPurgingCash} />
-                                    </View>
-                                </View>
-                            </View>
-                        )}
+                        <Text variant="bodyMedium" style={{ marginBottom: 12, color: colors.textSecondary }}>
+                            Enter your UPI ID (VPA) such as yourname@okhdfcbank or 9876543210@paytm. When group members tap &quot;Pay via UPI&quot;, their UPI payment app will open with your details filled in.
+                        </Text>
+                        <PaperInput
+                            mode="outlined"
+                            label="UPI ID"
+                            placeholder="e.g. name@okhdfcbank"
+                            value={tempUpiId}
+                            onChangeText={setTempUpiId}
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            outlineColor={colors.border}
+                            activeOutlineColor={colors.primary}
+                            textColor={colors.text}
+                        />
                     </Dialog.Content>
                     <Dialog.Actions>
-                        <Button onPress={() => setShowPurgeCashDialog(false)} disabled={isPurgingCash} textColor={colors.textSecondary}>Cancel</Button>
-                        {purgeCashSummary && purgeCashSummary.accounts.length > 0 && (
-                            <Button mode="contained" buttonColor={isDark ? '#ea580c' : '#e65100'} textColor="#fff" style={{ borderRadius: 8 }} onPress={executePurgeCash} loading={isPurgingCash} disabled={isPurgingCash || isLoadingCashSummary}>Purge Cash Data</Button>
-                        )}
+                        {upiId ? (
+                            <Button
+                                textColor={colors.error}
+                                onPress={async () => {
+                                    await saveUserUpiId('');
+                                    const currentUid = (await getSavedUserProfile())?.uid;
+                                    if (currentUid) await updateUserUpiInAllGroups(currentUid, '');
+                                    setUpiId('');
+                                    setTempUpiId('');
+                                    setShowUpiDialog(false);
+                                }}
+                            >
+                                Remove
+                            </Button>
+                        ) : null}
+                        <Button onPress={() => setShowUpiDialog(false)} textColor={colors.textSecondary}>Cancel</Button>
+                        <Button
+                            mode="contained"
+                            buttonColor={colors.primary}
+                            onPress={async () => {
+                                const cleaned = tempUpiId.trim();
+                                await saveUserUpiId(cleaned);
+                                const currentUid = (await getSavedUserProfile())?.uid;
+                                if (currentUid) await updateUserUpiInAllGroups(currentUid, cleaned);
+                                setUpiId(cleaned);
+                                setShowUpiDialog(false);
+                            }}
+                        >
+                            Save
+                        </Button>
                     </Dialog.Actions>
                 </Dialog>
+
+                {/* DELETE ACCOUNT DATA DIALOG */}
+                <DeleteAccountDataDialog
+                    visible={showDeleteAccountDataDialog}
+                    onDismiss={() => setShowDeleteAccountDataDialog(false)}
+                    onComplete={() => {}}
+                />
                 
                 {/* PIN DIALOGS */}
                 <Dialog visible={showPinSetupDialog} onDismiss={() => { setShowPinSetupDialog(false); setSetupPin(''); setConfirmSetupPin(''); }} style={styles.inputDialog}>
                     <Dialog.Title style={styles.dialogTitleText}>Set App Lock PIN</Dialog.Title>
-                    <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 16, color: colors.textSecondary }}>Set a 6-digit fallback PIN. This will be used if your fingerprint or face scan fails.</Text>
-                        <PaperInput 
-                            label="6-Digit PIN" 
-                            value={setupPin} 
-                            onChangeText={(text) => setSetupPin(text.replace(/[^0-9]/g, '').slice(0, 6))} 
-                            keyboardType="number-pad" 
-                            secureTextEntry 
-                            mode="outlined" 
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.primary} 
-                            style={{ marginBottom: 12, backgroundColor: colors.surfaceVariant }}
-                        />
-                        <PaperInput 
-                            label="Confirm 6-Digit PIN" 
-                            value={confirmSetupPin} 
-                            onChangeText={(text) => setConfirmSetupPin(text.replace(/[^0-9]/g, '').slice(0, 6))} 
-                            keyboardType="number-pad" 
-                            secureTextEntry 
-                            mode="outlined" 
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.primary}
-                            style={{ backgroundColor: colors.surfaceVariant }}
-                        />
-                    </Dialog.Content>
+                    <Dialog.ScrollArea style={{ maxHeight: 320, paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 25}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
+                            <Text variant="bodyMedium" style={{ marginBottom: 16, color: colors.textSecondary }}>Set a 6-digit fallback PIN. This will be used if your fingerprint or face scan fails.</Text>
+                            <PaperInput 
+                                label="6-Digit PIN" 
+                                value={setupPin} 
+                                onChangeText={(text) => setSetupPin(text.replace(/[^0-9]/g, '').slice(0, 6))} 
+                                keyboardType="number-pad" 
+                                secureTextEntry 
+                                mode="outlined" 
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.primary} 
+                                style={{ marginBottom: 12, backgroundColor: colors.surfaceVariant }}
+                            />
+                            <PaperInput 
+                                label="Confirm 6-Digit PIN" 
+                                value={confirmSetupPin} 
+                                onChangeText={(text) => setConfirmSetupPin(text.replace(/[^0-9]/g, '').slice(0, 6))} 
+                                keyboardType="number-pad" 
+                                secureTextEntry 
+                                mode="outlined" 
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.primary}
+                                style={{ backgroundColor: colors.surfaceVariant }}
+                            />
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => { setShowPinSetupDialog(false); setSetupPin(''); setConfirmSetupPin(''); }} textColor={colors.textSecondary}>Cancel</Button>
                         <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} style={{ borderRadius: 8 }} onPress={confirmPinSetup} disabled={setupPin.length !== 6 || setupPin !== confirmSetupPin}>Enable Lock</Button>
@@ -1395,46 +1805,54 @@ export default function SettingsScreen({ navigation }: any) {
 
                 <Dialog visible={showChangePinDialog} onDismiss={() => { setShowChangePinDialog(false); setOldPinEntry(''); setNewPinEntry(''); setConfirmNewPinEntry(''); }} style={styles.inputDialog}>
                     <Dialog.Title style={styles.dialogTitleText}>Change App PIN</Dialog.Title>
-                    <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 12, color: colors.textSecondary }}>Enter your current PIN to verify your identity.</Text>
-                        <PaperInput 
-                            label="Current PIN" 
-                            value={oldPinEntry} 
-                            onChangeText={(text) => setOldPinEntry(text.replace(/[^0-9]/g, '').slice(0, 6))} 
-                            keyboardType="number-pad" 
-                            secureTextEntry 
-                            mode="outlined" 
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.primary}
-                            style={{ marginBottom: 16, backgroundColor: colors.surfaceVariant }} 
-                        />
-                        <Text variant="bodyMedium" style={{ marginBottom: 12, color: colors.textSecondary }}>Enter your new 6-digit PIN.</Text>
-                        <PaperInput 
-                            label="New 6-Digit PIN" 
-                            value={newPinEntry} 
-                            onChangeText={(text) => setNewPinEntry(text.replace(/[^0-9]/g, '').slice(0, 6))} 
-                            keyboardType="number-pad" 
-                            secureTextEntry 
-                            mode="outlined" 
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.primary} 
-                            style={{ marginBottom: 12, backgroundColor: colors.surfaceVariant }}
-                        />
-                        <PaperInput 
-                            label="Confirm New 6-Digit PIN" 
-                            value={confirmNewPinEntry} 
-                            onChangeText={(text) => setConfirmNewPinEntry(text.replace(/[^0-9]/g, '').slice(0, 6))} 
-                            keyboardType="number-pad" 
-                            secureTextEntry 
-                            mode="outlined" 
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.primary}
-                            style={{ backgroundColor: colors.surfaceVariant }}
-                        />
-                    </Dialog.Content>
+                    <Dialog.ScrollArea style={{ maxHeight: 360, paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 25}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
+                            <Text variant="bodyMedium" style={{ marginBottom: 12, color: colors.textSecondary }}>Enter your current PIN to verify your identity.</Text>
+                            <PaperInput 
+                                label="Current PIN" 
+                                value={oldPinEntry} 
+                                onChangeText={(text) => setOldPinEntry(text.replace(/[^0-9]/g, '').slice(0, 6))} 
+                                keyboardType="number-pad" 
+                                secureTextEntry 
+                                mode="outlined" 
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.primary}
+                                style={{ marginBottom: 16, backgroundColor: colors.surfaceVariant }} 
+                            />
+                            <Text variant="bodyMedium" style={{ marginBottom: 12, color: colors.textSecondary }}>Enter your new 6-digit PIN.</Text>
+                            <PaperInput 
+                                label="New 6-Digit PIN" 
+                                value={newPinEntry} 
+                                onChangeText={(text) => setNewPinEntry(text.replace(/[^0-9]/g, '').slice(0, 6))} 
+                                keyboardType="number-pad" 
+                                secureTextEntry 
+                                mode="outlined" 
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.primary} 
+                                style={{ marginBottom: 12, backgroundColor: colors.surfaceVariant }}
+                            />
+                            <PaperInput 
+                                label="Confirm New 6-Digit PIN" 
+                                value={confirmNewPinEntry} 
+                                onChangeText={(text) => setConfirmNewPinEntry(text.replace(/[^0-9]/g, '').slice(0, 6))} 
+                                keyboardType="number-pad" 
+                                secureTextEntry 
+                                mode="outlined" 
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.primary}
+                                style={{ backgroundColor: colors.surfaceVariant }}
+                            />
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => { setShowChangePinDialog(false); setOldPinEntry(''); setNewPinEntry(''); setConfirmNewPinEntry(''); }} textColor={colors.textSecondary}>Cancel</Button>
                         <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} style={{ borderRadius: 8 }} onPress={executePinChange} disabled={oldPinEntry.length !== 6 || newPinEntry.length !== 6 || newPinEntry !== confirmNewPinEntry}>Update PIN</Button>
@@ -1509,18 +1927,19 @@ export default function SettingsScreen({ navigation }: any) {
                         <Button onPress={() => setShowTimezoneDialog(false)} textColor={colors.textSecondary}>Cancel</Button>
                     </Dialog.Actions>
                 </Dialog>
-                {/* AUTO-BACKUP FREQUENCY DIALOG (1 - 7 Days) */}
+                {/* AUTO-BACKUP FREQUENCY DIALOG (0 - 7 Days) */}
                 <Dialog visible={showAutoBackupFreqDialog} onDismiss={() => setShowAutoBackupFreqDialog(false)} style={styles.inputDialog}>
-                    <Dialog.Title style={styles.dialogTitleText}>Auto-Backup Frequency</Dialog.Title>
+                    <Dialog.Title style={styles.dialogTitleText}>Periodic Backup Frequency</Dialog.Title>
                     <Dialog.Content>
                         <Text variant="bodyMedium" style={{ marginBottom: 12, color: colors.textSecondary }}>
-                            Choose how often CleverCash should automatically back up your data to Google Drive (1 to 7 days):
+                            Choose how often CleverCash should periodically back up your data to Google Drive in the background:
                         </Text>
                         <RadioButton.Group
                             onValueChange={(val) => handleSaveFrequency(parseInt(val, 10))}
                             value={String(autoBackupConfig.frequencyDays)}
                         >
                             {[
+                                { days: 0, label: 'After Every Transaction Only (No periodic schedule)' },
                                 { days: 1, label: 'Every 1 Day (Daily - Recommended)' },
                                 { days: 2, label: 'Every 2 Days' },
                                 { days: 3, label: 'Every 3 Days' },
@@ -1621,33 +2040,41 @@ export default function SettingsScreen({ navigation }: any) {
                 {/* AUTO-BACKUP PASSWORD DIALOG */}
                 <Dialog visible={showAutoBackupPasswordDialog} onDismiss={() => { setShowAutoBackupPasswordDialog(false); setAutoBackupPasswordInput(''); setAutoBackupConfirmPasswordInput(''); }} style={styles.inputDialog}>
                     <Dialog.Title style={styles.dialogTitleText}>Auto-Backup Password</Dialog.Title>
-                    <Dialog.Content>
-                        <Text variant="bodyMedium" style={{ marginBottom: 12, color: colors.textSecondary }}>
-                            {"Set a master password to encrypt your automated Google Drive backups. This key is stored securely in your device's hardware keychain."}
-                        </Text>
-                        <PaperInput
-                            label="Encryption Password (min 4 chars)"
-                            value={autoBackupPasswordInput}
-                            onChangeText={setAutoBackupPasswordInput}
-                            secureTextEntry
-                            mode="outlined"
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.success}
-                            style={{ marginBottom: 12, backgroundColor: colors.surfaceVariant }}
-                        />
-                        <PaperInput
-                            label="Confirm Password"
-                            value={autoBackupConfirmPasswordInput}
-                            onChangeText={setAutoBackupConfirmPasswordInput}
-                            secureTextEntry
-                            mode="outlined"
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.success}
-                            style={{ backgroundColor: colors.surfaceVariant }}
-                        />
-                    </Dialog.Content>
+                    <Dialog.ScrollArea style={{ maxHeight: 320, paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 25}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
+                            <Text variant="bodyMedium" style={{ marginBottom: 12, color: colors.textSecondary }}>
+                                {"Set a master password to encrypt your automated Google Drive backups. This key is stored securely in your device's hardware keychain."}
+                            </Text>
+                            <PaperInput
+                                label="Encryption Password (min 4 chars)"
+                                value={autoBackupPasswordInput}
+                                onChangeText={setAutoBackupPasswordInput}
+                                secureTextEntry
+                                mode="outlined"
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.success}
+                                style={{ marginBottom: 12, backgroundColor: colors.surfaceVariant }}
+                            />
+                            <PaperInput
+                                label="Confirm Password"
+                                value={autoBackupConfirmPasswordInput}
+                                onChangeText={setAutoBackupConfirmPasswordInput}
+                                secureTextEntry
+                                mode="outlined"
+                                textColor={colors.text}
+                                outlineColor={colors.border}
+                                activeOutlineColor={colors.success}
+                                style={{ backgroundColor: colors.surfaceVariant }}
+                            />
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => { setShowAutoBackupPasswordDialog(false); setAutoBackupPasswordInput(''); setAutoBackupConfirmPasswordInput(''); }} textColor={colors.textSecondary}>Cancel</Button>
                         <Button
@@ -1721,16 +2148,110 @@ export default function SettingsScreen({ navigation }: any) {
                             buttonColor={colors.success}
                             textColor={colors.onPrimary}
                             style={{ borderRadius: 8 }}
-                            onPress={() => {
+                            onPress={async () => {
                                 const chosenId = selectedCloudBackupFileId || availableCloudBackups[0]?.id;
                                 if (!chosenId) return;
                                 setSelectedCloudBackupFileId(chosenId);
-                                setShowSelectCloudBackupDialog(false);
-                                setRestorePassword('');
-                                setShowCloudRestoreDialog(true);
+                                const dataExists = await hasExistingAppData();
+                                if (isMounted.current) {
+                                    setHasExistingDataForRestore(dataExists);
+                                    setShowSelectCloudBackupDialog(false);
+                                    setRestorePassword('');
+                                    setShowCloudRestoreDialog(true);
+                                }
                             }}
                         >
                             Proceed to Decrypt
+                        </Button>
+                    </Dialog.Actions>
+                </Dialog>
+
+                {/* DELETE CLOUD BACKUP DIALOG */}
+                <Dialog 
+                    visible={showDeleteCloudBackupDialog} 
+                    onDismiss={() => { 
+                        setShowDeleteCloudBackupDialog(false); 
+                        setSelectedDeleteBackupIds([]); 
+                    }} 
+                    style={styles.inputDialog}
+                >
+                    <Dialog.Title style={[styles.dialogTitleText, { color: colors.error }]}>
+                        Select Backups to Delete
+                    </Dialog.Title>
+                    <Dialog.Content>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                            <Text variant="bodyMedium" style={{ color: colors.textSecondary, flex: 1, marginRight: 8 }}>
+                                Choose which backups to remove from Google Drive:
+                            </Text>
+                            <TouchableOpacity onPress={toggleSelectAllDelete} style={{ paddingVertical: 2, paddingHorizontal: 6 }}>
+                                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.primary }}>
+                                    {selectedDeleteBackupIds.length === availableDeleteCloudBackups.length && availableDeleteCloudBackups.length > 0 ? 'Deselect All' : 'Select All'}
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
+                        <ScrollView style={{ maxHeight: 280 }}>
+                            {availableDeleteCloudBackups.map((item, idx) => {
+                                const dateStr = item.createdTime ? new Date(item.createdTime).toLocaleString() : item.name;
+                                const sizeStr = formatBytes(item.size);
+                                const isSelected = selectedDeleteBackupIds.includes(item.id);
+                                return (
+                                    <TouchableOpacity
+                                        key={item.id}
+                                        activeOpacity={0.7}
+                                        onPress={() => toggleDeleteSelection(item.id)}
+                                        style={[
+                                            styles.backupOptionCard,
+                                            isSelected && styles.backupOptionCardDeleteSelected
+                                        ]}
+                                    >
+                                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                            <Checkbox.Android
+                                                status={isSelected ? 'checked' : 'unchecked'}
+                                                onPress={() => toggleDeleteSelection(item.id)}
+                                                color={colors.error}
+                                            />
+                                            <View style={{ flex: 1, paddingLeft: 4 }}>
+                                                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                                                    <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
+                                                        {idx === 0 ? 'Latest Backup' : `Backup #${availableDeleteCloudBackups.length - idx}`}
+                                                    </Text>
+                                                    {sizeStr ? <Text style={{ fontSize: 11, color: colors.textMuted }}>{sizeStr}</Text> : null}
+                                                </View>
+                                                <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>{dateStr}</Text>
+                                                <Text style={{ fontSize: 10, color: colors.textMuted, marginTop: 1 }} numberOfLines={1}>{item.name}</Text>
+                                            </View>
+                                            <TouchableOpacity
+                                                onPress={() => handleDeleteSingleBackup(item)}
+                                                style={{ padding: 6, marginLeft: 4 }}
+                                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                            >
+                                                <MaterialCommunityIcons name="trash-can-outline" size={20} color={colors.error} />
+                                            </TouchableOpacity>
+                                        </View>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </ScrollView>
+                    </Dialog.Content>
+                    <Dialog.Actions>
+                        <Button 
+                            onPress={() => { 
+                                setShowDeleteCloudBackupDialog(false); 
+                                setSelectedDeleteBackupIds([]); 
+                            }} 
+                            textColor={colors.textSecondary}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            mode="contained"
+                            buttonColor={colors.error}
+                            textColor="#ffffff"
+                            style={{ borderRadius: 8 }}
+                            disabled={selectedDeleteBackupIds.length === 0}
+                            onPress={executeDeleteSelectedCloudBackups}
+                        >
+                            Delete {selectedDeleteBackupIds.length > 0 ? `(${selectedDeleteBackupIds.length})` : ''}
                         </Button>
                     </Dialog.Actions>
                 </Dialog>
@@ -1749,6 +2270,7 @@ const createSettingsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.
     iconBox: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
     
     listTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+    listDescription: { fontSize: 12, color: colors.textSecondary, marginTop: 2, lineHeight: 17 },
     divider: { marginLeft: 72, backgroundColor: colors.divider },
     
     authRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 8 },
@@ -1867,5 +2389,9 @@ const createSettingsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.
     backupOptionCardSelected: {
         borderColor: colors.success,
         backgroundColor: isDark ? colors.successLight : '#f1f8e9',
+    },
+    backupOptionCardDeleteSelected: {
+        borderColor: colors.error,
+        backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : '#fef2f2',
     },
 });

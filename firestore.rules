@@ -1,0 +1,38 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Split Groups Collection
+    // Allows members to view, create, manage groups, and calculate split balances
+    match /groups/{groupId} {
+      allow read: if true;
+      allow create: if true;
+      allow update: if true;
+      allow delete: if true;
+
+      // Group Expenses and Two-way Handshake Settlements subcollection
+      match /expenses/{expenseId} {
+        allow read: if true;
+        allow create, update, delete: if true;
+      }
+    }
+
+    // Real-time Settlement and Reminder Notifications
+    match /group_notifications/{notificationId} {
+      allow read: if true;
+      allow create, update, delete: if true;
+    }
+
+    // User Profile & UPI ID directory
+    match /users/{userId} {
+      allow read: if true;
+      allow write: if true;
+    }
+  }
+}
+
