@@ -1,4 +1,8 @@
 module.exports = ({ config }) => {
+  const isDevelopment =
+    process.env.APP_ENV === 'development' ||
+    process.env.EAS_BUILD_PROFILE === 'development';
+
   const isProduction =
     process.env.APP_ENV === 'production' ||
     process.env.EAS_BUILD_PROFILE === 'production' ||
@@ -8,13 +12,15 @@ module.exports = ({ config }) => {
     process.env.APP_ENV === 'preview' ||
     process.env.EAS_BUILD_PROFILE === 'preview';
 
-  const packageName = isProduction
-    ? 'com.ayanmalaviya.CleverCash.prod'
-    : 'com.ayanmalaviya.CleverCash';
+  // Respect app.json ("package": "com.ayanmalaviya.CleverCash.prod") as the source of truth.
+  // Only use development package name if explicitly building a development profile.
+  const packageName = isDevelopment
+    ? 'com.ayanmalaviya.CleverCash'
+    : (config.android?.package || 'com.ayanmalaviya.CleverCash.prod');
 
   return {
     ...config,
-    version: '1.1.1',
+    version: config.version || '1.1.1',
     android: {
       ...config.android,
       package: packageName,
@@ -24,8 +30,9 @@ module.exports = ({ config }) => {
       ...config.extra,
       isProduction,
       isPreview,
-      appEnv: isProduction ? 'production' : (isPreview ? 'preview' : 'development'),
-      easBuildProfile: process.env.EAS_BUILD_PROFILE || (isProduction ? 'production' : 'preview'),
+      isDevelopment,
+      appEnv: isProduction ? 'production' : (isPreview ? 'preview' : (isDevelopment ? 'development' : 'production')),
+      easBuildProfile: process.env.EAS_BUILD_PROFILE || (isProduction ? 'production' : (isPreview ? 'preview' : 'production')),
       posthogProjectToken: process.env.POSTHOG_PROJECT_TOKEN,
       posthogHost: process.env.POSTHOG_HOST,
     },
