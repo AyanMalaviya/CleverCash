@@ -25,10 +25,12 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
-  // Let network handle Firebase, firestore and dynamic API queries
+  // Let network handle Firebase, Google Auth, and dynamic API queries
   if (
-    event.request.url.includes('firestore.googleapis.com') ||
-    event.request.url.includes('identitytoolkit.googleapis.com') ||
+    event.request.url.includes('googleapis.com') ||
+    event.request.url.includes('google.com') ||
+    event.request.url.includes('gstatic.com') ||
+    event.request.url.includes('firebaseio.com') ||
     event.request.url.includes('/api/') ||
     event.request.method !== 'GET'
   ) {

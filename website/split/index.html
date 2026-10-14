@@ -12,8 +12,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="CleverSplit" />
-  <link rel="apple-touch-icon" href="/assets/icon.png" />
-  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png" />
 
   <!-- Fonts & Icons -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -93,19 +93,24 @@
 </head>
 <body class="h-full flex flex-col justify-between overflow-x-hidden">
 
-  <!-- iOS Install Banner (Visible in Safari if not standalone) -->
-  <div id="ios-pwa-banner" class="hidden bg-gradient-to-r from-brand-900 via-indigo-900 to-purple-900 text-xs py-2.5 px-4 text-white border-b border-indigo-500/30 flex items-center justify-between safe-top">
-    <div class="flex items-center gap-2">
-      <span class="text-base">📲</span>
-      <span><strong>Install CleverSplit on iPhone:</strong> Tap <i class="fa-solid fa-arrow-up-from-bracket px-1"></i> then <strong>"Add to Home Screen"</strong></span>
+  <!-- Browser Mode Install Banner (Visible only if NOT running as standalone PWA) -->
+  <div id="pwa-browser-banner" class="hidden bg-gradient-to-r from-brand-900 via-indigo-950 to-purple-950 text-xs py-2 px-4 text-white border-b border-indigo-500/30 flex items-center justify-between safe-top">
+    <div class="flex items-center gap-2 truncate">
+      <span class="text-base shrink-0">📲</span>
+      <span class="truncate">Running in browser. <strong>Install CleverSplit App</strong> for the full standalone experience.</span>
     </div>
-    <button onclick="dismissIosBanner()" class="text-gray-300 hover:text-white px-2 py-1">
-      <i class="fa-solid fa-xmark"></i>
-    </button>
+    <div class="flex items-center gap-2 shrink-0 ml-2">
+      <button onclick="openInstallModal()" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] shadow transition">
+        Install App
+      </button>
+      <button onclick="dismissBrowserBanner()" class="text-gray-400 hover:text-white px-1">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
   </div>
 
-  <!-- App Wrapper (Mobile Viewport Optimized) -->
-  <div class="flex-1 w-full max-w-lg mx-auto flex flex-col h-full safe-top">
+  <!-- App Wrapper (Mobile Viewport Optimized, centered responsive shell on Desktop) -->
+  <div class="flex-1 w-full max-w-md sm:max-w-lg mx-auto flex flex-col h-full safe-top sm:my-3 sm:border sm:border-white/10 sm:rounded-3xl sm:shadow-2xl sm:overflow-hidden bg-[#07080d]">
     
     <!-- Top App Bar -->
     <header class="h-16 px-4 flex items-center justify-between border-b border-white/5 bg-[#07080d]/90 backdrop-blur-md sticky top-0 z-40">
@@ -125,13 +130,17 @@
         </div>
       </div>
 
-      <!-- Right: User Avatar / Actions -->
+      <!-- Right: Actions & User Avatar -->
       <div class="flex items-center gap-2">
+        <button id="btn-header-install" onclick="openInstallModal()" class="hidden px-2.5 py-1.5 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-semibold hover:bg-indigo-500/25 transition flex items-center gap-1.5" title="Install App">
+          <i class="fa-solid fa-download text-[11px]"></i>
+          <span class="hidden sm:inline">Install PWA</span>
+        </button>
         <button id="btn-recycle-bin" onclick="openRecycleBinModal()" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-gray-400 hover:text-gray-200 flex items-center justify-center transition" title="15-Day Recycle Bin">
           <i class="fa-solid fa-trash-arrow-up text-xs"></i>
         </button>
         <button id="btn-profile" onclick="openProfileModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 transition">
-          <div id="user-avatar" class="w-6 h-6 rounded-full bg-brand-600 text-[11px] font-bold text-white flex items-center justify-center">
+          <div id="user-avatar" class="w-6 h-6 rounded-full bg-brand-600 text-[11px] font-bold text-white flex items-center justify-center overflow-hidden">
             ?
           </div>
           <span id="user-display-name" class="text-xs font-semibold text-gray-200 max-w-[80px] truncate">Sign In</span>
@@ -161,34 +170,27 @@
           </p>
         </div>
 
-        <div class="card-glass p-5 rounded-2xl border border-white/10 space-y-4">
-          <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider">Fast Sign-In</h3>
+        <div class="card-glass p-6 rounded-3xl border border-white/10 space-y-5 shadow-2xl">
+          <div class="space-y-1.5 text-center">
+            <h3 class="text-sm font-bold text-white">Sign In to Continue</h3>
+            <p class="text-[11px] text-gray-400">Authenticate with your Google account to sync your groups, verify your identity, and ensure safe Firestore security.</p>
+          </div>
           
           <!-- Google Sign-in Button -->
-          <button onclick="handleGoogleSignIn()" class="w-full py-3.5 px-4 rounded-xl bg-white hover:bg-gray-100 text-gray-900 font-bold text-sm flex items-center justify-center gap-3 shadow-lg transition">
+          <button id="btn-google-signin" onclick="handleGoogleSignIn()" class="w-full py-3.5 px-4 rounded-2xl bg-white hover:bg-gray-100 active:scale-[0.98] text-gray-900 font-bold text-sm flex items-center justify-center gap-3 shadow-xl transition duration-150">
             <i class="fa-brands fa-google text-base text-red-500"></i>
             <span>Continue with Google</span>
           </button>
 
-          <div class="flex items-center gap-2 my-2 text-xs text-gray-500">
-            <div class="flex-1 h-px bg-white/10"></div>
-            <span>or fast web access</span>
-            <div class="flex-1 h-px bg-white/10"></div>
-          </div>
-
-          <!-- Quick Name / Email Input -->
-          <div class="space-y-3">
-            <div>
-              <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Your Name</label>
-              <input id="auth-name-input" type="text" placeholder="e.g. Alex Sharma" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-card border border-white/10 text-white text-sm focus:border-brand-500 outline-none" />
+          <div class="pt-2 border-t border-white/5 space-y-2">
+            <div class="flex items-center gap-2 text-[11px] text-gray-400">
+              <i class="fa-solid fa-shield-halved text-emerald-400 text-xs"></i>
+              <span>Same Google Account as CleverCash Android</span>
             </div>
-            <div>
-              <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Your Email</label>
-              <input id="auth-email-input" type="email" placeholder="alex@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-card border border-white/10 text-white text-sm focus:border-brand-500 outline-none" />
+            <div class="flex items-center gap-2 text-[11px] text-gray-400">
+              <i class="fa-solid fa-handshake text-indigo-400 text-xs"></i>
+              <span>Mutual 2-way handshake debt protection</span>
             </div>
-            <button onclick="handleQuickSignIn()" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-sm shadow-md transition">
-              Start Splitting Bills
-            </button>
           </div>
         </div>
 
@@ -388,6 +390,56 @@
 
   <!-- ─── MODALS ─── -->
 
+  <!-- Modal: PWA Install Gate / Instructions -->
+  <div id="modal-install-gate" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+    <div class="w-full max-w-sm card-glass rounded-3xl p-6 border border-white/10 space-y-5 text-center shadow-2xl">
+      <div class="w-16 h-16 rounded-2xl bg-gradient-to-tr from-brand-700 to-indigo-500 p-0.5 shadow-xl mx-auto flex items-center justify-center">
+        <img src="/assets/icon.png" alt="CleverSplit Icon" class="w-full h-full object-cover rounded-[14px]" />
+      </div>
+
+      <div class="space-y-1.5">
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+          <i class="fa-solid fa-bolt"></i>
+          <span>Standalone PWA Experience</span>
+        </div>
+        <h3 class="font-display font-extrabold text-xl text-white">Install CleverSplit</h3>
+        <p class="text-xs text-gray-400 leading-relaxed">
+          Install on your device for instant offline launch, full-screen mobile view, and real-time handshake sync.
+        </p>
+      </div>
+
+      <!-- Device-specific instructions / action -->
+      <div class="space-y-3">
+        <!-- iOS Safari instructions -->
+        <div id="install-ios-steps" class="hidden text-left p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-2.5 text-xs text-gray-300">
+          <div class="flex items-start gap-2.5">
+            <span class="w-5 h-5 rounded-full bg-brand-600 text-white font-bold flex items-center justify-center text-[10px] shrink-0 mt-0.5">1</span>
+            <span>Tap the <strong>Share</strong> button <i class="fa-solid fa-arrow-up-from-bracket text-indigo-400 px-1"></i> in Safari's bottom toolbar.</span>
+          </div>
+          <div class="flex items-start gap-2.5">
+            <span class="w-5 h-5 rounded-full bg-brand-600 text-white font-bold flex items-center justify-center text-[10px] shrink-0 mt-0.5">2</span>
+            <span>Scroll down and select <strong>"Add to Home Screen"</strong> <i class="fa-solid fa-square-plus text-emerald-400 px-1"></i>.</span>
+          </div>
+          <div class="flex items-start gap-2.5">
+            <span class="w-5 h-5 rounded-full bg-brand-600 text-white font-bold flex items-center justify-center text-[10px] shrink-0 mt-0.5">3</span>
+            <span>Tap <strong>Add</strong> in top right. Launch CleverSplit from your home screen!</span>
+          </div>
+        </div>
+
+        <!-- Android / Desktop One-Click Install Button -->
+        <button id="btn-trigger-pwa-install" onclick="promptPwaInstall()" class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 transition">
+          <i class="fa-solid fa-download"></i>
+          <span>Install CleverSplit App</span>
+        </button>
+
+        <!-- Continue in Browser Button -->
+        <button onclick="continueInBrowserMode()" class="w-full py-2.5 px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white text-xs font-semibold transition">
+          Continue in Web Browser
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: Create Group -->
   <div id="modal-create-group" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
     <div class="w-full max-w-sm card-glass rounded-3xl p-6 border border-white/10 space-y-4">
@@ -396,16 +448,26 @@
         <button onclick="closeModal('modal-create-group')" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
-      <!-- Emoji Picker -->
+      <!-- Emoji Picker matching Native App -->
       <div>
         <label class="block text-[11px] font-bold text-gray-400 uppercase mb-2">Group Emoji</label>
-        <div class="flex flex-wrap gap-2" id="emoji-picker-container">
-          <button type="button" onclick="selectGroupEmoji('🏖️')" class="w-10 h-10 rounded-xl bg-white/5 border border-brand-500 text-xl flex items-center justify-center emoji-opt">🏖️</button>
-          <button type="button" onclick="selectGroupEmoji('🏠')" class="w-10 h-10 rounded-xl bg-white/5 border border-white/10 text-xl flex items-center justify-center emoji-opt">🏠</button>
-          <button type="button" onclick="selectGroupEmoji('🍕')" class="w-10 h-10 rounded-xl bg-white/5 border border-white/10 text-xl flex items-center justify-center emoji-opt">🍕</button>
-          <button type="button" onclick="selectGroupEmoji('✈️')" class="w-10 h-10 rounded-xl bg-white/5 border border-white/10 text-xl flex items-center justify-center emoji-opt">✈️</button>
-          <button type="button" onclick="selectGroupEmoji('🍻')" class="w-10 h-10 rounded-xl bg-white/5 border border-white/10 text-xl flex items-center justify-center emoji-opt">🍻</button>
-          <button type="button" onclick="selectGroupEmoji('🚗')" class="w-10 h-10 rounded-xl bg-white/5 border border-white/10 text-xl flex items-center justify-center emoji-opt">🚗</button>
+        <div class="flex flex-wrap gap-2 max-h-36 overflow-y-auto p-1" id="emoji-picker-container">
+          <button type="button" onclick="selectGroupEmoji('🏖️')" class="w-9 h-9 rounded-xl bg-white/5 border border-brand-500 text-lg flex items-center justify-center emoji-opt">🏖️</button>
+          <button type="button" onclick="selectGroupEmoji('🏠')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">🏠</button>
+          <button type="button" onclick="selectGroupEmoji('✈️')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">✈️</button>
+          <button type="button" onclick="selectGroupEmoji('🍕')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">🍕</button>
+          <button type="button" onclick="selectGroupEmoji('🎉')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">🎉</button>
+          <button type="button" onclick="selectGroupEmoji('💼')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">💼</button>
+          <button type="button" onclick="selectGroupEmoji('🎓')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">🎓</button>
+          <button type="button" onclick="selectGroupEmoji('❤️')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">❤️</button>
+          <button type="button" onclick="selectGroupEmoji('⚽')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">⚽</button>
+          <button type="button" onclick="selectGroupEmoji('🛒')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">🛒</button>
+          <button type="button" onclick="selectGroupEmoji('🎬')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">🎬</button>
+          <button type="button" onclick="selectGroupEmoji('🏋️')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">🏋️</button>
+          <button type="button" onclick="selectGroupEmoji('🚗')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">🚗</button>
+          <button type="button" onclick="selectGroupEmoji('🎵')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">🎵</button>
+          <button type="button" onclick="selectGroupEmoji('🍔')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">🍔</button>
+          <button type="button" onclick="selectGroupEmoji('👥')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">👥</button>
         </div>
       </div>
 
@@ -465,12 +527,18 @@
       <!-- Category Selection -->
       <div>
         <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Category</label>
-        <div class="flex flex-wrap gap-2" id="expense-category-chips">
-          <button type="button" onclick="selectExpenseCat('Food 🍔')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-brand-500 text-xs text-white cat-chip">Food 🍔</button>
-          <button type="button" onclick="selectExpenseCat('Travel 🚗')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Travel 🚗</button>
-          <button type="button" onclick="selectExpenseCat('Stay 🏨')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Stay 🏨</button>
-          <button type="button" onclick="selectExpenseCat('Drinks 🍻')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Drinks 🍻</button>
-          <button type="button" onclick="selectExpenseCat('General 💰')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">General 💰</button>
+        <div class="flex flex-wrap gap-2 max-h-28 overflow-y-auto p-1" id="expense-category-chips">
+          <button type="button" onclick="selectExpenseCat('Food & Dining 🍽️')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-brand-500 text-xs text-white cat-chip">Food & Dining 🍽️</button>
+          <button type="button" onclick="selectExpenseCat('Groceries 🛒')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Groceries 🛒</button>
+          <button type="button" onclick="selectExpenseCat('Transport 🚗')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Transport 🚗</button>
+          <button type="button" onclick="selectExpenseCat('Utilities ⚡')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Utilities ⚡</button>
+          <button type="button" onclick="selectExpenseCat('Shopping 🛍️')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Shopping 🛍️</button>
+          <button type="button" onclick="selectExpenseCat('Entertainment 🎬')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Entertainment 🎬</button>
+          <button type="button" onclick="selectExpenseCat('Home & Rent 🏠')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Home & Rent 🏠</button>
+          <button type="button" onclick="selectExpenseCat('Health & Medical 💊')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Health & Medical 💊</button>
+          <button type="button" onclick="selectExpenseCat('Gifts & Donations 🎁')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Gifts & Donations 🎁</button>
+          <button type="button" onclick="selectExpenseCat('Personal Care 🧴')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Personal Care 🧴</button>
+          <button type="button" onclick="selectExpenseCat('Miscellaneous 💰')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Miscellaneous 💰</button>
         </div>
       </div>
 
@@ -596,6 +664,24 @@
         <input id="profile-upi-input" type="text" placeholder="e.g. name@okhdfcbank or 9876543210@paytm" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-card border border-white/10 text-white text-sm focus:border-brand-500 outline-none" />
       </div>
 
+      <!-- Cloud & Local Database Backup (Native App Only Notice) -->
+      <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-2 text-left">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-cloud-arrow-up text-indigo-400 text-sm"></i>
+            <span class="text-xs font-bold text-white">Database Backup & Export</span>
+          </div>
+          <span class="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/30">Native App Only</span>
+        </div>
+        <p class="text-[11px] text-gray-400 leading-relaxed">
+          AES-encrypted SQLite database backups to Google Drive are exclusive to the CleverCash Android Native App. Group expenses on CleverSplit PWA are synced automatically in cloud Firestore.
+        </p>
+        <a href="/download" class="inline-flex items-center gap-1.5 text-xs text-indigo-400 font-semibold hover:text-indigo-300 transition">
+          <span>Get Android Native App for Drive Backups</span>
+          <i class="fa-solid fa-arrow-right text-[10px]"></i>
+        </a>
+      </div>
+
       <div class="flex gap-2">
         <button onclick="saveUserProfileUpi()" class="flex-1 py-3 rounded-xl bg-brand-600 text-white font-bold text-xs shadow-md transition">
           Save UPI ID
@@ -679,7 +765,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
     import { 
-      getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged, signInAnonymously 
+      getAuth, signInWithPopup, signInWithRedirect, getRedirectResult, GoogleAuthProvider, signOut, onAuthStateChanged 
     } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
     import { 
       getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, 
@@ -742,19 +828,106 @@
       if (el) el.classList.add('hidden');
     };
 
-    // iOS Banner
-    window.dismissIosBanner = function() {
-      document.getElementById('ios-pwa-banner').classList.add('hidden');
-      localStorage.setItem('cleversplit_ios_banner_dismissed', 'true');
-    };
+    // ─── PWA STANDALONE & INSTALLATION MANAGEMENT ───────────────────
+    let deferredInstallPrompt = null;
 
-    function checkIosBanner() {
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      const btn = document.getElementById('btn-trigger-pwa-install');
+      if (btn) btn.classList.remove('hidden');
+    });
+
+    function isStandaloneMode() {
+      return window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+    }
+
+    function checkPwaInstallGate() {
+      const isStandalone = isStandaloneMode();
+      const installPill = document.getElementById('btn-header-install');
+      const browserBanner = document.getElementById('pwa-browser-banner');
+      
+      if (isStandalone) {
+        // App is running installed as PWA!
+        if (installPill) installPill.classList.add('hidden');
+        if (browserBanner) browserBanner.classList.add('hidden');
+        closeModal('modal-install-gate');
+        return;
+      }
+
+      // App is running in standard browser mode
+      if (installPill) installPill.classList.remove('hidden');
+      if (browserBanner && !sessionStorage.getItem('cleversplit_browser_banner_dismissed')) {
+        browserBanner.classList.remove('hidden');
+      }
+
       const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-      const isStandalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
-      if (isIos && !isStandalone && !localStorage.getItem('cleversplit_ios_banner_dismissed')) {
-        document.getElementById('ios-pwa-banner').classList.remove('hidden');
+      const iosSteps = document.getElementById('install-ios-steps');
+      const installBtn = document.getElementById('btn-trigger-pwa-install');
+
+      if (isIos) {
+        if (iosSteps) iosSteps.classList.remove('hidden');
+        if (installBtn) installBtn.classList.add('hidden');
+      } else {
+        if (iosSteps) iosSteps.classList.add('hidden');
+        if (installBtn) installBtn.classList.remove('hidden');
+      }
+
+      // Show install gate modal on first visit in browser
+      if (!sessionStorage.getItem('cleversplit_install_gate_dismissed')) {
+        openModal('modal-install-gate');
       }
     }
+
+    window.dismissBrowserBanner = function() {
+      document.getElementById('pwa-browser-banner').classList.add('hidden');
+      sessionStorage.setItem('cleversplit_browser_banner_dismissed', 'true');
+    };
+
+    window.continueInBrowserMode = function() {
+      sessionStorage.setItem('cleversplit_install_gate_dismissed', 'true');
+      closeModal('modal-install-gate');
+      showToast('Continuing in Browser Mode');
+    };
+
+    window.openInstallModal = function() {
+      const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+      const iosSteps = document.getElementById('install-ios-steps');
+      const installBtn = document.getElementById('btn-trigger-pwa-install');
+
+      if (isIos) {
+        if (iosSteps) iosSteps.classList.remove('hidden');
+        if (installBtn) installBtn.classList.add('hidden');
+      } else {
+        if (iosSteps) iosSteps.classList.add('hidden');
+        if (installBtn) installBtn.classList.remove('hidden');
+      }
+      openModal('modal-install-gate');
+    };
+
+    window.promptPwaInstall = async function() {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const { outcome } = await deferredInstallPrompt.userChoice;
+        if (outcome === 'accepted') {
+          showToast('Installing CleverSplit PWA...');
+          closeModal('modal-install-gate');
+        }
+        deferredInstallPrompt = null;
+      } else {
+        const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+        if (isIos) {
+          alert('On iOS Safari: Tap the Share button and tap "Add to Home Screen".');
+        } else {
+          alert('Please click the Install icon in your browser address bar (top right in Chrome/Edge).');
+        }
+      }
+    };
+
+    // Handle redirect result if user returned from Google OAuth redirect (e.g. iOS Safari standalone PWA)
+    getRedirectResult(auth).catch(err => {
+      console.warn("Redirect authentication note:", err);
+    });
 
     // ─── AUTHENTICATION ──────────────────────────────────────────────
     onAuthStateChanged(auth, async (user) => {
@@ -766,23 +939,12 @@
         document.getElementById('view-groups-list').classList.remove('hidden');
         startGroupsListener(user);
       } else {
-        // Check local quick login session
-        const localUid = localStorage.getItem('cleversplit_user_uid');
-        const localEmail = localStorage.getItem('cleversplit_user_email');
-        const localName = localStorage.getItem('cleversplit_user_name');
-        if (localUid && localEmail) {
-          currentUser = { uid: localUid, email: localEmail, displayName: localName || 'User' };
-          await loadUserProfile(currentUser);
-          document.getElementById('view-auth').classList.add('hidden');
-          document.getElementById('view-groups-list').classList.remove('hidden');
-          startGroupsListener(currentUser);
-        } else {
-          currentUser = null;
-          document.getElementById('view-auth').classList.remove('hidden');
-          document.getElementById('view-groups-list').classList.add('hidden');
-          document.getElementById('view-group-detail').classList.add('hidden');
-          updateNavProfileDisplay(null);
-        }
+        currentUser = null;
+        userProfile = null;
+        document.getElementById('view-auth').classList.remove('hidden');
+        document.getElementById('view-groups-list').classList.add('hidden');
+        document.getElementById('view-group-detail').classList.add('hidden');
+        updateNavProfileDisplay(null);
       }
     });
 
@@ -791,20 +953,35 @@
         const uDoc = await getDoc(doc(db, 'users', user.uid));
         if (uDoc.exists()) {
           userProfile = uDoc.data();
+          // Keep display name and photo updated from Google account
+          if ((!userProfile.photoURL && user.photoURL) || (!userProfile.displayName && user.displayName)) {
+            userProfile.displayName = userProfile.displayName || user.displayName;
+            userProfile.photoURL = userProfile.photoURL || user.photoURL;
+            await updateDoc(doc(db, 'users', user.uid), {
+              displayName: userProfile.displayName,
+              photoURL: userProfile.photoURL || null,
+              updatedAt: serverTimestamp()
+            });
+          }
         } else {
           userProfile = {
             uid: user.uid,
             displayName: user.displayName || user.email?.split('@')[0] || 'User',
             email: user.email || '',
+            photoURL: user.photoURL || null,
             upiId: localStorage.getItem('cleversplit_upi_id') || null,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
           };
           await setDoc(doc(db, 'users', user.uid), userProfile, { merge: true });
         }
       } catch (e) {
+        console.error("Error loading user profile:", e);
         userProfile = {
           uid: user.uid,
           displayName: user.displayName || 'User',
           email: user.email || '',
+          photoURL: user.photoURL || null,
           upiId: localStorage.getItem('cleversplit_upi_id') || null,
         };
       }
@@ -815,63 +992,74 @@
       const avatarEl = document.getElementById('user-avatar');
       const nameEl = document.getElementById('user-display-name');
       if (!profile) {
-        avatarEl.textContent = '?';
+        avatarEl.innerHTML = '?';
         nameEl.textContent = 'Sign In';
         return;
       }
       const initial = (profile.displayName || profile.email || 'U')[0].toUpperCase();
-      avatarEl.textContent = initial;
+      if (profile.photoURL) {
+        avatarEl.innerHTML = `<img src="${profile.photoURL}" alt="avatar" class="w-full h-full rounded-full object-cover" referrerpolicy="no-referrer" />`;
+        document.getElementById('profile-avatar-large').innerHTML = `<img src="${profile.photoURL}" alt="avatar" class="w-full h-full rounded-full object-cover" referrerpolicy="no-referrer" />`;
+      } else {
+        avatarEl.textContent = initial;
+        document.getElementById('profile-avatar-large').textContent = initial;
+      }
       nameEl.textContent = (profile.displayName || profile.email || 'User').split(' ')[0];
       
-      document.getElementById('profile-avatar-large').textContent = initial;
       document.getElementById('profile-name-text').textContent = profile.displayName || 'User';
       document.getElementById('profile-email-text').textContent = profile.email || '';
       document.getElementById('profile-upi-input').value = profile.upiId || '';
     }
 
     window.handleGoogleSignIn = async function() {
+      const btn = document.getElementById('btn-google-signin');
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<div class="w-4 h-4 border-2 border-gray-900 border-t-transparent rounded-full animate-spin"></div><span>Connecting to Google...</span>';
+      }
       try {
         const provider = new GoogleAuthProvider();
-        await signInWithPopup(auth, provider);
+        provider.setCustomParameters({ prompt: 'select_account' });
+
+        // On iOS Safari standalone PWA, popups can be restricted, so use redirect
+        const isStandalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+        if (isStandalone) {
+          await signInWithRedirect(auth, provider);
+        } else {
+          try {
+            await signInWithPopup(auth, provider);
+          } catch (popupErr) {
+            if (popupErr.code === 'auth/popup-blocked' || popupErr.code === 'auth/popup-closed-by-user' || popupErr.code === 'auth/cancelled-popup-request') {
+              await signInWithRedirect(auth, provider);
+            } else {
+              throw popupErr;
+            }
+          }
+        }
       } catch (err) {
-        alert('Google Sign-In note: If popup is blocked in Safari, use the quick name/email login below.');
+        console.error('Google Sign-In Error:', err);
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-brands fa-google text-base text-red-500"></i><span>Continue with Google</span>';
+        }
+        showToast(err.message || 'Google sign-in was interrupted. Please try again.');
       }
-    };
-
-    window.handleQuickSignIn = async function() {
-      const name = document.getElementById('auth-name-input').value.trim();
-      const email = document.getElementById('auth-email-input').value.trim().toLowerCase();
-      if (!name || !email || !email.includes('@')) {
-        alert('Please enter your name and a valid email address.');
-        return;
-      }
-
-      // Generate deterministic or random UID for web user
-      let webUid = 'web_' + btoa(email).replace(/[^a-zA-Z0-9]/g, '').slice(0, 20);
-      localStorage.setItem('cleversplit_user_uid', webUid);
-      localStorage.setItem('cleversplit_user_email', email);
-      localStorage.setItem('cleversplit_user_name', name);
-
-      currentUser = { uid: webUid, email, displayName: name };
-      await loadUserProfile(currentUser);
-      document.getElementById('view-auth').classList.add('hidden');
-      document.getElementById('view-groups-list').classList.remove('hidden');
-      startGroupsListener(currentUser);
-      showToast('Welcome to CleverSplit!');
     };
 
     window.handleSignOut = async function() {
-      localStorage.removeItem('cleversplit_user_uid');
-      localStorage.removeItem('cleversplit_user_email');
-      localStorage.removeItem('cleversplit_user_name');
       closeModal('modal-profile');
-      try { await signOut(auth); } catch {}
+      try {
+        await signOut(auth);
+      } catch (e) {
+        console.error("Sign out error:", e);
+      }
       currentUser = null;
       userProfile = null;
       document.getElementById('view-auth').classList.remove('hidden');
       document.getElementById('view-groups-list').classList.add('hidden');
       document.getElementById('view-group-detail').classList.add('hidden');
       updateNavProfileDisplay(null);
+      showToast('Signed out successfully');
     };
 
     window.openProfileModal = function() {
@@ -1366,6 +1554,23 @@
           }
         }
 
+        // 3. Send notification for Native Android & PWA users
+        try {
+          await addDoc(collection(db, 'group_notifications'), {
+            groupId: selectedGroup.id,
+            groupName: selectedGroup.name,
+            fromUid: currentUser.uid,
+            fromName: currentUser.displayName || 'Recipient',
+            toUid: claim.paidBy,
+            toName: claim.paidByName || 'Member',
+            amount: claim.amount || 0,
+            type: 'SETTLEMENT_CONFIRMED',
+            note: 'Settlement confirmed',
+            createdAt: serverTimestamp(),
+            read: false,
+          });
+        } catch (notifErr) {}
+
         showToast('Settlement confirmed! Balance cleared.');
       } catch (e) {
         alert('Error: ' + e.message);
@@ -1398,6 +1603,24 @@
           settlementDeclinedAt: Date.now(),
           updatedAt: serverTimestamp(),
         });
+
+        // Notify payer
+        try {
+          await addDoc(collection(db, 'group_notifications'), {
+            groupId: selectedGroup.id,
+            groupName: selectedGroup.name,
+            fromUid: currentUser.uid,
+            fromName: currentUser.displayName || 'Receiver',
+            toUid: payerUid,
+            toName: 'Member',
+            amount: 0,
+            type: 'SETTLEMENT_DECLINED',
+            note: 'Settlement claim declined',
+            createdAt: serverTimestamp(),
+            read: false,
+          });
+        } catch (notifErr) {}
+
         showToast(alreadySettled ? 'Duplicate claim dismissed.' : 'Settlement declined.');
       } catch (e) {
         alert('Error: ' + e.message);
@@ -1482,14 +1705,18 @@
             const upiUrl = `upi://pay?pa=${encodeURIComponent(cleanUpi)}&pn=${encodeURIComponent(bal.toName)}&am=${bal.amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('CleverSplit: ' + selectedGroup.name)}`;
             
             actionButtons = `
-              <div class="flex items-center gap-2 mt-2 pt-2 border-t border-white/5">
+              <div class="flex items-center gap-1.5 mt-2 pt-2 border-t border-white/5">
                 ${cleanUpi ? `
-                  <a href="${upiUrl}" class="flex-1 py-1.5 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md">
+                  <a href="${upiUrl}" class="flex-1 py-1.5 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1 shadow-md">
                     <i class="fa-solid fa-bolt text-[10px]"></i>
-                    <span>Pay via UPI</span>
+                    <span>Pay UPI</span>
                   </a>
+                  <button onclick="copyUpiId('${escapeHtml(cleanUpi)}')" class="py-1.5 px-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-emerald-300 font-bold text-xs transition flex items-center gap-1" title="Copy UPI ID for iOS / Other apps">
+                    <i class="fa-regular fa-copy text-[11px]"></i>
+                    <span>Copy</span>
+                  </button>
                 ` : ''}
-                <button onclick="openSettleModal(${idx})" class="flex-1 py-1.5 px-2.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs flex items-center justify-center gap-1.5">
+                <button onclick="openSettleModal(${idx})" class="flex-1 py-1.5 px-2 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs flex items-center justify-center gap-1">
                   <i class="fa-solid fa-handshake"></i>
                   <span>Record Transfer</span>
                 </button>
@@ -1842,6 +2069,27 @@
           updatedAt: serverTimestamp(),
         });
 
+        // Send notification to recipient
+        if (!isRecordedByReceiver) {
+          try {
+            await addDoc(collection(db, 'group_notifications'), {
+              groupId: selectedGroup.id,
+              groupName: selectedGroup.name,
+              fromUid: currentUser.uid,
+              fromName: currentUser.displayName || 'A group member',
+              toUid: currentSettlingBalance.to,
+              toName: currentSettlingBalance.toName,
+              amount: amt,
+              type: 'SETTLEMENT_RECORDED',
+              note: note || '',
+              createdAt: serverTimestamp(),
+              read: false,
+            });
+          } catch (notifErr) {
+            console.warn('Group notification send note:', notifErr);
+          }
+        }
+
         closeModal('modal-settle');
         showToast(isRecordedByReceiver ? 'Settlement confirmed!' : 'Payment recorded! Notified recipient for confirmation.');
       } catch (e) {
@@ -1850,6 +2098,15 @@
         btn.disabled = false;
         btn.textContent = 'Confirm Settlement Transfer';
       }
+    };
+
+    window.copyUpiId = function(upi) {
+      if (!upi) return;
+      navigator.clipboard.writeText(upi).then(() => {
+        showToast('Copied UPI ID: ' + upi);
+      }).catch(() => {
+        prompt('Copy UPI ID:', upi);
+      });
     };
 
     // ─── RECYCLE BIN & GROUP OPTIONS ──────────────────────────────────
@@ -1981,7 +2238,7 @@
 
     // Check URL parameters for ?join=CODE
     window.addEventListener('DOMContentLoaded', () => {
-      checkIosBanner();
+      checkPwaInstallGate();
       const urlParams = new URLSearchParams(window.location.search);
       const joinCode = urlParams.get('join');
       if (joinCode) {

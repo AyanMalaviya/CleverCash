@@ -12,7 +12,8 @@
   <meta property="og:title" content="CleverCash — Private Expense Tracker & Group Splits" />
   <meta property="og:description" content="Take full control of your personal finances and group bills with local SQLite privacy, direct UPI payments, and AES-encrypted backups." />
   <meta property="og:image" content="./assets/icon.png" />
-  <link rel="icon" type="image/png" href="./assets/favicon.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
 
   <!-- Google Fonts: Inter & Outfit -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -92,41 +93,91 @@
   </div>
 
   <!-- Navigation Bar -->
-  <header class="sticky top-0 z-50 card-glass border-b border-white/5">
+  <header class="sticky top-0 z-50 backdrop-blur-xl bg-[#07080d]/85 border-b border-white/[0.08] transition-all duration-300">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
-      <!-- Logo -->
+      <!-- Logo & Brand -->
       <a href="#" class="flex items-center gap-3 group">
-        <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-brand-700 to-indigo-500 p-0.5 shadow-lg group-hover:scale-105 transition-transform duration-300">
-          <img src="./assets/icon.png" alt="CleverCash Icon" class="w-full h-full object-cover rounded-2xl" />
+        <div class="relative w-11 h-11 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-purple-600 p-[1.5px] shadow-lg shadow-indigo-600/20 group-hover:shadow-indigo-500/40 group-hover:scale-105 transition-all duration-300">
+          <img src="./assets/icon.png" alt="CleverCash Icon" class="w-full h-full object-cover rounded-[14px]" />
         </div>
         <div>
           <div class="flex items-center gap-2">
-            <span class="font-display font-bold text-xl tracking-tight text-white">CleverCash</span>
-            <span id="nav-version-badge" class="px-2 py-0.5 text-[11px] font-semibold bg-brand-500/15 text-indigo-300 border border-brand-500/30 rounded-full">v1.1.1</span>
+            <span class="font-display font-extrabold text-xl tracking-tight text-white group-hover:text-indigo-200 transition">CleverCash</span>
+            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
+              <span class="relative flex h-1.5 w-1.5">
+                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
+              </span>
+              <span id="nav-version-badge">v1.1.1</span>
+            </span>
           </div>
-          <span class="text-[11px] text-gray-400 block -mt-1 font-medium">Smart & Private Finance</span>
+          <span class="text-[11px] text-gray-400 block -mt-0.5 font-medium">Smart & Private Finance</span>
         </div>
       </a>
 
       <!-- Desktop Links -->
-      <nav class="hidden md:flex items-center gap-8 text-sm font-medium text-gray-300">
-        <a href="#features" class="hover:text-white transition">Features</a>
-        <a href="#cleversplit" class="hover:text-white transition">CleverSplit™</a>
-        <a href="#ios-pwa" class="hover:text-white transition">iOS / PWA</a>
-        <a href="#security" class="hover:text-white transition">Security & Backups</a>
-        <a href="#install" class="hover:text-white transition">How to Install</a>
-        <a href="#contact" class="hover:text-white transition">Feedback & Bugs</a>
+      <nav class="hidden lg:flex items-center gap-1 text-sm font-medium text-gray-300 bg-white/[0.02] border border-white/[0.06] px-3 py-1.5 rounded-full backdrop-blur-md">
+        <a href="#features" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">Features</a>
+        <a href="#cleversplit" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">CleverSplit™</a>
+        <a href="#ios-pwa" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">iOS / PWA</a>
+        <a href="#security" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">Security</a>
+        <a href="#install" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">Install</a>
+        <a href="#contact" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">Contact</a>
       </nav>
 
-      <!-- Nav CTA -->
-      <div class="flex items-center gap-3">
-        <a href="/split" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-indigo-300 bg-brand-500/15 hover:bg-brand-500/25 border border-brand-500/30 rounded-xl transition">
-          <i class="fa-brands fa-apple text-sm"></i>
-          <span>CleverSplit (iOS)</span>
+      <!-- Nav CTA & Mobile Menu Button -->
+      <div class="flex items-center gap-2.5">
+        <a href="/split" class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-gray-200 hover:text-white bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 hover:border-white/20 rounded-xl transition duration-200">
+          <i class="fa-brands fa-apple text-sm text-indigo-400"></i>
+          <span>CleverSplit PWA</span>
         </a>
-        <a href="/download" class="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 rounded-xl shadow-md hover:shadow-brand-500/25 transition">
+        <a href="/download" class="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 rounded-xl shadow-lg shadow-indigo-600/25 hover:shadow-indigo-500/40 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200">
           <i class="fa-solid fa-download text-xs"></i>
           <span>Download APK</span>
+        </a>
+        <button id="mobile-menu-btn" onclick="toggleMobileMenu()" aria-label="Toggle navigation menu" class="lg:hidden w-10 h-10 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition">
+          <i id="mobile-menu-icon" class="fa-solid fa-bars text-sm"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Navigation Drawer -->
+    <div id="mobile-menu" class="hidden lg:hidden border-t border-white/[0.08] bg-[#07080d]/95 backdrop-blur-2xl px-5 py-5 space-y-4 shadow-2xl">
+      <nav class="flex flex-col space-y-1">
+        <a href="#features" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:text-white hover:bg-white/[0.06] transition flex items-center justify-between">
+          <span>Features</span>
+          <i class="fa-solid fa-chevron-right text-[10px] text-gray-500"></i>
+        </a>
+        <a href="#cleversplit" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:text-white hover:bg-white/[0.06] transition flex items-center justify-between">
+          <span>CleverSplit™ Bill Split</span>
+          <i class="fa-solid fa-chevron-right text-[10px] text-gray-500"></i>
+        </a>
+        <a href="#ios-pwa" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:text-white hover:bg-white/[0.06] transition flex items-center justify-between">
+          <span>iOS / Safari PWA</span>
+          <i class="fa-solid fa-chevron-right text-[10px] text-gray-500"></i>
+        </a>
+        <a href="#security" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:text-white hover:bg-white/[0.06] transition flex items-center justify-between">
+          <span>Security & Backups</span>
+          <i class="fa-solid fa-chevron-right text-[10px] text-gray-500"></i>
+        </a>
+        <a href="#install" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:text-white hover:bg-white/[0.06] transition flex items-center justify-between">
+          <span>How to Install</span>
+          <i class="fa-solid fa-chevron-right text-[10px] text-gray-500"></i>
+        </a>
+        <a href="#contact" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:text-white hover:bg-white/[0.06] transition flex items-center justify-between">
+          <span>Feedback & Contact</span>
+          <i class="fa-solid fa-chevron-right text-[10px] text-gray-500"></i>
+        </a>
+      </nav>
+
+      <div class="pt-3 border-t border-white/[0.08] flex flex-col gap-2.5">
+        <a href="/split" class="w-full py-3 px-4 rounded-xl text-center text-xs font-bold text-indigo-300 bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center gap-2 transition hover:bg-indigo-500/25">
+          <i class="fa-brands fa-apple text-sm"></i>
+          <span>Open CleverSplit PWA (iOS & Web)</span>
+        </a>
+        <a href="/download" class="w-full py-3 px-4 rounded-xl text-center text-xs font-bold text-white bg-gradient-to-r from-indigo-600 to-purple-600 flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 transition hover:from-indigo-500 hover:to-purple-500">
+          <i class="fa-solid fa-download text-xs"></i>
+          <span>Download Android APK</span>
         </a>
       </div>
     </div>
@@ -769,6 +820,27 @@
       }).catch(() => {
         alert('Email: ayanmalaviya111@gmail.com');
       });
+    }
+
+    // Mobile navigation menu toggle
+    function toggleMobileMenu() {
+      const menu = document.getElementById('mobile-menu');
+      const icon = document.getElementById('mobile-menu-icon');
+      if (!menu) return;
+      const isHidden = menu.classList.contains('hidden');
+      if (isHidden) {
+        menu.classList.remove('hidden');
+        if (icon) {
+          icon.classList.remove('fa-bars');
+          icon.classList.add('fa-xmark');
+        }
+      } else {
+        menu.classList.add('hidden');
+        if (icon) {
+          icon.classList.remove('fa-xmark');
+          icon.classList.add('fa-bars');
+        }
+      }
     }
 
     // Dynamic Version Resolver

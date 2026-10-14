@@ -5,7 +5,9 @@
     { "source": "/download", "destination": "/api/download" },
     { "source": "/version.json", "destination": "/api/version" },
     { "source": "/api/version", "destination": "/api/version" },
-    { "source": "/api/download", "destination": "/api/download" }
+    { "source": "/api/download", "destination": "/api/download" },
+    { "source": "/split", "destination": "/split/index.html" },
+    { "source": "/cleversplit", "destination": "/split/index.html" }
   ],
   "headers": [
     {
