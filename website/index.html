@@ -58,6 +58,15 @@
   </script>
 
   <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+    html, body {
+      overflow-x: hidden !important;
+      max-width: 100vw;
+      width: 100%;
+      position: relative;
+    }
     body {
       background-color: #07080d;
       color: #f3f4f6;
@@ -84,7 +93,7 @@
     }
   </style>
 </head>
-<body class="min-h-screen selection:bg-brand-600 selection:text-white">
+<body class="min-h-screen selection:bg-brand-600 selection:text-white overflow-x-hidden">
 
   <!-- Top Announcement Bar -->
   <div class="bg-gradient-to-r from-brand-900 via-brand-700 to-indigo-900 text-xs py-2 px-4 text-center text-indigo-100 font-medium border-b border-indigo-500/20">
@@ -242,10 +251,10 @@
         </div>
 
         <!-- Right: Mobile App Frame Preview -->
-        <div class="lg:col-span-5 flex justify-center">
-          <div class="relative w-full max-w-[340px]">
+        <div class="lg:col-span-5 flex justify-center overflow-hidden py-2 px-1">
+          <div class="relative w-full max-w-[320px] sm:max-w-[340px]">
             <!-- Decorative Glow Background -->
-            <div class="absolute -inset-4 bg-gradient-to-tr from-brand-600/30 to-purple-600/30 rounded-[44px] filter blur-2xl opacity-70"></div>
+            <div class="absolute inset-0 bg-gradient-to-tr from-brand-600/30 to-purple-600/30 rounded-[44px] filter blur-xl opacity-70 pointer-events-none"></div>
             
             <!-- Phone Frame -->
             <div class="relative rounded-[40px] p-3 bg-gradient-to-b from-gray-700/60 to-gray-900/90 border border-white/15 shadow-2xl">
@@ -381,7 +390,7 @@
   </section>
 
   <!-- Main Features Section -->
-  <section id="features" class="py-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+  <section id="features" class="py-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 overflow-hidden">
     <div class="text-center max-w-3xl mx-auto mb-16 space-y-4">
       <h2 class="text-xs font-bold text-brand-500 uppercase tracking-widest">Engineered For Reliability</h2>
       <h3 class="text-3xl sm:text-4xl font-display font-extrabold text-white">Everything you need. Nothing you don't.</h3>
@@ -462,7 +471,7 @@
   </section>
 
   <!-- CleverSplit Section -->
-  <section id="cleversplit" class="py-20 bg-gradient-to-b from-[#0a0c14] to-[#07080d] border-t border-white/5">
+  <section id="cleversplit" class="py-20 bg-gradient-to-b from-[#0a0c14] to-[#07080d] border-t border-white/5 overflow-hidden">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
         
@@ -554,12 +563,12 @@
   </section>
 
   <!-- Dedicated iOS PWA Section -->
-  <section id="ios-pwa" class="py-20 bg-[#0d0f17] border-t border-white/5">
+  <section id="ios-pwa" class="py-20 bg-[#0d0f17] border-t border-white/5 overflow-hidden">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="card-glass p-8 sm:p-12 rounded-[36px] border border-brand-500/30 shadow-2xl relative overflow-hidden">
+      <div class="card-glass p-5 sm:p-8 md:p-12 rounded-[36px] border border-brand-500/30 shadow-2xl relative overflow-hidden">
         
         <!-- Glow gradient in background -->
-        <div class="absolute -top-24 -right-24 w-96 h-96 bg-brand-600/20 rounded-full filter blur-3xl pointer-events-none"></div>
+        <div class="absolute -top-24 -right-24 w-72 sm:w-96 h-72 sm:h-96 bg-brand-600/20 rounded-full filter blur-3xl pointer-events-none"></div>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           
@@ -761,7 +770,7 @@
   </section>
 
   <!-- How to Install APK Section -->
-  <section id="install" class="py-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+  <section id="install" class="py-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 overflow-hidden">
     <div class="text-center max-w-2xl mx-auto mb-16 space-y-4">
       <span class="text-xs font-bold text-amber-400 uppercase tracking-widest">Easy Setup</span>
       <h3 class="text-3xl sm:text-4xl font-display font-extrabold text-white">How to install the Android APK</h3>
@@ -772,7 +781,7 @@
 
     <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
       
-      <div class="card-glass p-8 rounded-3xl space-y-4 text-center">
+      <div class="card-glass p-6 sm:p-8 rounded-3xl space-y-4 text-center">
         <div class="w-14 h-14 mx-auto rounded-2xl bg-brand-600/20 text-brand-400 flex items-center justify-center text-2xl font-bold">
           1
         </div>
@@ -782,7 +791,7 @@
         </p>
       </div>
 
-      <div class="card-glass p-8 rounded-3xl space-y-4 text-center">
+      <div class="card-glass p-6 sm:p-8 rounded-3xl space-y-4 text-center">
         <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-2xl font-bold">
           2
         </div>
@@ -792,7 +801,7 @@
         </p>
       </div>
 
-      <div class="card-glass p-8 rounded-3xl space-y-4 text-center">
+      <div class="card-glass p-6 sm:p-8 rounded-3xl space-y-4 text-center">
         <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-2xl font-bold">
           3
         </div>
@@ -805,14 +814,14 @@
     </div>
 
     <!-- Download Banner Card with QR Code -->
-    <div class="mt-12 card-glass p-8 sm:p-10 rounded-3xl border border-brand-500/30 flex flex-col md:flex-row items-center justify-between gap-8">
+    <div class="mt-12 card-glass p-5 sm:p-8 md:p-10 rounded-3xl border border-brand-500/30 flex flex-col md:flex-row items-center justify-between gap-8 overflow-hidden">
       <div class="space-y-3 text-center md:text-left">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-500/20 text-brand-300 text-xs font-semibold">
           <i class="fa-solid fa-tag"></i> Latest Release: <span id="banner-version">v1.1.1</span>
         </div>
         <h4 class="text-2xl sm:text-3xl font-display font-extrabold text-white">Ready to experience truly private finance?</h4>
         <p class="text-gray-300 text-sm max-w-xl">
-          Clean URL: <code class="bg-black/50 px-2 py-1 rounded text-indigo-300 font-mono text-xs">clevercash.online/download</code>
+          Clean URL: <code class="bg-black/50 px-2 py-1 rounded text-indigo-300 font-mono text-xs break-all">clevercash.online/download</code>
         </p>
         <div class="pt-2">
           <a href="/download" class="inline-flex items-center gap-3 px-8 py-3.5 bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-sm rounded-xl shadow-lg transition">
@@ -833,7 +842,7 @@
   </section>
 
   <!-- Contact & Bug Report Section -->
-  <section id="contact" class="py-20 bg-[#0a0c14] border-t border-white/5">
+  <section id="contact" class="py-20 bg-[#0a0c14] border-t border-white/5 overflow-hidden">
     <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-8">
       
       <div class="inline-flex items-center justify-center w-16 h-16 rounded-3xl bg-brand-600/20 text-brand-400 text-3xl">
@@ -848,7 +857,7 @@
       </div>
 
       <!-- Direct Email Box -->
-      <div class="card-glass p-6 sm:p-8 rounded-3xl border border-white/10 max-w-xl mx-auto space-y-6">
+      <div class="card-glass p-4 sm:p-8 rounded-3xl border border-white/10 max-w-xl mx-auto space-y-6 overflow-hidden">
         <div class="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-2xl bg-white/5 border border-white/5">
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-xl bg-brand-500/20 text-brand-400 flex items-center justify-center text-lg shrink-0">
@@ -856,20 +865,20 @@
             </div>
             <div class="text-left">
               <div class="text-xs text-gray-400 font-medium">Developer Direct Contact</div>
-              <div id="contact-email" class="text-sm font-bold text-white select-all">ayanmalaviya111@gmail.com</div>
+              <div id="contact-email" class="text-xs sm:text-sm font-bold text-white select-all break-all">ayanmalaviya111@gmail.com</div>
             </div>
           </div>
 
-          <button id="copy-email-btn" onclick="copyContactEmail()" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-gray-200 transition flex items-center justify-center gap-1.5">
+          <button id="copy-email-btn" onclick="copyContactEmail()" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-gray-200 transition flex items-center justify-center gap-1.5 shrink-0">
             <i class="fa-regular fa-copy"></i>
             <span id="copy-email-text">Copy Email</span>
           </button>
         </div>
 
         <!-- Send Mail Button -->
-        <a href="mailto:ayanmalaviya111@gmail.com?subject=CleverCash%20Feedback%20%2F%20Bug%20Report&body=Hi%20Ayan,%0A%0AI%20would%20like%20to%20share%20the%20following%20feedback%20regarding%20CleverCash:%0A%0A-%20Type:%20[Bug%20/%20Feature%20Request%20/%20Suggestion]%0A-%20Details:%20%0A-%20Device%20Model%20/%20Android%20Version:%20%0A%0AThanks!" class="w-full inline-flex items-center justify-center gap-2 py-3.5 bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-sm rounded-xl shadow-lg transition">
-          <i class="fa-solid fa-paper-plane text-xs"></i>
-          <span>Send Feedback to ayanmalaviya111@gmail.com</span>
+        <a href="mailto:ayanmalaviya111@gmail.com?subject=CleverCash%20Feedback%20%2F%20Bug%20Report&body=Hi%20Ayan,%0A%0AI%20would%20like%20to%20share%20the%20following%20feedback%20regarding%20CleverCash:%0A%0A-%20Type:%20[Bug%20/%20Feature%20Request%20/%20Suggestion]%0A-%20Details:%20%0A-%20Device%20Model%20/%20Android%20Version:%20%0A%0AThanks!" class="w-full inline-flex items-center justify-center gap-2 py-3.5 px-3 bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-xs sm:text-sm rounded-xl shadow-lg transition text-center">
+          <i class="fa-solid fa-paper-plane text-xs shrink-0"></i>
+          <span class="truncate sm:whitespace-normal">Send Feedback to ayanmalaviya111@gmail.com</span>
         </a>
       </div>
 
@@ -877,7 +886,7 @@
   </section>
 
   <!-- Footer -->
-  <footer class="border-t border-white/5 py-12 bg-[#07080d] text-xs text-gray-500">
+  <footer class="border-t border-white/5 py-12 bg-[#07080d] text-xs text-gray-500 overflow-hidden">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-6">
       
       <div class="flex items-center gap-3">

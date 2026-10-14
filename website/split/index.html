@@ -52,6 +52,15 @@
   </script>
 
   <style>
+    /* Prevent horizontal overflow */
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+    html, body {
+      overflow-x: hidden !important;
+      max-width: 100vw;
+      width: 100%;
+    }
     /* iOS App-like styling */
     body {
       background-color: #07080d;
@@ -776,7 +785,8 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
     import { 
-      getAuth, signInWithPopup, signInWithRedirect, getRedirectResult, GoogleAuthProvider, signOut, onAuthStateChanged 
+      getAuth, signInWithPopup, signInWithRedirect, getRedirectResult, GoogleAuthProvider, signOut, onAuthStateChanged,
+      setPersistence, browserLocalPersistence, indexedDBLocalPersistence
     } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
     import { 
       getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, 
@@ -796,6 +806,13 @@
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
     const db = getFirestore(app);
+
+    // Ensure robust session persistence in IndexedDB across PWA reloads
+    try {
+      await setPersistence(auth, indexedDBLocalPersistence);
+    } catch (e) {
+      console.warn("Auth persistence:", e);
+    }
 
     // Global State
     let currentUser = null;
@@ -1002,10 +1019,19 @@
       }
     };
 
-    // Handle redirect result if user returned from Google OAuth redirect (e.g. iOS Safari standalone PWA)
-    getRedirectResult(auth).catch(err => {
+    // Await redirect result FIRST before attaching onAuthStateChanged to prevent auth screen flashing
+    try {
+      const redirectRes = await getRedirectResult(auth);
+      if (redirectRes && redirectRes.user) {
+        console.log("Redirect login successful:", redirectRes.user.email);
+        currentUser = redirectRes.user;
+      }
+    } catch (err) {
       console.warn("Redirect authentication note:", err);
-    });
+      if (err.code && err.code !== 'auth/null-user') {
+        showToast(err.message || 'Sign in could not be completed.');
+      }
+    }
 
     // ─── AUTHENTICATION ──────────────────────────────────────────────
     onAuthStateChanged(auth, async (user) => {
@@ -1099,19 +1125,26 @@
         const provider = new GoogleAuthProvider();
         provider.setCustomParameters({ prompt: 'select_account' });
 
-        // On iOS Safari standalone PWA, popups can be restricted, so use redirect
-        const isStandalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
-        if (isStandalone) {
-          await signInWithRedirect(auth, provider);
-        } else {
-          try {
-            await signInWithPopup(auth, provider);
-          } catch (popupErr) {
-            if (popupErr.code === 'auth/popup-blocked' || popupErr.code === 'auth/popup-closed-by-user' || popupErr.code === 'auth/cancelled-popup-request') {
-              await signInWithRedirect(auth, provider);
-            } else {
-              throw popupErr;
+        // Always attempt signInWithPopup FIRST across all platforms (desktop, mobile, and PWA).
+        // On modern iOS Safari & mobile Chrome, popups run inside the active app context without dropping session storage!
+        try {
+          await signInWithPopup(auth, provider);
+        } catch (popupErr) {
+          console.warn("Popup attempt note:", popupErr.code, popupErr.message);
+          if (
+            popupErr.code === 'auth/popup-blocked' || 
+            popupErr.code === 'auth/cancelled-popup-request' ||
+            popupErr.code === 'auth/operation-not-supported-in-this-environment'
+          ) {
+            // Fallback to redirect only if popup is strictly blocked
+            await signInWithRedirect(auth, provider);
+          } else if (popupErr.code === 'auth/popup-closed-by-user') {
+            if (btn) {
+              btn.disabled = false;
+              btn.innerHTML = '<i class="fa-brands fa-google text-base text-red-500"></i><span>Continue with Google</span>';
             }
+          } else {
+            throw popupErr;
           }
         }
       } catch (err) {

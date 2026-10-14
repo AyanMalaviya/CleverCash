@@ -2,6 +2,7 @@
   "version": 2,
   "outputDirectory": "website",
   "rewrites": [
+    { "source": "/__/auth/(.*)", "destination": "https://clevercash-2bd22.firebaseapp.com/__/auth/$1" },
     { "source": "/download", "destination": "/api/download" },
     { "source": "/version.json", "destination": "/api/version" },
     { "source": "/api/version", "destination": "/api/version" },
@@ -20,7 +21,7 @@
       "source": "/(.*)",
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
         { "key": "X-XSS-Protection", "value": "1; mode=block" }
       ]
     },
