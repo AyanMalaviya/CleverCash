@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>CleverSplit — Group Bill Split & Settlements</title>
-  <meta name="description" content="CleverSplit PWA: 2-way handshake group bill splitting and instant UPI settlements. Works natively on iPhone, iPad, and Web." />
+  <meta name="description" content="CleverSplit: 2-way mutual handshake group bill splitting and instant UPI settlements. 100% cloud sync with CleverCash Android." />
   
   <!-- PWA & iOS Native Standalone Meta Tags -->
   <link rel="manifest" href="/split/manifest.json" />
@@ -18,7 +18,7 @@
   <!-- Fonts & Icons -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
 
   <!-- Tailwind CSS -->
@@ -35,6 +35,7 @@
           colors: {
             brand: {
               50: '#f5f3ff',
+              400: '#818cf8',
               500: '#6366f1',
               600: '#4f46e5',
               700: '#4306cd',
@@ -52,7 +53,6 @@
   </script>
 
   <style>
-    /* Prevent horizontal overflow */
     *, *::before, *::after {
       box-sizing: border-box;
     }
@@ -61,7 +61,6 @@
       max-width: 100vw;
       width: 100%;
     }
-    /* iOS App-like styling */
     body {
       background-color: #07080d;
       color: #f3f4f6;
@@ -85,18 +84,23 @@
       -webkit-backdrop-filter: blur(20px);
       border: 1px solid rgba(255, 255, 255, 0.08);
     }
+    .card-glass:hover {
+      border-color: rgba(255, 255, 255, 0.14);
+    }
     .text-gradient {
       background: linear-gradient(135deg, #ffffff 30%, #a5b4fc 70%, #818cf8 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
-    /* Hide scrollbars for smooth app feel */
     ::-webkit-scrollbar {
       display: none;
     }
     * {
       -ms-overflow-style: none;
       scrollbar-width: none;
+    }
+    .pulse-glow {
+      box-shadow: 0 0 15px -3px rgba(99, 102, 241, 0.35);
     }
   </style>
 </head>
@@ -109,7 +113,7 @@
         <i class="fa-brands fa-apple"></i>
         <i class="fa-brands fa-windows text-[11px]"></i>
       </div>
-      <span class="truncate">Running in browser. <strong>Install CleverSplit App</strong> for the full standalone experience.</span>
+      <span class="truncate">Running in browser. <strong>Install CleverSplit App</strong> for full standalone experience.</span>
     </div>
     <div class="flex items-center gap-2 shrink-0 ml-2">
       <button onclick="openInstallModal()" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] shadow transition flex items-center gap-1.5">
@@ -139,7 +143,7 @@
           </div>
           <div>
             <div class="font-display font-black text-lg tracking-tight text-white leading-tight">CleverSplit</div>
-            <div id="header-subtitle" class="text-[10px] text-indigo-300 font-semibold uppercase tracking-wider">Shared Expenses</div>
+            <div id="header-subtitle" class="text-[10px] text-indigo-300 font-bold uppercase tracking-wider">Shared Expenses</div>
           </div>
         </div>
       </div>
@@ -227,11 +231,17 @@
       <!-- ─── GROUPS LIST VIEW ─── -->
       <div id="view-groups-list" class="hidden space-y-4">
         
-        <!-- Net Debt Summary Card -->
+        <!-- Header Subtitle / Title -->
+        <div class="px-1 pt-1">
+          <div class="text-[11px] text-gray-400 font-extrabold uppercase tracking-wider">CLEVERSPLIT • SHARED EXPENSES</div>
+          <div class="font-display font-black text-2xl text-white tracking-tight mt-0.5">Shared Groups</div>
+        </div>
+
+        <!-- Overall Net Debt Summary Card -->
         <div class="card-glass p-4 rounded-2xl border border-white/10 space-y-3">
           <div class="flex justify-between items-center text-xs text-gray-400 font-semibold">
             <span>Overall CleverSplit Balance</span>
-            <span class="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 text-[10px]">Cloud Live</span>
+            <span class="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 text-[10px] font-bold">Cloud Live</span>
           </div>
 
           <div class="grid grid-cols-2 gap-3 pt-1">
@@ -243,6 +253,10 @@
               <span class="text-[10px] text-rose-300 font-bold uppercase block">You owe</span>
               <span id="total-you-owe" class="text-xl font-display font-black text-rose-400">₹0.00</span>
             </div>
+          </div>
+
+          <div id="overall-status-pill" class="text-[11px] font-bold text-center py-1.5 px-3 rounded-xl bg-white/5 border border-white/5 text-gray-300">
+            Calculating balances...
           </div>
         </div>
 
@@ -260,13 +274,13 @@
 
         <!-- Groups Section Header -->
         <div class="flex justify-between items-center px-1 pt-1">
-          <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider">Your Shared Groups</h3>
-          <span id="groups-count" class="text-[11px] text-gray-500 font-semibold">0 active</span>
+          <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider">Your Active Groups</h3>
+          <span id="groups-count" class="text-[11px] text-gray-400 font-semibold px-2 py-0.5 rounded-full bg-white/5 border border-white/5">0 active</span>
         </div>
 
         <!-- Groups Cards Container -->
         <div id="groups-container" class="space-y-2.5">
-          <!-- Dynamically Rendered -->
+          <!-- Dynamically Rendered with per-group balance badge -->
         </div>
 
         <!-- Empty Groups State -->
@@ -276,7 +290,7 @@
           <p class="text-xs text-gray-400 max-w-xs mx-auto">
             Create a group for trips, roommates, or dinner, or enter a 6-letter invite code from a friend!
           </p>
-          <button onclick="openCreateGroupModal()" class="px-5 py-2.5 rounded-xl bg-brand-600 text-white text-xs font-bold mt-2">
+          <button onclick="openCreateGroupModal()" class="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold mt-2 shadow-lg transition">
             Create Your First Group
           </button>
         </div>
@@ -287,17 +301,17 @@
       <div id="view-group-detail" class="hidden space-y-4">
         
         <!-- Group Header Card -->
-        <div class="card-glass p-4 rounded-2xl border border-white/10 space-y-3">
+        <div class="card-glass p-4 rounded-2xl border border-white/10 space-y-3.5">
           <div class="flex items-center justify-between">
-            <div class="flex items-center gap-3">
-              <span id="group-emoji" class="text-3xl">👥</span>
-              <div>
-                <h2 id="group-name" class="font-display font-extrabold text-lg text-white leading-tight">Group Name</h2>
+            <div class="flex items-center gap-3 min-w-0">
+              <div id="group-emoji" class="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-2xl shadow-inner shrink-0">👥</div>
+              <div class="min-w-0 truncate">
+                <h2 id="group-name" class="font-display font-extrabold text-lg text-white leading-tight truncate">Group Name</h2>
                 <div class="text-[11px] text-gray-400 flex items-center gap-2 mt-0.5">
                   <span id="group-members-count">1 member</span>
                   <span>•</span>
                   <span>Code: <strong id="group-invite-code" class="text-indigo-300 font-mono tracking-wider">ABC123</strong></span>
-                  <button onclick="copyInviteCode()" class="text-gray-400 hover:text-white" title="Copy code">
+                  <button onclick="copyInviteCode()" class="text-gray-400 hover:text-white p-0.5" title="Copy code">
                     <i class="fa-regular fa-copy text-xs"></i>
                   </button>
                 </div>
@@ -305,79 +319,110 @@
             </div>
 
             <!-- Group Options -->
-            <button onclick="openGroupInfoModal()" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 flex items-center justify-center">
-              <i class="fa-solid fa-ellipsis-vertical text-sm"></i>
-            </button>
-          </div>
-
-          <!-- Pending Settlements Banner (2-way handshake) -->
-          <div id="pending-settlements-banner" class="hidden p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 space-y-2">
-            <div class="flex items-center justify-between text-xs font-bold text-amber-300">
-              <div class="flex items-center gap-1.5">
-                <i class="fa-solid fa-handshake"></i>
-                <span>Action Needed: Settlement Received</span>
-              </div>
-              <span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200">2-Way Handshake</span>
-            </div>
-            <div id="pending-settlements-list" class="space-y-2">
-              <!-- Dynamically populated -->
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="copyInviteCode()" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white flex items-center justify-center transition" title="Share Invite Link">
+                <i class="fa-solid fa-share-nodes text-xs"></i>
+              </button>
+              <button onclick="openGroupInfoModal()" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white flex items-center justify-center transition" title="Group Options">
+                <i class="fa-solid fa-ellipsis-vertical text-sm"></i>
+              </button>
             </div>
           </div>
 
-          <!-- Sub Tabs (Expenses / Balances / Stats) -->
-          <div class="flex border-b border-white/10 pt-1 text-xs font-bold">
-            <button id="tab-btn-expenses" onclick="switchGroupTab('expenses')" class="flex-1 py-2 text-center text-brand-400 border-b-2 border-brand-500 transition">
-              Expenses (<span id="count-expenses">0</span>)
+          <!-- Group Net Balance Banner (Matches Native App) -->
+          <div id="group-net-banner" class="p-3 rounded-xl border flex items-center justify-between gap-2 text-xs">
+            <!-- Dynamically populated: You owe / You are owed / Settled up -->
+          </div>
+
+          <!-- Segmented Capsule Detail Tabs -->
+          <div class="p-1 rounded-xl bg-white/5 border border-white/10 flex gap-1 text-xs font-bold">
+            <button id="tab-btn-expenses" onclick="switchGroupTab('expenses')" class="flex-1 py-2 rounded-lg text-center text-white bg-brand-600 shadow-md transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-receipt text-[11px]"></i>
+              <span>Expenses (<span id="count-expenses">0</span>)</span>
             </button>
-            <button id="tab-btn-balances" onclick="switchGroupTab('balances')" class="flex-1 py-2 text-center text-gray-400 hover:text-gray-200 border-b-2 border-transparent transition">
-              Balances & Settle
+            <button id="tab-btn-balances" onclick="switchGroupTab('balances')" class="flex-1 py-2 rounded-lg text-center text-gray-400 hover:text-white transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-handshake text-[11px]"></i>
+              <span>Who Owes Whom</span>
             </button>
-            <button id="tab-btn-stats" onclick="switchGroupTab('stats')" class="flex-1 py-2 text-center text-gray-400 hover:text-gray-200 border-b-2 border-transparent transition">
-              Member Stats
+            <button id="tab-btn-spending" onclick="switchGroupTab('spending')" class="flex-1 py-2 rounded-lg text-center text-gray-400 hover:text-white transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-chart-pie text-[11px]"></i>
+              <span>Spending</span>
             </button>
           </div>
         </div>
 
-        <!-- Tab 1: Expenses List -->
+        <!-- ─── TAB 1: EXPENSES LIST ─── -->
         <div id="tab-content-expenses" class="space-y-3">
           <div class="flex justify-between items-center px-1">
             <span class="text-xs font-bold text-gray-400 uppercase tracking-wider">Group Bills</span>
-            <button onclick="openAddExpenseModal()" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md">
+            <button onclick="openAddExpenseModal()" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md transition">
               <i class="fa-solid fa-plus text-[10px]"></i>
               <span>Add Expense</span>
             </button>
           </div>
 
           <div id="group-expenses-list" class="space-y-2.5">
-            <!-- Dynamically populated -->
+            <!-- Dynamically populated with expandable split breakdown and delete -->
           </div>
 
-          <div id="empty-expenses-state" class="hidden text-center py-10 card-glass rounded-2xl border border-white/5 space-y-2">
-            <div class="text-3xl">🧾</div>
-            <div class="text-xs font-bold text-white">No Expenses Logged Yet</div>
-            <div class="text-[11px] text-gray-400">Add the first bill to split equally or by member.</div>
+          <div id="empty-expenses-state" class="hidden text-center py-12 card-glass rounded-2xl border border-white/5 space-y-2">
+            <div class="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center mx-auto text-gray-400 text-xl">
+              <i class="fa-solid fa-receipt"></i>
+            </div>
+            <div class="text-xs font-bold text-white">No Expenses Recorded Yet</div>
+            <div class="text-[11px] text-gray-400">Tap below to add the first bill and split with group members.</div>
+            <button onclick="openAddExpenseModal()" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold mt-2 shadow">
+              Add First Expense
+            </button>
           </div>
         </div>
 
-        <!-- Tab 2: Balances & Settlement -->
-        <div id="tab-content-balances" class="hidden space-y-3">
-          <div class="px-1">
-            <span class="text-xs font-bold text-gray-400 uppercase tracking-wider">Who Owes Whom</span>
-            <p class="text-[11px] text-gray-400 mt-0.5">Calculated using optimal debt simplification.</p>
+        <!-- ─── TAB 2: WHO OWES WHOM (BALANCES & HANDSHAKE) ─── -->
+        <div id="tab-content-balances" class="hidden space-y-3.5">
+          
+          <!-- Pending Incoming & Outgoing Settlements (Two-Party Handshake) -->
+          <div id="pending-settlements-section" class="hidden space-y-2.5">
+            <div class="text-[11px] font-bold text-amber-400 uppercase tracking-wider px-1 flex items-center gap-1.5">
+              <i class="fa-solid fa-bell"></i>
+              <span>Action Required • Pending Handshake Approvals</span>
+            </div>
+            <div id="pending-settlements-list" class="space-y-2.5">
+              <!-- Dynamically populated -->
+            </div>
           </div>
 
+          <!-- Section Label -->
+          <div class="px-1 flex justify-between items-center">
+            <div>
+              <span class="text-xs font-bold text-gray-400 uppercase tracking-wider">Outstanding Settlements</span>
+              <p class="text-[11px] text-gray-400">Simplified debt algorithm minimizes total transactions.</p>
+            </div>
+          </div>
+
+          <!-- Debts List (3-column Flow Cards matching Native) -->
           <div id="group-balances-list" class="space-y-2.5">
             <!-- Dynamically populated -->
           </div>
 
+          <!-- Empty Debts State -->
           <div id="empty-balances-state" class="hidden text-center py-10 card-glass rounded-2xl border border-white/5 space-y-2">
-            <div class="text-3xl">🎉</div>
-            <div class="text-xs font-bold text-emerald-400">All Settled Up!</div>
-            <div class="text-[11px] text-gray-400">Nobody in this group owes any money.</div>
+            <div class="w-12 h-12 rounded-full bg-emerald-500/10 text-emerald-400 flex items-center justify-center mx-auto text-xl">
+              <i class="fa-solid fa-circle-check"></i>
+            </div>
+            <div class="text-xs font-bold text-emerald-400">All Settled Up! 🎉</div>
+            <div class="text-[11px] text-gray-400">No one owes anything in this group right now.</div>
+          </div>
+
+          <!-- Member Net Balances Standing -->
+          <div class="pt-3 border-t border-white/10 space-y-2">
+            <span class="text-xs font-bold text-gray-400 uppercase tracking-wider px-1">Member Net Standings</span>
+            <div id="member-net-standings-list" class="space-y-1.5">
+              <!-- Dynamically populated -->
+            </div>
           </div>
 
           <!-- Confirmed Settlements History -->
-          <div class="pt-4 border-t border-white/10 space-y-2">
+          <div class="pt-3 border-t border-white/10 space-y-2">
             <span class="text-xs font-bold text-gray-400 uppercase tracking-wider px-1">Confirmed Settlement History</span>
             <div id="confirmed-settlements-list" class="space-y-2">
               <!-- Dynamically populated -->
@@ -385,14 +430,22 @@
           </div>
         </div>
 
-        <!-- Tab 3: Member Spending Stats -->
-        <div id="tab-content-stats" class="hidden space-y-3">
-          <div class="px-1">
-            <span class="text-xs font-bold text-gray-400 uppercase tracking-wider">Spending Breakdown</span>
+        <!-- ─── TAB 3: SPENDING & ANALYTICS ─── -->
+        <div id="tab-content-spending" class="hidden space-y-3.5">
+          
+          <!-- Total Group Spending Hero Card -->
+          <div class="p-4 rounded-2xl bg-gradient-to-r from-brand-900/60 via-indigo-950/60 to-purple-900/60 border border-brand-500/20 text-center space-y-1 shadow-lg">
+            <div class="text-[10px] text-indigo-300 font-bold uppercase tracking-wider">Total Group Spending</div>
+            <div id="stats-total-spent" class="text-3xl font-display font-black text-white">₹0.00</div>
+            <div class="text-[11px] text-gray-400">Across all pure shared expenses in this group</div>
           </div>
 
-          <div id="group-stats-list" class="space-y-2.5">
-            <!-- Dynamically populated -->
+          <div class="px-1">
+            <span class="text-xs font-bold text-gray-400 uppercase tracking-wider">Member Contributions &amp; Share</span>
+          </div>
+
+          <div id="group-spending-breakdown-list" class="space-y-3">
+            <!-- Dynamically populated with progress bars and category breakdown chips -->
           </div>
         </div>
 
@@ -402,7 +455,7 @@
 
     <!-- Floating Add Expense Button on Detail View -->
     <div id="fab-add-expense" class="hidden fixed bottom-6 right-6 z-30">
-      <button onclick="openAddExpenseModal()" class="w-14 h-14 rounded-2xl bg-gradient-to-r from-brand-600 to-indigo-600 text-white flex items-center justify-center text-xl shadow-2xl hover:scale-105 active:scale-95 transition">
+      <button onclick="openAddExpenseModal()" class="w-14 h-14 rounded-2xl bg-gradient-to-r from-brand-600 to-indigo-600 text-white flex items-center justify-center text-xl shadow-2xl hover:scale-105 active:scale-95 transition" aria-label="Add Expense">
         <i class="fa-solid fa-plus"></i>
       </button>
     </div>
@@ -473,24 +526,9 @@
 
       <!-- Emoji Picker matching Native App -->
       <div>
-        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-2">Group Emoji</label>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-2">Group Avatar Emoji</label>
         <div class="flex flex-wrap gap-2 max-h-36 overflow-y-auto p-1" id="emoji-picker-container">
-          <button type="button" onclick="selectGroupEmoji('🏖️')" class="w-9 h-9 rounded-xl bg-white/5 border border-brand-500 text-lg flex items-center justify-center emoji-opt">🏖️</button>
-          <button type="button" onclick="selectGroupEmoji('🏠')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">🏠</button>
-          <button type="button" onclick="selectGroupEmoji('✈️')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">✈️</button>
-          <button type="button" onclick="selectGroupEmoji('🍕')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">🍕</button>
-          <button type="button" onclick="selectGroupEmoji('🎉')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">🎉</button>
-          <button type="button" onclick="selectGroupEmoji('💼')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">💼</button>
-          <button type="button" onclick="selectGroupEmoji('🎓')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">🎓</button>
-          <button type="button" onclick="selectGroupEmoji('❤️')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">❤️</button>
-          <button type="button" onclick="selectGroupEmoji('⚽')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">⚽</button>
-          <button type="button" onclick="selectGroupEmoji('🛒')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">🛒</button>
-          <button type="button" onclick="selectGroupEmoji('🎬')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">🎬</button>
-          <button type="button" onclick="selectGroupEmoji('🏋️')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">🏋️</button>
-          <button type="button" onclick="selectGroupEmoji('🚗')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">🚗</button>
-          <button type="button" onclick="selectGroupEmoji('🎵')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">🎵</button>
-          <button type="button" onclick="selectGroupEmoji('🍔')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">🍔</button>
-          <button type="button" onclick="selectGroupEmoji('👥')" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-lg flex items-center justify-center emoji-opt">👥</button>
+          <!-- Populated by JS -->
         </div>
       </div>
 
@@ -500,7 +538,7 @@
         <input id="create-group-name" type="text" placeholder="e.g. Goa Trip, Flat 402, Dinner" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-card border border-white/10 text-white text-sm focus:border-brand-500 outline-none" />
       </div>
 
-      <button id="btn-submit-create-group" onclick="submitCreateGroup()" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 text-white font-bold text-sm shadow-md transition">
+      <button id="btn-submit-create-group" onclick="submitCreateGroup()" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-sm shadow-md transition">
         Create Group
       </button>
     </div>
@@ -514,20 +552,20 @@
         <button onclick="closeModal('modal-join-group')" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
-      <p class="text-xs text-gray-400">Ask the group creator for their 6-letter invite code.</p>
+      <p class="text-xs text-gray-400">Ask any group member for their 6-letter invite code.</p>
 
       <div>
         <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Invite Code</label>
         <input id="join-invite-code" type="text" placeholder="e.g. K9X4M2" maxlength="8" class="w-full px-3.5 py-3 rounded-xl bg-surface-card border border-white/10 text-center font-mono font-black text-xl text-brand-400 tracking-widest uppercase focus:border-brand-500 outline-none" />
       </div>
 
-      <button id="btn-submit-join-group" onclick="submitJoinGroup()" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 text-white font-bold text-sm shadow-md transition">
+      <button id="btn-submit-join-group" onclick="submitJoinGroup()" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-sm shadow-md transition">
         Join Group
       </button>
     </div>
   </div>
 
-  <!-- Modal: Add Expense -->
+  <!-- Modal: Add Expense (Matching Native Category Grid, Payer Selector, Splits) -->
   <div id="modal-add-expense" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm">
     <div class="w-full max-w-md card-glass rounded-t-3xl sm:rounded-3xl p-6 border border-white/10 space-y-4 max-h-[90vh] overflow-y-auto safe-bottom">
       <div class="flex justify-between items-center">
@@ -543,25 +581,23 @@
 
       <!-- Amount -->
       <div>
-        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Amount (₹)</label>
-        <input id="expense-amount-input" type="number" step="0.01" placeholder="0.00" oninput="updateSplitPerPerson()" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-card border border-white/10 font-bold text-xl text-emerald-400 focus:border-brand-500 outline-none" />
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Total Amount (₹)</label>
+        <input id="expense-amount-input" type="number" step="0.01" placeholder="0.00" oninput="updateSplitPerPerson()" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-card border border-white/10 font-display font-black text-2xl text-emerald-400 focus:border-brand-500 outline-none" />
       </div>
 
-      <!-- Category Selection -->
+      <!-- Payer Selector (Matches Native App "Who Paid?") -->
       <div>
-        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Category</label>
-        <div class="flex flex-wrap gap-2 max-h-28 overflow-y-auto p-1" id="expense-category-chips">
-          <button type="button" onclick="selectExpenseCat('Food & Dining 🍽️')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-brand-500 text-xs text-white cat-chip">Food & Dining 🍽️</button>
-          <button type="button" onclick="selectExpenseCat('Groceries 🛒')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Groceries 🛒</button>
-          <button type="button" onclick="selectExpenseCat('Transport 🚗')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Transport 🚗</button>
-          <button type="button" onclick="selectExpenseCat('Utilities ⚡')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Utilities ⚡</button>
-          <button type="button" onclick="selectExpenseCat('Shopping 🛍️')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Shopping 🛍️</button>
-          <button type="button" onclick="selectExpenseCat('Entertainment 🎬')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Entertainment 🎬</button>
-          <button type="button" onclick="selectExpenseCat('Home & Rent 🏠')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Home & Rent 🏠</button>
-          <button type="button" onclick="selectExpenseCat('Health & Medical 💊')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Health & Medical 💊</button>
-          <button type="button" onclick="selectExpenseCat('Gifts & Donations 🎁')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Gifts & Donations 🎁</button>
-          <button type="button" onclick="selectExpenseCat('Personal Care 🧴')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Personal Care 🧴</button>
-          <button type="button" onclick="selectExpenseCat('Miscellaneous 💰')" class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-gray-300 cat-chip">Miscellaneous 💰</button>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Paid By</label>
+        <div id="expense-payer-chips" class="flex gap-2 overflow-x-auto py-1">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- Category Selection Grid (Matches GROUP_CATEGORIES from Native App) -->
+      <div>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1.5">Category</label>
+        <div class="grid grid-cols-3 gap-2 max-h-36 overflow-y-auto p-1" id="expense-category-grid">
+          <!-- Populated by JS -->
         </div>
       </div>
 
@@ -569,42 +605,46 @@
       <div>
         <div class="flex justify-between items-center mb-1">
           <label class="text-[11px] font-bold text-gray-400 uppercase">Split Among</label>
-          <span id="split-per-person-label" class="text-xs font-bold text-brand-400">₹0.00 / person</span>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="toggleAllExpenseMembers(true)" class="text-[10px] text-indigo-400 hover:underline font-semibold">Select All</button>
+            <span class="text-gray-600 text-xs">•</span>
+            <span id="split-per-person-label" class="text-xs font-bold text-brand-400">₹0.00 / person</span>
+          </div>
         </div>
-        <div id="expense-members-selector" class="space-y-1.5 max-h-36 overflow-y-auto p-1 rounded-xl bg-surface-card border border-white/5">
+        <div id="expense-members-selector" class="space-y-1.5 max-h-36 overflow-y-auto p-1.5 rounded-xl bg-surface-card border border-white/5">
           <!-- Populated dynamically -->
         </div>
       </div>
 
       <!-- Receipt / Bill Attachment -->
       <div>
-        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Receipt / Bill Photo (Optional)</label>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Receipt or Bill Photo (Optional)</label>
         <div id="expense-receipt-preview-box" class="hidden relative rounded-xl overflow-hidden border border-white/15 h-28 mb-2">
           <img id="expense-receipt-img" src="" alt="Receipt" class="w-full h-full object-cover" />
-          <button onclick="removeExpenseReceipt()" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-red-600 text-white flex items-center justify-center text-xs">
+          <button onclick="removeExpenseReceipt()" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-red-600 text-white flex items-center justify-center text-xs shadow-md">
             <i class="fa-solid fa-xmark"></i>
           </button>
         </div>
         <input type="file" id="expense-receipt-file-input" accept="image/*" class="hidden" onchange="handleReceiptFilePicked(event, 'expense')" />
-        <button type="button" onclick="document.getElementById('expense-receipt-file-input').click()" class="w-full py-2 px-3 rounded-xl bg-white/5 border border-dashed border-white/20 hover:bg-white/10 text-xs text-gray-300 flex items-center justify-center gap-2">
+        <button type="button" onclick="document.getElementById('expense-receipt-file-input').click()" class="w-full py-2.5 px-3 rounded-xl bg-white/5 border border-dashed border-white/20 hover:bg-white/10 text-xs text-gray-300 flex items-center justify-center gap-2 transition">
           <i class="fa-solid fa-camera text-brand-400"></i>
-          <span>Attach Receipt or Bill Photo</span>
+          <span>Attach Receipt Screenshot</span>
         </button>
       </div>
 
       <!-- Notes -->
       <div>
         <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Notes (Optional)</label>
-        <input id="expense-note-input" type="text" placeholder="e.g. Paid cash, bill split equally" class="w-full px-3 py-2 rounded-xl bg-surface-card border border-white/10 text-xs text-white focus:border-brand-500 outline-none" />
+        <input id="expense-note-input" type="text" placeholder="e.g. Paid cash at restaurant" class="w-full px-3 py-2 rounded-xl bg-surface-card border border-white/10 text-xs text-white focus:border-brand-500 outline-none" />
       </div>
 
-      <button id="btn-submit-add-expense" onclick="submitAddExpense()" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 text-white font-bold text-sm shadow-md transition">
+      <button id="btn-submit-add-expense" onclick="submitAddExpense()" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-sm shadow-md transition">
         Add Expense
       </button>
     </div>
   </div>
 
-  <!-- Modal: Record Settlement -->
+  <!-- Modal: Record Settlement (Payer -> Receiver) -->
   <div id="modal-settle" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm">
     <div class="w-full max-w-sm card-glass rounded-t-3xl sm:rounded-3xl p-6 border border-white/10 space-y-4 safe-bottom">
       <div class="flex justify-between items-center">
@@ -614,19 +654,19 @@
 
       <div class="p-3 rounded-xl bg-white/5 border border-white/5 flex items-center justify-around text-center text-xs">
         <div>
-          <span class="text-gray-400 text-[10px] uppercase block">Payer</span>
-          <strong id="settle-from-name" class="text-rose-400">You</strong>
+          <span class="text-gray-400 text-[10px] uppercase block font-semibold">Payer</span>
+          <strong id="settle-from-name" class="text-rose-400 text-sm">You</strong>
         </div>
         <i class="fa-solid fa-arrow-right text-brand-400 text-sm"></i>
         <div>
-          <span class="text-gray-400 text-[10px] uppercase block">Receiver</span>
-          <strong id="settle-to-name" class="text-emerald-400">Friend</strong>
+          <span class="text-gray-400 text-[10px] uppercase block font-semibold">Receiver</span>
+          <strong id="settle-to-name" class="text-emerald-400 text-sm">Friend</strong>
         </div>
       </div>
 
       <div>
         <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Amount to Settle (₹)</label>
-        <input id="settle-amount-input" type="number" step="0.01" placeholder="0.00" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-card border border-white/10 font-bold text-xl text-emerald-400 focus:border-brand-500 outline-none" />
+        <input id="settle-amount-input" type="number" step="0.01" placeholder="0.00" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-card border border-white/10 font-display font-black text-2xl text-emerald-400 focus:border-brand-500 outline-none" />
       </div>
 
       <!-- Payment Proof Attachment -->
@@ -634,12 +674,12 @@
         <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Payment Proof / Screenshot (Optional)</label>
         <div id="settle-proof-preview-box" class="hidden relative rounded-xl overflow-hidden border border-white/15 h-28 mb-2">
           <img id="settle-proof-img" src="" alt="Proof" class="w-full h-full object-cover" />
-          <button onclick="removeSettleProof()" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-red-600 text-white flex items-center justify-center text-xs">
+          <button onclick="removeSettleProof()" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-red-600 text-white flex items-center justify-center text-xs shadow">
             <i class="fa-solid fa-xmark"></i>
           </button>
         </div>
         <input type="file" id="settle-proof-file-input" accept="image/*" class="hidden" onchange="handleReceiptFilePicked(event, 'settle')" />
-        <button type="button" onclick="document.getElementById('settle-proof-file-input').click()" class="w-full py-2 px-3 rounded-xl bg-white/5 border border-dashed border-white/20 hover:bg-white/10 text-xs text-gray-300 flex items-center justify-center gap-2">
+        <button type="button" onclick="document.getElementById('settle-proof-file-input').click()" class="w-full py-2 px-3 rounded-xl bg-white/5 border border-dashed border-white/20 hover:bg-white/10 text-xs text-gray-300 flex items-center justify-center gap-2 transition">
           <i class="fa-solid fa-image text-brand-400"></i>
           <span>Attach Payment Screenshot</span>
         </button>
@@ -647,21 +687,52 @@
 
       <div>
         <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Note (Optional)</label>
-        <input id="settle-note-input" type="text" placeholder="e.g. Paid via GPay / Cash" class="w-full px-3 py-2 rounded-xl bg-surface-card border border-white/10 text-xs text-white focus:border-brand-500 outline-none" />
+        <input id="settle-note-input" type="text" placeholder="e.g. Paid via GPay / Cash in person" class="w-full px-3 py-2 rounded-xl bg-surface-card border border-white/10 text-xs text-white focus:border-brand-500 outline-none" />
       </div>
 
-      <div class="text-[10px] text-gray-400 flex items-center gap-1.5 px-1">
-        <i class="fa-solid fa-bell text-brand-400"></i>
-        <span>The receiver will receive a 2-way handshake confirmation alert.</span>
+      <div class="text-[10px] text-gray-400 flex items-center gap-1.5 px-1 leading-tight">
+        <i class="fa-solid fa-handshake text-brand-400 shrink-0"></i>
+        <span>If recorded by payer, the receiver will confirm receipt via 2-way handshake.</span>
       </div>
 
-      <button id="btn-submit-settle" onclick="submitRecordSettlement()" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 text-white font-bold text-sm shadow-md transition">
+      <button id="btn-submit-settle" onclick="submitRecordSettlement()" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-sm shadow-md transition">
         Confirm Settlement Transfer
       </button>
     </div>
   </div>
 
-  <!-- Modal: Profile & UPI ID -->
+  <!-- Modal: Decline Settlement Claim (With optional reason input) -->
+  <div id="modal-decline-settle" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="w-full max-w-sm card-glass rounded-3xl p-6 border border-white/10 space-y-4">
+      <div class="flex justify-between items-center">
+        <div class="flex items-center gap-2 text-rose-400 font-extrabold text-base">
+          <i class="fa-solid fa-circle-xmark"></i>
+          <h3>Decline Settlement Claim</h3>
+        </div>
+        <button onclick="closeModal('modal-decline-settle')" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <p id="decline-modal-desc" class="text-xs text-gray-300 leading-relaxed">
+        Declining this settlement claim will keep the balance active. The payer will be notified.
+      </p>
+
+      <div>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Reason for declining (Optional)</label>
+        <input id="decline-settle-reason" type="text" placeholder="e.g. Payment not received, wrong amount" class="w-full px-3 py-2 rounded-xl bg-surface-card border border-white/10 text-xs text-white focus:border-rose-500 outline-none" />
+      </div>
+
+      <div class="flex gap-2">
+        <button onclick="closeModal('modal-decline-settle')" class="flex-1 py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-gray-300">
+          Cancel
+        </button>
+        <button id="btn-submit-decline" onclick="submitDeclineSettlement()" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition shadow">
+          Decline Claim
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Profile & UPI ID Configuration -->
   <div id="modal-profile" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
     <div class="w-full max-w-sm card-glass rounded-3xl p-6 border border-white/10 space-y-4">
       <div class="flex justify-between items-center">
@@ -670,24 +741,24 @@
       </div>
 
       <div class="p-3 rounded-2xl bg-white/5 border border-white/5 flex items-center gap-3">
-        <div id="profile-avatar-large" class="w-12 h-12 rounded-full bg-brand-600 font-bold text-white text-lg flex items-center justify-center">
+        <div id="profile-avatar-large" class="w-12 h-12 rounded-full bg-brand-600 font-bold text-white text-lg flex items-center justify-center overflow-hidden">
           ?
         </div>
-        <div>
-          <div id="profile-name-text" class="font-bold text-white text-sm">User</div>
-          <div id="profile-email-text" class="text-xs text-gray-400">user@email.com</div>
+        <div class="truncate">
+          <div id="profile-name-text" class="font-bold text-white text-sm truncate">User</div>
+          <div id="profile-email-text" class="text-xs text-gray-400 truncate">user@email.com</div>
         </div>
       </div>
 
       <div>
         <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Your UPI ID (For Direct Payments)</label>
         <p class="text-[11px] text-gray-400 mb-2 leading-relaxed">
-          When friends owe you money, CleverSplit displays a "Pay via UPI" button that opens GPay/PhonePe directly with your UPI ID.
+          When friends owe you money, CleverSplit displays a direct "Pay via UPI" button that launches GPay/PhonePe directly with your UPI ID.
         </p>
         <input id="profile-upi-input" type="text" placeholder="e.g. name@okhdfcbank or 9876543210@paytm" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-card border border-white/10 text-white text-sm focus:border-brand-500 outline-none" />
       </div>
 
-      <!-- Cloud & Local Database Backup (Native App Only Notice) -->
+      <!-- Cloud & Local Database Backup notice -->
       <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-2 text-left">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
@@ -706,10 +777,10 @@
       </div>
 
       <div class="flex gap-2">
-        <button onclick="saveUserProfileUpi()" class="flex-1 py-3 rounded-xl bg-brand-600 text-white font-bold text-xs shadow-md transition">
+        <button id="btn-save-upi" onclick="saveUserProfileUpi()" class="flex-1 py-3 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs shadow-md transition">
           Save UPI ID
         </button>
-        <button onclick="handleSignOut()" class="px-4 py-3 rounded-xl bg-red-600/20 text-red-400 border border-red-500/30 text-xs font-bold transition">
+        <button onclick="handleSignOut()" class="px-4 py-3 rounded-xl bg-red-600/20 text-red-400 hover:bg-red-600/30 border border-red-500/30 text-xs font-bold transition">
           Sign Out
         </button>
       </div>
@@ -741,10 +812,10 @@
       </div>
 
       <div class="space-y-2">
-        <button onclick="leaveCurrentGroup()" class="w-full py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 font-bold text-xs border border-white/10">
+        <button onclick="leaveCurrentGroup()" class="w-full py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 font-bold text-xs border border-white/10 transition">
           Leave Group
         </button>
-        <button id="btn-soft-delete-group" onclick="softDeleteCurrentGroup()" class="w-full py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 font-bold text-xs border border-red-500/30">
+        <button id="btn-soft-delete-group" onclick="softDeleteCurrentGroup()" class="w-full py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 font-bold text-xs border border-red-500/30 transition">
           Move to 15-Day Recycle Bin
         </button>
       </div>
@@ -774,18 +845,18 @@
 
   <!-- Modal: Full-Screen Proof / Receipt Viewer -->
   <div id="modal-image-viewer" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/95">
-    <button onclick="closeModal('modal-image-viewer')" class="absolute top-6 right-6 w-10 h-10 rounded-full bg-white/20 text-white flex items-center justify-center text-base z-10">
+    <button onclick="closeModal('modal-image-viewer')" class="absolute top-6 right-6 w-10 h-10 rounded-full bg-white/20 text-white flex items-center justify-center text-base z-10 hover:bg-white/30 transition">
       <i class="fa-solid fa-xmark"></i>
     </button>
     <div class="max-w-full max-h-[85vh] flex items-center justify-center">
-      <img id="image-viewer-src" src="" alt="Full Proof" class="max-w-full max-h-[85vh] object-contain rounded-xl" />
+      <img id="image-viewer-src" src="" alt="Full Proof" class="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl" />
     </div>
   </div>
 
   <!-- Toast Notification System -->
   <div id="toast-container" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-300 opacity-0 translate-y-4">
     <div id="toast-message" class="bg-gray-900/95 text-white text-xs font-bold px-4 py-2.5 rounded-full border border-white/20 shadow-2xl backdrop-blur-md flex items-center gap-2">
-      <i class="fa-solid fa-circle-check text-emerald-400"></i>
+      <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400"></i>
       <span id="toast-text">Success</span>
     </div>
   </div>
@@ -798,7 +869,7 @@
       setPersistence, browserLocalPersistence, indexedDBLocalPersistence
     } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
     import { 
-      getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, 
+      getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, writeBatch,
       query, where, onSnapshot, serverTimestamp, increment 
     } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
@@ -816,12 +887,55 @@
     const auth = getAuth(app);
     const db = getFirestore(app);
 
-    // Ensure robust session persistence in IndexedDB across PWA reloads
+    // IndexedDB persistence for seamless PWA reload
     try {
       await setPersistence(auth, indexedDBLocalPersistence);
     } catch (e) {
       console.warn("Auth persistence:", e);
     }
+
+    // ─── Native App Category Definitions (1:1 with GROUP_CATEGORIES) ───
+    const GROUP_CATEGORIES = [
+      { name: 'Food & Dining', icon: 'fa-solid fa-utensils', color: '#ff5722' },
+      { name: 'Groceries', icon: 'fa-solid fa-cart-shopping', color: '#ff9800' },
+      { name: 'Transport', icon: 'fa-solid fa-car', color: '#2196f3' },
+      { name: 'Utilities', icon: 'fa-solid fa-bolt', color: '#9c27b0' },
+      { name: 'Shopping', icon: 'fa-solid fa-bag-shopping', color: '#e91e63' },
+      { name: 'Entertainment', icon: 'fa-solid fa-film', color: '#673ab7' },
+      { name: 'Home & Rent', icon: 'fa-solid fa-house', color: '#6366f1' },
+      { name: 'Health & Medical', icon: 'fa-solid fa-notes-medical', color: '#d32f2f' },
+      { name: 'Gifts & Donations', icon: 'fa-solid fa-gift', color: '#8b5cf6' },
+      { name: 'Personal Care', icon: 'fa-solid fa-spa', color: '#ec4899' },
+      { name: 'Education', icon: 'fa-solid fa-graduation-cap', color: '#0284c7' },
+      { name: 'Fitness & Wellness', icon: 'fa-solid fa-dumbbell', color: '#059669' },
+      { name: 'Investments', icon: 'fa-solid fa-arrow-trend-up', color: '#037507' },
+      { name: 'Settlement', icon: 'fa-solid fa-handshake', color: '#10b981' },
+      { name: 'Miscellaneous', icon: 'fa-solid fa-ellipsis', color: '#9e9e9e' },
+    ];
+
+    function getCategoryMeta(cat) {
+      if (!cat) return GROUP_CATEGORIES[14];
+      const clean = cat.replace(/[^\w\s&]/g, '').trim().toLowerCase();
+      const found = GROUP_CATEGORIES.find(c => c.name.toLowerCase() === clean || clean.includes(c.name.toLowerCase()) || c.name.toLowerCase().includes(clean));
+      if (found) return found;
+      // Legacy emoji mappings
+      if (cat.includes('🍔') || cat.includes('🍕') || cat.includes('🍽️')) return GROUP_CATEGORIES[0];
+      if (cat.includes('🛒')) return GROUP_CATEGORIES[1];
+      if (cat.includes('🚗') || cat.includes('🚕') || cat.includes('✈️')) return GROUP_CATEGORIES[2];
+      if (cat.includes('⚡') || cat.includes('📱')) return GROUP_CATEGORIES[3];
+      if (cat.includes('🛍️')) return GROUP_CATEGORIES[4];
+      if (cat.includes('🎬')) return GROUP_CATEGORIES[5];
+      if (cat.includes('🏠')) return GROUP_CATEGORIES[6];
+      if (cat.includes('💊')) return GROUP_CATEGORIES[7];
+      if (cat.includes('🎁')) return GROUP_CATEGORIES[8];
+      if (cat.includes('🧴')) return GROUP_CATEGORIES[9];
+      if (cat.includes('💰')) return GROUP_CATEGORIES[14];
+      return { name: cat, icon: 'fa-solid fa-tag', color: '#6366f1' };
+    }
+
+    const GROUP_EMOJIS = ['👥', '🏠', '✈️', '🍕', '🎉', '💼', '🏖️', '🎓', '❤️', '⚽', '🛒', '🎬', '🏋️', '🚗', '🎵', '🍔'];
+    const NOTIFICATION_COOLDOWN_MS = 120_000; // 2 minutes
+    const localReminderCooldownCache = new Map();
 
     // Global State
     let currentUser = null;
@@ -834,19 +948,24 @@
     let unsubscribeExpenses = null;
 
     // Expense Form State
-    let selectedExpenseCategory = 'Food 🍔';
+    let selectedExpenseCategory = 'Food & Dining';
+    let selectedExpensePayerUid = null;
     let selectedExpenseMembers = [];
     let expenseReceiptBase64 = null;
     let settleReceiptBase64 = null;
     let currentSettlingBalance = null;
-    let selectedGroupEmoji = '🏖️';
+    let pendingDeclineExpenseId = null;
+    let pendingDeclinePayerUid = null;
+    let selectedGroupEmoji = '👥';
 
     // Toast helper
-    window.showToast = function(msg) {
+    window.showToast = function(msg, iconClass = 'fa-solid fa-circle-check') {
       const container = document.getElementById('toast-container');
       const text = document.getElementById('toast-text');
+      const icon = document.getElementById('toast-icon');
       if (!container || !text) return;
       text.textContent = msg;
+      if (icon) icon.className = iconClass + ' text-emerald-400';
       container.classList.remove('opacity-0', 'translate-y-4');
       container.classList.add('opacity-100', 'translate-y-0');
       setTimeout(() => {
@@ -865,20 +984,29 @@
       if (el) el.classList.add('hidden');
     };
 
+    // Date formatter
+    function formatTxDateTime(timestamp) {
+      if (!timestamp) return 'Just now';
+      const d = timestamp.toMillis ? new Date(timestamp.toMillis()) : (typeof timestamp === 'number' ? new Date(timestamp) : new Date(timestamp));
+      if (isNaN(d.getTime())) return 'Recently';
+      return d.toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+      });
+    }
+
     // ─── PWA STANDALONE & INSTALLATION MANAGEMENT ───────────────────
     let deferredInstallPrompt = null;
 
     function isStandaloneMode() {
-      // 1. iOS Safari standalone
       if (window.navigator.standalone === true) return true;
-      // 2. Standard CSS display-mode media queries (Desktop Chrome, Edge, Android WebAPK)
       if (window.matchMedia('(display-mode: standalone)').matches) return true;
       if (window.matchMedia('(display-mode: minimal-ui)').matches) return true;
       if (window.matchMedia('(display-mode: fullscreen)').matches) return true;
-      if (window.matchMedia('(display-mode: window-controls-overlay)').matches) return true;
-      // 3. Android WebAPK / PWA referrer
       if (document.referrer && document.referrer.startsWith('android-app://')) return true;
-      // 4. URL launch params from manifest start_url
       const urlParams = new URLSearchParams(window.location.search);
       if (urlParams.get('source') === 'pwa' || urlParams.get('mode') === 'standalone') return true;
       return false;
@@ -901,7 +1029,6 @@
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       deferredInstallPrompt = e;
-      // If already installed or running as standalone, keep install buttons hidden
       if (isAppAlreadyInstalled()) {
         hideAllInstallUI();
         return;
@@ -939,13 +1066,10 @@
     }
 
     function checkPwaInstallGate() {
-      // 1. If already installed or running as standalone, hide all install UI immediately
       if (isAppAlreadyInstalled()) {
         hideAllInstallUI();
         return;
       }
-
-      // 2. Running in browser mode before installation
       const installPill = document.getElementById('btn-header-install');
       const browserBanner = document.getElementById('pwa-browser-banner');
       
@@ -966,12 +1090,9 @@
         if (installBtn) installBtn.classList.remove('hidden');
       }
 
-      // Show install gate modal on first visit in browser
       if (!sessionStorage.getItem('cleversplit_install_gate_dismissed')) {
         openModal('modal-install-gate');
       }
-
-      // Asynchronously query browser if app is installed
       checkInstalledRelatedApps();
     }
 
@@ -1019,24 +1140,22 @@
       } else {
         const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
         if (isIos) {
-          alert('On iOS Safari: Tap the Share button and tap "Add to Home Screen".');
+          alert('On iOS Safari: Tap the Share button in bottom toolbar and select "Add to Home Screen".');
         } else {
           localStorage.setItem('cleversplit_installed', 'true');
           hideAllInstallUI();
-          alert('CleverSplit is installed! You can launch it directly from your Desktop or App launcher.');
+          alert('CleverSplit is installed! Launch it directly from your App launcher or Desktop.');
         }
       }
     };
 
-    // Await redirect result FIRST before attaching onAuthStateChanged to prevent auth screen flashing
+    // Await redirect login result
     try {
       const redirectRes = await getRedirectResult(auth);
       if (redirectRes && redirectRes.user) {
-        console.log("Redirect login successful:", redirectRes.user.email);
         currentUser = redirectRes.user;
       }
     } catch (err) {
-      console.warn("Redirect authentication note:", err);
       if (err.code && err.code !== 'auth/null-user') {
         showToast(err.message || 'Sign in could not be completed.');
       }
@@ -1066,7 +1185,6 @@
         const uDoc = await getDoc(doc(db, 'users', user.uid));
         if (uDoc.exists()) {
           userProfile = uDoc.data();
-          // Keep display name and photo updated from Google account
           if ((!userProfile.photoURL && user.photoURL) || (!userProfile.displayName && user.displayName)) {
             userProfile.displayName = userProfile.displayName || user.displayName;
             userProfile.photoURL = userProfile.photoURL || user.photoURL;
@@ -1089,7 +1207,6 @@
           await setDoc(doc(db, 'users', user.uid), userProfile, { merge: true });
         }
       } catch (e) {
-        console.error("Error loading user profile:", e);
         userProfile = {
           uid: user.uid,
           displayName: user.displayName || 'User',
@@ -1133,19 +1250,14 @@
       try {
         const provider = new GoogleAuthProvider();
         provider.setCustomParameters({ prompt: 'select_account' });
-
-        // Always attempt signInWithPopup FIRST across all platforms (desktop, mobile, and PWA).
-        // On modern iOS Safari & mobile Chrome, popups run inside the active app context without dropping session storage!
         try {
           await signInWithPopup(auth, provider);
         } catch (popupErr) {
-          console.warn("Popup attempt note:", popupErr.code, popupErr.message);
           if (
             popupErr.code === 'auth/popup-blocked' || 
             popupErr.code === 'auth/cancelled-popup-request' ||
             popupErr.code === 'auth/operation-not-supported-in-this-environment'
           ) {
-            // Fallback to redirect only if popup is strictly blocked
             await signInWithRedirect(auth, provider);
           } else if (popupErr.code === 'auth/popup-closed-by-user') {
             if (btn) {
@@ -1157,7 +1269,6 @@
           }
         }
       } catch (err) {
-        console.error('Google Sign-In Error:', err);
         if (btn) {
           btn.disabled = false;
           btn.innerHTML = '<i class="fa-brands fa-google text-base text-red-500"></i><span>Continue with Google</span>';
@@ -1170,9 +1281,7 @@
       closeModal('modal-profile');
       try {
         await signOut(auth);
-      } catch (e) {
-        console.error("Sign out error:", e);
-      }
+      } catch (e) {}
       currentUser = null;
       userProfile = null;
       document.getElementById('view-auth').classList.remove('hidden');
@@ -1192,22 +1301,63 @@
       openModal('modal-profile');
     };
 
+    // ─── SAVE UPI ID & BATCH UPDATE GROUPS (Matches Native App) ───
     window.saveUserProfileUpi = async function() {
       if (!currentUser) return;
       const upi = document.getElementById('profile-upi-input').value.trim();
+      const btn = document.getElementById('btn-save-upi');
+      if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+
       localStorage.setItem('cleversplit_upi_id', upi);
       try {
-        await updateDoc(doc(db, 'users', currentUser.uid), { upiId: upi || null });
+        await updateDoc(doc(db, 'users', currentUser.uid), { 
+          upiId: upi || null,
+          updatedAt: serverTimestamp()
+        });
         if (userProfile) userProfile.upiId = upi;
+
+        // Batch update all groups where this user is a member so friends see UPI immediately
+        try {
+          const q = query(collection(db, 'groups'), where('memberUids', 'array-contains', currentUser.uid));
+          const groupsSnap = await getDocs(q);
+          if (!groupsSnap.empty) {
+            const batch = writeBatch(db);
+            for (const docSnap of groupsSnap.docs) {
+              const data = docSnap.data();
+              if (Array.isArray(data.members)) {
+                let changed = false;
+                const updatedMembers = data.members.map(m => {
+                  if (m.uid === currentUser.uid) {
+                    changed = true;
+                    return { ...m, upiId: upi || null };
+                  }
+                  return m;
+                });
+                if (changed) {
+                  batch.update(docSnap.ref, {
+                    members: updatedMembers,
+                    updatedAt: serverTimestamp()
+                  });
+                }
+              }
+            }
+            await batch.commit();
+          }
+        } catch (batchErr) {
+          console.warn('Group UPI batch update note:', batchErr);
+        }
+
         showToast('UPI ID saved successfully!');
         closeModal('modal-profile');
       } catch (e) {
-        showToast('UPI ID saved locally.');
+        showToast('Saved locally.');
         closeModal('modal-profile');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Save UPI ID'; }
       }
     };
 
-    // ─── GROUPS LISTENER & CALCULATIONS ───────────────────────────────
+    // ─── GROUPS LISTENER & OVERALL NET DEBTS ───────────────────────────
     function startGroupsListener(user) {
       if (unsubscribeGroups) unsubscribeGroups();
       const q = query(collection(db, 'groups'), where('memberUids', 'array-contains', user.uid));
@@ -1229,45 +1379,11 @@
       });
     }
 
-    function renderGroupsList() {
-      const container = document.getElementById('groups-container');
-      const emptyState = document.getElementById('empty-groups-state');
-      const countEl = document.getElementById('groups-count');
-      countEl.textContent = `${userGroups.length} active`;
-
-      if (userGroups.length === 0) {
-        container.innerHTML = '';
-        emptyState.classList.remove('hidden');
-        return;
-      }
-      emptyState.classList.add('hidden');
-
-      container.innerHTML = userGroups.map(grp => {
-        return `
-          <div onclick="openGroupDetail('${grp.id}')" class="card-glass p-3.5 rounded-2xl border border-white/10 hover:border-brand-500/30 active:scale-[0.99] transition cursor-pointer flex items-center justify-between">
-            <div class="flex items-center gap-3">
-              <span class="text-3xl">${grp.emoji || '👥'}</span>
-              <div>
-                <div class="font-bold text-white text-sm leading-tight">${escapeHtml(grp.name)}</div>
-                <div class="text-[11px] text-gray-400 mt-0.5">
-                  <span>${grp.members ? grp.members.length : 1} members</span>
-                  <span>•</span>
-                  <span class="font-mono text-indigo-300">${grp.inviteCode || ''}</span>
-                </div>
-              </div>
-            </div>
-            <div class="flex items-center gap-2">
-              <i class="fa-solid fa-chevron-right text-xs text-gray-500"></i>
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
     async function calculateOverallNetDebts() {
       if (!currentUser || userGroups.length === 0) {
         document.getElementById('total-owed-to-you').textContent = '₹0.00';
         document.getElementById('total-you-owe').textContent = '₹0.00';
+        document.getElementById('overall-status-pill').textContent = 'All settled up 🎉';
         return;
       }
 
@@ -1304,16 +1420,81 @@
 
       document.getElementById('total-owed-to-you').textContent = `₹${grandYouAreOwed.toFixed(2)}`;
       document.getElementById('total-you-owe').textContent = `₹${grandYouOwe.toFixed(2)}`;
+
+      const statusEl = document.getElementById('overall-status-pill');
+      const net = grandYouAreOwed - grandYouOwe;
+      if (net > 0.01) {
+        statusEl.className = 'text-[11px] font-bold text-center py-1.5 px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400';
+        statusEl.textContent = `You are owed ₹${net.toFixed(2)} overall across groups`;
+      } else if (net < -0.01) {
+        statusEl.className = 'text-[11px] font-bold text-center py-1.5 px-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400';
+        statusEl.textContent = `You owe ₹${Math.abs(net).toFixed(2)} overall across groups`;
+      } else {
+        statusEl.className = 'text-[11px] font-bold text-center py-1.5 px-3 rounded-xl bg-white/5 border border-white/5 text-gray-300';
+        statusEl.textContent = 'All settled up across all groups 🎉';
+      }
+    }
+
+    function renderGroupsList() {
+      const container = document.getElementById('groups-container');
+      const emptyState = document.getElementById('empty-groups-state');
+      const countEl = document.getElementById('groups-count');
+      countEl.textContent = `${userGroups.length} active`;
+
+      if (userGroups.length === 0) {
+        container.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+      emptyState.classList.add('hidden');
+
+      container.innerHTML = userGroups.map(grp => {
+        const total = (grp.totalExpenses || 0).toFixed(2);
+        const membersCount = grp.members ? grp.members.length : 1;
+
+        return `
+          <div onclick="openGroupDetail('${grp.id}')" class="card-glass p-3.5 rounded-2xl border border-white/10 hover:border-brand-500/40 active:scale-[0.99] transition cursor-pointer flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0 flex-1">
+              <div class="w-11 h-11 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-2xl shadow-inner shrink-0">
+                ${grp.emoji || '👥'}
+              </div>
+              <div class="min-w-0 truncate">
+                <div class="font-bold text-white text-sm truncate leading-tight">${escapeHtml(grp.name)}</div>
+                <div class="text-[11px] text-gray-400 mt-1 flex items-center gap-2 truncate">
+                  <span>${membersCount} ${membersCount === 1 ? 'member' : 'members'}</span>
+                  <span>•</span>
+                  <span>Total: <strong class="text-gray-300">₹${total}</strong></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2.5 shrink-0">
+              <span class="font-mono text-xs font-bold text-indigo-300 bg-brand-500/10 border border-brand-500/20 px-2 py-0.5 rounded-md">${grp.inviteCode || ''}</span>
+              <i class="fa-solid fa-chevron-right text-xs text-gray-500"></i>
+            </div>
+          </div>
+        `;
+      }).join('');
     }
 
     // ─── CREATE & JOIN GROUP ──────────────────────────────────────────
-    window.openCreateGroupModal = () => openModal('modal-create-group');
+    window.openCreateGroupModal = () => {
+      // Setup Emoji picker
+      const emojiContainer = document.getElementById('emoji-picker-container');
+      emojiContainer.innerHTML = GROUP_EMOJIS.map(em => `
+        <button type="button" onclick="selectGroupEmoji('${em}')" class="w-9 h-9 rounded-xl bg-white/5 border ${selectedGroupEmoji === em ? 'border-brand-500 text-white' : 'border-white/10 text-gray-300'} text-lg flex items-center justify-center emoji-opt transition">
+          ${em}
+        </button>
+      `).join('');
+      openModal('modal-create-group');
+    };
+
     window.openJoinGroupModal = () => openModal('modal-join-group');
 
     window.selectGroupEmoji = function(emoji) {
       selectedGroupEmoji = emoji;
       document.querySelectorAll('.emoji-opt').forEach(b => {
-        if (b.textContent === emoji) {
+        if (b.textContent.trim() === emoji) {
           b.classList.add('border-brand-500');
           b.classList.remove('border-white/10');
         } else {
@@ -1468,7 +1649,6 @@
       document.getElementById('info-modal-name').textContent = grp.name;
       document.getElementById('info-modal-code').textContent = grp.inviteCode || 'N/A';
 
-      // Only creator can soft delete
       const isCreator = grp.createdBy === currentUser?.uid;
       const deleteBtn = document.getElementById('btn-soft-delete-group');
       if (isCreator) {
@@ -1493,17 +1673,15 @@
 
     window.switchGroupTab = function(tab) {
       currentGroupTab = tab;
-      const tabs = ['expenses', 'balances', 'stats'];
+      const tabs = ['expenses', 'balances', 'spending'];
       tabs.forEach(t => {
         const btn = document.getElementById(`tab-btn-${t}`);
         const content = document.getElementById(`tab-content-${t}`);
         if (t === tab) {
-          btn.classList.add('text-brand-400', 'border-brand-500');
-          btn.classList.remove('text-gray-400', 'border-transparent');
+          btn.className = 'flex-1 py-2 rounded-lg text-center text-white bg-brand-600 shadow-md transition flex items-center justify-center gap-1.5';
           content.classList.remove('hidden');
         } else {
-          btn.classList.remove('text-brand-400', 'border-brand-500');
-          btn.classList.add('text-gray-400', 'border-transparent');
+          btn.className = 'flex-1 py-2 rounded-lg text-center text-gray-400 hover:text-white transition flex items-center justify-center gap-1.5';
           content.classList.add('hidden');
         }
       });
@@ -1517,14 +1695,89 @@
         const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         list.sort((a, b) => (b.createdAt?.toMillis ? b.createdAt.toMillis() : 0) - (a.createdAt?.toMillis ? a.createdAt.toMillis() : 0));
         groupExpenses = list;
+        renderGroupNetBanner();
         renderExpensesTab();
         renderPendingSettlementsBanner();
         renderBalancesTab();
-        renderStatsTab();
+        renderSpendingTab();
       });
     }
 
-    // ─── EXPENSES TAB ────────────────────────────────────────────────
+    // ─── GROUP NET BANNER (At top of Group Detail) ───────────────────
+    function renderGroupNetBanner() {
+      const banner = document.getElementById('group-net-banner');
+      if (!banner || !currentUser) return;
+
+      let youOwe = 0;
+      let youAreOwed = 0;
+
+      for (const exp of groupExpenses) {
+        if (exp.isSettlement && (exp.settlementStatus === 'PENDING' || exp.settlementStatus === 'DECLINED' || exp.settlementStatus === 'CANCELLED')) {
+          continue;
+        }
+        if (exp.paidBy === currentUser.uid) {
+          if (Array.isArray(exp.splits)) {
+            for (const sp of exp.splits) {
+              if (sp.uid !== currentUser.uid && !sp.isPaid) {
+                youAreOwed += (sp.amount || 0);
+              }
+            }
+          }
+        } else {
+          if (Array.isArray(exp.splits)) {
+            const mySplit = exp.splits.find(s => s.uid === currentUser.uid);
+            if (mySplit && !mySplit.isPaid) {
+              youOwe += (mySplit.amount || 0);
+            }
+          }
+        }
+      }
+
+      const net = youAreOwed - youOwe;
+      if (net > 0.01) {
+        banner.className = 'p-3 rounded-xl border bg-emerald-500/10 border-emerald-500/25 flex items-center justify-between text-xs';
+        banner.innerHTML = `
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-hand-holding-dollar text-emerald-400 text-sm"></i>
+            <div>
+              <div class="text-[10px] text-emerald-300 font-bold uppercase">Your Standing in Group</div>
+              <div class="text-sm font-extrabold text-emerald-400">You are owed ₹${net.toFixed(2)}</div>
+            </div>
+          </div>
+          <button onclick="switchGroupTab('balances')" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 font-bold text-[11px] hover:bg-emerald-500/30 transition">
+            View Debts &rarr;
+          </button>
+        `;
+      } else if (net < -0.01) {
+        banner.className = 'p-3 rounded-xl border bg-rose-500/10 border-rose-500/25 flex items-center justify-between text-xs';
+        banner.innerHTML = `
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-circle-exclamation text-rose-400 text-sm"></i>
+            <div>
+              <div class="text-[10px] text-rose-300 font-bold uppercase">Your Standing in Group</div>
+              <div class="text-sm font-extrabold text-rose-400">You owe ₹${Math.abs(net).toFixed(2)}</div>
+            </div>
+          </div>
+          <button onclick="switchGroupTab('balances')" class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-[11px] shadow transition">
+            Settle Now &rarr;
+          </button>
+        `;
+      } else {
+        banner.className = 'p-3 rounded-xl border bg-white/5 border-white/10 flex items-center justify-between text-xs text-gray-300';
+        banner.innerHTML = `
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-circle-check text-emerald-400 text-sm"></i>
+            <div>
+              <div class="text-[10px] text-gray-400 font-bold uppercase">Group Balance Status</div>
+              <div class="text-xs font-bold text-white">All settled up in this group 🎉</div>
+            </div>
+          </div>
+          <span class="text-[11px] text-gray-400">Zero active debt</span>
+        `;
+      }
+    }
+
+    // ─── TAB 1: EXPENSES LIST (With expandable breakdown & delete) ────
     function renderExpensesTab() {
       const container = document.getElementById('group-expenses-list');
       const emptyState = document.getElementById('empty-expenses-state');
@@ -1539,58 +1792,135 @@
       emptyState.classList.add('hidden');
 
       container.innerHTML = pureExpenses.map(exp => {
+        const catMeta = getCategoryMeta(exp.category);
         const isPayer = exp.paidBy === currentUser?.uid;
         const payerText = isPayer ? 'You paid' : `${escapeHtml(exp.paidByName)} paid`;
-        
+        const canDelete = isPayer || selectedGroup?.createdBy === currentUser?.uid;
+
         let mySplitText = '';
         if (Array.isArray(exp.splits)) {
           const mySplit = exp.splits.find(s => s.uid === currentUser?.uid);
           if (mySplit) {
             mySplitText = isPayer 
-              ? `<span class="text-emerald-400 text-[11px] font-bold">+₹${(exp.amount - mySplit.amount).toFixed(2)} (owed)</span>`
-              : `<span class="text-rose-400 text-[11px] font-bold">-₹${mySplit.amount.toFixed(2)} (your share)</span>`;
+              ? `<span class="text-emerald-400 text-[11px] font-bold block">+₹${(exp.amount - mySplit.amount).toFixed(2)} (owed)</span>`
+              : `<span class="text-rose-400 text-[11px] font-bold block">-₹${mySplit.amount.toFixed(2)} (your share)</span>`;
+          } else {
+            mySplitText = `<span class="text-gray-400 text-[10px] block">Not involved</span>`;
           }
         }
 
         const receiptThumb = exp.receiptImage ? `
-          <div onclick="event.stopPropagation(); openImageViewer('${exp.receiptImage}')" class="w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-white/20 cursor-pointer">
+          <div onclick="event.stopPropagation(); openImageViewer('${exp.receiptImage}')" class="w-9 h-9 rounded-lg overflow-hidden shrink-0 border border-white/20 cursor-pointer shadow-sm hover:scale-105 transition" title="Inspect receipt">
             <img src="${exp.receiptImage}" class="w-full h-full object-cover" />
           </div>
         ` : '';
 
+        // Splits member breakdown list
+        const splitsHtml = Array.isArray(exp.splits) ? exp.splits.map(sp => `
+          <div class="flex items-center justify-between text-[11px] py-1 border-b border-white/5 last:border-0">
+            <span class="text-gray-300">${escapeHtml(sp.displayName)} ${sp.uid === currentUser?.uid ? '<strong class="text-indigo-300">(You)</strong>' : ''}</span>
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-white">₹${sp.amount.toFixed(2)}</span>
+              <span class="px-1.5 py-0.2 rounded text-[9px] font-bold ${sp.isPaid ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white/10 text-gray-400'}">${sp.isPaid ? 'Paid' : 'Unpaid'}</span>
+            </div>
+          </div>
+        `).join('') : '';
+
         return `
-          <div class="card-glass p-3 rounded-2xl border border-white/10 flex items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5 flex-1 min-w-0">
-              <span class="text-2xl">${exp.category ? exp.category.split(' ')[1] || '💰' : '💰'}</span>
-              <div class="truncate">
-                <div class="font-bold text-white text-xs truncate">${escapeHtml(exp.title)}</div>
-                <div class="text-[10px] text-gray-400 mt-0.5">${payerText} ₹${exp.amount.toFixed(2)}</div>
+          <div class="card-glass rounded-2xl border border-white/10 overflow-hidden transition duration-150">
+            <div onclick="toggleExpenseDetails('${exp.id}')" class="p-3.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-white/[0.03]">
+              <div class="flex items-center gap-3 min-w-0 flex-1">
+                <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-sm" style="background-color: ${catMeta.color}25; border: 1px solid ${catMeta.color}50; color: ${catMeta.color};">
+                  <i class="${catMeta.icon} text-base"></i>
+                </div>
+                <div class="truncate">
+                  <div class="font-bold text-white text-sm truncate leading-tight">${escapeHtml(exp.title)}</div>
+                  <div class="text-[11px] text-gray-400 mt-0.5 flex items-center gap-1.5 truncate">
+                    <span>${payerText}</span>
+                    <span>•</span>
+                    <span>${formatTxDateTime(exp.createdAt)}</span>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="flex items-center gap-2.5 text-right shrink-0">
+                <div>
+                  <div class="font-display font-black text-white text-sm">₹${exp.amount.toFixed(2)}</div>
+                  ${mySplitText}
+                </div>
+                ${receiptThumb}
+                <i id="chevron-exp-${exp.id}" class="fa-solid fa-chevron-down text-xs text-gray-500 transition-transform duration-200"></i>
               </div>
             </div>
-            
-            <div class="flex items-center gap-2 text-right shrink-0">
-              <div>
-                <div class="font-extrabold text-white text-xs">₹${exp.amount.toFixed(2)}</div>
-                ${mySplitText}
+
+            <!-- Expandable Split Breakdown -->
+            <div id="details-exp-${exp.id}" class="hidden px-4 pb-3.5 pt-2 border-t border-white/5 space-y-2.5 bg-black/25 text-xs">
+              ${exp.note ? `<div class="text-gray-300 italic text-[11px]">Note: "${escapeHtml(exp.note)}"</div>` : ''}
+              
+              <div class="flex items-center justify-between text-[11px] text-gray-400 font-bold uppercase">
+                <span>Split Among (${exp.splits ? exp.splits.length : 0} members)</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px]" style="background-color: ${catMeta.color}20; color: ${catMeta.color}; font-weight: bold;">${catMeta.name}</span>
               </div>
-              ${receiptThumb}
+
+              <div class="p-2.5 rounded-xl bg-white/5 border border-white/5 space-y-1">
+                ${splitsHtml}
+              </div>
+
+              ${canDelete ? `
+                <div class="pt-1 flex justify-end">
+                  <button onclick="deleteExpense('${exp.id}', ${exp.amount})" class="px-3 py-1.5 rounded-lg bg-red-600/20 hover:bg-red-600/30 border border-red-500/30 text-red-300 text-xs font-bold flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-trash-can text-xs"></i>
+                    <span>Delete Expense</span>
+                  </button>
+                </div>
+              ` : ''}
             </div>
           </div>
         `;
       }).join('');
     }
 
-    // ─── 2-WAY HANDSHAKE PENDING SETTLEMENTS ──────────────────────────
+    window.toggleExpenseDetails = function(expId) {
+      const details = document.getElementById(`details-exp-${expId}`);
+      const chevron = document.getElementById(`chevron-exp-${expId}`);
+      if (!details) return;
+      const isHidden = details.classList.contains('hidden');
+      if (isHidden) {
+        details.classList.remove('hidden');
+        if (chevron) chevron.classList.add('rotate-180');
+      } else {
+        details.classList.add('hidden');
+        if (chevron) chevron.classList.remove('rotate-180');
+      }
+    };
+
+    window.deleteExpense = async function(expenseId, amount) {
+      if (!selectedGroup) return;
+      if (!confirm('Are you sure you want to delete this expense? Group balances will be recalculated.')) return;
+
+      try {
+        await deleteDoc(doc(db, 'groups', selectedGroup.id, 'expenses', expenseId));
+        await updateDoc(doc(db, 'groups', selectedGroup.id), {
+          totalExpenses: increment(-amount),
+          updatedAt: serverTimestamp(),
+        });
+        showToast('Expense deleted.');
+      } catch (e) {
+        alert('Failed to delete expense: ' + e.message);
+      }
+    };
+
+    // ─── TAB 2: TWO-WAY HANDSHAKE PENDING SETTLEMENTS ────────────────
     function renderPendingSettlementsBanner() {
-      const banner = document.getElementById('pending-settlements-banner');
+      const section = document.getElementById('pending-settlements-section');
       const listEl = document.getElementById('pending-settlements-list');
       
-      if (!currentUser) {
-        banner.classList.add('hidden');
+      if (!currentUser || !selectedGroup) {
+        section.classList.add('hidden');
         return;
       }
 
-      // Pending settlements where current user is receiver
+      // 1. Incoming settlements where current user is the receiver
       const pendingIncoming = groupExpenses.filter(e => 
         e.isSettlement && 
         e.settlementStatus === 'PENDING' &&
@@ -1598,47 +1928,85 @@
         e.splits[0]?.uid === currentUser.uid
       );
 
-      if (pendingIncoming.length === 0) {
-        banner.classList.add('hidden');
+      // 2. Outgoing settlements where current user is the payer awaiting receiver's confirmation
+      const pendingOutgoing = groupExpenses.filter(e =>
+        e.isSettlement &&
+        e.settlementStatus === 'PENDING' &&
+        e.paidBy === currentUser.uid
+      );
+
+      if (pendingIncoming.length === 0 && pendingOutgoing.length === 0) {
+        section.classList.add('hidden');
         return;
       }
-      banner.classList.remove('hidden');
+      section.classList.remove('hidden');
 
-      listEl.innerHTML = pendingIncoming.map(claim => {
+      let html = '';
+
+      // Render Incoming Claims (Action Required)
+      pendingIncoming.forEach(claim => {
         const proofThumb = claim.receiptImage ? `
-          <div onclick="openImageViewer('${claim.receiptImage}')" class="w-8 h-8 rounded-lg overflow-hidden shrink-0 border border-amber-400/40 cursor-pointer">
+          <div onclick="openImageViewer('${claim.receiptImage}')" class="w-10 h-10 rounded-xl overflow-hidden shrink-0 border border-amber-400/40 cursor-pointer shadow-md" title="Inspect Payment Proof">
             <img src="${claim.receiptImage}" class="w-full h-full object-cover" />
           </div>
         ` : '';
 
-        return `
-          <div class="p-2.5 rounded-lg bg-black/40 border border-amber-500/20 flex flex-col gap-2">
+        html += `
+          <div class="card-glass p-3.5 rounded-2xl border border-amber-500/40 bg-gradient-to-r from-amber-500/10 via-amber-950/20 to-black/30 space-y-2.5 shadow-lg">
             <div class="flex items-center justify-between">
-              <div>
-                <div class="text-xs font-bold text-white">${escapeHtml(claim.paidByName)} claims paid you ₹${claim.amount.toFixed(2)}</div>
-                <div class="text-[10px] text-amber-200/80">${claim.note ? escapeHtml(claim.note) : 'Cash / UPI settlement'}</div>
+              <div class="flex items-center gap-2">
+                <i class="fa-solid fa-hand-holding-dollar text-amber-400 text-sm"></i>
+                <div class="text-xs font-bold text-white">${escapeHtml(claim.paidByName)} claims they paid you</div>
+              </div>
+              <span class="text-base font-display font-black text-amber-300">₹${claim.amount.toFixed(2)}</span>
+            </div>
+
+            <div class="flex items-center justify-between text-xs">
+              <div class="text-[11px] text-gray-300 italic">
+                ${claim.note ? `"${escapeHtml(claim.note)}"` : 'Cash / UPI settlement claim'}
               </div>
               ${proofThumb}
             </div>
 
             <div class="flex items-center gap-2 pt-1">
-              <button onclick="confirmSettlementClaim('${claim.id}')" class="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center justify-center gap-1">
-                <i class="fa-solid fa-check"></i>
-                <span>Confirm Received</span>
+              <button onclick="confirmSettlementClaim('${claim.id}')" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition">
+                <i class="fa-solid fa-circle-check text-xs"></i>
+                <span>Confirm Received ✅</span>
               </button>
-              <button onclick="declineSettlementClaim('${claim.id}', '${claim.paidBy}')" class="flex-1 py-1.5 rounded-lg bg-red-600/20 border border-red-500/30 text-red-300 font-bold text-[11px] flex items-center justify-center gap-1">
-                <i class="fa-solid fa-xmark"></i>
+              <button onclick="openDeclineSettlementModal('${claim.id}', '${claim.paidBy}', '${escapeHtml(claim.paidByName)}', ${claim.amount})" class="px-3.5 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/30 text-rose-300 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                <i class="fa-solid fa-circle-xmark text-xs"></i>
                 <span>Decline</span>
               </button>
             </div>
           </div>
         `;
-      }).join('');
+      });
+
+      // Render Outgoing Claims (Waiting for Friend)
+      pendingOutgoing.forEach(claim => {
+        const receiverName = claim.splits?.[0]?.displayName || 'Friend';
+        html += `
+          <div class="p-3 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between gap-3 text-xs">
+            <div class="flex items-center gap-2.5">
+              <i class="fa-solid fa-clock text-amber-400 text-sm shrink-0"></i>
+              <div>
+                <div class="font-bold text-white text-xs">Waiting for ${escapeHtml(receiverName)} to confirm</div>
+                <div class="text-[10px] text-gray-400">Payment of ₹${claim.amount.toFixed(2)} • Debt active until confirmed</div>
+              </div>
+            </div>
+            <button onclick="cancelPendingClaim('${claim.id}')" class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white text-[11px] font-semibold border border-white/10">
+              Cancel
+            </button>
+          </div>
+        `;
+      });
+
+      listEl.innerHTML = html;
     }
 
     window.confirmSettlementClaim = async function(expenseId) {
       if (!selectedGroup || !currentUser) return;
-      if (!confirm('Did you receive this money? Confirming will clear this debt from both your balances.')) return;
+      if (!confirm('Did you receive this money? Confirming clears this debt mutually for both of you.')) return;
 
       try {
         const targetRef = doc(db, 'groups', selectedGroup.id, 'expenses', expenseId);
@@ -1646,7 +2014,7 @@
         if (!snap.exists()) return;
         const claim = snap.data();
 
-        // 1. Mark this settlement CONFIRMED
+        // 1. Mark CONFIRMED
         await updateDoc(targetRef, {
           settlementStatus: 'CONFIRMED',
           settlementConfirmedBy: currentUser.uid,
@@ -1655,7 +2023,7 @@
           updatedAt: serverTimestamp(),
         });
 
-        // 2. Auto-cancel sibling pending settlements between same payer and receiver
+        // 2. Auto-resolve any sibling duplicate PENDING settlements between this payer and receiver
         const payerUid = claim.paidBy;
         const siblingQuery = query(
           collection(db, 'groups', selectedGroup.id, 'expenses'),
@@ -1674,7 +2042,7 @@
           }
         }
 
-        // 3. Send notification for Native Android & PWA users
+        // 3. Send notification for Native Android & PWA
         try {
           await addDoc(collection(db, 'group_notifications'), {
             groupId: selectedGroup.id,
@@ -1697,57 +2065,73 @@
       }
     };
 
-    window.declineSettlementClaim = async function(expenseId, payerUid) {
-      if (!selectedGroup || !currentUser) return;
-      
-      // Check if debt was already settled
-      const alreadySettled = groupExpenses.some(e =>
-        e.isSettlement &&
-        e.settlementStatus === 'CONFIRMED' &&
-        e.paidBy === payerUid &&
-        e.splits?.[0]?.uid === currentUser.uid
-      );
+    window.openDeclineSettlementModal = function(expenseId, payerUid, payerName, amount) {
+      pendingDeclineExpenseId = expenseId;
+      pendingDeclinePayerUid = payerUid;
+      document.getElementById('decline-modal-desc').textContent = `Decline ${payerName}'s claim that they paid you ₹${amount.toFixed(2)}? The debt will remain active.`;
+      document.getElementById('decline-settle-reason').value = '';
+      openModal('modal-decline-settle');
+    };
 
-      const promptMsg = alreadySettled
-        ? 'This debt was already confirmed settled. Dismiss this duplicate claim?'
-        : 'Are you sure you want to decline this settlement claim? The debt will NOT be cleared.';
-
-      if (!confirm(promptMsg)) return;
+    window.submitDeclineSettlement = async function() {
+      if (!selectedGroup || !currentUser || !pendingDeclineExpenseId) return;
+      const reason = document.getElementById('decline-settle-reason').value.trim();
+      const btn = document.getElementById('btn-submit-decline');
+      btn.disabled = true;
 
       try {
-        const targetRef = doc(db, 'groups', selectedGroup.id, 'expenses', expenseId);
+        const targetRef = doc(db, 'groups', selectedGroup.id, 'expenses', pendingDeclineExpenseId);
         await updateDoc(targetRef, {
           settlementStatus: 'DECLINED',
           settlementDeclinedBy: currentUser.uid,
           settlementDeclinedByName: currentUser.displayName || 'Receiver',
           settlementDeclinedAt: Date.now(),
+          ...(reason ? { declineReason: reason } : {}),
           updatedAt: serverTimestamp(),
         });
 
         // Notify payer
-        try {
-          await addDoc(collection(db, 'group_notifications'), {
-            groupId: selectedGroup.id,
-            groupName: selectedGroup.name,
-            fromUid: currentUser.uid,
-            fromName: currentUser.displayName || 'Receiver',
-            toUid: payerUid,
-            toName: 'Member',
-            amount: 0,
-            type: 'SETTLEMENT_DECLINED',
-            note: 'Settlement claim declined',
-            createdAt: serverTimestamp(),
-            read: false,
-          });
-        } catch (notifErr) {}
+        if (pendingDeclinePayerUid) {
+          try {
+            await addDoc(collection(db, 'group_notifications'), {
+              groupId: selectedGroup.id,
+              groupName: selectedGroup.name,
+              fromUid: currentUser.uid,
+              fromName: currentUser.displayName || 'Receiver',
+              toUid: pendingDeclinePayerUid,
+              toName: 'Member',
+              amount: 0,
+              type: 'SETTLEMENT_DECLINED',
+              note: reason || 'Settlement claim declined',
+              createdAt: serverTimestamp(),
+              read: false,
+            });
+          } catch (notifErr) {}
+        }
 
-        showToast(alreadySettled ? 'Duplicate claim dismissed.' : 'Settlement declined.');
+        closeModal('modal-decline-settle');
+        showToast('Settlement claim declined.');
+      } catch (e) {
+        alert('Error: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        pendingDeclineExpenseId = null;
+        pendingDeclinePayerUid = null;
+      }
+    };
+
+    window.cancelPendingClaim = async function(expenseId) {
+      if (!selectedGroup) return;
+      if (!confirm('Cancel this pending payment claim?')) return;
+      try {
+        await deleteDoc(doc(db, 'groups', selectedGroup.id, 'expenses', expenseId));
+        showToast('Claim cancelled.');
       } catch (e) {
         alert('Error: ' + e.message);
       }
     };
 
-    // ─── BALANCES & SETTLEMENT CALCULATION ───────────────────────────
+    // ─── TAB 2: OUTSTANDING DEBT BALANCES (Who Owes Whom Algorithm) ───
     function calculateGroupBalancesAlgorithm(expenses) {
       const net = {};
       const names = {};
@@ -1800,6 +2184,8 @@
     function renderBalancesTab() {
       const container = document.getElementById('group-balances-list');
       const emptyState = document.getElementById('empty-balances-state');
+      const standingsContainer = document.getElementById('member-net-standings-list');
+      const histContainer = document.getElementById('confirmed-settlements-list');
       const balances = calculateGroupBalancesAlgorithm(groupExpenses);
 
       if (balances.length === 0) {
@@ -1811,7 +2197,7 @@
           const isUserFrom = bal.from === currentUser?.uid;
           const isUserTo = bal.to === currentUser?.uid;
 
-          // Find receiver's UPI ID if available
+          // Find receiver's UPI ID
           let upiId = null;
           if (selectedGroup && Array.isArray(selectedGroup.members)) {
             const receiverMember = selectedGroup.members.find(m => m.uid === bal.to);
@@ -1825,76 +2211,159 @@
             const upiUrl = `upi://pay?pa=${encodeURIComponent(cleanUpi)}&pn=${encodeURIComponent(bal.toName)}&am=${bal.amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('CleverSplit: ' + selectedGroup.name)}`;
             
             actionButtons = `
-              <div class="flex items-center gap-1.5 mt-2 pt-2 border-t border-white/5">
+              <div class="pt-2 border-t border-white/5 space-y-2">
                 ${cleanUpi ? `
-                  <a href="${upiUrl}" class="flex-1 py-1.5 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1 shadow-md">
-                    <i class="fa-solid fa-bolt text-[10px]"></i>
-                    <span>Pay UPI</span>
-                  </a>
-                  <button onclick="copyUpiId('${escapeHtml(cleanUpi)}')" class="py-1.5 px-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-emerald-300 font-bold text-xs transition flex items-center gap-1" title="Copy UPI ID for iOS / Other apps">
-                    <i class="fa-regular fa-copy text-[11px]"></i>
-                    <span>Copy</span>
-                  </button>
+                  <div class="flex items-center gap-2">
+                    <a href="${upiUrl}" class="flex-1 py-2 px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition">
+                      <i class="fa-solid fa-qrcode text-xs"></i>
+                      <span>Pay via UPI (${escapeHtml(cleanUpi)})</span>
+                    </a>
+                    <button onclick="copyUpiId('${escapeHtml(cleanUpi)}')" class="py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-indigo-300 font-bold text-xs transition flex items-center gap-1" title="Copy UPI ID">
+                      <i class="fa-regular fa-copy text-xs"></i>
+                      <span>Copy</span>
+                    </button>
+                  </div>
                 ` : ''}
-                <button onclick="openSettleModal(${idx})" class="flex-1 py-1.5 px-2 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs flex items-center justify-center gap-1">
+                <button onclick="openSettleModal(${idx})" class="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition">
                   <i class="fa-solid fa-handshake"></i>
-                  <span>Record Transfer</span>
+                  <span>Record Cash / UPI Payment ₹${bal.amount.toFixed(2)}</span>
                 </button>
               </div>
             `;
           } else if (isUserTo) {
             // User is owed money
             actionButtons = `
-              <div class="flex items-center justify-between mt-2 pt-2 border-t border-white/5 text-[11px] text-gray-400">
-                <span>Waiting for ${escapeHtml(bal.fromName)} to send money</span>
-                <span class="text-emerald-400 font-bold">You are owed</span>
+              <div class="pt-2 border-t border-white/5 flex items-center gap-2">
+                <button onclick="sendSettlementReminder('${bal.from}', '${escapeHtml(bal.fromName)}', ${bal.amount})" class="flex-1 py-2 px-3 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                  <i class="fa-solid fa-bell text-xs"></i>
+                  <span>Remind to Settle</span>
+                </button>
+                <button onclick="openSettleModal(${idx})" class="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition">
+                  <i class="fa-solid fa-check text-xs"></i>
+                  <span>Record Cash Received</span>
+                </button>
               </div>
             `;
           }
 
           return `
-            <div class="card-glass p-3.5 rounded-2xl border border-white/10 space-y-1">
-              <div class="flex items-center justify-between">
-                <div class="flex items-center gap-2">
-                  <div class="w-7 h-7 rounded-lg ${isUserFrom ? 'bg-rose-500/20 text-rose-400' : isUserTo ? 'bg-emerald-500/20 text-emerald-400' : 'bg-white/10 text-gray-300'} flex items-center justify-center text-xs font-bold">
-                    ${escapeHtml(bal.fromName[0].toUpperCase())}
+            <div class="card-glass p-3.5 rounded-2xl border ${isUserFrom ? 'border-rose-500/30' : isUserTo ? 'border-emerald-500/30' : 'border-white/10'} space-y-2.5">
+              <!-- Native 3-column Debt Flow -->
+              <div class="flex items-center justify-between gap-2">
+                <!-- Payer Column -->
+                <div class="flex flex-col items-center flex-1 text-center min-w-0">
+                  <div class="w-9 h-9 rounded-full ${isUserFrom ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30 font-black' : 'bg-white/10 text-gray-300'} flex items-center justify-center text-xs font-bold mb-1">
+                    ${(isUserFrom ? 'You' : bal.fromName)[0].toUpperCase()}
                   </div>
-                  <span class="text-xs font-bold text-white">${isUserFrom ? 'You' : escapeHtml(bal.fromName)}</span>
-                  <i class="fa-solid fa-arrow-right text-[10px] text-gray-500"></i>
-                  <span class="text-xs font-bold text-white">${isUserTo ? 'You' : escapeHtml(bal.toName)}</span>
+                  <div class="text-xs font-bold ${isUserFrom ? 'text-rose-400 font-extrabold' : 'text-white'} truncate max-w-full">${isUserFrom ? 'You' : escapeHtml(bal.fromName)}</div>
+                  <div class="text-[10px] text-gray-400 font-medium">owes</div>
                 </div>
-                <span class="font-extrabold text-sm ${isUserFrom ? 'text-rose-400' : isUserTo ? 'text-emerald-400' : 'text-white'}">₹${bal.amount.toFixed(2)}</span>
+
+                <!-- Center Debt Flow Arrow & Amount -->
+                <div class="flex flex-col items-center justify-center shrink-0 px-2">
+                  <div class="text-base font-display font-black ${isUserFrom ? 'text-rose-400' : isUserTo ? 'text-emerald-400' : 'text-white'} leading-none mb-1">
+                    ₹${bal.amount.toFixed(2)}
+                  </div>
+                  <div class="flex items-center gap-1 text-gray-500">
+                    <div class="w-8 h-0.5 bg-gradient-to-r from-gray-600 to-indigo-500 rounded-full"></div>
+                    <i class="fa-solid fa-arrow-right text-[11px] text-indigo-400"></i>
+                  </div>
+                </div>
+
+                <!-- Receiver Column -->
+                <div class="flex flex-col items-center flex-1 text-center min-w-0">
+                  <div class="w-9 h-9 rounded-full ${isUserTo ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-black' : 'bg-white/10 text-gray-300'} flex items-center justify-center text-xs font-bold mb-1">
+                    ${(isUserTo ? 'You' : bal.toName)[0].toUpperCase()}
+                  </div>
+                  <div class="text-xs font-bold ${isUserTo ? 'text-emerald-400 font-extrabold' : 'text-white'} truncate max-w-full">${isUserTo ? 'You' : escapeHtml(bal.toName)}</div>
+                  <div class="text-[10px] text-gray-400 font-medium">gets</div>
+                </div>
               </div>
+
+              <!-- Notice Pill -->
+              ${isUserFrom ? `
+                <div class="p-2 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-[11px] font-bold flex items-center gap-1.5">
+                  <i class="fa-solid fa-circle-exclamation text-xs"></i>
+                  <span>You owe ${escapeHtml(bal.toName)} ₹${bal.amount.toFixed(2)}</span>
+                </div>
+              ` : isUserTo ? `
+                <div class="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-[11px] font-bold flex items-center gap-1.5">
+                  <i class="fa-solid fa-hand-holding-dollar text-xs"></i>
+                  <span>${escapeHtml(bal.fromName)} owes you ₹${bal.amount.toFixed(2)}</span>
+                </div>
+              ` : ''}
+
               ${actionButtons}
             </div>
           `;
         }).join('');
       }
 
-      // Render Confirmed Settlements History
+      // Member Net Standings List
+      if (selectedGroup && Array.isArray(selectedGroup.members)) {
+        standingsContainer.innerHTML = selectedGroup.members.map(m => {
+          let paid = 0;
+          let share = 0;
+          for (const exp of groupExpenses) {
+            if (exp.isSettlement && (exp.settlementStatus === 'PENDING' || exp.settlementStatus === 'DECLINED' || exp.settlementStatus === 'CANCELLED')) continue;
+            if (exp.paidBy === m.uid) paid += exp.amount;
+            if (Array.isArray(exp.splits)) {
+              const sp = exp.splits.find(s => s.uid === m.uid);
+              if (sp) share += sp.amount;
+            }
+          }
+          const net = paid - share;
+          const isYou = m.uid === currentUser?.uid;
+
+          let badge = '';
+          if (net > 0.01) {
+            badge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300">+₹${net.toFixed(2)} (gets back)</span>`;
+          } else if (net < -0.01) {
+            badge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300">-₹${Math.abs(net).toFixed(2)} (owes)</span>`;
+          } else {
+            badge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/10 text-gray-400">Settled up</span>`;
+          }
+
+          return `
+            <div class="card-glass p-2.5 rounded-xl border border-white/5 flex items-center justify-between text-xs">
+              <div class="flex items-center gap-2">
+                <div class="w-7 h-7 rounded-full bg-white/10 text-gray-200 flex items-center justify-center font-bold text-[11px]">
+                  ${(m.displayName || 'U')[0].toUpperCase()}
+                </div>
+                <span class="text-white font-semibold">${escapeHtml(m.displayName)} ${isYou ? '<strong class="text-indigo-400">(You)</strong>' : ''}</span>
+              </div>
+              ${badge}
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Confirmed Settlements History
       const confirmed = groupExpenses.filter(e => e.isSettlement && e.settlementStatus === 'CONFIRMED');
-      const histContainer = document.getElementById('confirmed-settlements-list');
       if (confirmed.length === 0) {
         histContainer.innerHTML = '<div class="text-[11px] text-gray-500 italic px-1">No settled transfers yet.</div>';
       } else {
         histContainer.innerHTML = confirmed.map(s => {
           const proofThumb = s.receiptImage ? `
-            <div onclick="openImageViewer('${s.receiptImage}')" class="w-7 h-7 rounded-md overflow-hidden border border-white/20 shrink-0 cursor-pointer">
+            <div onclick="openImageViewer('${s.receiptImage}')" class="w-8 h-8 rounded-lg overflow-hidden border border-white/20 shrink-0 cursor-pointer shadow" title="View payment proof">
               <img src="${s.receiptImage}" class="w-full h-full object-cover" />
             </div>
           ` : '';
 
           return `
-            <div class="p-2.5 rounded-xl bg-white/5 border border-white/5 flex items-center justify-between text-xs">
-              <div class="flex items-center gap-2">
-                <i class="fa-solid fa-circle-check text-emerald-400 text-xs"></i>
+            <div class="card-glass p-2.5 rounded-xl border border-white/5 flex items-center justify-between text-xs">
+              <div class="flex items-center gap-2.5">
+                <i class="fa-solid fa-circle-check text-emerald-400 text-sm shrink-0"></i>
                 <div>
                   <div class="text-white font-semibold">${escapeHtml(s.paidByName)} paid ${escapeHtml(s.splits?.[0]?.displayName || 'Member')}</div>
-                  <div class="text-[10px] text-gray-400">${s.note ? escapeHtml(s.note) : 'Mutual Handshake Verified'}</div>
+                  <div class="text-[10px] text-gray-400 flex items-center gap-1.5 mt-0.5">
+                    <span>${formatTxDateTime(s.createdAt)}</span>
+                    ${s.note ? `<span>•</span><span>"${escapeHtml(s.note)}"</span>` : ''}
+                  </div>
                 </div>
               </div>
               <div class="flex items-center gap-2">
-                <span class="font-extrabold text-emerald-400">₹${s.amount.toFixed(2)}</span>
+                <span class="font-display font-black text-emerald-400 text-sm">₹${s.amount.toFixed(2)}</span>
                 ${proofThumb}
               </div>
             </div>
@@ -1903,26 +2372,69 @@
       }
     }
 
-    // ─── MEMBER STATS TAB ─────────────────────────────────────────────
-    function renderStatsTab() {
-      const container = document.getElementById('group-stats-list');
+    // Remind friend to settle with 2-minute cooldown
+    window.sendSettlementReminder = async function(toUid, toName, amount) {
+      if (!selectedGroup || !currentUser) return;
+      const now = Date.now();
+      const cacheKey = `${selectedGroup.id}_${toUid}`;
+      const lastSent = localReminderCooldownCache.get(cacheKey);
+
+      if (lastSent && (now - lastSent) < NOTIFICATION_COOLDOWN_MS) {
+        const remaining = Math.ceil((NOTIFICATION_COOLDOWN_MS - (now - lastSent)) / 1000);
+        showToast(`Please wait ${remaining}s before reminding ${toName} again.`, 'fa-solid fa-clock');
+        return;
+      }
+
+      try {
+        await addDoc(collection(db, 'group_notifications'), {
+          groupId: selectedGroup.id,
+          groupName: selectedGroup.name,
+          fromUid: currentUser.uid,
+          fromName: currentUser.displayName || 'Friend',
+          toUid,
+          toName,
+          amount,
+          type: 'SETTLEMENT_REMINDER',
+          note: `Settlement reminder for ${selectedGroup.name}`,
+          createdAt: serverTimestamp(),
+          read: false,
+        });
+        localReminderCooldownCache.set(cacheKey, now);
+        showToast(`Reminder sent to ${toName}!`);
+      } catch (e) {
+        alert('Failed to send reminder: ' + e.message);
+      }
+    };
+
+    // ─── TAB 3: SPENDING & CATEGORY ANALYTICS ────────────────────────
+    function renderSpendingTab() {
+      const totalSpentEl = document.getElementById('stats-total-spent');
+      const breakdownList = document.getElementById('group-spending-breakdown-list');
       if (!selectedGroup || !Array.isArray(selectedGroup.members)) return;
 
       const members = selectedGroup.members;
-      const totalSpent = groupExpenses.filter(e => !e.isSettlement).reduce((acc, cur) => acc + (cur.amount || 0), 0);
+      const pureExpenses = groupExpenses.filter(e => !e.isSettlement);
+      const totalSpent = pureExpenses.reduce((acc, cur) => acc + (cur.amount || 0), 0);
+      totalSpentEl.textContent = `₹${totalSpent.toFixed(2)}`;
 
-      container.innerHTML = `
-        <div class="p-3.5 rounded-2xl bg-gradient-to-r from-brand-900/50 to-indigo-900/50 border border-brand-500/20 mb-3 text-center">
-          <div class="text-[10px] text-indigo-300 font-bold uppercase tracking-wider">Total Group Spending</div>
-          <div class="text-2xl font-display font-black text-white mt-0.5">₹${totalSpent.toFixed(2)}</div>
-        </div>
-      ` + members.map(m => {
+      if (pureExpenses.length === 0) {
+        breakdownList.innerHTML = '<div class="text-xs text-gray-400 py-8 text-center italic">No expenses to analyze yet.</div>';
+        return;
+      }
+
+      breakdownList.innerHTML = members.map(m => {
         let paid = 0;
         let share = 0;
+        const catMap = {};
 
-        for (const exp of groupExpenses) {
-          if (exp.isSettlement) continue;
-          if (exp.paidBy === m.uid) paid += exp.amount;
+        for (const exp of pureExpenses) {
+          if (exp.paidBy === m.uid) {
+            paid += exp.amount;
+            const cat = exp.category || 'Miscellaneous';
+            if (!catMap[cat]) catMap[cat] = { amount: 0, count: 0 };
+            catMap[cat].amount += exp.amount;
+            catMap[cat].count += 1;
+          }
           if (Array.isArray(exp.splits)) {
             const sp = exp.splits.find(s => s.uid === m.uid);
             if (sp) share += sp.amount;
@@ -1930,19 +2442,60 @@
         }
 
         const net = paid - share;
-        const netColor = net > 0 ? 'text-emerald-400' : net < 0 ? 'text-rose-400' : 'text-gray-400';
-        const netText = net > 0 ? `+₹${net.toFixed(2)} (gets back)` : net < 0 ? `-₹${Math.abs(net).toFixed(2)} (owes)` : 'Settled up';
+        const percent = totalSpent > 0 ? Math.min(100, Math.round((paid / totalSpent) * 100)) : 0;
+        const isYou = m.uid === currentUser?.uid;
+
+        // Categories pills for this member
+        const catChips = Object.entries(catMap).map(([cName, cVal]) => {
+          const meta = getCategoryMeta(cName);
+          return `
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold" style="background-color: ${meta.color}15; color: ${meta.color}; border: 1px solid ${meta.color}30;">
+              <i class="${meta.icon}"></i>
+              <span>${meta.name}: ₹${cVal.amount.toFixed(2)} (${cVal.count})</span>
+            </span>
+          `;
+        }).join('');
+
+        let netBadge = '';
+        if (net > 0.01) {
+          netBadge = `<span class="text-xs font-bold text-emerald-400">+₹${net.toFixed(2)} (gets back)</span>`;
+        } else if (net < -0.01) {
+          netBadge = `<span class="text-xs font-bold text-rose-400">-₹${Math.abs(net).toFixed(2)} (owes)</span>`;
+        } else {
+          netBadge = `<span class="text-xs font-bold text-gray-400">Settled up</span>`;
+        }
 
         return `
-          <div class="card-glass p-3 rounded-2xl border border-white/10 space-y-1.5">
+          <div class="card-glass p-3.5 rounded-2xl border border-white/10 space-y-2.5">
             <div class="flex items-center justify-between">
-              <span class="font-bold text-white text-xs">${escapeHtml(m.displayName)} ${m.uid === currentUser?.uid ? '(You)' : ''}</span>
-              <span class="text-xs font-bold ${netColor}">${netText}</span>
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center font-bold text-xs">
+                  ${(m.displayName || 'U')[0].toUpperCase()}
+                </div>
+                <div>
+                  <div class="font-bold text-white text-xs">${escapeHtml(m.displayName)} ${isYou ? '<strong class="text-indigo-400">(You)</strong>' : ''}</div>
+                  <div class="text-[10px] text-gray-400">${percent}% of total group spending</div>
+                </div>
+              </div>
+              ${netBadge}
             </div>
-            <div class="flex justify-between text-[11px] text-gray-400">
-              <span>Paid: ₹${paid.toFixed(2)}</span>
-              <span>Share: ₹${share.toFixed(2)}</span>
+
+            <!-- Contribution Progress Bar -->
+            <div class="w-full bg-white/5 rounded-full h-2 overflow-hidden border border-white/5">
+              <div class="bg-gradient-to-r from-brand-600 to-indigo-500 h-full rounded-full transition-all duration-300" style="width: ${percent}%;"></div>
             </div>
+
+            <div class="flex justify-between text-[11px] text-gray-300 pt-0.5">
+              <span>Paid: <strong class="text-white">₹${paid.toFixed(2)}</strong></span>
+              <span>Share: <strong class="text-gray-400">₹${share.toFixed(2)}</strong></span>
+              <span>Net: <strong class="${net > 0 ? 'text-emerald-400' : net < 0 ? 'text-rose-400' : 'text-gray-400'}">${net >= 0 ? '+' : '-'}₹${Math.abs(net).toFixed(2)}</strong></span>
+            </div>
+
+            ${catChips ? `
+              <div class="pt-2 border-t border-white/5 flex flex-wrap gap-1.5">
+                ${catChips}
+              </div>
+            ` : ''}
           </div>
         `;
       }).join('');
@@ -1956,23 +2509,79 @@
       document.getElementById('expense-note-input').value = '';
       expenseReceiptBase64 = null;
       document.getElementById('expense-receipt-preview-box').classList.add('hidden');
+      selectedExpensePayerUid = currentUser ? currentUser.uid : selectedGroup.members?.[0]?.uid;
+      selectedExpenseCategory = 'Food & Dining';
 
-      // Populate member checkboxes
-      const selector = document.getElementById('expense-members-selector');
-      selectedExpenseMembers = (selectedGroup.members || []).map(m => m.uid);
-      
-      selector.innerHTML = (selectedGroup.members || []).map(m => {
+      // 1. Setup Payer Selector ("Who Paid?")
+      const payerContainer = document.getElementById('expense-payer-chips');
+      payerContainer.innerHTML = (selectedGroup.members || []).map(m => {
+        const isSelected = m.uid === selectedExpensePayerUid;
         return `
-          <label class="flex items-center justify-between p-2 rounded-lg bg-white/5 cursor-pointer hover:bg-white/10">
-            <span class="text-xs text-white font-medium">${escapeHtml(m.displayName)} ${m.uid === currentUser?.uid ? '(You)' : ''}</span>
-            <input type="checkbox" value="${m.uid}" checked onchange="toggleExpenseMember('${m.uid}')" class="rounded text-brand-600 focus:ring-0 w-4 h-4 cursor-pointer" />
-          </label>
+          <button type="button" onclick="selectExpensePayer('${m.uid}')" id="payer-chip-${m.uid}" class="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 border transition ${isSelected ? 'bg-brand-600 text-white border-brand-500 shadow' : 'bg-white/5 text-gray-300 border-white/10 hover:bg-white/10'}">
+            <span class="w-4 h-4 rounded-full bg-white/20 flex items-center justify-center text-[10px]">${(m.displayName || 'U')[0].toUpperCase()}</span>
+            <span>${escapeHtml(m.displayName)} ${m.uid === currentUser?.uid ? '(You)' : ''}</span>
+          </button>
         `;
       }).join('');
 
+      // 2. Setup Category Grid
+      const catContainer = document.getElementById('expense-category-grid');
+      catContainer.innerHTML = GROUP_CATEGORIES.map(c => {
+        const isSelected = c.name === selectedExpenseCategory;
+        return `
+          <button type="button" onclick="selectExpenseCat('${c.name}')" id="cat-card-${c.name.replace(/\s+/g, '-')}" class="p-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-center transition ${isSelected ? 'bg-brand-600/25 border-brand-500 text-white shadow' : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10'}">
+            <i class="${c.icon} text-sm" style="color: ${c.color}"></i>
+            <span class="text-[10px] font-bold leading-tight truncate w-full">${c.name}</span>
+          </button>
+        `;
+      }).join('');
+
+      // 3. Setup Split Members Checkboxes
+      selectedExpenseMembers = (selectedGroup.members || []).map(m => m.uid);
+      renderExpenseMemberCheckboxes();
       updateSplitPerPerson();
+
       openModal('modal-add-expense');
     };
+
+    window.selectExpensePayer = function(uid) {
+      selectedExpensePayerUid = uid;
+      (selectedGroup.members || []).forEach(m => {
+        const chip = document.getElementById(`payer-chip-${m.uid}`);
+        if (!chip) return;
+        if (m.uid === uid) {
+          chip.className = 'px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 border transition bg-brand-600 text-white border-brand-500 shadow';
+        } else {
+          chip.className = 'px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 border transition bg-white/5 text-gray-300 border-white/10 hover:bg-white/10';
+        }
+      });
+    };
+
+    window.selectExpenseCat = function(catName) {
+      selectedExpenseCategory = catName;
+      GROUP_CATEGORIES.forEach(c => {
+        const card = document.getElementById(`cat-card-${c.name.replace(/\s+/g, '-')}`);
+        if (!card) return;
+        if (c.name === catName) {
+          card.className = 'p-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-center transition bg-brand-600/25 border-brand-500 text-white shadow';
+        } else {
+          card.className = 'p-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-center transition bg-white/5 border-white/10 text-gray-300 hover:bg-white/10';
+        }
+      });
+    };
+
+    function renderExpenseMemberCheckboxes() {
+      const selector = document.getElementById('expense-members-selector');
+      selector.innerHTML = (selectedGroup.members || []).map(m => {
+        const isChecked = selectedExpenseMembers.includes(m.uid);
+        return `
+          <label class="flex items-center justify-between p-2 rounded-xl bg-white/5 cursor-pointer hover:bg-white/10 transition">
+            <span class="text-xs text-white font-medium">${escapeHtml(m.displayName)} ${m.uid === currentUser?.uid ? '(You)' : ''}</span>
+            <input type="checkbox" value="${m.uid}" ${isChecked ? 'checked' : ''} onchange="toggleExpenseMember('${m.uid}')" class="rounded text-brand-600 focus:ring-0 w-4 h-4 cursor-pointer" />
+          </label>
+        `;
+      }).join('');
+    }
 
     window.toggleExpenseMember = function(uid) {
       if (selectedExpenseMembers.includes(uid)) {
@@ -1980,6 +2589,13 @@
       } else {
         selectedExpenseMembers.push(uid);
       }
+      updateSplitPerPerson();
+    };
+
+    window.toggleAllExpenseMembers = function(check) {
+      if (!selectedGroup) return;
+      selectedExpenseMembers = (selectedGroup.members || []).map(m => m.uid);
+      renderExpenseMemberCheckboxes();
       updateSplitPerPerson();
     };
 
@@ -1994,20 +2610,7 @@
       }
     };
 
-    window.selectExpenseCat = function(cat) {
-      selectedExpenseCategory = cat;
-      document.querySelectorAll('.cat-chip').forEach(c => {
-        if (c.textContent === cat) {
-          c.classList.add('border-brand-500', 'text-white');
-          c.classList.remove('border-white/10', 'text-gray-300');
-        } else {
-          c.classList.remove('border-brand-500', 'text-white');
-          c.classList.add('border-white/10', 'text-gray-300');
-        }
-      });
-    };
-
-    // Fast Canvas Image Compressor (< 150 KB for safe Firestore storage)
+    // Fast Canvas Image Compressor (< 150 KB for safe Firestore document limits)
     window.handleReceiptFilePicked = function(event, target) {
       const file = event.target.files[0];
       if (!file) return;
@@ -2033,7 +2636,7 @@
           canvas.height = height;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, width, height);
-          const compressed = canvas.toDataURL('image/jpeg', 0.5);
+          const compressed = canvas.toDataURL('image/jpeg', 0.55);
 
           if (target === 'expense') {
             expenseReceiptBase64 = compressed;
@@ -2082,6 +2685,11 @@
       btn.textContent = 'Adding...';
 
       try {
+        const payerMember = selectedGroup.members.find(m => m.uid === selectedExpensePayerUid) || {
+          uid: currentUser.uid,
+          displayName: currentUser.displayName || 'You'
+        };
+
         const splitMembers = selectedGroup.members.filter(m => selectedExpenseMembers.includes(m.uid));
         const perPerson = parseFloat((amount / splitMembers.length).toFixed(2));
         const remainder = parseFloat((amount - perPerson * splitMembers.length).toFixed(2));
@@ -2090,15 +2698,15 @@
           uid: m.uid,
           displayName: m.displayName,
           amount: idx === 0 ? perPerson + remainder : perPerson,
-          isPaid: m.uid === currentUser.uid,
+          isPaid: m.uid === payerMember.uid,
         }));
 
         const expData = {
           groupId: selectedGroup.id,
           title,
           amount,
-          paidBy: currentUser.uid,
-          paidByName: currentUser.displayName || 'You',
+          paidBy: payerMember.uid,
+          paidByName: payerMember.displayName,
           splits,
           category: selectedExpenseCategory,
           createdAt: serverTimestamp(),
@@ -2129,8 +2737,8 @@
       if (!bal) return;
 
       currentSettlingBalance = bal;
-      document.getElementById('settle-from-name').textContent = bal.fromName;
-      document.getElementById('settle-to-name').textContent = bal.toName;
+      document.getElementById('settle-from-name').textContent = bal.from === currentUser?.uid ? 'You' : bal.fromName;
+      document.getElementById('settle-to-name').textContent = bal.to === currentUser?.uid ? 'You' : bal.toName;
       document.getElementById('settle-amount-input').value = bal.amount.toFixed(2);
       document.getElementById('settle-note-input').value = '';
       settleReceiptBase64 = null;
@@ -2189,7 +2797,7 @@
           updatedAt: serverTimestamp(),
         });
 
-        // Send notification to recipient
+        // Send push notification document
         if (!isRecordedByReceiver) {
           try {
             await addDoc(collection(db, 'group_notifications'), {
@@ -2205,13 +2813,11 @@
               createdAt: serverTimestamp(),
               read: false,
             });
-          } catch (notifErr) {
-            console.warn('Group notification send note:', notifErr);
-          }
+          } catch (notifErr) {}
         }
 
         closeModal('modal-settle');
-        showToast(isRecordedByReceiver ? 'Settlement confirmed!' : 'Payment recorded! Notified recipient for confirmation.');
+        showToast(isRecordedByReceiver ? 'Settlement confirmed! Balance cleared.' : 'Payment recorded! Notified receiver for confirmation.');
       } catch (e) {
         alert('Failed to record settlement: ' + e.message);
       } finally {
@@ -2316,7 +2922,7 @@
                 <div class="font-bold text-white text-xs">${g.emoji || '👥'} ${escapeHtml(g.name)}</div>
                 <div class="text-[10px] text-amber-300/80">${g.daysLeft} days until permanent deletion</div>
               </div>
-              <button onclick="restoreDeletedGroup('${g.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 font-bold text-xs">
+              <button onclick="restoreDeletedGroup('${g.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 font-bold text-xs hover:bg-emerald-600/40 transition">
                 Restore
               </button>
             </div>
@@ -2377,4 +2983,3 @@
 
 </body>
 </html>
-
