@@ -663,6 +663,103 @@
     </div>
   </section>
 
+  <!-- Security & Google Data Transparency Section -->
+  <section id="security" class="py-24 bg-[#0a0c14] border-t border-white/5 relative overflow-hidden">
+    <!-- Glow gradients in background -->
+    <div class="absolute top-1/2 left-0 w-96 h-96 bg-indigo-600/10 rounded-full filter blur-3xl pointer-events-none"></div>
+    <div class="absolute bottom-0 right-0 w-96 h-96 bg-emerald-600/10 rounded-full filter blur-3xl pointer-events-none"></div>
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+      <div class="text-center max-w-3xl mx-auto mb-16 space-y-4">
+        <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold">
+          <i class="fa-solid fa-shield-halved"></i>
+          <span>Privacy-First Architecture</span>
+        </div>
+        <h3 class="text-3xl sm:text-4xl font-display font-extrabold text-white">
+          Security &amp; Google Data Transparency
+        </h3>
+        <p class="text-gray-400 text-base leading-relaxed">
+          CleverCash is designed with a strict zero-knowledge, offline-first philosophy. We believe your financial data belongs exclusively to you. Here is full transparency on how and why our application requests and accesses Google user data.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
+        <!-- Card 1: Google Sign-In Transparency -->
+        <div class="card-glass p-8 rounded-3xl space-y-4 border border-white/10">
+          <div class="w-12 h-12 rounded-2xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-xl">
+            <i class="fa-brands fa-google"></i>
+          </div>
+          <h4 class="text-xl font-display font-bold text-white">Google Sign-In &amp; Identity</h4>
+          <div class="space-y-3 text-sm text-gray-300 leading-relaxed">
+            <p>
+              <strong class="text-white">Scopes Requested:</strong> <code class="text-xs bg-black/40 px-2 py-0.5 rounded text-indigo-300">openid</code>, <code class="text-xs bg-black/40 px-2 py-0.5 rounded text-indigo-300">email</code>, <code class="text-xs bg-black/40 px-2 py-0.5 rounded text-indigo-300">profile</code>
+            </p>
+            <p>
+              <strong class="text-white">Purpose &amp; Usage:</strong> Google Sign-In is used solely to authenticate you for shared group expenses in CleverSplit™, display your name and profile avatar to friends in your expense groups, and route two-way settlement confirmation notifications.
+            </p>
+            <p class="text-xs text-gray-400">
+              We never post anything to Google on your behalf, we do not access your contacts, and we never sell or share your email address with third parties or advertisers.
+            </p>
+          </div>
+        </div>
+
+        <!-- Card 2: Google Drive Backup Transparency -->
+        <div class="card-glass p-8 rounded-3xl space-y-4 border border-white/10">
+          <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xl">
+            <i class="fa-brands fa-google-drive"></i>
+          </div>
+          <h4 class="text-xl font-display font-bold text-white">Encrypted Google Drive Backups</h4>
+          <div class="space-y-3 text-sm text-gray-300 leading-relaxed">
+            <p>
+              <strong class="text-white">Scopes Requested:</strong> <code class="text-xs bg-black/40 px-2 py-0.5 rounded text-emerald-300">drive.appdata</code> / <code class="text-xs bg-black/40 px-2 py-0.5 rounded text-emerald-300">drive.file</code>
+            </p>
+            <p>
+              <strong class="text-white">Purpose &amp; Usage:</strong> Google Drive permissions are used exclusively to upload, download, and sync your personal SQLite encrypted backups to your own private Google Drive app storage folder. CleverCash cannot see or access any other files on your Google Drive.
+            </p>
+            <p class="text-xs text-gray-400">
+              All backup files are client-side encrypted with AES-256 and PBKDF2 using your private password before upload. CleverCash servers cannot read, inspect, or decrypt your personal financial records.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Limited Use & Policy Compliance Box -->
+      <div class="card-glass p-6 sm:p-8 rounded-3xl border border-indigo-500/30 bg-gradient-to-r from-indigo-950/40 via-surface-card to-purple-950/30 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/10">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-lg shrink-0">
+              <i class="fa-solid fa-certificate"></i>
+            </div>
+            <div>
+              <h5 class="text-base font-bold text-white">Google API Services User Data Policy Compliance</h5>
+              <p class="text-xs text-gray-400">Strict adherence to Limited Use and User Data protection guidelines</p>
+            </div>
+          </div>
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0">
+            <i class="fa-solid fa-check"></i> 100% Compliant
+          </span>
+        </div>
+
+        <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
+          CleverCash's use and transfer of information received from Google APIs to any other app will adhere to the 
+          <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer" class="text-indigo-400 underline hover:text-indigo-300 font-semibold">Google API Services User Data Policy</a>, including the Limited Use requirements. CleverCash does not use Google user data to serve advertisements, determine creditworthiness, or train generalized AI/ML models.
+        </p>
+
+        <div class="pt-2 flex flex-wrap items-center gap-4 text-xs">
+          <a href="/privacy" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold transition">
+            <i class="fa-solid fa-shield-halved text-indigo-400"></i>
+            <span>Read Full Privacy Policy</span>
+          </a>
+          <a href="/terms" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white font-semibold transition">
+            <i class="fa-solid fa-scale-balanced text-indigo-400"></i>
+            <span>Terms of Service</span>
+          </a>
+          <span class="text-gray-400">Official URL: <code class="text-indigo-300 font-mono">https://clevercash.online/privacy</code></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- How to Install APK Section -->
   <section id="install" class="py-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
     <div class="text-center max-w-2xl mx-auto mb-16 space-y-4">
