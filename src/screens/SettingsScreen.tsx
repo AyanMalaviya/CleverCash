@@ -112,7 +112,7 @@ export default function SettingsScreen({ navigation }: any) {
     const [showTimezoneDialog, setShowTimezoneDialog] = useState(false);
 
     const [quickActionsActive, setQuickActionsActive] = useState(false);
-    const [notificationWarningActive, setNotificationWarningActive] = useState(false);
+    const [notificationWarningActive, setNotificationWarningActive] = useState(true);
 
     const handleToggleQuickActions = async (val: boolean) => {
         setQuickActionsActive(val);

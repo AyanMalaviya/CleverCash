@@ -194,33 +194,33 @@ const RootHarness = () => {
         Linking.getInitialURL().then(handleIncomingUrl);
         const linkingSubscription = Linking.addEventListener('url', (event) => handleIncomingUrl(event.url));
 
-        // 4. Notification setup with prompt suppression check & quick actions initialization
+        // 4. Notification setup: ensure important payment schedules & alarms are enabled by default
         const setupNotifications = async () => {
             try {
                 await setupNotificationCategories();
                 await setupQuickActionCategories();
 
+                // 1. Request notification permissions so important payment alarms and reminders work by default
+                const { status: existingStatus } = await Notifications.getPermissionsAsync();
+                let finalStatus = existingStatus;
+                
+                if (existingStatus !== 'granted') {
+                    const { status } = await Notifications.requestPermissionsAsync();
+                    finalStatus = status;
+                }
+
+                // 2. Persistent lock-screen shortcuts (non-essential, off by default)
                 const quickEnabled = await isQuickActionsEnabled();
-                if (quickEnabled) {
-                    const { status: existingStatus } = await Notifications.getPermissionsAsync();
-                    let finalStatus = existingStatus;
-                    
-                    if (existingStatus !== 'granted') {
-                        const { status } = await Notifications.requestPermissionsAsync();
-                        finalStatus = status;
-                    }
-                    
-                    if (finalStatus === 'granted') {
-                        await publishQuickActionNotification();
-                    }
+                if (quickEnabled && finalStatus === 'granted') {
+                    await publishQuickActionNotification();
                 } else {
                     await dismissQuickActionNotification();
                 }
 
-                const warningDisabled = await isNotificationWarningDisabled();
-                if (!warningDisabled) {
-                    const { status } = await Notifications.getPermissionsAsync();
-                    if (status !== 'granted') {
+                // 3. Important payment reminder alerts: if notifications are disabled and user has active bills, alert them
+                if (finalStatus !== 'granted') {
+                    const warningDisabled = await isNotificationWarningDisabled();
+                    if (!warningDisabled) {
                         const schedules = await getScheduledPayments();
                         const hasActiveSchedules = schedules.some(s => s.is_active === 1);
                         

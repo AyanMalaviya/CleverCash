@@ -58,14 +58,14 @@ export const isQuickActionsEnabled = async (): Promise<boolean> => {
 };
 
 /**
- * Checks whether the startup notification disabled warning is suppressed (defaults to true / warnings off).
+ * Checks whether the startup notification disabled warning is suppressed (defaults to false / important alerts ON).
  */
 export const isNotificationWarningDisabled = async (): Promise<boolean> => {
     try {
         const val = await AsyncStorage.getItem(NOTIFICATION_WARNING_STORAGE_KEY);
-        return val === null ? true : val === 'true';
+        return val === 'true';
     } catch {
-        return true;
+        return false;
     }
 };
 
