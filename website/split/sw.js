@@ -1,10 +1,14 @@
 // Service Worker for CleverSplit PWA
-const CACHE_NAME = 'cleversplit-cache-v1';
+const CACHE_NAME = 'cleversplit-cache-v2';
 const STATIC_ASSETS = [
+  '/',
   '/split',
+  '/manifest.json',
   '/split/manifest.json',
-  '/assets/icon.png',
-  '/assets/favicon.png'
+  '/assets/icon-192.png',
+  '/assets/icon-512.png',
+  '/assets/apple-touch-icon.png',
+  '/assets/favicon-32.png'
 ];
 
 self.addEventListener('install', event => {
@@ -41,4 +45,3 @@ self.addEventListener('fetch', event => {
     fetch(event.request).catch(() => caches.match(event.request))
   );
 });
-

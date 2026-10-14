@@ -12,6 +12,8 @@
   <meta property="og:title" content="CleverCash — Private Expense Tracker & Group Splits" />
   <meta property="og:description" content="Take full control of your personal finances and group bills with local SQLite privacy, direct UPI payments, and AES-encrypted backups." />
   <meta property="og:image" content="./assets/icon.png" />
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#4f46e5" />
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
 
@@ -880,6 +882,9 @@
     window.addEventListener('DOMContentLoaded', () => {
       fetchLatestVersion();
       updateQrCode();
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+      }
     });
   </script>
 

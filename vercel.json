@@ -6,6 +6,8 @@
     { "source": "/version.json", "destination": "/api/version" },
     { "source": "/api/version", "destination": "/api/version" },
     { "source": "/api/download", "destination": "/api/download" },
+    { "source": "/manifest.json", "destination": "/manifest.json" },
+    { "source": "/sw.js", "destination": "/sw.js" },
     { "source": "/split", "destination": "/split/index.html" },
     { "source": "/cleversplit", "destination": "/split/index.html" }
   ],
@@ -19,6 +21,20 @@
       ]
     },
     {
+      "source": "/sw.js",
+      "headers": [
+        { "key": "Service-Worker-Allowed", "value": "/" },
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/split/sw.js",
+      "headers": [
+        { "key": "Service-Worker-Allowed", "value": "/" },
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
       "source": "/api/(.*)",
       "headers": [
         { "key": "Access-Control-Allow-Origin", "value": "*" },
@@ -27,4 +43,3 @@
     }
   ]
 }
-
