@@ -103,6 +103,8 @@ export interface GroupExpense {
     amount: number;
     paidBy: string;
     paidByName: string;
+    createdBy?: string;
+    createdByName?: string;
     splits: ExpenseSplit[];
     category: string;
     createdAt: number;
@@ -900,10 +902,12 @@ export const addGroupExpense = async (
     category: string = '💰',
     note?: string,
     paidByUser?: { uid: string; displayName: string; email: string },
-    receiptImage?: string
+    receiptImage?: string,
+    createdByUser?: { uid: string; displayName: string; email: string }
 ): Promise<GroupExpense> => {
     const db = getRequiredDb();
     const user = getCurrentUser(paidByUser);
+    const creator = createdByUser || (paidByUser ? getCurrentUser() : user);
     const perPersonAmount = parseFloat((amount / splitAmong.length).toFixed(2));
     const remainder = parseFloat((amount - perPersonAmount * splitAmong.length).toFixed(2));
 
@@ -920,6 +924,10 @@ export const addGroupExpense = async (
         amount,
         paidBy: user.uid,
         paidByName: user.displayName || 'You',
+        ...(creator && creator.uid !== user.uid ? {
+            createdBy: creator.uid,
+            createdByName: creator.displayName || 'Member',
+        } : {}),
         splits,
         category,
         createdAt: serverTimestamp(),

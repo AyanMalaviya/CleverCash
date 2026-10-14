@@ -1233,9 +1233,12 @@ const GroupExpenseItem = React.memo(function GroupExpenseItem({
               </View>
             )}
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1, flexWrap: 'wrap' }}>
             <Text style={styles.expenseDesc}>
-              {isMyExpense ? 'You paid' : `${expense.paidByName} paid`} • {formatDate(expense.createdAt)}
+              {isMyExpense ? 'You paid' : `${expense.paidByName} paid`}
+              {expense.createdBy && expense.createdBy !== expense.paidBy
+                ? ` (added by ${expense.createdBy === currentUserId ? 'You' : expense.createdByName || 'Member'})`
+                : ''} • {formatDate(expense.createdAt)}
             </Text>
             {expense.note && expense.note.trim().length > 0 && (
               <MaterialCommunityIcons name="note-text-outline" size={12} color={colors.textSecondary} />
@@ -1394,6 +1397,7 @@ export default function GroupsScreen() {
     const [expenseCategory, setExpenseCategory] = useState(GROUP_CATEGORIES[0].name);
     const [expenseNote, setExpenseNote] = useState('');
     const [selectedSplitMembers, setSelectedSplitMembers] = useState<string[]>([]);
+    const [selectedExpensePayerUid, setSelectedExpensePayerUid] = useState<string>('');
 
     const isMounted = useRef(true);
     const expenseUnsubRef = useRef<(() => void) | null>(null);
@@ -1947,6 +1951,9 @@ export default function GroupsScreen() {
             return;
         }
 
+        const payerMember = selectedGroup.members.find(m => m.uid === (selectedExpensePayerUid || currentUserId)) || 
+            (user ? { uid: user.uid, displayName: user.displayName || 'You', email: user.email || '' } : selectedGroup.members[0]);
+
         setIsSubmitting(true);
         try {
             await addGroupExpense(
@@ -1956,8 +1963,9 @@ export default function GroupsScreen() {
                 membersToSplit,
                 expenseCategory,
                 expenseNote || undefined,
-                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined,
-                expenseReceiptImage || undefined
+                payerMember ? { uid: payerMember.uid, displayName: payerMember.displayName, email: payerMember.email || '' } : undefined,
+                expenseReceiptImage || undefined,
+                user ? { uid: user.uid, displayName: user.displayName || 'You', email: user.email || '' } : undefined
             );
             setShowAddExpense(false);
             resetExpenseForm();
@@ -2329,6 +2337,7 @@ export default function GroupsScreen() {
         setExpenseCategory(GROUP_CATEGORIES[0].name);
         setExpenseNote('');
         setSelectedSplitMembers([]);
+        setSelectedExpensePayerUid(currentUserId || '');
         setExpenseReceiptImage(null);
     };
 
@@ -2358,11 +2367,12 @@ export default function GroupsScreen() {
     const openAddExpense = useCallback(() => {
         if (selectedGroup) {
             setSelectedSplitMembers(selectedGroup.memberUids);
+            setSelectedExpensePayerUid(currentUserId || selectedGroup.members[0]?.uid || '');
         }
         setExpenseCategory(GROUP_CATEGORIES[0].name);
         setExpenseReceiptImage(null);
         setShowAddExpense(true);
-    }, [selectedGroup]);
+    }, [selectedGroup, currentUserId]);
 
     const openExpenseDetail = useCallback((expense: GroupExpense) => {
         setSelectedExpenseForDetail(expense);
@@ -3674,6 +3684,15 @@ export default function GroupsScreen() {
                                         </View>
                                     </View>
 
+                                    {expDetail.createdBy && expDetail.createdBy !== expDetail.paidBy && (
+                                        <View style={styles.detailRow}>
+                                            <Text style={styles.detailLabel}>Added By</Text>
+                                            <Text style={[styles.detailValue, { fontWeight: '600' }]}>
+                                                {expDetail.createdBy === currentUserId ? 'You' : (expDetail.createdByName || 'Member')}
+                                            </Text>
+                                        </View>
+                                    )}
+
                                     <View style={styles.detailRow}>
                                         <Text style={styles.detailLabel}>Date & Time</Text>
                                         <Text style={styles.detailValue}>
@@ -3935,6 +3954,33 @@ export default function GroupsScreen() {
                                                 >
                                                     {cat.name}
                                                 </Text>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
+                                </View>
+                            </ScrollView>
+
+                            <Text style={[styles.inputLabel, { marginTop: 4 }]}>PAID BY</Text>
+                            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+                                <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 2 }}>
+                                    {selectedGroup?.members.map(member => {
+                                        const isSelected = (selectedExpensePayerUid || currentUserId) === member.uid;
+                                        const isYou = member.uid === currentUserId;
+                                        return (
+                                            <TouchableOpacity
+                                                key={member.uid}
+                                                onPress={() => setSelectedExpensePayerUid(member.uid)}
+                                            >
+                                                <View style={[styles.memberChip, isSelected && styles.memberChipActive]}>
+                                                    <MaterialCommunityIcons
+                                                        name={isSelected ? 'radiobox-marked' : 'radiobox-blank'}
+                                                        size={16}
+                                                        color={isSelected ? '#fff' : colors.textSecondary}
+                                                    />
+                                                    <Text style={[styles.memberChipText, isSelected && { color: '#fff', fontWeight: '800' }]}>
+                                                        {isYou ? 'You' : member.displayName}
+                                                    </Text>
+                                                </View>
                                             </TouchableOpacity>
                                         );
                                     })}

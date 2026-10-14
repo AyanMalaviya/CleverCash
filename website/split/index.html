@@ -2334,8 +2334,11 @@
       container.innerHTML = pureExpenses.map(exp => {
         const catMeta = getCategoryMeta(exp.category);
         const isPayer = exp.paidBy === currentUser?.uid;
-        const payerText = isPayer ? 'You paid' : `${escapeHtml(exp.paidByName)} paid`;
-        const canDelete = isPayer || selectedGroup?.createdBy === currentUser?.uid;
+        const addedByText = (exp.createdBy && exp.createdBy !== exp.paidBy)
+          ? ` <span class="text-gray-400 font-normal text-[10px]">(added by ${exp.createdBy === currentUser?.uid ? 'You' : escapeHtml(exp.createdByName || 'Member')})</span>`
+          : '';
+        const payerText = (isPayer ? 'You paid' : `${escapeHtml(exp.paidByName)} paid`) + addedByText;
+        const canDelete = isPayer || selectedGroup?.createdBy === currentUser?.uid || (exp.createdBy === currentUser?.uid);
 
         let mySplitText = '';
         if (Array.isArray(exp.splits)) {
@@ -2396,6 +2399,7 @@
             <!-- Expandable Split Breakdown -->
             <div id="details-exp-${exp.id}" class="hidden px-4 pb-3.5 pt-2 border-t border-white/5 space-y-2.5 bg-black/25 text-xs">
               ${exp.note ? `<div class="text-gray-300 italic text-[11px]">Note: "${escapeHtml(exp.note)}"</div>` : ''}
+              ${exp.createdBy && exp.createdBy !== exp.paidBy ? `<div class="text-[11px] text-gray-400">Added by: <strong class="text-gray-200">${exp.createdBy === currentUser?.uid ? 'You' : escapeHtml(exp.createdByName || 'Member')}</strong></div>` : ''}
               
               <div class="flex items-center justify-between text-[11px] text-gray-400 font-bold uppercase">
                 <span>Split Among (${exp.splits ? exp.splits.length : 0} members)</span>
@@ -3247,6 +3251,10 @@
           amount,
           paidBy: payerMember.uid,
           paidByName: payerMember.displayName,
+          ...(currentUser && currentUser.uid !== payerMember.uid ? {
+            createdBy: currentUser.uid,
+            createdByName: currentUser.displayName || 'Member',
+          } : {}),
           splits,
           category: selectedExpenseCategory,
           createdAt: serverTimestamp(),
