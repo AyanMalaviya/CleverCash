@@ -59,7 +59,7 @@ export interface GroupNotification {
     toUid: string;
     toName: string;
     amount: number;
-    type: 'SETTLEMENT_RECORDED' | 'SETTLEMENT_REMINDER' | 'SETTLEMENT_CONFIRMED' | 'SETTLEMENT_DECLINED';
+    type: 'SETTLEMENT_RECORDED' | 'SETTLEMENT_REMINDER' | 'SETTLEMENT_CONFIRMED' | 'SETTLEMENT_DECLINED' | 'GROUP_MOVED_TO_RECYCLE_BIN';
     note?: string;
     createdAt?: number;
     read?: boolean;
@@ -495,20 +495,30 @@ export const leaveGroup = async (
     if (!docSnap.exists()) throw new Error('Group not found.');
     const data = docSnap.data() as any;
 
-    if (data.createdBy === user.uid) {
-        throw new Error('The group creator cannot leave. Delete the group instead.');
-    }
-
     const updatedMembers = (data.members as GroupMember[] || []).filter(
         m => m.uid !== user.uid && (!userEmail || !m.email || m.email.trim().toLowerCase() !== userEmail)
     );
+    const updatedUids = (data.memberUids as string[] || []).filter(uid => uid !== user.uid);
 
-    await updateDoc(docRef, {
-        memberUids: arrayRemove(user.uid),
+    // If everyone leaves the group (0 members remaining), delete the group completely:
+    if (updatedMembers.length === 0 || updatedUids.length === 0) {
+        await deleteDoc(docRef);
+        return;
+    }
+
+    const updates: any = {
+        memberUids: updatedUids,
         ...(userEmail ? { memberEmails: arrayRemove(userEmail) } : {}),
         members: updatedMembers,
         updatedAt: serverTimestamp(),
-    });
+    };
+
+    // If creator is leaving but other members remain, transfer creator to next member
+    if (data.createdBy === user.uid && updatedMembers.length > 0) {
+        updates.createdBy = updatedMembers[0].uid;
+    }
+
+    await updateDoc(docRef, updates);
 };
 
 // ─── Real-time Listeners & Fetch ─────────────────────────────────
@@ -695,6 +705,57 @@ export const updateUserUpiInAllGroups = async (userUid: string, newUpiId: string
     }
 };
 
+const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+const checkedGroupsForInactivity = new Set<string>();
+
+export const checkAndMoveInactiveGroupsToRecycleBin = async (groups: Group[]): Promise<void> => {
+    try {
+        const db = getDb();
+        if (!db || !groups || groups.length === 0) return;
+        const now = Date.now();
+
+        for (const grp of groups) {
+            if ((grp as any).isDeleted || checkedGroupsForInactivity.has(grp.id)) continue;
+            checkedGroupsForInactivity.add(grp.id);
+
+            const lastActivity = (grp as any).updatedAt || grp.createdAt || 0;
+            if (lastActivity && (now - lastActivity) > THIRTY_DAYS_MS) {
+                const groupRef = doc(db, 'groups', grp.id);
+                await updateDoc(groupRef, {
+                    isDeleted: true,
+                    deletedAt: Date.now(),
+                    deletedBy: 'system_inactivity_30d',
+                    deletedReason: 'Moved to Recycle Bin due to 30 days of inactivity',
+                    updatedAt: serverTimestamp(),
+                });
+
+                for (const member of grp.members || []) {
+                    if (!member.uid) continue;
+                    try {
+                        await addDoc(collection(db, 'group_notifications'), {
+                            groupId: grp.id,
+                            groupName: grp.name,
+                            fromUid: 'system',
+                            fromName: 'CleverSplit',
+                            toUid: member.uid,
+                            toName: member.displayName || 'Member',
+                            amount: 0,
+                            type: 'GROUP_MOVED_TO_RECYCLE_BIN',
+                            note: `Group "${grp.name}" was moved to the Recycle Bin due to 30 days of inactivity. You can restore it from the Recycle Bin within 15 days.`,
+                            read: false,
+                            createdAt: serverTimestamp(),
+                        });
+                    } catch (nErr) {
+                        console.warn('Inactivity notification warning for member:', member.uid, nErr);
+                    }
+                }
+            }
+        }
+    } catch (e) {
+        console.warn('checkAndMoveInactiveGroupsToRecycleBin error:', e);
+    }
+};
+
 export const subscribeToMyGroups = (
     callback: (groups: Group[]) => void,
     overrideUid?: string,
@@ -714,6 +775,7 @@ export const subscribeToMyGroups = (
             const list = Array.from(groupMap.values()).filter(g => !g.isDeleted);
             list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
             callback(list);
+            checkAndMoveInactiveGroupsToRecycleBin(Array.from(groupMap.values())).catch(() => {});
         };
 
         const processSnapshot = (snapshot: any) => {

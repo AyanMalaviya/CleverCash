@@ -26,7 +26,7 @@ import {
     calculateGroupBalances, MemberBalance,
     calculateMemberSpendingSummary, MemberSpendingSummary,
     getCurrentUserId, getMyGroupsOnce,
-    sendGroupNotification,
+    sendGroupNotification, subscribeToMyGroupNotifications,
     isFirestorePermissionDeniedError,
     onFirestorePermissionDenied,
 } from '../services/GroupService';
@@ -1472,6 +1472,27 @@ export default function GroupsScreen() {
             };
         }, [user])
     );
+
+    // ─── Real-time Settlement & Inactivity Notifications Listener ──
+    useEffect(() => {
+        if (!user?.uid) return;
+        const unsubscribe = subscribeToMyGroupNotifications(user.uid, (notif) => {
+            if (!notif.read) {
+                if (notif.type === 'SETTLEMENT_RECORDED') {
+                    toast(`🔔 ${notif.fromName} recorded settlement of ₹${notif.amount} in ${notif.groupName}`);
+                } else if (notif.type === 'SETTLEMENT_REMINDER') {
+                    toast(`🔔 ${notif.fromName} requested settlement in ${notif.groupName}`);
+                } else if (notif.type === 'SETTLEMENT_CONFIRMED') {
+                    toast(`🎉 ${notif.fromName} confirmed your settlement of ₹${notif.amount}!`);
+                } else if (notif.type === 'SETTLEMENT_DECLINED') {
+                    toast(`⚠️ Settlement declined by ${notif.fromName}: ${notif.note || 'No reason provided'}`);
+                } else if (notif.type === 'GROUP_MOVED_TO_RECYCLE_BIN') {
+                    toast(`⚠️ ${notif.note || `Group "${notif.groupName}" moved to Recycle Bin (30d inactive)`}`);
+                }
+            }
+        });
+        return () => unsubscribe();
+    }, [user?.uid]);
 
     // ─── Subscribe to expenses when a group is selected ──────────
     useEffect(() => {
