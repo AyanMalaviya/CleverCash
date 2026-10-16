@@ -142,12 +142,56 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
   ledgerSectionTitle: { fontSize: 13, fontWeight: '800', color: colors.text, textTransform: 'uppercase', letterSpacing: 0.5 },
   countPill: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8 },
   countPillText: { fontSize: 10, fontWeight: '700' },
-  dateNavigatorPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, paddingVertical: 3, borderRadius: 12, borderWidth: 1, elevation: 1 },
-  dateLabelTrigger: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, gap: 4 },
-  dateLabelTriggerSolo: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12, borderWidth: 1, elevation: 1, gap: 4 },
-  dateLabelText: { fontSize: 12, fontWeight: '700' },
-  filterModalButton: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 12, borderWidth: 1, elevation: 1, gap: 4 },
-  activeFilterDot: { width: 6, height: 6, borderRadius: 3 },
+  dateNavigatorPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: isDark ? 'rgba(99, 102, 241, 0.35)' : '#e0e7ff',
+    backgroundColor: isDark ? colors.surface : '#ffffff',
+    elevation: 2,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: isDark ? 0.3 : 0.08,
+    shadowRadius: 6,
+  },
+  dateLabelTrigger: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, gap: 6 },
+  dateLabelTriggerSolo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: isDark ? 'rgba(99, 102, 241, 0.35)' : '#e0e7ff',
+    backgroundColor: isDark ? colors.surface : '#ffffff',
+    elevation: 2,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: isDark ? 0.3 : 0.08,
+    shadowRadius: 6,
+    gap: 6,
+  },
+  dateLabelText: { fontSize: 12, fontWeight: '800', color: colors.text },
+  filterModalButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: isDark ? 'rgba(99, 102, 241, 0.35)' : '#e0e7ff',
+    backgroundColor: isDark ? colors.surface : '#ffffff',
+    elevation: 2,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: isDark ? 0.3 : 0.08,
+    shadowRadius: 6,
+    gap: 4,
+  },
+  activeFilterDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.primary },
 
   ledgerCard: { backgroundColor: colors.card, borderRadius: 18, elevation: 1, paddingVertical: 0, marginTop: 4, borderWidth: isDark ? 1 : 0, borderColor: colors.border, overflow: 'hidden' },
   txItem: { paddingVertical: 6, paddingHorizontal: 12 },
@@ -187,8 +231,13 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
   modalTitle: { color: colors.text, fontWeight: '900', marginBottom: 16, textAlign: 'center' },
   modalIconBg: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceVariant, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
   
-  filterChip: { backgroundColor: colors.surfaceVariant, borderRadius: 8 },
-  filterChipText: { color: colors.textSecondary, fontSize: 12, fontWeight: 'bold' },
+  filterChip: {
+    backgroundColor: isDark ? '#232035' : '#f8f7ff',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: isDark ? '#3d3460' : '#e0e7ff',
+  },
+  filterChipText: { color: isDark ? '#c084fc' : '#6366f1', fontSize: 12, fontWeight: '700' },
   dashboardDateControlRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderRadius: 14, marginBottom: 10, paddingHorizontal: 8, paddingVertical: 2, borderWidth: 1, borderColor: colors.border, elevation: 1, alignSelf: 'center' },
   dashboardDateText: { fontWeight: 'bold', width: 150, textAlign: 'center', color: colors.text },
   dateControlRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 20, backgroundColor: colors.surfaceVariant, borderRadius: 12, alignSelf: 'center', paddingHorizontal: 8 },
@@ -1646,9 +1695,9 @@ export default function DashboardScreen({ navigation }: any) {
                                   onPress={() => shiftPeriod(-1)} 
                                   disabled={isPrevDisabled}
                                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
-                                  style={{ opacity: isPrevDisabled ? 0.35 : 1, paddingHorizontal: 4 }}
+                                  style={{ opacity: isPrevDisabled ? 0.35 : 1, paddingHorizontal: 2 }}
                               >
-                                  <MaterialCommunityIcons name="chevron-left" size={18} color={colors.text} />
+                                  <MaterialCommunityIcons name="chevron-left" size={18} color={colors.primary} />
                               </TouchableOpacity>
                               
                               <TouchableOpacity 
@@ -1660,16 +1709,16 @@ export default function DashboardScreen({ navigation }: any) {
                                   <Text style={styles.dateLabelText} numberOfLines={1}>
                                       {getPeriodLabel()}
                                   </Text>
-                                  <MaterialCommunityIcons name="menu-down" size={14} color={colors.textSecondary} />
+                                  <MaterialCommunityIcons name="menu-down" size={15} color={colors.primary} />
                               </TouchableOpacity>
 
                               <TouchableOpacity 
                                   onPress={() => shiftPeriod(1)} 
                                   disabled={isNextDisabled}
                                   hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
-                                  style={{ opacity: isNextDisabled ? 0.35 : 1, paddingHorizontal: 4 }}
+                                  style={{ opacity: isNextDisabled ? 0.35 : 1, paddingHorizontal: 2 }}
                               >
-                                  <MaterialCommunityIcons name="chevron-right" size={18} color={colors.text} />
+                                  <MaterialCommunityIcons name="chevron-right" size={18} color={colors.primary} />
                               </TouchableOpacity>
                           </View>
                       ) : (
@@ -1682,7 +1731,7 @@ export default function DashboardScreen({ navigation }: any) {
                               <Text style={styles.dateLabelText} numberOfLines={1}>
                                   {timeFilter === 'CUSTOM' ? `${formatDate(customStart.toISOString())} - ${formatDate(customEnd.toISOString())}` : timeFilter}
                               </Text>
-                              <MaterialCommunityIcons name="menu-down" size={14} color={colors.textSecondary} />
+                              <MaterialCommunityIcons name="menu-down" size={15} color={colors.primary} />
                           </TouchableOpacity>
                       )}
 

@@ -96,9 +96,9 @@ const ICON_CONFIGS: Record<Icon3DName, IconConfig> = {
   },
   filter: {
     icon: 'tune-vertical-variant',
-    gradient: ['#94a3b8', '#64748b', '#475569'] as const,
-    shadowColor: '#64748b',
-    accentGlow: 'rgba(148, 163, 184, 0.4)',
+    gradient: ['#818cf8', '#6366f1', '#4338ca'] as const,
+    shadowColor: '#6366f1',
+    accentGlow: 'rgba(99, 102, 241, 0.45)',
   },
   tune: {
     icon: 'tune',
