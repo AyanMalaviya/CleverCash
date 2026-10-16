@@ -6,11 +6,11 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import * as FileSystem from 'expo-file-system';
-import { documentDirectory } from 'expo-file-system/legacy';
+import { documentDirectory, readAsStringAsync, writeAsStringAsync, deleteAsync, EncodingType } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
+import { showProperErrorModal, sendBugReportEmail } from '../services/ErrorReporterService';
 
 import { encryptBackup, decryptBackup } from '../database/security';
 import { 
@@ -45,7 +45,9 @@ import { updateUserUpiInAllGroups } from '../services/GroupService';
 
 const ensureAbsoluteUri = (path: string) => {
     if (!path) return '';
-    return path.startsWith('file://') || path.startsWith('content://') ? path : `file://${path}`;
+    if (path.startsWith('file://') || path.startsWith('content://')) return path;
+    const cleanPath = path.replace(/^[/\\]+/, '');
+    return `file:///${cleanPath}`;
 };
 
 const formatLastBackup = (timestamp: number | null): string => {
@@ -487,7 +489,7 @@ export default function SettingsScreen({ navigation }: any) {
             const payload = await createBackupPayload();
             const encryptedData = await encryptBackup(payload, exportPassword);
             const backupUri = ensureAbsoluteUri(`${documentDirectory}FinanceBackup_${new Date().getTime()}.enc`);
-            await new FileSystem.File(backupUri).write(encryptedData);
+            await writeAsStringAsync(backupUri, encryptedData, { encoding: EncodingType.UTF8 });
             
             if (!isMounted.current) return;
             setLoadingMessage(null);
@@ -498,7 +500,7 @@ export default function SettingsScreen({ navigation }: any) {
                 showFeedback("Error", "Sharing is not available on this device.", "ERROR");
             }
         } catch (error: any) { 
-            showFeedback("Backup Failed", error.message || "Could not export database.", "ERROR");
+            showProperErrorModal({ error, context: 'Manual Backup Export', customTitle: 'Backup Failed' });
         } finally { 
             if (isMounted.current) {
                 setLoadingMessage(null); 
@@ -520,7 +522,10 @@ export default function SettingsScreen({ navigation }: any) {
                 }
             }
         } catch (error) { 
-            if (isMounted.current) console.error("Document picking failed", error); 
+            if (isMounted.current) {
+                console.error("Document picking failed", error);
+                showProperErrorModal({ error, context: 'File Selection' });
+            }
         }
     };
 
@@ -549,8 +554,8 @@ export default function SettingsScreen({ navigation }: any) {
         setShowManualRestoreDialog(false); 
         setLoadingMessage("Decrypting & Restoring Local Data...");
         try {
-            const backupFile = new FileSystem.File(ensureAbsoluteUri(selectedBackupUri!));
-            const encryptedData = await backupFile.text();
+            const absoluteBackupUri = ensureAbsoluteUri(selectedBackupUri!);
+            const encryptedData = await readAsStringAsync(absoluteBackupUri, { encoding: EncodingType.UTF8 });
             const decryptedContent = await decryptBackup(encryptedData, restorePassword);
             const { settingsCount, assetsCount } = await restoreBackupPayload(decryptedContent);
             const extra = settingsCount > 0 || assetsCount > 0
@@ -558,7 +563,7 @@ export default function SettingsScreen({ navigation }: any) {
                 : '';
             showFeedback("Restore Successful", `Your data${extra} has been restored and loaded successfully!`, "SUCCESS");
         } catch (error: any) { 
-            showFeedback("Restore Failed", "Incorrect password or corrupted backup file.", "ERROR");
+            showProperErrorModal({ error, context: 'Manual Backup Restore', customTitle: 'Restore Failed' });
         } finally { 
             if (isMounted.current) {
                 setLoadingMessage(null); 
@@ -691,6 +696,16 @@ export default function SettingsScreen({ navigation }: any) {
         }
     };
 
+    const handleShowAutoBackupErrorDetails = () => {
+        const errorDetail = autoBackupConfig.lastErrorDetail || autoBackupConfig.lastMessage || 'Automatic backup encountered an error.';
+        showProperErrorModal({
+            error: errorDetail,
+            context: 'Auto Backup',
+            customTitle: 'Auto-Backup Status',
+            onRetry: handleRunAutoBackupNow,
+        });
+    };
+
     const handleRunAutoBackupNow = async () => {
         setIsPerformingManualAutoBackup(true);
         try {
@@ -699,10 +714,18 @@ export default function SettingsScreen({ navigation }: any) {
             if (result.success) {
                 showFeedback("Backup Succeeded", result.message, "SUCCESS");
             } else {
-                showFeedback("Backup Failed", result.message, "ERROR");
+                showProperErrorModal({
+                    error: result.errorDetail || result.message,
+                    context: "Auto Backup",
+                    customTitle: "Backup Failed",
+                });
             }
         } catch (e: any) {
-            showFeedback("Backup Error", e.message || "An unexpected error occurred.", "ERROR");
+            showProperErrorModal({
+                error: e,
+                context: "Auto Backup",
+                customTitle: "Backup Failed",
+            });
         } finally {
             if (isMounted.current) setIsPerformingManualAutoBackup(false);
         }
@@ -741,7 +764,11 @@ export default function SettingsScreen({ navigation }: any) {
             }
         } catch (e: any) {
             setLoadingMessage(null);
-            showFeedback("Error", "Failed to retrieve backup list from Google Drive.", "ERROR");
+            showProperErrorModal({
+                error: e,
+                context: "Google Drive Backup List",
+                customTitle: "Error Loading Backups",
+            });
         }
     };
 
@@ -760,7 +787,7 @@ export default function SettingsScreen({ navigation }: any) {
         try {
             const payload = await createBackupPayload();
             const encryptedData = await encryptBackup(payload, exportPassword);
-            await new FileSystem.File(tempLocalPath).write(encryptedData);
+            await writeAsStringAsync(tempLocalPath, encryptedData, { encoding: EncodingType.UTF8 });
             
             const validToken = (await getValidGoogleAccessToken()) || accessToken;
             if (!validToken) {
@@ -776,13 +803,25 @@ export default function SettingsScreen({ navigation }: any) {
             }
             
             if (!isMounted.current) return;
-            if (uploadRes.success) showFeedback("Backup Successful", "Your encrypted data is securely saved in Google Drive.", "SUCCESS");
-            else showFeedback("Upload Failed", uploadRes.error || "Could not upload to Google Drive.", "ERROR");
+            if (uploadRes.success) {
+                showFeedback("Backup Successful", "Your encrypted data is securely saved in Google Drive.", "SUCCESS");
+            } else {
+                showProperErrorModal({
+                    error: uploadRes.error || "Could not upload to Google Drive.",
+                    context: "Google Drive Upload",
+                    customTitle: "Upload Failed",
+                });
+            }
         } catch (error) { 
-            showFeedback("Backup Failed", "An error occurred during encryption.", "ERROR");
+            showProperErrorModal({
+                error,
+                context: "Google Drive Backup",
+                customTitle: "Backup Failed",
+            });
         } finally { 
-            const tempFile = new FileSystem.File(tempLocalPath); 
-            if (tempFile.exists) await tempFile.delete(); 
+            try {
+                await deleteAsync(tempLocalPath, { idempotent: true });
+            } catch (e) {}
             if (isMounted.current) {
                 setLoadingMessage(null); 
                 setExportPassword(''); 
@@ -827,11 +866,10 @@ export default function SettingsScreen({ navigation }: any) {
             if (!fileId) { showFeedback("Not Found", "No backup file found in your Google Drive.", "ERROR"); return; }
             
             const rawDownloadedUri = await downloadBackupFromDrive(validToken, fileId);
-            if (!rawDownloadedUri) throw new Error("Download failed");
+            if (!rawDownloadedUri) throw new Error("Download from Google Drive failed. Please check your connection.");
             
             absoluteDownloadUri = ensureAbsoluteUri(rawDownloadedUri);
-            const downloadFile = new FileSystem.File(absoluteDownloadUri);
-            const encryptedData = await downloadFile.text();
+            const encryptedData = await readAsStringAsync(absoluteDownloadUri, { encoding: EncodingType.UTF8 });
             
             const decryptedContent = await decryptBackup(encryptedData, restorePassword);
             const { settingsCount, assetsCount } = await restoreBackupPayload(decryptedContent);
@@ -840,11 +878,16 @@ export default function SettingsScreen({ navigation }: any) {
                 : '';
             showFeedback("Restore Successful", `Your cloud data${extra} has been restored and loaded successfully!`, "SUCCESS");
         } catch (error) { 
-            showFeedback("Restore Failed", "Incorrect password or corrupted backup file.", "ERROR");
+            showProperErrorModal({
+                error,
+                context: "Google Drive Restore",
+                customTitle: "Restore Failed",
+            });
         } finally { 
             if (absoluteDownloadUri) { 
-                const tempFile = new FileSystem.File(absoluteDownloadUri); 
-                if (tempFile.exists) await tempFile.delete(); 
+                try {
+                    await deleteAsync(absoluteDownloadUri, { idempotent: true });
+                } catch (e) {}
             } 
             if (isMounted.current) {
                 setLoadingMessage(null); 
@@ -1485,9 +1528,25 @@ export default function SettingsScreen({ navigation }: any) {
                                             <Text style={styles.statusLabel}>Last Auto-Backup:</Text>
                                             <Text style={styles.statusValue}>{formatLastBackup(autoBackupConfig.lastBackupTimestamp)}</Text>
                                             {autoBackupConfig.lastStatus === 'FAILED' && autoBackupConfig.lastMessage && (
-                                                <Text style={styles.statusErrorText} numberOfLines={2}>
-                                                    ⚠️ {autoBackupConfig.lastMessage}
-                                                </Text>
+                                                <TouchableOpacity
+                                                    activeOpacity={0.7}
+                                                    onPress={handleShowAutoBackupErrorDetails}
+                                                    style={{
+                                                        flexDirection: 'row',
+                                                        alignItems: 'center',
+                                                        backgroundColor: isDark ? 'rgba(239, 68, 68, 0.12)' : '#fee2e2',
+                                                        paddingHorizontal: 8,
+                                                        paddingVertical: 5,
+                                                        borderRadius: 8,
+                                                        marginTop: 6,
+                                                    }}
+                                                >
+                                                    <MaterialCommunityIcons name="alert-circle-outline" size={15} color={colors.error} style={{ marginRight: 6 }} />
+                                                    <Text style={[styles.statusErrorText, { flex: 1, marginTop: 0 }]} numberOfLines={2}>
+                                                        {autoBackupConfig.lastMessage}
+                                                    </Text>
+                                                    <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary, marginLeft: 6 }}>Details</Text>
+                                                </TouchableOpacity>
                                             )}
                                         </View>
                                         <Button
@@ -1665,6 +1724,19 @@ export default function SettingsScreen({ navigation }: any) {
                         <Text variant="bodyMedium" style={styles.feedbackMessage}>{feedback.message}</Text>
                     </Dialog.Content>
                     <Dialog.Actions>
+                        {feedback.type === 'ERROR' && (
+                            <Button 
+                                onPress={() => {
+                                    const errText = typeof feedback.message === 'string' ? feedback.message : 'Error in Settings';
+                                    setFeedback({ ...feedback, visible: false });
+                                    sendBugReportEmail({ error: errText, context: feedback.title });
+                                }} 
+                                textColor={colors.error}
+                                icon="email-fast-outline"
+                            >
+                                Report Bug
+                            </Button>
+                        )}
                         <Button onPress={() => setFeedback({ ...feedback, visible: false })} textColor={colors.primary}>Close</Button>
                     </Dialog.Actions>
                 </Dialog>

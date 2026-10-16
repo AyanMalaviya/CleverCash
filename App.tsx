@@ -1,6 +1,6 @@
 // App.tsx
 import React, { Component, ErrorInfo, ReactNode, useEffect, useState } from 'react';
-import { StatusBar, View, ActivityIndicator, StyleSheet, Alert, Linking, AppState, AppStateStatus } from 'react-native'; 
+import { StatusBar, View, ActivityIndicator, StyleSheet, Alert, Linking, AppState, AppStateStatus, TouchableOpacity } from 'react-native'; 
 // --- FIXED IMPORT: Added processScheduledPayments ---
 import { getScheduledPayments, setupDefaultCategories, getPendingApprovals, approvePendingPayment, processScheduledPayments } from './src/database/services';
 import * as Notifications from 'expo-notifications';
@@ -12,6 +12,7 @@ import { checkAndRunAutoBackup } from './src/services/AutoBackupService';
 import AppLockOverlay from './src/components/AppLockOverlay';
 import { setupThemedAlert } from './src/services/ThemedAlertService';
 import ThemedAlertModal from './src/components/ThemedAlertModal';
+import { sendBugReportEmail } from './src/services/ErrorReporterService';
 
 setupThemedAlert();
 
@@ -46,13 +47,14 @@ interface PostHogErrorBoundaryProps {
 
 interface PostHogErrorBoundaryState {
     hasError: boolean;
+    error: Error | null;
 }
 
 class PostHogErrorBoundary extends Component<PostHogErrorBoundaryProps, PostHogErrorBoundaryState> {
-    state: PostHogErrorBoundaryState = { hasError: false };
+    state: PostHogErrorBoundaryState = { hasError: false, error: null };
 
-    static getDerivedStateFromError(): PostHogErrorBoundaryState {
-        return { hasError: true };
+    static getDerivedStateFromError(error: Error): PostHogErrorBoundaryState {
+        return { hasError: true, error };
     }
 
     componentDidCatch(error: Error, errorInfo: ErrorInfo) {
@@ -63,7 +65,28 @@ class PostHogErrorBoundary extends Component<PostHogErrorBoundaryProps, PostHogE
         if (this.state.hasError) {
             return (
                 <View style={styles.centerContainer}>
-                    <Text style={styles.errorText}>Something went wrong. Please restart the app.</Text>
+                    <Text style={styles.errorText}>Something went wrong.</Text>
+                    <Text style={{ fontSize: 13, color: '#94a3b8', textAlign: 'center', marginHorizontal: 24, marginVertical: 8 }}>
+                        An unexpected technical issue occurred. You can report this directly to our developer so it can be fixed.
+                    </Text>
+                    <TouchableOpacity
+                        activeOpacity={0.8}
+                        onPress={() => {
+                            sendBugReportEmail({
+                                error: this.state.error,
+                                context: 'App Fatal Error',
+                            });
+                        }}
+                        style={{
+                            backgroundColor: '#6366f1',
+                            paddingHorizontal: 20,
+                            paddingVertical: 10,
+                            borderRadius: 12,
+                            marginTop: 12,
+                        }}
+                    >
+                        <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 14 }}>Report Bug</Text>
+                    </TouchableOpacity>
                 </View>
             );
         }

@@ -1,10 +1,16 @@
 // src/services/BackupPayloadService.ts
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SQLite from 'expo-sqlite';
-import { readAsStringAsync, writeAsStringAsync, documentDirectory, EncodingType, makeDirectoryAsync, getInfoAsync, readDirectoryAsync } from 'expo-file-system/legacy';
-import * as FileSystem from 'expo-file-system';
-import { resetDatabaseConnection, initializeDatabase } from '../database/db';
+import { readAsStringAsync, writeAsStringAsync, deleteAsync, documentDirectory, EncodingType, makeDirectoryAsync, getInfoAsync, readDirectoryAsync } from 'expo-file-system/legacy';
+import { resetDatabaseConnection, initializeDatabase, openDatabase } from '../database/db';
 import { setupDefaultCategories } from '../database/services';
+
+export const ensureAbsoluteUri = (path: string): string => {
+    if (!path) return '';
+    if (path.startsWith('file://') || path.startsWith('content://')) return path;
+    const cleanPath = path.replace(/^[/\\]+/, '');
+    return `file:///${cleanPath}`;
+};
 
 const EXCLUDED_STORAGE_KEYS = new Set([
     '@google_drive_token', // device session token (must not overwrite across accounts/sessions)
@@ -25,10 +31,25 @@ export interface BackupPackage {
  * 3. All custom category icon assets (1:1 ratio images)
  */
 export const createBackupPayload = async (): Promise<string> => {
+    // 0. Force SQLite WAL checkpoint so that all uncommitted/in-memory writes are synced to disk
+    try {
+        const db = await openDatabase();
+        await db.execAsync('PRAGMA wal_checkpoint(FULL);');
+    } catch (chkErr) {
+        console.warn('SQLite checkpoint before backup warning:', chkErr);
+    }
+
     // 1. Read SQLite DB
     const dbName = 'finance_tracker.db';
     const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
-    const absoluteDbPath = `${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`;
+    const rawDbPath = `${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`;
+    const absoluteDbPath = ensureAbsoluteUri(rawDbPath);
+
+    const fileInfo = await getInfoAsync(absoluteDbPath);
+    if (!fileInfo.exists) {
+        throw new Error(`Database file could not be found at ${absoluteDbPath}. Please add an account or transaction before creating a backup.`);
+    }
+
     const dbBase64 = await readAsStringAsync(absoluteDbPath, { encoding: EncodingType.Base64 });
 
     // 2. Read User Settings from AsyncStorage
@@ -49,14 +70,14 @@ export const createBackupPayload = async (): Promise<string> => {
 
     // 3. Read Category Icon Assets (1:1 ratio custom user icons)
     const assetsToSave: Record<string, string> = {};
-    const iconsDir = `${documentDirectory}category_icons/`;
+    const iconsDir = ensureAbsoluteUri(`${documentDirectory}category_icons/`);
     try {
         const dirInfo = await getInfoAsync(iconsDir);
         if (dirInfo.exists && dirInfo.isDirectory) {
             const files = await readDirectoryAsync(iconsDir);
             for (const file of files) {
                 try {
-                    const filePath = `${iconsDir}${file}`;
+                    const filePath = ensureAbsoluteUri(`${iconsDir.endsWith('/') ? iconsDir : `${iconsDir}/`}${file}`);
                     const contentBase64 = await readAsStringAsync(filePath, { encoding: EncodingType.Base64 });
                     assetsToSave[file] = contentBase64;
                 } catch (readErr) {
@@ -113,14 +134,18 @@ export const restoreBackupPayload = async (
     // 1. Restore Database
     const dbName = 'finance_tracker.db';
     const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
-    const absoluteDbPath = `${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`;
+    const rawDbPath = `${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`;
+    const absoluteDbPath = ensureAbsoluteUri(rawDbPath);
+
     await resetDatabaseConnection();
     await writeAsStringAsync(absoluteDbPath, dbBase64, { encoding: EncodingType.Base64 });
 
-    const walFile = new FileSystem.File(`${absoluteDbPath}-wal`);
-    if (walFile.exists) await walFile.delete();
-    const shmFile = new FileSystem.File(`${absoluteDbPath}-shm`);
-    if (shmFile.exists) await shmFile.delete();
+    try {
+        await deleteAsync(ensureAbsoluteUri(`${rawDbPath}-wal`), { idempotent: true });
+        await deleteAsync(ensureAbsoluteUri(`${rawDbPath}-shm`), { idempotent: true });
+    } catch {
+        // Safe to ignore if non-existent
+    }
 
     await initializeDatabase();
     await setupDefaultCategories();
@@ -143,7 +168,7 @@ export const restoreBackupPayload = async (
     // 3. Restore Category Icon Assets
     let assetsCount = 0;
     if (assetsToRestore) {
-        const iconsDir = `${documentDirectory}category_icons/`;
+        const iconsDir = ensureAbsoluteUri(`${documentDirectory}category_icons/`);
         try {
             await makeDirectoryAsync(iconsDir, { intermediates: true });
         } catch {
@@ -151,7 +176,7 @@ export const restoreBackupPayload = async (
         }
         for (const [fileName, base64Content] of Object.entries(assetsToRestore)) {
             try {
-                const targetPath = `${iconsDir}${fileName}`;
+                const targetPath = ensureAbsoluteUri(`${iconsDir.endsWith('/') ? iconsDir : `${iconsDir}/`}${fileName}`);
                 await writeAsStringAsync(targetPath, base64Content, { encoding: EncodingType.Base64 });
                 assetsCount++;
             } catch (aErr) {

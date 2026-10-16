@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 
 // --- NEW HYBRID FILE SYSTEM IMPORTS ---
-import { readAsStringAsync, writeAsStringAsync, documentDirectory, EncodingType } from 'expo-file-system/legacy';
+import { readAsStringAsync, writeAsStringAsync, getInfoAsync, documentDirectory, EncodingType } from 'expo-file-system/legacy';
 
 export const GOOGLE_DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'];
 export const GOOGLE_WEB_CLIENT_ID = '117552214252-6j37oe0udmcin89ngr711k9s4affonok.apps.googleusercontent.com';
@@ -34,7 +34,9 @@ const DRIVE_API_URL = 'https://www.googleapis.com/drive/v3/files';
 // Helper to ensure absolute URI for File System compatibility
 const ensureAbsoluteUri = (path: string) => {
     if (!path) return '';
-    return path.startsWith('file://') || path.startsWith('content://') ? path : `file://${path}`;
+    if (path.startsWith('file://') || path.startsWith('content://')) return path;
+    const cleanPath = path.replace(/^[/\\]+/, '');
+    return `file:///${cleanPath}`;
 };
 
 // Checks if the user is logged in
@@ -140,6 +142,13 @@ export const uploadBackupToDriveDetailed = async (
 ): Promise<DriveUploadResult> => {
     try {
         const absoluteUri = ensureAbsoluteUri(fileUri);
+        const fileInfo = await getInfoAsync(absoluteUri);
+        if (!fileInfo.exists) {
+            return {
+                success: false,
+                error: `Backup payload file does not exist at ${absoluteUri}`,
+            };
+        }
 
         // Safely read base64 for upload
         const fileContentBase64 = await readAsStringAsync(absoluteUri, { encoding: EncodingType.Base64 });

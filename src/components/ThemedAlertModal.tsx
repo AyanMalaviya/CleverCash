@@ -256,6 +256,7 @@ export const ThemedAlertModal: React.FC = () => {
               <View style={styles.twoButtonRow}>
                 {buttons.map((btn, index) => {
                   const isCancel = btn.style === 'cancel' || btn.text?.toLowerCase() === 'cancel';
+                  const isReportBug = (btn.text || '').toLowerCase().includes('report bug');
                   const isDestructive =
                     btn.style === 'destructive' ||
                     ['delete', 'remove', 'clear', 'reset', 'leave', 'decline'].some((w) =>
@@ -277,6 +278,9 @@ export const ThemedAlertModal: React.FC = () => {
                           : [styles.actionButton, { backgroundColor: colors.primary }],
                       ]}
                     >
+                      {isReportBug && (
+                        <MaterialCommunityIcons name="email-fast-outline" size={16} color="#ffffff" style={{ marginRight: 6 }} />
+                      )}
                       <Text
                         style={[
                           styles.buttonText,
@@ -296,6 +300,7 @@ export const ThemedAlertModal: React.FC = () => {
               <View style={styles.stackedButtonCol}>
                 {buttons.map((btn, index) => {
                   const isCancel = btn.style === 'cancel' || btn.text?.toLowerCase() === 'cancel';
+                  const isReportBug = (btn.text || '').toLowerCase().includes('report bug');
                   const isDestructive =
                     btn.style === 'destructive' ||
                     ['delete', 'remove', 'clear', 'reset', 'leave', 'decline'].some((w) =>
@@ -317,6 +322,9 @@ export const ThemedAlertModal: React.FC = () => {
                           : [styles.actionButton, { backgroundColor: colors.primary }],
                       ]}
                     >
+                      {isReportBug && (
+                        <MaterialCommunityIcons name="email-fast-outline" size={16} color="#ffffff" style={{ marginRight: 6 }} />
+                      )}
                       <Text
                         style={[
                           styles.buttonText,
@@ -339,6 +347,9 @@ export const ThemedAlertModal: React.FC = () => {
                 onPress={() => handleButtonPress(buttons[0])}
                 style={[styles.dialogButton, styles.fullButton, { backgroundColor: colors.primary }]}
               >
+                {(buttons[0]?.text || '').toLowerCase().includes('report bug') && (
+                  <MaterialCommunityIcons name="email-fast-outline" size={16} color="#ffffff" style={{ marginRight: 6 }} />
+                )}
                 <Text style={[styles.buttonText, { color: colors.onPrimary, fontWeight: '700' }]}>
                   {buttons[0]?.text || 'OK'}
                 </Text>
@@ -419,6 +430,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   dialogButton: {
+    flexDirection: 'row',
     borderRadius: 14,
     paddingVertical: 12,
     paddingHorizontal: 16,

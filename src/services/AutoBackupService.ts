@@ -1,12 +1,12 @@
 // src/services/AutoBackupService.ts
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
-import * as FileSystem from 'expo-file-system';
-import { documentDirectory } from 'expo-file-system/legacy';
+import { documentDirectory, writeAsStringAsync, deleteAsync, EncodingType } from 'expo-file-system/legacy';
 
 import { encryptBackup } from '../database/security';
 import { createBackupPayload } from './BackupPayloadService';
 import { uploadBackupToDriveDetailed, cleanupOldBackups, getValidGoogleAccessToken } from './GoogleDriveService';
+import { classifyError } from './ErrorReporterService';
 export { getValidGoogleAccessToken } from './GoogleDriveService';
 
 export const STORAGE_KEY_ENABLED = '@auto_backup_enabled';
@@ -15,6 +15,7 @@ export const STORAGE_KEY_RETENTION = '@auto_backup_retention_days';
 export const STORAGE_KEY_LAST_TIMESTAMP = '@last_auto_backup_timestamp';
 export const STORAGE_KEY_LAST_STATUS = '@last_auto_backup_status';
 export const STORAGE_KEY_LAST_MESSAGE = '@last_auto_backup_message';
+export const STORAGE_KEY_LAST_ERROR_DETAIL = '@last_auto_backup_error_detail';
 export const STORAGE_KEY_BACKUP_AFTER_TX = '@auto_backup_after_tx';
 export const SECURE_STORE_PASSWORD_KEY = 'CLEVERCASH_AUTO_BACKUP_PASSWORD';
 
@@ -30,11 +31,14 @@ export interface AutoBackupConfig {
     lastBackupTimestamp: number | null;
     lastStatus: 'SUCCESS' | 'FAILED' | 'NONE' | null;
     lastMessage: string | null;
+    lastErrorDetail?: string | null;
 }
 
 const ensureAbsoluteUri = (path: string) => {
     if (!path) return '';
-    return path.startsWith('file://') || path.startsWith('content://') ? path : `file://${path}`;
+    if (path.startsWith('file://') || path.startsWith('content://')) return path;
+    const cleanPath = path.replace(/^[/\\]+/, '');
+    return `file:///${cleanPath}`;
 };
 
 /**
@@ -49,6 +53,7 @@ export const getAutoBackupConfig = async (): Promise<AutoBackupConfig> => {
             lastTsStr,
             lastStatus,
             lastMessage,
+            lastErrorDetail,
             savedPassword,
             afterTxStr,
         ] = await Promise.all([
@@ -58,6 +63,7 @@ export const getAutoBackupConfig = async (): Promise<AutoBackupConfig> => {
             AsyncStorage.getItem(STORAGE_KEY_LAST_TIMESTAMP),
             AsyncStorage.getItem(STORAGE_KEY_LAST_STATUS),
             AsyncStorage.getItem(STORAGE_KEY_LAST_MESSAGE),
+            AsyncStorage.getItem(STORAGE_KEY_LAST_ERROR_DETAIL),
             SecureStore.getItemAsync(SECURE_STORE_PASSWORD_KEY),
             AsyncStorage.getItem(STORAGE_KEY_BACKUP_AFTER_TX),
         ]);
@@ -81,6 +87,7 @@ export const getAutoBackupConfig = async (): Promise<AutoBackupConfig> => {
             lastBackupTimestamp: isNaN(lastBackupTimestamp as number) ? null : lastBackupTimestamp,
             lastStatus: (lastStatus as any) || null,
             lastMessage: lastMessage || null,
+            lastErrorDetail: lastErrorDetail || null,
         };
     } catch (e) {
         console.error("Failed to load auto-backup config:", e);
@@ -93,6 +100,7 @@ export const getAutoBackupConfig = async (): Promise<AutoBackupConfig> => {
             lastBackupTimestamp: null,
             lastStatus: null,
             lastMessage: null,
+            lastErrorDetail: null,
         };
     }
 };
@@ -163,7 +171,7 @@ export const setAutoBackupPassword = async (password: string): Promise<void> => 
  */
 export const performAutoBackup = async (
     manual: boolean = false
-): Promise<{ success: boolean; message: string; timestamp?: number }> => {
+): Promise<{ success: boolean; message: string; timestamp?: number; errorDetail?: string; isUserIssue?: boolean }> => {
     const config = await getAutoBackupConfig();
 
     if (!manual && !config.enabled) {
@@ -175,7 +183,8 @@ export const performAutoBackup = async (
         const msg = 'Google Drive account is not connected or token expired. Please connect in Settings.';
         await AsyncStorage.setItem(STORAGE_KEY_LAST_STATUS, 'FAILED');
         await AsyncStorage.setItem(STORAGE_KEY_LAST_MESSAGE, msg);
-        return { success: false, message: msg };
+        await AsyncStorage.setItem(STORAGE_KEY_LAST_ERROR_DETAIL, msg);
+        return { success: false, message: msg, errorDetail: msg, isUserIssue: true };
     }
 
     const password = await getAutoBackupPassword();
@@ -183,7 +192,8 @@ export const performAutoBackup = async (
         const msg = 'No encryption password set for automatic backups.';
         await AsyncStorage.setItem(STORAGE_KEY_LAST_STATUS, 'FAILED');
         await AsyncStorage.setItem(STORAGE_KEY_LAST_MESSAGE, msg);
-        return { success: false, message: msg };
+        await AsyncStorage.setItem(STORAGE_KEY_LAST_ERROR_DETAIL, msg);
+        return { success: false, message: msg, errorDetail: msg, isUserIssue: true };
     }
 
     const now = new Date();
@@ -196,7 +206,7 @@ export const performAutoBackup = async (
         const payloadString = await createBackupPayload();
         const encryptedData = await encryptBackup(payloadString, password);
 
-        await new FileSystem.File(tempLocalPath).write(encryptedData);
+        await writeAsStringAsync(tempLocalPath, encryptedData, { encoding: EncodingType.UTF8 });
 
         // Upload timestamped file with automatic token refresh recovery
         const uploadResult = await uploadBackupToDriveDetailed(token, tempLocalPath, null, fileName);
@@ -213,18 +223,28 @@ export const performAutoBackup = async (
         await AsyncStorage.setItem(STORAGE_KEY_LAST_TIMESTAMP, currentTs.toString());
         await AsyncStorage.setItem(STORAGE_KEY_LAST_STATUS, 'SUCCESS');
         await AsyncStorage.setItem(STORAGE_KEY_LAST_MESSAGE, successMsg);
+        await AsyncStorage.removeItem(STORAGE_KEY_LAST_ERROR_DETAIL);
 
         return { success: true, message: successMsg, timestamp: currentTs };
     } catch (error: any) {
-        const errMsg = error?.message || 'Automatic backup encountered an error.';
         console.error("Auto-backup failed:", error);
+        const classified = classifyError(error, 'Auto Backup');
+        const userFacingMsg = classified.userFacingMessage;
+        const technicalDetail = classified.technicalDetails;
+
         await AsyncStorage.setItem(STORAGE_KEY_LAST_STATUS, 'FAILED');
-        await AsyncStorage.setItem(STORAGE_KEY_LAST_MESSAGE, errMsg);
-        return { success: false, message: errMsg };
+        await AsyncStorage.setItem(STORAGE_KEY_LAST_MESSAGE, userFacingMsg);
+        await AsyncStorage.setItem(STORAGE_KEY_LAST_ERROR_DETAIL, technicalDetail);
+
+        return { 
+            success: false, 
+            message: userFacingMsg, 
+            errorDetail: technicalDetail, 
+            isUserIssue: classified.isUserIssue 
+        };
     } finally {
         try {
-            const tempFile = new FileSystem.File(tempLocalPath);
-            if (tempFile.exists) await tempFile.delete();
+            await deleteAsync(tempLocalPath, { idempotent: true });
         } catch (e) {
             // ignore
         }

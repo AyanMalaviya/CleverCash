@@ -13,9 +13,12 @@ import { triggerAutoBackupAfterTransaction } from '../services/AutoBackupService
 const deleteOldImageSafely = async (imageUri: string | null) => {
     if (!imageUri) return;
     try {
-        const fileInfo = await FileSystem.getInfoAsync(imageUri);
+        const safeUri = imageUri.startsWith('file://') || imageUri.startsWith('content://')
+            ? imageUri
+            : `file:///${imageUri.replace(/^[/\\]+/, '')}`;
+        const fileInfo = await FileSystem.getInfoAsync(safeUri);
         if (fileInfo.exists) {
-            await FileSystem.deleteAsync(imageUri, { idempotent: true });
+            await FileSystem.deleteAsync(safeUri, { idempotent: true });
             console.log("Storage Leak Prevented: Old image deleted from disk.");
         }
     } catch (e) {

@@ -1,5 +1,6 @@
 // src/services/ThemedAlertService.ts
 import { Alert } from 'react-native';
+import { isDevErrorMessage, classifyError, sendBugReportEmail } from './ErrorReporterService';
 
 export type ThemedAlertButtonStyle = 'default' | 'cancel' | 'destructive';
 
@@ -73,6 +74,8 @@ export const subscribeToThemedAlerts = (listener: AlertListener) => {
 /**
  * Intercepts react-native's Alert.alert to render our custom themed modal
  * across every screen, component, and service automatically.
+ * Automatically catches raw dev/native errors and formats them into
+ * user-friendly modals with direct "Report Bug" functionality.
  */
 export const setupThemedAlert = () => {
   if (isInitialized) return () => {};
@@ -85,6 +88,40 @@ export const setupThemedAlert = () => {
     buttons?: ThemedAlertButton[],
     options?: ThemedAlertOptions
   ) => {
+    // Intercept dev errors, native rejections, or stack traces
+    if (typeof message === 'string' && isDevErrorMessage(message)) {
+      const classified = classifyError(message, title);
+      const isCustomAction = buttons && buttons.length > 1;
+
+      const alertButtons: ThemedAlertButton[] = isCustomAction
+        ? buttons
+        : [
+            { text: 'Dismiss', style: 'cancel' },
+            {
+              text: 'Report Bug',
+              onPress: () => {
+                sendBugReportEmail({
+                  error: message,
+                  context: title,
+                  technicalDetails: classified.technicalDetails,
+                });
+              },
+            },
+          ];
+
+      const cleanSummary = classified.technicalDetails
+        ? `\n\nTechnical summary:\n${classified.technicalDetails.substring(0, 150)}${classified.technicalDetails.length > 150 ? '...' : ''}`
+        : '';
+
+      showThemedAlert(
+        classified.title || title,
+        `${classified.userFacingMessage}${cleanSummary}`,
+        alertButtons,
+        options
+      );
+      return;
+    }
+
     showThemedAlert(title, message, buttons, options);
   };
 
