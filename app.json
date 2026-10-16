@@ -15,11 +15,11 @@
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#4306cd"
+      "backgroundColor": "#07080d"
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#4306cd",
+        "backgroundColor": "#07080d",
         "foregroundImage": "./assets/adaptive-icon.png"
       },
       "predictiveBackGestureEnabled": false,
