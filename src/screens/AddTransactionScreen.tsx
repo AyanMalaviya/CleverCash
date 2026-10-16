@@ -14,6 +14,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import CategoryIcon from '../components/CategoryIcon';
+import AppIcon3D from '../components/AppIcon3D';
 
 export default function AddTransactionScreen({ route, navigation }: any) {
     const { colors, isDark } = useAppTheme();
@@ -48,6 +49,8 @@ export default function AddTransactionScreen({ route, navigation }: any) {
 
     const [isIouMode, setIsIouMode] = useState(!!preselectedIouAccountId || isParamIou);
     const [iouSourceAccountId, setIouSourceAccountId] = useState<number | null>(null);
+    const [showSingleAccountSelector, setShowSingleAccountSelector] = useState(false);
+    const [showIouSourceSelector, setShowIouSourceSelector] = useState(false);
     const [imageUri, setImageUri] = useState<string | null>(editingTx?.image_uri || null);
     const [isImageModalVisible, setIsImageModalVisible] = useState(false);
     
@@ -184,6 +187,9 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                             if (standardAccounts.length > 0 && !selectedAccountId) {
                                 setSelectedAccountId(standardAccounts[0].id);
                             }
+                            if (standardAccounts.length > 0 && !iouSourceAccountId) {
+                                setIouSourceAccountId(standardAccounts[0].id);
+                            }
                         }
                     }
                 } catch (error) {
@@ -208,6 +214,16 @@ export default function AddTransactionScreen({ route, navigation }: any) {
         return { iouAccounts: ious, realAccounts: reals };
     }, [accounts]);
 
+    const defaultAccount = useMemo(() => realAccounts[0] || null, [realAccounts]);
+
+    const activeAccount = useMemo(() => {
+        return realAccounts.find(a => a.id === selectedAccountId) || defaultAccount;
+    }, [realAccounts, selectedAccountId, defaultAccount]);
+
+    const activeIouSourceAccount = useMemo(() => {
+        return realAccounts.find(a => a.id === iouSourceAccountId) || defaultAccount;
+    }, [realAccounts, iouSourceAccountId, defaultAccount]);
+
     const totalPersonalBalance = useMemo(() => {
         return realAccounts.reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
     }, [realAccounts]);
@@ -217,6 +233,8 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     const handleIouToggle = (val: boolean) => {
         Keyboard.dismiss();
         setIsIouMode(val);
+        setShowSingleAccountSelector(false);
+        setShowIouSourceSelector(false);
         if (val) {
             // Switching to IOU mode
             if (iouAccounts.length > 0 && !preselectedIouAccountId) {
@@ -549,22 +567,125 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                     </View>
                     
                     {accountSystemMode === 'SINGLE' ? (
-                        <View style={{ backgroundColor: colors.surfaceVariant, padding: 12, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: colors.border }}>
-                            <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.error + (isDark ? '25' : '15'), alignItems: 'center', justifyContent: 'center' }}>
-                                <MaterialCommunityIcons name="wallet" size={18} color={colors.error} />
+                        realAccounts.length === 0 ? (
+                            <View style={[styles.emptyAccountBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                                <Text style={{ color: colors.textSecondary, marginBottom: 8 }}>No bank/cash accounts found.</Text>
+                                <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} compact onPress={() => navigateSafely('AddAccount')}>+ Create Account</Button>
                             </View>
-                            <View style={{ flex: 1 }}>
-                                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Personal Account</Text>
-                                <Text style={{ fontSize: 11, color: colors.textSecondary }}>
-                                    Total Balance: ₹{totalPersonalBalance.toFixed(0)}
-                                </Text>
+                        ) : (
+                            <View style={{ gap: 8 }}>
+                                <View style={[styles.singleAccountCard, { backgroundColor: colors.surfaceVariant, borderColor: colors.border }]}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                                        <AppIcon3D 
+                                            name={activeIouSourceAccount?.type === 'BANK' ? 'bank' : activeIouSourceAccount?.type === 'CASH' ? 'cash' : 'wallet'} 
+                                            size="medium" 
+                                        />
+                                        <View style={{ flex: 1 }}>
+                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                                <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>
+                                                    Personal Account
+                                                </Text>
+                                                {activeIouSourceAccount?.id === defaultAccount?.id ? (
+                                                    <View style={[styles.defaultBadge, { backgroundColor: isDark ? colors.surfaceElevated : '#fee2e2' }]}>
+                                                        <Text style={[styles.defaultBadgeText, { color: colors.error }]}>Default</Text>
+                                                    </View>
+                                                ) : (
+                                                    <View style={[styles.defaultBadge, { backgroundColor: isDark ? colors.surfaceElevated : '#e0f2fe' }]}>
+                                                        <Text style={[styles.defaultBadgeText, { color: colors.primary }]}>Selected</Text>
+                                                    </View>
+                                                )}
+                                            </View>
+                                            <Text style={{ fontSize: 12, color: colors.text, marginTop: 2 }}>
+                                                Paid from: <Text style={{ fontWeight: '700' }}>{activeIouSourceAccount?.name || 'Default'}</Text>
+                                                {activeIouSourceAccount && <Text style={{ color: colors.textSecondary }}> (₹{activeIouSourceAccount.balance.toFixed(0)})</Text>}
+                                            </Text>
+                                            <Text style={{ fontSize: 10, color: colors.textMuted, marginTop: 1 }}>
+                                                Total Personal Balance: ₹{totalPersonalBalance.toFixed(0)}
+                                            </Text>
+                                        </View>
+                                    </View>
+
+                                    {realAccounts.length > 1 && (
+                                        <TouchableOpacity
+                                            activeOpacity={0.7}
+                                            onPress={() => setShowIouSourceSelector(prev => !prev)}
+                                            style={[styles.changeAccountBtn, { borderColor: colors.border, backgroundColor: isDark ? colors.surfaceElevated : '#ffffff' }]}
+                                            accessibilityRole="button"
+                                            accessibilityLabel="Change payment source account"
+                                        >
+                                            <AppIcon3D name="swap" size="xsmall" />
+                                            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>
+                                                {showIouSourceSelector ? 'Done' : 'Change'}
+                                            </Text>
+                                            <MaterialCommunityIcons 
+                                                name={showIouSourceSelector ? "chevron-up" : "menu-down"} 
+                                                size={16} 
+                                                color={colors.primary} 
+                                            />
+                                        </TouchableOpacity>
+                                    )}
+                                </View>
+
+                                {/* EXPANDED SOURCE PICKER FOR IOU */}
+                                {realAccounts.length > 1 && showIouSourceSelector && (
+                                    <View style={[styles.accountSelectorTray, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, paddingHorizontal: 4 }}>
+                                            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary, letterSpacing: 0.5, textTransform: 'uppercase' }}>
+                                                Choose account you paid from:
+                                            </Text>
+                                            <Text style={{ fontSize: 10, color: colors.textMuted }}>{realAccounts.length} accounts</Text>
+                                        </View>
+
+                                        <View style={{ gap: 6 }}>
+                                            {realAccounts.map((acc: Account) => {
+                                                const isSelected = iouSourceAccountId === acc.id;
+                                                const isDefault = defaultAccount && acc.id === defaultAccount.id;
+                                                return (
+                                                    <TouchableOpacity
+                                                        key={acc.id}
+                                                        activeOpacity={0.7}
+                                                        onPress={() => {
+                                                            Keyboard.dismiss();
+                                                            setIouSourceAccountId(acc.id);
+                                                        }}
+                                                        style={[
+                                                            styles.accountSelectRow,
+                                                            { backgroundColor: isDark ? colors.surfaceElevated : '#f9fafb', borderColor: colors.border },
+                                                            isSelected && { borderColor: colors.error, backgroundColor: colors.error + (isDark ? '25' : '10') }
+                                                        ]}
+                                                    >
+                                                        <AppIcon3D 
+                                                            name={acc.type === 'BANK' ? 'bank' : acc.type === 'CASH' ? 'cash' : 'credit'} 
+                                                            size="small" 
+                                                        />
+                                                        <View style={{ flex: 1, marginLeft: 10 }}>
+                                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                                                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
+                                                                    {acc.name}
+                                                                </Text>
+                                                                {isDefault && (
+                                                                    <View style={[styles.defaultBadge, { backgroundColor: isDark ? colors.surfaceVariant : '#fee2e2' }]}>
+                                                                        <Text style={[styles.defaultBadgeText, { color: colors.error, fontSize: 9 }]}>Default</Text>
+                                                                    </View>
+                                                                )}
+                                                            </View>
+                                                            <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 1 }}>
+                                                                {acc.type} • Balance: ₹{acc.balance.toFixed(0)}
+                                                            </Text>
+                                                        </View>
+                                                        <MaterialCommunityIcons 
+                                                            name={isSelected ? "radiobox-marked" : "radiobox-blank"} 
+                                                            size={20} 
+                                                            color={isSelected ? colors.error : colors.textMuted} 
+                                                        />
+                                                    </TouchableOpacity>
+                                                );
+                                            })}
+                                        </View>
+                                    </View>
+                                )}
                             </View>
-                            <View style={{ backgroundColor: isDark ? colors.surfaceVariant : '#fee2e2', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
-                                <Text style={{ fontSize: 10, fontWeight: '700', color: colors.error }}>
-                                    Active
-                                </Text>
-                            </View>
-                        </View>
+                        )
                     ) : realAccounts.length === 0 ? (
                         <View style={[styles.emptyAccountBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
                             <Text style={{ color: colors.textSecondary, marginBottom: 8 }}>No bank/cash accounts found.</Text>
@@ -580,11 +701,16 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                         onPress={() => { Keyboard.dismiss(); setIouSourceAccountId(acc.id); }} 
                                         style={[styles.gridChip, { backgroundColor: colors.chipBg }, isSelected && { backgroundColor: colors.error }]} 
                                         showSelectedOverlay
-                                        icon={() => <MaterialCommunityIcons name={acc.type === 'BANK' ? 'bank' : 'cash-multiple'} size={14} color={isSelected ? '#fff' : colors.textSecondary} />}
+                                        icon={() => (
+                                            <AppIcon3D 
+                                                name={acc.type === 'BANK' ? 'bank' : acc.type === 'CASH' ? 'cash' : 'credit'} 
+                                                size="xsmall" 
+                                            />
+                                        )}
                                         textStyle={[styles.chipText, { color: isSelected ? '#fff' : colors.chipText }, isSelected && { fontWeight: 'bold' }]}
                                         disabled={isSaving}
                                     >
-                                        {acc.name}
+                                        {acc.name} <Text style={{ fontSize: 11, opacity: isSelected ? 0.9 : 0.7 }}>₹{acc.balance.toFixed(0)}</Text>
                                     </Chip>
                                 );
                             })}
@@ -614,22 +740,125 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                     </View>
                     
                     {accountSystemMode === 'SINGLE' ? (
-                        <View style={{ backgroundColor: colors.surfaceVariant, padding: 12, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: colors.border }}>
-                            <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary + (isDark ? '25' : '15'), alignItems: 'center', justifyContent: 'center' }}>
-                                <MaterialCommunityIcons name="wallet" size={20} color={colors.primary} />
+                        realAccounts.length === 0 && !isLoadingData ? (
+                            <View style={[styles.emptyAccountBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                                <Text style={{ color: colors.textSecondary, marginBottom: 8 }}>No bank/cash accounts found.</Text>
+                                <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} compact onPress={() => navigateSafely('AddAccount')}>+ Create Account</Button>
                             </View>
-                            <View style={{ flex: 1 }}>
-                                <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>Personal Account</Text>
-                                <Text style={{ fontSize: 11, color: colors.textSecondary }}>
-                                    Total Balance: ₹{totalPersonalBalance.toFixed(0)}
-                                </Text>
+                        ) : (
+                            <View style={{ gap: 8 }}>
+                                <View style={[styles.singleAccountCard, { backgroundColor: colors.surfaceVariant, borderColor: colors.border }]}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                                        <AppIcon3D 
+                                            name={activeAccount?.type === 'BANK' ? 'bank' : activeAccount?.type === 'CASH' ? 'cash' : activeAccount?.type === 'CREDIT' ? 'credit' : 'wallet'} 
+                                            size="medium" 
+                                        />
+                                        <View style={{ flex: 1 }}>
+                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                                <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>
+                                                    Personal Account
+                                                </Text>
+                                                {activeAccount?.id === defaultAccount?.id ? (
+                                                    <View style={[styles.defaultBadge, { backgroundColor: isDark ? colors.surfaceElevated : '#ede7f6' }]}>
+                                                        <Text style={[styles.defaultBadgeText, { color: colors.primary }]}>Default</Text>
+                                                    </View>
+                                                ) : (
+                                                    <View style={[styles.defaultBadge, { backgroundColor: isDark ? colors.surfaceElevated : '#e0f2fe' }]}>
+                                                        <Text style={[styles.defaultBadgeText, { color: colors.primary }]}>Selected</Text>
+                                                    </View>
+                                                )}
+                                            </View>
+                                            <Text style={{ fontSize: 12, color: colors.text, marginTop: 2 }}>
+                                                {type === 'EXPENSE' ? 'Paying from' : 'Depositing into'}: <Text style={{ fontWeight: '700' }}>{activeAccount?.name || 'Default'}</Text>
+                                                {activeAccount && <Text style={{ color: colors.textSecondary }}> (₹{activeAccount.balance.toFixed(0)})</Text>}
+                                            </Text>
+                                            <Text style={{ fontSize: 10, color: colors.textMuted, marginTop: 1 }}>
+                                                Total Personal Balance: ₹{totalPersonalBalance.toFixed(0)}
+                                            </Text>
+                                        </View>
+                                    </View>
+
+                                    {realAccounts.length > 1 && (
+                                        <TouchableOpacity
+                                            activeOpacity={0.7}
+                                            onPress={() => setShowSingleAccountSelector(prev => !prev)}
+                                            style={[styles.changeAccountBtn, { borderColor: colors.border, backgroundColor: isDark ? colors.surfaceElevated : '#ffffff' }]}
+                                            accessibilityRole="button"
+                                            accessibilityLabel="Change payment account"
+                                        >
+                                            <AppIcon3D name="swap" size="xsmall" />
+                                            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>
+                                                {showSingleAccountSelector ? 'Done' : 'Change'}
+                                            </Text>
+                                            <MaterialCommunityIcons 
+                                                name={showSingleAccountSelector ? "chevron-up" : "menu-down"} 
+                                                size={16} 
+                                                color={colors.primary} 
+                                            />
+                                        </TouchableOpacity>
+                                    )}
+                                </View>
+
+                                {/* EXPANDED ACCOUNT SELECTOR */}
+                                {realAccounts.length > 1 && showSingleAccountSelector && (
+                                    <View style={[styles.accountSelectorTray, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, paddingHorizontal: 4 }}>
+                                            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary, letterSpacing: 0.5, textTransform: 'uppercase' }}>
+                                                Choose account to {type === 'EXPENSE' ? 'pay from' : 'deposit into'}:
+                                            </Text>
+                                            <Text style={{ fontSize: 10, color: colors.textMuted }}>{realAccounts.length} accounts</Text>
+                                        </View>
+
+                                        <View style={{ gap: 6 }}>
+                                            {realAccounts.map((acc: Account) => {
+                                                const isSelected = selectedAccountId === acc.id;
+                                                const isDefault = defaultAccount && acc.id === defaultAccount.id;
+                                                return (
+                                                    <TouchableOpacity
+                                                        key={acc.id}
+                                                        activeOpacity={0.7}
+                                                        onPress={() => {
+                                                            Keyboard.dismiss();
+                                                            setSelectedAccountId(acc.id);
+                                                        }}
+                                                        style={[
+                                                            styles.accountSelectRow,
+                                                            { backgroundColor: isDark ? colors.surfaceElevated : '#f9fafb', borderColor: colors.border },
+                                                            isSelected && { borderColor: colors.primary, backgroundColor: colors.primary + (isDark ? '25' : '10') }
+                                                        ]}
+                                                    >
+                                                        <AppIcon3D 
+                                                            name={acc.type === 'BANK' ? 'bank' : acc.type === 'CASH' ? 'cash' : 'credit'} 
+                                                            size="small" 
+                                                        />
+                                                        <View style={{ flex: 1, marginLeft: 10 }}>
+                                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                                                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
+                                                                    {acc.name}
+                                                                </Text>
+                                                                {isDefault && (
+                                                                    <View style={[styles.defaultBadge, { backgroundColor: isDark ? colors.surfaceVariant : '#ede7f6' }]}>
+                                                                        <Text style={[styles.defaultBadgeText, { color: colors.primary, fontSize: 9 }]}>Default</Text>
+                                                                    </View>
+                                                                )}
+                                                            </View>
+                                                            <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 1 }}>
+                                                                {acc.type} • Balance: ₹{acc.balance.toFixed(0)}
+                                                            </Text>
+                                                        </View>
+                                                        <MaterialCommunityIcons 
+                                                            name={isSelected ? "radiobox-marked" : "radiobox-blank"} 
+                                                            size={20} 
+                                                            color={isSelected ? colors.primary : colors.textMuted} 
+                                                        />
+                                                    </TouchableOpacity>
+                                                );
+                                            })}
+                                        </View>
+                                    </View>
+                                )}
                             </View>
-                            <View style={{ backgroundColor: isDark ? colors.surfaceVariant : '#ecfdf5', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 }}>
-                                <Text style={{ fontSize: 10, fontWeight: '700', color: isDark ? '#4ade80' : '#15803d' }}>
-                                    Active
-                                </Text>
-                            </View>
-                        </View>
+                        )
                     ) : visibleAccounts.length === 0 && !isLoadingData ? (
                         <View style={[styles.emptyAccountBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
                             <Text style={{ color: colors.textSecondary, marginBottom: 8 }}>No bank/cash accounts found.</Text>
@@ -646,10 +875,16 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                             onPress={() => { Keyboard.dismiss(); setSelectedAccountId(acc.id); }} 
                                             style={[styles.gridChip, { backgroundColor: colors.chipBg }, isSelected && { backgroundColor: colors.primary }]} 
                                             showSelectedOverlay
+                                            icon={() => (
+                                                <AppIcon3D 
+                                                    name={acc.type === 'BANK' ? 'bank' : acc.type === 'CASH' ? 'cash' : 'credit'} 
+                                                    size="xsmall" 
+                                                />
+                                            )}
                                             textStyle={[styles.chipText, { color: isSelected ? colors.onPrimary : colors.chipText }, isSelected && { fontWeight: 'bold' }]}
                                             disabled={isSaving}
                                         >
-                                            {acc.name}
+                                            {acc.name} <Text style={{ fontSize: 11, opacity: isSelected ? 0.9 : 0.7 }}>₹{acc.balance.toFixed(0)}</Text>
                                         </Chip>
                                     );
                                 })}
@@ -815,6 +1050,48 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
 
     emptyAccountBox: { alignItems: 'center', backgroundColor: colors.card, padding: 20, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
     
+    // Single Mode Account Selection Styles
+    singleAccountCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        padding: 12,
+        borderRadius: 12,
+        borderWidth: 1,
+    },
+    defaultBadge: {
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 6,
+    },
+    defaultBadgeText: {
+        fontSize: 10,
+        fontWeight: '700',
+    },
+    changeAccountBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 8,
+        paddingVertical: 6,
+        borderRadius: 8,
+        borderWidth: 1,
+        gap: 3,
+        marginLeft: 8,
+    },
+    accountSelectorTray: {
+        padding: 12,
+        borderRadius: 12,
+        borderWidth: 1,
+        marginTop: 2,
+    },
+    accountSelectRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 10,
+        borderRadius: 10,
+        borderWidth: 1,
+    },
+
     // Modal Styles
     modalBackground: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.95)', justifyContent: 'center', alignItems: 'center' },
     fullScreenImage: { width: '100%', height: '80%' },
