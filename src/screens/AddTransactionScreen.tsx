@@ -44,6 +44,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     const [showDatePicker, setShowDatePicker] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [isLoadingData, setIsLoadingData] = useState(true);
+    const [accountSystemMode, setAccountSystemMode] = useState<'SINGLE' | 'MULTIPLE'>('MULTIPLE');
 
     const [isIouMode, setIsIouMode] = useState(!!preselectedIouAccountId || isParamIou);
     const [iouSourceAccountId, setIouSourceAccountId] = useState<number | null>(null);
@@ -128,8 +129,14 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             const loadDataOnce = async () => {
                 setIsLoadingData(true);
                 try {
-                    const fetchedAccounts = await getAccounts();
-                    const fetchedCategories = await getCategories();
+                    const [fetchedAccounts, fetchedCategories, savedAccMode] = await Promise.all([
+                        getAccounts(),
+                        getCategories(),
+                        AsyncStorage.getItem('@account_system_mode')
+                    ]);
+                    if (savedAccMode === 'SINGLE' || savedAccMode === 'MULTIPLE') {
+                        setAccountSystemMode(savedAccMode);
+                    }
                     
                     const sortedAccounts = await sortAccounts(fetchedAccounts);
                     
@@ -569,7 +576,16 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             {!isIouMode && (
                 <View style={styles.sectionContainer}>
                     <View style={styles.headerRow}>
-                        <Text variant="titleMedium" style={styles.label}>Account</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Text variant="titleMedium" style={styles.label}>Account</Text>
+                            {accountSystemMode === 'SINGLE' && (
+                                <View style={{ backgroundColor: isDark ? colors.surfaceVariant : '#ecfdf5', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                                    <Text style={{ fontSize: 10, fontWeight: '700', color: isDark ? '#4ade80' : '#15803d' }}>
+                                        Single Mode
+                                    </Text>
+                                </View>
+                            )}
+                        </View>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                             <Text style={{ fontSize: 12, color: colors.textMuted, marginRight: 8, fontWeight: 'bold' }}>IOU MODE</Text>
                             <Switch value={isIouMode} onValueChange={handleIouToggle} color={colors.primary} style={{ transform: [{ scale: 0.8 }] }} disabled={isSaving || isLoadingData} />

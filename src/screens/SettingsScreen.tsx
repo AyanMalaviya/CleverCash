@@ -108,6 +108,8 @@ export default function SettingsScreen({ navigation }: any) {
     const [showThemeDialog, setShowThemeDialog] = useState(false);
     const [balanceMode, setBalanceMode] = useState<'ACCOUNT' | 'TOTAL' | 'TYPE_TOTAL'>('ACCOUNT');
     const [showBalanceModeDialog, setShowBalanceModeDialog] = useState(false);
+    const [accountSystemMode, setAccountSystemMode] = useState<'SINGLE' | 'MULTIPLE'>('MULTIPLE');
+    const [showAccountSystemDialog, setShowAccountSystemDialog] = useState(false);
     const [selectedTimezone, setSelectedTimezone] = useState<string>(DEFAULT_TIMEZONE);
     const [showTimezoneDialog, setShowTimezoneDialog] = useState(false);
 
@@ -124,18 +126,28 @@ export default function SettingsScreen({ navigation }: any) {
         await setNotificationWarningDisabled(!val);
     };
 
+    const handleAccountSystemModeSettingChange = async (mode: 'SINGLE' | 'MULTIPLE') => {
+        setAccountSystemMode(mode);
+        setShowAccountSystemDialog(false);
+        await AsyncStorage.setItem('@account_system_mode', mode);
+    };
+
     useEffect(() => {
         const loadPreferences = async () => {
             try {
-                const [savedBalanceMode, savedTz, savedQuick, savedNotifWarn] = await Promise.all([
+                const [savedBalanceMode, savedTz, savedQuick, savedNotifWarn, savedAccMode] = await Promise.all([
                     AsyncStorage.getItem('@transaction_balance_mode'),
                     loadStoredTimezone(),
                     isQuickActionsEnabled(),
                     isNotificationWarningDisabled(),
+                    AsyncStorage.getItem('@account_system_mode'),
                 ]);
                 if (isMounted.current) {
                     if (savedBalanceMode === 'ACCOUNT' || savedBalanceMode === 'TOTAL' || savedBalanceMode === 'TYPE_TOTAL') {
                         setBalanceMode(savedBalanceMode);
+                    }
+                    if (savedAccMode === 'SINGLE' || savedAccMode === 'MULTIPLE') {
+                        setAccountSystemMode(savedAccMode);
                     }
                     if (savedTz) {
                         setSelectedTimezone(savedTz);
@@ -1024,6 +1036,49 @@ export default function SettingsScreen({ navigation }: any) {
                 />
                 <Divider style={styles.divider} />
                 <List.Item
+                    title="Account System Mode"
+                    description={
+                        accountSystemMode === 'SINGLE'
+                            ? 'Single Account (Combined Balance)'
+                            : 'Multiple Accounts (Individual Cards)'
+                    }
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#ecfdf5' }]}>
+                                <MaterialCommunityIcons name="wallet-bifold-outline" size={24} color={isDark ? '#4ade80' : '#16a34a'} />
+                            </View>
+                        </View>
+                    )}
+                    right={props => (
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <View style={[styles.themePill, { backgroundColor: isDark ? colors.surfaceVariant : '#ecfdf5' }]}>
+                                <Text style={[styles.themePillText, { color: isDark ? '#4ade80' : '#15803d' }]}>
+                                    {accountSystemMode === 'SINGLE' ? 'Single' : 'Multiple'}
+                                </Text>
+                            </View>
+                            <List.Icon {...props} icon="chevron-right" color={colors.textMuted} />
+                        </View>
+                    )}
+                    onPress={() => setShowAccountSystemDialog(true)}
+                />
+                <Divider style={styles.divider} />
+                <List.Item
+                    title="Manage Accounts"
+                    description="Add, rename, reorder, or delete bank, cash, and credit accounts."
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#fdf2f8' }]}>
+                                <MaterialCommunityIcons name="cog-outline" size={24} color={isDark ? '#f472b6' : '#db2777'} />
+                            </View>
+                        </View>
+                    )}
+                    right={props => <List.Icon {...props} icon="chevron-right" color={colors.textMuted} />}
+                    onPress={() => navigation.navigate('ManageAccounts')}
+                />
+                <Divider style={styles.divider} />
+                <List.Item
                     title="Timezone"
                     description={
                         TIMEZONE_OPTIONS.find(t => t.value === selectedTimezone)?.label || 'India Standard Time (IST)'
@@ -1868,6 +1923,52 @@ export default function SettingsScreen({ navigation }: any) {
                     </Dialog.Content>
                     <Dialog.Actions>
                         <Button onPress={() => setShowBalanceModeDialog(false)} textColor={colors.textSecondary}>Cancel</Button>
+                    </Dialog.Actions>
+                </Dialog>
+
+                {/* ACCOUNT SYSTEM MODE DIALOG */}
+                <Dialog visible={showAccountSystemDialog} onDismiss={() => setShowAccountSystemDialog(false)} style={styles.inputDialog}>
+                    <Dialog.Title style={styles.dialogTitleText}>Account System Mode</Dialog.Title>
+                    <Dialog.Content>
+                        <RadioButton.Group onValueChange={(val) => handleAccountSystemModeSettingChange(val as any)} value={accountSystemMode}>
+                            <TouchableOpacity activeOpacity={0.7} onPress={() => handleAccountSystemModeSettingChange('SINGLE')} style={styles.radioRow}>
+                                <RadioButton.Item 
+                                    label="Single Account (One combined personal balance for simple & fast logging)" 
+                                    value="SINGLE" 
+                                    mode="android" 
+                                    position="leading" 
+                                    labelStyle={styles.radioLabel} 
+                                    style={{ paddingVertical: 4 }} 
+                                    color={colors.primary} 
+                                />
+                            </TouchableOpacity>
+                            <TouchableOpacity activeOpacity={0.7} onPress={() => handleAccountSystemModeSettingChange('MULTIPLE')} style={styles.radioRow}>
+                                <RadioButton.Item 
+                                    label="Multiple Accounts (Separate cards for Bank, Cash, Credit, etc.)" 
+                                    value="MULTIPLE" 
+                                    mode="android" 
+                                    position="leading" 
+                                    labelStyle={styles.radioLabel} 
+                                    style={{ paddingVertical: 4 }} 
+                                    color={colors.primary} 
+                                />
+                            </TouchableOpacity>
+                        </RadioButton.Group>
+                        <Button 
+                            mode="text" 
+                            icon="cog-outline" 
+                            textColor={colors.primary} 
+                            style={{ marginTop: 8, alignSelf: 'flex-start' }}
+                            onPress={() => {
+                                setShowAccountSystemDialog(false);
+                                navigation.navigate('ManageAccounts');
+                            }}
+                        >
+                            Manage Accounts
+                        </Button>
+                    </Dialog.Content>
+                    <Dialog.Actions>
+                        <Button onPress={() => setShowAccountSystemDialog(false)} textColor={colors.textSecondary}>Cancel</Button>
                     </Dialog.Actions>
                 </Dialog>
 
