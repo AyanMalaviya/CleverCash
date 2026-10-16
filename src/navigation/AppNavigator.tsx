@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, Modal, Pressable, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, Image, TouchableOpacity, StyleSheet, Modal, Pressable, Alert, ActivityIndicator, Platform, StatusBar } from 'react-native';
 import { NavigationContainer, getFocusedRouteNameFromRoute, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -184,10 +184,20 @@ function CustomDrawerContent(props: any) {
         );
     };
 
+    const topInset = Platform.OS === 'android' ? Math.max(insets.top, StatusBar.currentHeight || 0) : insets.top;
+    const safeTopPadding = Math.max(topInset, 16) + 8;
+
     return (
         <DrawerContentScrollView 
             {...props} 
-            contentContainerStyle={[styles.drawerScrollContainer, { backgroundColor: isDark ? '#121212' : '#f8fafc', paddingBottom: Math.max(insets.bottom, 16) + 20 }]}
+            contentContainerStyle={[
+                styles.drawerScrollContainer,
+                {
+                    backgroundColor: isDark ? '#121212' : '#f8fafc',
+                    paddingTop: safeTopPadding,
+                    paddingBottom: Math.max(insets.bottom, 16) + 20,
+                },
+            ]}
             showsVerticalScrollIndicator={false}
         >
             {/* ── Top Header / Profile Card ── */}
@@ -699,8 +709,6 @@ export default function AppNavigator() {
 const styles = StyleSheet.create({
     drawerScrollContainer: {
         flexGrow: 1,
-        paddingTop: 8,
-        paddingBottom: 24,
     },
     drawerHeader: {
         marginHorizontal: 14,
