@@ -125,9 +125,26 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
   actionButtonsRow: { flexDirection: 'row', paddingHorizontal: 12, marginBottom: 16, gap: 10 },
   actionBtnLine: { flex: 1, borderRadius: 12, borderColor: colors.border, backgroundColor: colors.surface },
   actionBtnContent: { height: 38 },
-  quickActionsContainer: { flexDirection: 'row', paddingHorizontal: 12, marginBottom: 16, gap: 10 },
-  quickActionPill: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 11, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: isDark ? colors.border : '#e2e8f0', backgroundColor: isDark ? colors.surface : '#ffffff', elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: isDark ? 0.25 : 0.05, shadowRadius: 4, gap: 8 },
-  quickActionText: { fontSize: 13, fontWeight: '700' },
+  quickActionsContainer: { flexDirection: 'row', paddingHorizontal: 12, marginBottom: 10, gap: 8 },
+  quickActionPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: isDark ? colors.border : '#e2e8f0',
+    backgroundColor: isDark ? colors.surface : '#ffffff',
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: isDark ? 0.2 : 0.04,
+    shadowRadius: 2,
+    gap: 6,
+  },
+  quickActionText: { fontSize: 12, fontWeight: '700', color: colors.text, letterSpacing: -0.1 },
 
   iouPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: colors.border, gap: 4, overflow: 'hidden' },
   iouPillText: { fontSize: 12, fontWeight: '700', color: colors.text, maxWidth: 110, flexShrink: 1 },
@@ -1603,7 +1620,7 @@ export default function DashboardScreen({ navigation }: any) {
             style={styles.quickActionPill} 
             onPress={() => navigation.navigate('AddTransfer')}
         >
-            <AppIcon3D name="transfer" size="small" />
+            <AppIcon3D name="transfer" size="xsmall" />
             <Text style={styles.quickActionText}>Transfer</Text>
         </TouchableOpacity>
 
@@ -1612,7 +1629,7 @@ export default function DashboardScreen({ navigation }: any) {
             style={styles.quickActionPill} 
             onPress={() => navigation.navigate('AddAccount')}
         >
-            <AppIcon3D name="add-account" size="small" />
+            <AppIcon3D name="add-account" size="xsmall" />
             <Text style={styles.quickActionText}>Add Account</Text>
         </TouchableOpacity>
       </View>
