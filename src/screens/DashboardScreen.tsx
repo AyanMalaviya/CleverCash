@@ -156,8 +156,9 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: isDark ? 0.3 : 0.08,
     shadowRadius: 6,
+    flexShrink: 1,
   },
-  dateLabelTrigger: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, gap: 6 },
+  dateLabelTrigger: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, gap: 5, flexShrink: 1 },
   dateLabelTriggerSolo: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -172,26 +173,11 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: isDark ? 0.3 : 0.08,
     shadowRadius: 6,
-    gap: 6,
+    gap: 5,
+    flexShrink: 1,
   },
-  dateLabelText: { fontSize: 12, fontWeight: '800', color: colors.text },
-  filterModalButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: isDark ? 'rgba(99, 102, 241, 0.35)' : '#e0e7ff',
-    backgroundColor: isDark ? colors.surface : '#ffffff',
-    elevation: 2,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: isDark ? 0.3 : 0.08,
-    shadowRadius: 6,
-    gap: 4,
-  },
-  activeFilterDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.primary },
+  dateLabelText: { fontSize: 12, fontWeight: '800', color: colors.text, flexShrink: 1 },
+  activeFilterDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary, marginLeft: 2 },
 
   ledgerCard: { backgroundColor: colors.card, borderRadius: 18, elevation: 1, paddingVertical: 0, marginTop: 4, borderWidth: isDark ? 1 : 0, borderColor: colors.border, overflow: 'hidden' },
   txItem: { paddingVertical: 6, paddingHorizontal: 12 },
@@ -1683,14 +1669,14 @@ export default function DashboardScreen({ navigation }: any) {
       return (
           <View style={{ marginHorizontal: 12, marginBottom: 16 }} key="LEDGER">
               <View style={styles.ledgerHeaderBar}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                       <Text variant="labelSmall" style={styles.ledgerSectionTitle}>Transactions</Text>
                       <View style={styles.countPill}>
                           <Text style={styles.countPillText}>{filteredTransactions.length}</Text>
                       </View>
                   </View>
 
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1, justifyContent: 'flex-end' }}>
                       {['DAY', 'WEEK', 'MONTH'].includes(timeFilter) ? (
                           <View style={styles.dateNavigatorPill}>
                               <TouchableOpacity 
@@ -1708,9 +1694,10 @@ export default function DashboardScreen({ navigation }: any) {
                                   activeOpacity={0.7}
                               >
                                   <AppIcon3D name="calendar" size="xsmall" />
-                                  <Text style={styles.dateLabelText} numberOfLines={1}>
+                                  <Text style={styles.dateLabelText} numberOfLines={1} ellipsizeMode="tail">
                                       {getPeriodLabel()}
                                   </Text>
+                                  {accountFilter !== 'ALL' && <View style={styles.activeFilterDot} />}
                                   <MaterialCommunityIcons name="menu-down" size={15} color={colors.primary} />
                               </TouchableOpacity>
 
@@ -1730,22 +1717,13 @@ export default function DashboardScreen({ navigation }: any) {
                               activeOpacity={0.7}
                           >
                               <AppIcon3D name="calendar" size="xsmall" />
-                              <Text style={styles.dateLabelText} numberOfLines={1}>
+                              <Text style={styles.dateLabelText} numberOfLines={1} ellipsizeMode="tail">
                                   {timeFilter === 'CUSTOM' ? `${formatDate(customStart.toISOString())} - ${formatDate(customEnd.toISOString())}` : timeFilter}
                               </Text>
+                              {accountFilter !== 'ALL' && <View style={styles.activeFilterDot} />}
                               <MaterialCommunityIcons name="menu-down" size={15} color={colors.primary} />
                           </TouchableOpacity>
                       )}
-
-                      <TouchableOpacity 
-                          onPress={() => setIsFilterModalVisible(true)} 
-                          style={styles.filterModalButton}
-                          activeOpacity={0.7}
-                          accessibilityLabel="Open transaction filters"
-                      >
-                          <AppIcon3D name="filter" size="xsmall" />
-                          {accountFilter !== 'ALL' && <View style={styles.activeFilterDot} />}
-                      </TouchableOpacity>
                   </View>
               </View>
 
