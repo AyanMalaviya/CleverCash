@@ -21,7 +21,16 @@ export type Icon3DName =
   | 'chart'
   | 'swap'
   | 'coins'
-  | 'sparkles';
+  | 'sparkles'
+  | 'dashboard'
+  | 'analytics'
+  | 'groups'
+  | 'categories'
+  | 'schedules'
+  | 'budget'
+  | 'security'
+  | 'help'
+  | 'update';
 
 export type Icon3DSize = 'xsmall' | 'small' | 'medium' | 'large' | 'xlarge' | number;
 export type Icon3DShape = 'squircle' | 'circle' | 'pill';
@@ -141,6 +150,60 @@ const ICON_CONFIGS: Record<Icon3DName, IconConfig> = {
     gradient: ['#f472b6', '#c084fc', '#818cf8'] as const,
     shadowColor: '#c084fc',
     accentGlow: 'rgba(192, 132, 252, 0.4)',
+  },
+  dashboard: {
+    icon: 'view-dashboard',
+    gradient: ['#818cf8', '#6366f1', '#4338ca'] as const,
+    shadowColor: '#6366f1',
+    accentGlow: 'rgba(99, 102, 241, 0.45)',
+  },
+  analytics: {
+    icon: 'chart-pie',
+    gradient: ['#60a5fa', '#2563eb', '#1d4ed8'] as const,
+    shadowColor: '#2563eb',
+    accentGlow: 'rgba(96, 165, 250, 0.4)',
+  },
+  groups: {
+    icon: 'account-group',
+    gradient: ['#fbbf24', '#f59e0b', '#d97706'] as const,
+    shadowColor: '#f59e0b',
+    accentGlow: 'rgba(251, 191, 36, 0.4)',
+  },
+  categories: {
+    icon: 'shape',
+    gradient: ['#c084fc', '#9333ea', '#6b21a8'] as const,
+    shadowColor: '#9333ea',
+    accentGlow: 'rgba(192, 132, 252, 0.45)',
+  },
+  schedules: {
+    icon: 'calendar-clock',
+    gradient: ['#f87171', '#ef4444', '#b91c1c'] as const,
+    shadowColor: '#ef4444',
+    accentGlow: 'rgba(248, 113, 113, 0.45)',
+  },
+  budget: {
+    icon: 'piggy-bank',
+    gradient: ['#2dd4bf', '#0d9488', '#0f766e'] as const,
+    shadowColor: '#0d9488',
+    accentGlow: 'rgba(45, 212, 191, 0.4)',
+  },
+  security: {
+    icon: 'shield-check',
+    gradient: ['#94a3b8', '#64748b', '#334155'] as const,
+    shadowColor: '#64748b',
+    accentGlow: 'rgba(148, 163, 184, 0.4)',
+  },
+  help: {
+    icon: 'help-circle',
+    gradient: ['#f472b6', '#ec4899', '#be185d'] as const,
+    shadowColor: '#ec4899',
+    accentGlow: 'rgba(244, 114, 182, 0.4)',
+  },
+  update: {
+    icon: 'cloud-download',
+    gradient: ['#38bdf8', '#0284c7', '#0369a1'] as const,
+    shadowColor: '#0284c7',
+    accentGlow: 'rgba(56, 189, 248, 0.4)',
   },
 };
 
