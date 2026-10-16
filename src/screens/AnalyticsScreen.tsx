@@ -63,7 +63,7 @@ const createAnalyticsStyles = (colors: AppColors, isDark: boolean) => StyleSheet
     customDateRow: { flexDirection: 'row', marginBottom: 16, justifyContent: 'center', gap: 8 },
     customDateBtn: { borderRadius: 8, backgroundColor: colors.surface, borderColor: colors.border, flex: 1 },
 
-    wealthCard: { backgroundColor: colors.card, borderRadius: 20, padding: 16, marginBottom: 20, elevation: 1, borderWidth: 1, borderColor: colors.border },
+    wealthCard: { backgroundColor: colors.card, borderRadius: 20, padding: 16, marginBottom: 20, elevation: 2, borderWidth: 1, borderColor: isDark ? 'rgba(99, 102, 241, 0.3)' : '#e0e7ff', shadowColor: colors.primary, shadowOffset: { width: 0, height: 3 }, shadowOpacity: isDark ? 0.3 : 0.06, shadowRadius: 8 },
     wealthHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
     wealthTitle: { color: colors.textSecondary, fontWeight: 'bold', letterSpacing: 0.5 },
     growthPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 },
@@ -1811,7 +1811,7 @@ export default function AnalyticsScreen({ navigation }: any) {
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                 
                 <View style={styles.subHeaderArea}>
-                    <Text style={styles.subHeaderText}>Your Analytics</Text>
+                    <Text style={styles.subHeaderText}>Spending Insights</Text>
                     <TouchableOpacity activeOpacity={0.7} style={styles.editLayoutBtnSmall} onPress={() => setIsEditingLayout(true)}>
                         <MaterialCommunityIcons name="tune-variant" size={14} color={colors.primary} />
                         <Text style={styles.editLayoutText}>Edit Layout</Text>

@@ -2414,7 +2414,6 @@ export default function GroupsScreen() {
                     {/* Header */}
                     <View style={styles.headerSection}>
                         <Text style={styles.screenSubtitle}>SHARED EXPENSES & SETTLEMENTS</Text>
-                        <Text style={styles.screenTitle}>CleverSplit</Text>
                     </View>
 
                     {/* Hero Card */}
@@ -2510,7 +2509,7 @@ export default function GroupsScreen() {
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                         <View>
                             <Text style={styles.screenSubtitle}>SHARED EXPENSES & SETTLEMENTS</Text>
-                            <Text style={styles.screenTitle}>CleverSplit</Text>
+                            <Text style={styles.screenTitle}>Active Groups</Text>
                         </View>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                             <TouchableOpacity
