@@ -1300,15 +1300,112 @@
       }, 2500);
     };
 
-    // Modal helpers
+    // ─── PWA STACK NAVIGATION CONTROLLER ───
+    // Intercepts hardware back button & swipe gestures to prevent closing the app
+    let activeModalStack = [];
+    let currentView = 'groups'; // 'groups' | 'group-detail' | 'auth'
+    let isHandlingPopState = false;
+    let lastBackPressTime = 0;
+    let initialGroupChecked = false;
+
+    function initStackNavigation() {
+      if (!history.state || !history.state.cleverSplit) {
+        history.replaceState({ cleverSplit: true, view: 'groups' }, '', window.location.href);
+      }
+      armExitTrap();
+    }
+
+    function armExitTrap() {
+      const isPwaOrMobile = isStandaloneMode() || window.innerWidth < 768;
+      if (isPwaOrMobile && (!history.state || !history.state.exitTrap)) {
+        history.pushState({ cleverSplit: true, view: 'groups', exitTrap: true }, '', window.location.href);
+      }
+    }
+
+    // Modal helpers with stack navigation integration
     window.openModal = function(id) {
       const el = document.getElementById(id);
-      if (el) el.classList.remove('hidden');
+      if (!el) return;
+
+      el.classList.remove('hidden');
+
+      if (!activeModalStack.includes(id)) {
+        activeModalStack.push(id);
+        // Push modal state into browser history stack so back button/gesture closes this modal
+        history.pushState({ cleverSplit: true, view: 'modal', modalId: id }, '');
+      }
     };
+
     window.closeModal = function(id) {
       const el = document.getElementById(id);
       if (el) el.classList.add('hidden');
+
+      const idx = activeModalStack.indexOf(id);
+      if (idx !== -1) {
+        activeModalStack.splice(idx, 1);
+      }
+
+      // If closed programmatically and history is currently at a modal state,
+      // replace state back to current view so history doesn't accumulate orphan modal states
+      if (!isHandlingPopState && history.state && history.state.view === 'modal') {
+        const viewState = currentView === 'group-detail' && selectedGroup
+          ? { cleverSplit: true, view: 'group-detail', groupId: selectedGroup.id }
+          : { cleverSplit: true, view: 'groups' };
+        history.replaceState(viewState, '', window.location.href);
+      }
     };
+
+    // Intercept mobile hardware back button and edge-swipe gestures
+    window.addEventListener('popstate', (event) => {
+      isHandlingPopState = true;
+      try {
+        // Level 1: Close active modal on top of stack
+        if (activeModalStack.length > 0) {
+          const topModalId = activeModalStack.pop();
+          const el = document.getElementById(topModalId);
+          if (el) el.classList.add('hidden');
+          if (topModalId === 'modal-image-viewer') {
+            const img = document.getElementById('image-viewer-src');
+            if (img) img.src = '';
+          }
+          return;
+        }
+
+        // Level 2: Inside Group Detail -> Navigate back to Groups List
+        if (selectedGroup != null || currentView === 'group-detail') {
+          doNavigateToGroupsList();
+          return;
+        }
+
+        // Level 3: On Root Groups List -> Double back to exit protection
+        const isPwaOrMobile = isStandaloneMode() || window.innerWidth < 768;
+        if (isPwaOrMobile) {
+          const now = Date.now();
+          if (now - lastBackPressTime < 2500) {
+            // User confirmed exit by tapping back twice within 2.5s -> allow exit
+            history.back();
+          } else {
+            lastBackPressTime = now;
+            showToast('Press back again to exit', 'fa-solid fa-arrow-left');
+            // Re-arm exit trap anchor so next back press triggers exit
+            history.pushState({ cleverSplit: true, view: 'groups', exitTrap: true }, '', window.location.href);
+          }
+        }
+      } finally {
+        isHandlingPopState = false;
+      }
+    });
+
+    // Tap backdrop to dismiss any open modal
+    function setupModalBackdrops() {
+      document.querySelectorAll('[id^="modal-"]').forEach(modalEl => {
+        modalEl.addEventListener('click', (e) => {
+          if (e.target === modalEl) {
+            closeModal(modalEl.id);
+          }
+        });
+      });
+    }
 
     // Date formatter
     function formatTxDateTime(timestamp) {
@@ -1492,6 +1589,7 @@
       document.getElementById('view-loading').classList.add('hidden');
       if (user) {
         currentUser = user;
+        currentView = 'groups';
         await loadUserProfile(user);
         document.getElementById('view-auth').classList.add('hidden');
         document.getElementById('view-groups-list').classList.remove('hidden');
@@ -1500,6 +1598,7 @@
       } else {
         currentUser = null;
         userProfile = null;
+        currentView = 'auth';
         if (unsubscribeNotifications) unsubscribeNotifications();
         userNotifications = [];
         updateNotificationBadge();
@@ -1614,6 +1713,7 @@
       } catch (e) {}
       currentUser = null;
       userProfile = null;
+      currentView = 'auth';
       document.getElementById('view-auth').classList.remove('hidden');
       document.getElementById('view-groups-list').classList.add('hidden');
       document.getElementById('view-group-detail').classList.add('hidden');
@@ -1704,6 +1804,16 @@
         userGroups = list;
         renderGroupsList();
         calculateOverallNetDebts();
+
+        // Check if opened initially with ?group=GROUP_ID
+        if (!initialGroupChecked) {
+          initialGroupChecked = true;
+          const urlParams = new URLSearchParams(window.location.search);
+          const initialGroupId = urlParams.get('group');
+          if (initialGroupId && userGroups.some(g => g.id === initialGroupId)) {
+            openGroupDetail(initialGroupId, { fromHistory: true });
+          }
+        }
       }, (err) => {
         console.warn('Groups listener error:', err);
       });
@@ -2412,10 +2522,11 @@
     };
 
     // ─── GROUP DETAIL & TABS ──────────────────────────────────────────
-    window.openGroupDetail = function(groupId) {
+    window.openGroupDetail = function(groupId, opts = {}) {
       const grp = userGroups.find(g => g.id === groupId);
       if (!grp) return;
       selectedGroup = grp;
+      currentView = 'group-detail';
 
       document.getElementById('view-groups-list').classList.add('hidden');
       document.getElementById('view-group-detail').classList.remove('hidden');
@@ -2443,16 +2554,40 @@
 
       startExpensesListener(groupId);
       switchGroupTab('expenses');
+
+      // Stack Navigation: push group state to history if not from popstate / initial
+      if (!opts.fromHistory && (!history.state || history.state.groupId !== groupId)) {
+        const url = new URL(window.location);
+        url.searchParams.set('group', groupId);
+        history.pushState({ cleverSplit: true, view: 'group-detail', groupId: groupId }, '', url.toString());
+      }
     };
 
     window.navigateToGroupsList = function() {
+      // If we entered group detail via pushState, calling history.back() lets the popstate handler do the navigation
+      if (history.state && history.state.view === 'group-detail') {
+        history.back();
+        return;
+      }
+      doNavigateToGroupsList();
+    };
+
+    window.doNavigateToGroupsList = function() {
       selectedGroup = null;
+      currentView = 'groups';
       if (unsubscribeExpenses) unsubscribeExpenses();
       document.getElementById('view-group-detail').classList.add('hidden');
       document.getElementById('view-groups-list').classList.remove('hidden');
       document.getElementById('btn-back').classList.add('hidden');
       document.getElementById('fab-add-expense').classList.add('hidden');
       document.getElementById('header-subtitle').textContent = 'Shared Expenses';
+
+      // Clean ?group= URL parameter without reload
+      const url = new URL(window.location);
+      if (url.searchParams.has('group')) {
+        url.searchParams.delete('group');
+        history.replaceState({ cleverSplit: true, view: 'groups' }, '', url.pathname + (url.search ? url.search : ''));
+      }
     };
 
     window.switchGroupTab = function(tab) {
@@ -3653,7 +3788,7 @@
           updatedAt: serverTimestamp(),
         });
         closeModal('modal-group-info');
-        navigateToGroupsList();
+        doNavigateToGroupsList();
         showToast('Group moved to 15-Day Recycle Bin.');
       } catch (e) {
         alert('Error: ' + e.message);
@@ -3672,7 +3807,7 @@
         if (updatedMembers.length === 0 || updatedUids.length === 0) {
           await deleteDoc(doc(db, 'groups', selectedGroup.id));
           closeModal('modal-group-info');
-          navigateToGroupsList();
+          doNavigateToGroupsList();
           showToast('You were the last member. Group has been deleted.');
           return;
         }
@@ -3689,7 +3824,7 @@
 
         await updateDoc(doc(db, 'groups', selectedGroup.id), updates);
         closeModal('modal-group-info');
-        navigateToGroupsList();
+        doNavigateToGroupsList();
         showToast('Left group.');
       } catch (e) {
         alert('Error: ' + e.message);
@@ -3772,6 +3907,8 @@
 
     // Check URL parameters for ?join=CODE
     window.addEventListener('DOMContentLoaded', () => {
+      initStackNavigation();
+      setupModalBackdrops();
       checkPwaInstallGate();
       const urlParams = new URLSearchParams(window.location.search);
       const joinCode = urlParams.get('join');

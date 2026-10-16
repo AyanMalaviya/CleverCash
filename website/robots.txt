@@ -14,3 +14,4 @@ Disallow: /api/
 
 # Sitemap location for Google Search Console and Bing Webmaster
 Sitemap: https://clevercash.online/sitemap.xml
+
