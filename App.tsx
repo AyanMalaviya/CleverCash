@@ -10,6 +10,10 @@ import { PaperProvider, Text } from 'react-native-paper';
 import { isAppLockEnabled, initializeSecuritySettings, enablePrivacyMode, disablePrivacyMode } from './src/services/SecurityLockService';
 import { checkAndRunAutoBackup } from './src/services/AutoBackupService';
 import AppLockOverlay from './src/components/AppLockOverlay';
+import { setupThemedAlert } from './src/services/ThemedAlertService';
+import ThemedAlertModal from './src/components/ThemedAlertModal';
+
+setupThemedAlert();
 
 import { setupNotificationCategories, scheduleDelayNotification } from './src/services/NotificationService';
 import { checkAppUpdate } from './src/services/UpdateService';
@@ -385,6 +389,7 @@ function AppRoot() {
     return (
         <PaperProvider theme={paperTheme}>
             <RootHarness />
+            <ThemedAlertModal />
             <StatusBar
                 barStyle={isDark ? 'light-content' : 'dark-content'}
                 backgroundColor={colors.headerBg}
