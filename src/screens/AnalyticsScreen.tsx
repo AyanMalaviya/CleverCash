@@ -1,7 +1,7 @@
 // src/screens/AnalyticsScreen.tsx
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { View, StyleSheet, ScrollView, Dimensions, TouchableOpacity, Modal, Pressable } from 'react-native';
-import { Text, Card, Divider, List, Button, Chip, IconButton, Switch, ActivityIndicator, ProgressBar } from 'react-native-paper';
+import { Text, Card, Divider, List, Button, Chip, Switch, ActivityIndicator, ProgressBar } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { PieChart, LineChart } from 'react-native-gifted-charts';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -17,8 +17,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { OverlapAvatar } from '../components/OverlapAvatar';
 import CategoryIcon from '../components/CategoryIcon';
+import { AppIcon3D } from '../components/AppIcon3D';
 
 type TimeFilter = "ALL" | "MONTH" | "WEEK" | "DAY" | "CUSTOM";
+type AccountFilter = "ALL" | "BANK" | "CASH" | string;
 type WidgetId = 'BUDGET' | 'WEALTH' | 'CHART' | 'TREND' | 'PEAK_DAY' | 'TOP_EXPENSES';
 export type BalanceDisplayMode = 'ACCOUNT' | 'TOTAL' | 'TYPE_TOTAL';
 export type AccountSystemMode = 'SINGLE' | 'MULTIPLE';
@@ -50,10 +52,52 @@ const VIBRANT_PALETTE = [
 
 const createAnalyticsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    subHeaderArea: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
+    subHeaderArea: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 6 },
     subHeaderText: { color: colors.textSecondary, fontWeight: 'bold', fontSize: 12, textTransform: 'uppercase', letterSpacing: 1 },
-    editLayoutBtnSmall: { flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12 },
-    editLayoutText: { marginLeft: 4, color: colors.primary, fontWeight: 'bold', fontSize: 12 },
+    editLayoutBtnSmall: { flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, gap: 5 },
+    editLayoutText: { color: colors.primary, fontWeight: 'bold', fontSize: 12 },
+
+    filterHeaderBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, paddingHorizontal: 16 },
+    filterSectionTitle: { fontSize: 13, fontWeight: '800', color: colors.text, textTransform: 'uppercase', letterSpacing: 0.5 },
+    countPill: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: isDark ? colors.surfaceVariant : '#ede9fe' },
+    countPillText: { fontSize: 10, fontWeight: '700', color: colors.primary },
+
+    dateNavigatorPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 6,
+      paddingVertical: 4,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: isDark ? colors.border : '#e2e8f0',
+      backgroundColor: isDark ? colors.surface : '#ffffff',
+      elevation: 1,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: isDark ? 0.2 : 0.04,
+      shadowRadius: 3,
+      flexShrink: 1,
+    },
+    dateLabelTrigger: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, gap: 5, flexShrink: 1 },
+    dateLabelTriggerSolo: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: isDark ? colors.border : '#e2e8f0',
+      backgroundColor: isDark ? colors.surface : '#ffffff',
+      elevation: 1,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: isDark ? 0.2 : 0.04,
+      shadowRadius: 3,
+      gap: 5,
+      flexShrink: 1,
+    },
+    dateLabelText: { fontSize: 12, fontWeight: '800', color: colors.text, flexShrink: 1 },
+    activeFilterDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary, marginLeft: 2 },
 
     filterSection: { paddingTop: 8, paddingBottom: 8 },
     filterChip: {
@@ -63,24 +107,6 @@ const createAnalyticsStyles = (colors: AppColors, isDark: boolean) => StyleSheet
         borderColor: isDark ? '#3d3460' : '#e0e7ff',
     },
     filterChipText: { color: isDark ? '#c084fc' : '#6366f1', fontSize: 12, fontWeight: '700' },
-    
-    dateControlRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginBottom: 16,
-        backgroundColor: isDark ? colors.surface : '#ffffff',
-        borderRadius: 14,
-        alignSelf: 'center',
-        paddingHorizontal: 8,
-        elevation: 2,
-        borderWidth: 1,
-        borderColor: isDark ? 'rgba(99, 102, 241, 0.35)' : '#e0e7ff',
-        shadowColor: colors.primary,
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: isDark ? 0.3 : 0.08,
-        shadowRadius: 6,
-    },
     customDateRow: { flexDirection: 'row', marginBottom: 16, justifyContent: 'center', gap: 8 },
     customDateBtn: { borderRadius: 8, backgroundColor: colors.surface, borderColor: isDark ? 'rgba(99, 102, 241, 0.35)' : '#e0e7ff', flex: 1 },
 
@@ -335,6 +361,8 @@ export default function AnalyticsScreen({ navigation }: any) {
     const [isCashExpanded, setIsCashExpanded] = useState(false);
 
     const [timeFilter, setTimeFilter] = useState<TimeFilter>("MONTH");
+    const [accountFilter, setAccountFilter] = useState<AccountFilter>("ALL");
+    const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
     const [selectedDate, setSelectedDate] = useState(new Date()); 
     const [customStart, setCustomStart] = useState(new Date());
     const [customEnd, setCustomEnd] = useState(new Date());
@@ -825,7 +853,6 @@ export default function AnalyticsScreen({ navigation }: any) {
     }, [timeFilter, selectedDate]);
 
     const filteredTransactions = useMemo(() => {
-        if (timeFilter === "ALL") return transactions;
         const selYear = selectedDate.getFullYear();
         const selMonth = selectedDate.getMonth();
         const selDateNum = selectedDate.getDate();
@@ -850,18 +877,31 @@ export default function AnalyticsScreen({ navigation }: any) {
 
         return transactions.filter(t => {
             const tDate = parseTxDate(t.date);
+            let timeMatch = true;
             if (timeFilter === "DAY") {
-                return tDate.getFullYear() === selYear && tDate.getMonth() === selMonth && tDate.getDate() === selDateNum;
+                timeMatch = tDate.getFullYear() === selYear && tDate.getMonth() === selMonth && tDate.getDate() === selDateNum;
             } else if (timeFilter === "WEEK") {
-                return weekStart && weekEnd && tDate >= weekStart && tDate <= weekEnd;
+                timeMatch = Boolean(weekStart && weekEnd && tDate >= weekStart && tDate <= weekEnd);
             } else if (timeFilter === "MONTH") {
-                return tDate.getMonth() === selMonth && tDate.getFullYear() === selYear;
+                timeMatch = tDate.getMonth() === selMonth && tDate.getFullYear() === selYear;
             } else if (timeFilter === "CUSTOM") {
-                return customStartDate && customEndDate && tDate >= customStartDate && tDate <= customEndDate;
+                timeMatch = Boolean(customStartDate && customEndDate && tDate >= customStartDate && tDate <= customEndDate);
+            } else if (timeFilter === "ALL") {
+                timeMatch = true;
+            }
+            if (!timeMatch) return false;
+
+            if (accountFilter === 'ALL') return true;
+            const acc = accountsMap.get(t.account_id);
+            if (accountFilter === 'BANK') return acc?.type === 'BANK';
+            if (accountFilter === 'CASH') return acc?.type === 'CASH';
+            if (accountFilter.startsWith('ID:')) {
+                const targetId = parseInt(accountFilter.replace('ID:', ''), 10);
+                return t.account_id === targetId || t.to_account_id === targetId;
             }
             return true;
         });
-    }, [transactions, timeFilter, customStart, customEnd, selectedDate]);
+    }, [transactions, timeFilter, customStart, customEnd, selectedDate, accountFilter, accountsMap]);
 
     // --- OPTIMIZATION: Single-Pass Array Calculation to stop 5x JS Thread Blocking! ---
     const { expenseTransactions, incomeTotal, expenseTotal, netFlow } = useMemo(() => {
@@ -1835,49 +1875,76 @@ export default function AnalyticsScreen({ navigation }: any) {
                 
                 <View style={styles.subHeaderArea}>
                     <Text style={styles.subHeaderText}>Spending Insights</Text>
-                    <TouchableOpacity activeOpacity={0.7} style={styles.editLayoutBtnSmall} onPress={() => setIsEditingLayout(true)}>
-                        <MaterialCommunityIcons name="tune-variant" size={14} color={colors.primary} />
-                        <Text style={styles.editLayoutText}>Edit Layout</Text>
+                    <TouchableOpacity 
+                        activeOpacity={0.7} 
+                        style={styles.editLayoutBtnSmall} 
+                        onPress={() => setIsEditingLayout(true)}
+                        accessibilityRole="button"
+                        accessibilityLabel="Customize analytics layout"
+                    >
+                        <AppIcon3D name="tune" size="xsmall" />
+                        <Text style={styles.editLayoutText}>Customize</Text>
                     </TouchableOpacity>
                 </View>
 
-                {/* FILTERS (Always Sticky at Top) */}
-                <View style={[styles.filterSection, { paddingHorizontal: 16 }]}>
-                    <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
-                        {(['ALL', 'MONTH', 'WEEK', 'DAY', 'CUSTOM'] as TimeFilter[]).map((type) => (
-                            <Chip key={type} selected={timeFilter === type} onPress={() => handleTimeFilterChange(type)}
-                                style={[styles.filterChip, timeFilter === type && { backgroundColor: colors.primary }]}
-                                textStyle={[styles.filterChipText, timeFilter === type && { color: '#fff' }]}>
-                                {type === 'ALL' ? 'All Time' : type.charAt(0) + type.slice(1).toLowerCase()}
-                            </Chip>
-                        ))}
+                {/* COMBINED FILTER & PERIOD BAR */}
+                <View style={styles.filterHeaderBar}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                        <Text variant="labelSmall" style={styles.filterSectionTitle}>Period</Text>
+                        <View style={styles.countPill}>
+                            <Text style={styles.countPillText}>{filteredTransactions.length} tx</Text>
+                        </View>
                     </View>
 
-                    {timeFilter === 'ALL' && (
-                        <View style={{ alignItems: 'center', marginBottom: 8 }}>
-                            <Text variant="labelMedium" style={{ color: colors.textSecondary, fontWeight: '500' }}>
-                                Showing lifetime analytics ({filteredTransactions.length} transactions)
-                            </Text>
-                        </View>
-                    )}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1, justifyContent: 'flex-end' }}>
+                        {['DAY', 'WEEK', 'MONTH'].includes(timeFilter) ? (
+                            <View style={styles.dateNavigatorPill}>
+                                <TouchableOpacity 
+                                    onPress={() => shiftPeriod(-1)} 
+                                    disabled={isPrevDisabled}
+                                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
+                                    style={{ opacity: isPrevDisabled ? 0.35 : 1, paddingHorizontal: 2 }}
+                                >
+                                    <MaterialCommunityIcons name="chevron-left" size={18} color={colors.textSecondary} />
+                                </TouchableOpacity>
+                                
+                                <TouchableOpacity 
+                                    onPress={() => setIsFilterModalVisible(true)} 
+                                    style={styles.dateLabelTrigger}
+                                    activeOpacity={0.7}
+                                >
+                                    <AppIcon3D name="calendar" size="xsmall" />
+                                    <Text style={styles.dateLabelText} numberOfLines={1} ellipsizeMode="tail">
+                                        {getPeriodLabel()}
+                                    </Text>
+                                    {accountFilter !== 'ALL' && <View style={styles.activeFilterDot} />}
+                                    <MaterialCommunityIcons name="menu-down" size={15} color={colors.textSecondary} />
+                                </TouchableOpacity>
 
-                    {['DAY', 'WEEK', 'MONTH'].includes(timeFilter) && (
-                        <View style={styles.dateControlRow}>
-                            <IconButton icon="chevron-left" size={20} iconColor={isPrevDisabled ? colors.textMuted : colors.text} disabled={isPrevDisabled} onPress={() => shiftPeriod(-1)} style={{ margin: 0 }} />
-                            <Text variant="labelLarge" style={{ fontWeight: 'bold', width: 150, textAlign: 'center', color: colors.text }} numberOfLines={1} adjustsFontSizeToFit>
-                                {getPeriodLabel()}
-                            </Text>
-                            <IconButton icon="chevron-right" size={20} iconColor={isNextDisabled ? colors.textMuted : colors.text} disabled={isNextDisabled} onPress={() => shiftPeriod(1)} style={{ margin: 0 }} />
-                        </View>
-                    )}
-
-                    {timeFilter === 'CUSTOM' && (
-                      <View style={styles.customDateRow}>
-                        <Button mode="outlined" compact onPress={() => setShowStartPicker(true)} textColor={colors.text} style={styles.customDateBtn}>{formatDateStr(customStart.toISOString())}</Button>
-                        <Text style={{alignSelf: 'center', marginHorizontal: 8, color: colors.textSecondary}}>to</Text>
-                        <Button mode="outlined" compact onPress={() => setShowEndPicker(true)} textColor={colors.text} style={styles.customDateBtn}>{formatDateStr(customEnd.toISOString())}</Button>
-                      </View>
-                    )}
+                                <TouchableOpacity 
+                                    onPress={() => shiftPeriod(1)} 
+                                    disabled={isNextDisabled}
+                                    hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
+                                    style={{ opacity: isNextDisabled ? 0.35 : 1, paddingHorizontal: 2 }}
+                                >
+                                    <MaterialCommunityIcons name="chevron-right" size={18} color={colors.textSecondary} />
+                                </TouchableOpacity>
+                            </View>
+                        ) : (
+                            <TouchableOpacity 
+                                onPress={() => setIsFilterModalVisible(true)} 
+                                style={styles.dateLabelTriggerSolo}
+                                activeOpacity={0.7}
+                            >
+                                <AppIcon3D name="calendar" size="xsmall" />
+                                <Text style={styles.dateLabelText} numberOfLines={1} ellipsizeMode="tail">
+                                    {timeFilter === 'CUSTOM' ? `${formatDateStr(customStart.toISOString())} - ${formatDateStr(customEnd.toISOString())}` : 'All Time'}
+                                </Text>
+                                {accountFilter !== 'ALL' && <View style={styles.activeFilterDot} />}
+                                <MaterialCommunityIcons name="menu-down" size={15} color={colors.textSecondary} />
+                            </TouchableOpacity>
+                        )}
+                    </View>
                 </View>
 
                 <View style={{ paddingHorizontal: 16 }}>
@@ -1937,8 +2004,11 @@ export default function AnalyticsScreen({ navigation }: any) {
                     <View style={[styles.bottomSheetContainer, { paddingBottom: Math.max(insets.bottom, 24) }]}>
                         <View style={styles.modalHandleBar} />
                         <View style={styles.editLayoutHeader}>
-                            <Text variant="titleMedium" style={{ fontWeight: 'bold', color: colors.text }}>Customize Analytics</Text>
-                            <Text variant="labelSmall" style={{ color: colors.textSecondary, marginTop: 2 }}>Drag to reorder. Toggle to hide sections.</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                <AppIcon3D name="tune" size="small" />
+                                <Text variant="titleMedium" style={{ fontWeight: 'bold', color: colors.text }}>Customize Analytics</Text>
+                            </View>
+                            <Text variant="labelSmall" style={{ color: colors.textSecondary, marginTop: 4 }}>Drag to reorder. Toggle to hide sections.</Text>
                         </View>
                         
                         {/* Balance Display Mode Selector */}
@@ -2031,6 +2101,92 @@ export default function AnalyticsScreen({ navigation }: any) {
                         </Button>
                     </View>
                 </GestureHandlerRootView>
+            </Modal>
+
+            {/* SMART FILTER & PERIOD MODAL */}
+            <Modal 
+                visible={isFilterModalVisible} 
+                animationType="slide" 
+                transparent={true} 
+                onRequestClose={() => setIsFilterModalVisible(false)}
+            >
+                <Pressable style={styles.modalBackdrop} onPress={() => setIsFilterModalVisible(false)} />
+                <View style={[styles.bottomSheetContainer, { paddingBottom: Math.max(insets.bottom, 24) }]}>
+                    <View style={styles.modalHandleBar} />
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
+                        <AppIcon3D name="filter" size="small" />
+                        <Text variant="titleMedium" style={{ fontWeight: 'bold', color: colors.text }}>Analytics Filters</Text>
+                    </View>
+                    
+                    {accountSystemMode !== 'SINGLE' && (
+                        <>
+                            <Text variant="labelMedium" style={{ color: colors.textSecondary, marginBottom: 8, fontWeight: '700' }}>ACCOUNT FILTER</Text>
+                            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
+                                {['ALL', 'BANK', 'CASH'].map((type) => (
+                                    <Chip 
+                                        key={type} 
+                                        selected={accountFilter === type} 
+                                        onPress={() => setAccountFilter(type as AccountFilter)}
+                                        style={[styles.filterChip, accountFilter === type && { backgroundColor: colors.primary }]}
+                                        textStyle={[styles.filterChipText, accountFilter === type && { color: '#fff' }]}
+                                    >
+                                        {type === 'ALL' ? 'All Accounts' : type.charAt(0) + type.slice(1).toLowerCase()}
+                                    </Chip>
+                                ))}
+                                {accountFilter.startsWith('ID:') && (() => {
+                                    const accId = parseInt(accountFilter.replace('ID:', ''), 10);
+                                    const acc = accountsMap.get(accId);
+                                    return acc ? (
+                                        <Chip 
+                                            selected 
+                                            onPress={() => setAccountFilter('ALL')} 
+                                            style={[styles.filterChip, { backgroundColor: colors.primary }]} 
+                                            textStyle={[styles.filterChipText, { color: '#fff' }]}
+                                        >
+                                            {acc.name} (Active)
+                                        </Chip>
+                                    ) : null;
+                                })()}
+                            </View>
+                        </>
+                    )}
+
+                    <Text variant="labelMedium" style={{ color: colors.textSecondary, marginBottom: 8, fontWeight: '700' }}>TIME PERIOD</Text>
+                    <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 20 }}>
+                        {(['ALL', 'MONTH', 'WEEK', 'DAY', 'CUSTOM'] as TimeFilter[]).map((type) => (
+                            <Chip 
+                                key={type} 
+                                selected={timeFilter === type} 
+                                onPress={() => handleTimeFilterChange(type)}
+                                style={[styles.filterChip, timeFilter === type && { backgroundColor: colors.primary }]}
+                                textStyle={[styles.filterChipText, timeFilter === type && { color: '#fff' }]}
+                            >
+                                {type === 'ALL' ? 'All Time' : type.charAt(0) + type.slice(1).toLowerCase()}
+                            </Chip>
+                        ))}
+                    </View>
+
+                    {timeFilter === 'CUSTOM' && (
+                      <View style={styles.customDateRow}>
+                        <Button mode="outlined" compact onPress={() => setShowStartPicker(true)} textColor={colors.text} style={{ flex: 1, borderColor: colors.border }}>
+                            {formatDateStr(customStart.toISOString())}
+                        </Button>
+                        <Text style={{ alignSelf: 'center', marginHorizontal: 8, color: colors.textSecondary }}>to</Text>
+                        <Button mode="outlined" compact onPress={() => setShowEndPicker(true)} textColor={colors.text} style={{ flex: 1, borderColor: colors.border }}>
+                            {formatDateStr(customEnd.toISOString())}
+                        </Button>
+                      </View>
+                    )}
+
+                    <Button 
+                        mode="contained" 
+                        buttonColor={colors.primary} 
+                        style={{ marginTop: 12, borderRadius: 8 }} 
+                        onPress={() => setIsFilterModalVisible(false)}
+                    >
+                        Apply Filters
+                    </Button>
+                </View>
             </Modal>
         </View>
     );
