@@ -5,7 +5,7 @@ import {
     Modal, Pressable, TextInput, Share, ToastAndroid, Platform, Image,
     KeyboardAvoidingView, StatusBar, Linking,
 } from 'react-native';
-import { Text, Card, FAB, Button, Divider, ActivityIndicator, IconButton, ProgressBar } from 'react-native-paper';
+import { Text, Card, FAB, Button, Divider, ActivityIndicator, IconButton, ProgressBar, Switch } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect, useRoute, useNavigation } from '@react-navigation/native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
@@ -15,12 +15,12 @@ import { getDb } from '../config/firebase';
 import CategoryIcon from '../components/CategoryIcon';
 
 import {
-    Group, GroupExpense,
+    Group, GroupExpense, GroupMember, GroupSettings, BannedMember,
     subscribeToMyGroups, subscribeToGroupExpenses,
     createGroup, joinGroupByCode, deleteGroup, leaveGroup,
     restoreGroup, permanentlyDeleteGroup, getRecycleBinGroupsOnce,
     updateUserUpiInAllGroups, getUpiPaymentUrl,
-    addGroupExpense, deleteGroupExpense,
+    addGroupExpense, updateGroupExpense, deleteGroupExpense,
     setExpenseSplitSettled, recordGroupSettlement,
     confirmGroupSettlement, declineGroupSettlement,
     calculateGroupBalances, MemberBalance,
@@ -29,6 +29,8 @@ import {
     sendGroupNotification, subscribeToMyGroupNotifications,
     isFirestorePermissionDeniedError,
     onFirestorePermissionDenied,
+    isUserGroupAdmin, kickGroupMember, banGroupMember,
+    unbanGroupMember, setMemberAdminRole, updateGroupSettings,
 } from '../services/GroupService';
 import { saveUserUpiId, getUserUpiId } from '../services/AuthService';
 import {
@@ -1112,6 +1114,68 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
         borderWidth: 1,
         borderColor: colors.border,
     },
+    adminBadge: {
+        backgroundColor: isDark ? '#1e3a5f' : '#e0f2fe',
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        borderRadius: 6,
+    },
+    adminBadgeText: {
+        fontSize: 10,
+        fontWeight: '800',
+        color: '#0284c7',
+    },
+    memberRoleText: {
+        fontSize: 10,
+        fontWeight: '700',
+        color: colors.textSecondary,
+    },
+    settingItemRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingVertical: 12,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: colors.divider,
+    },
+    settingItemContent: {
+        flex: 1,
+        marginRight: 12,
+    },
+    settingItemTitle: {
+        fontSize: 14,
+        fontWeight: '700',
+        color: colors.text,
+        marginBottom: 2,
+    },
+    settingItemDesc: {
+        fontSize: 12,
+        color: colors.textSecondary,
+        lineHeight: 16,
+    },
+    bannedMemberCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        padding: 12,
+        borderRadius: 12,
+        backgroundColor: colors.surfaceVariant,
+        marginBottom: 8,
+    },
+    memberActionBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 14,
+        borderRadius: 12,
+        backgroundColor: colors.surfaceVariant,
+        marginBottom: 8,
+        gap: 12,
+    },
+    memberActionBtnText: {
+        fontSize: 14,
+        fontWeight: '700',
+        color: colors.text,
+    },
 });
 
 interface GroupCardItemProps {
@@ -1300,6 +1364,7 @@ export default function GroupsScreen() {
     const styles = useMemo(() => createGroupsStyles(colors, isDark), [colors, isDark]);
     const route = useRoute<any>();
     const navigation = useNavigation<any>();
+    const currentUserId = user?.uid || getCurrentUserId();
 
     // ─── State ───────────────────────────────────────────────────
     const [groups, setGroups] = useState<Group[]>([]);
@@ -1334,6 +1399,17 @@ export default function GroupsScreen() {
     // Expense detail modal
     const [selectedExpenseForDetail, setSelectedExpenseForDetail] = useState<GroupExpense | null>(null);
     const [showExpenseDetailModal, setShowExpenseDetailModal] = useState(false);
+    const [editingExpense, setEditingExpense] = useState<GroupExpense | null>(null);
+
+    // Admin state & controls
+    const isCurrentUserAdmin = useMemo(() => isUserGroupAdmin(selectedGroup, currentUserId), [selectedGroup, currentUserId]);
+    const [showAdminSettingsModal, setShowAdminSettingsModal] = useState(false);
+    const [selectedMemberForAction, setSelectedMemberForAction] = useState<GroupMember | null>(null);
+    const [showMemberActionModal, setShowMemberActionModal] = useState(false);
+    const [showBanModal, setShowBanModal] = useState(false);
+    const [banReasonInput, setBanReasonInput] = useState('');
+    const [isUpdatingMemberAction, setIsUpdatingMemberAction] = useState(false);
+    const [isTogglingSetting, setIsTogglingSetting] = useState(false);
 
     // Settlement modal
     const [showSettleModal, setShowSettleModal] = useState(false);
@@ -1518,8 +1594,6 @@ export default function GroupsScreen() {
     }, [selectedGroup]);
 
     // ─── Computed balances ───────────────────────────────────────
-    const currentUserId = user?.uid || getCurrentUserId();
-
     useEffect(() => {
         let isCurrent = true;
         const loadAllDebts = async () => {
@@ -1956,20 +2030,44 @@ export default function GroupsScreen() {
 
         setIsSubmitting(true);
         try {
-            await addGroupExpense(
-                selectedGroup.id,
-                expenseTitle,
-                amount,
-                membersToSplit,
-                expenseCategory,
-                expenseNote || undefined,
-                payerMember ? { uid: payerMember.uid, displayName: payerMember.displayName, email: payerMember.email || '' } : undefined,
-                expenseReceiptImage || undefined,
-                user ? { uid: user.uid, displayName: user.displayName || 'You', email: user.email || '' } : undefined
-            );
-            setShowAddExpense(false);
-            resetExpenseForm();
-            toast('Expense added!');
+            if (editingExpense) {
+                const updated = await updateGroupExpense(
+                    selectedGroup.id,
+                    editingExpense.id,
+                    {
+                        title: expenseTitle,
+                        amount,
+                        splitAmong: membersToSplit,
+                        category: expenseCategory,
+                        note: expenseNote || undefined,
+                        paidByUser: payerMember ? { uid: payerMember.uid, displayName: payerMember.displayName, email: payerMember.email || '' } : undefined,
+                        receiptImage: expenseReceiptImage,
+                    },
+                    user ? { uid: user.uid, displayName: user.displayName || 'You', email: user.email || '' } : undefined
+                );
+                if (selectedExpenseForDetail?.id === editingExpense.id) {
+                    setSelectedExpenseForDetail(updated);
+                }
+                setShowAddExpense(false);
+                setEditingExpense(null);
+                resetExpenseForm();
+                toast('Expense updated!');
+            } else {
+                await addGroupExpense(
+                    selectedGroup.id,
+                    expenseTitle,
+                    amount,
+                    membersToSplit,
+                    expenseCategory,
+                    expenseNote || undefined,
+                    payerMember ? { uid: payerMember.uid, displayName: payerMember.displayName, email: payerMember.email || '' } : undefined,
+                    expenseReceiptImage || undefined,
+                    user ? { uid: user.uid, displayName: user.displayName || 'You', email: user.email || '' } : undefined
+                );
+                setShowAddExpense(false);
+                resetExpenseForm();
+                toast('Expense added!');
+            }
         } catch (e: any) {
             Alert.alert('Error', e.message);
         } finally {
@@ -1978,22 +2076,37 @@ export default function GroupsScreen() {
     };
 
     const handleDeleteExpense = useCallback((expense: GroupExpense) => {
-        Alert.alert('Delete Expense', `Delete "${expense.title}"?`, [
-            { text: 'Cancel', style: 'cancel' },
-            {
-                text: 'Delete', style: 'destructive', onPress: async () => {
-                    try {
-                        await deleteGroupExpense(expense.groupId, expense.id, expense.amount, expense.isSettlement);
-                        if (selectedExpenseForDetail?.id === expense.id) {
-                            setShowExpenseDetailModal(false);
-                            setSelectedExpenseForDetail(null);
+        const isSettlement = !!expense.isSettlement;
+        Alert.alert(
+            isSettlement ? 'Delete Settlement' : 'Delete Expense',
+            `Delete "${expense.title}"?`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Delete',
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            await deleteGroupExpense(
+                                expense.groupId,
+                                expense.id,
+                                expense.amount,
+                                expense.isSettlement,
+                                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+                            );
+                            if (selectedExpenseForDetail?.id === expense.id) {
+                                setShowExpenseDetailModal(false);
+                                setSelectedExpenseForDetail(null);
+                            }
+                            toast(isSettlement ? 'Settlement deleted' : 'Expense deleted');
+                        } catch (e: any) {
+                            Alert.alert('Error', e.message);
                         }
-                        toast('Expense deleted');
-                    } catch (e: any) { Alert.alert('Error', e.message); }
+                    },
                 },
-            },
-        ]);
-    }, [selectedExpenseForDetail]);
+            ]
+        );
+    }, [selectedExpenseForDetail, user]);
 
     // Deliberate status toggling with explicit confirmation prompt (prevents accidental misclicks)
     const handleToggleSplitSettled = useCallback((expense: GroupExpense, splitUid: string, currentlyPaid: boolean) => {
@@ -2027,12 +2140,16 @@ export default function GroupsScreen() {
 
     // ─── Settlement Workflow Handlers ────────────────────────────
     const openSettleModal = useCallback((bal: MemberBalance) => {
+        if (selectedGroup?.settings?.allowMemberSettle === false && !isCurrentUserAdmin) {
+            Alert.alert('Permission Restricted', 'Only group admins are permitted to record settlements in this group.');
+            return;
+        }
         setSettlingBalance(bal);
         setSettleAmount(bal.amount > 0 ? bal.amount.toFixed(2) : '');
         setSettleNote('');
         setSettleReceiptImage(null);
         setShowSettleModal(true);
-    }, []);
+    }, [selectedGroup, isCurrentUserAdmin]);
 
     const handleRecordSettlement = async () => {
         if (!selectedGroup || !settlingBalance) return;
@@ -2365,14 +2482,185 @@ export default function GroupsScreen() {
     }, [route.params?.openGroupId, route.params?.openTab, groups, navigation, openGroupDetail]);
 
     const openAddExpense = useCallback(() => {
-        if (selectedGroup) {
-            setSelectedSplitMembers(selectedGroup.memberUids);
-            setSelectedExpensePayerUid(currentUserId || selectedGroup.members[0]?.uid || '');
+        if (!selectedGroup) return;
+        if (selectedGroup.settings?.allowMemberAddExpense === false && !isCurrentUserAdmin) {
+            Alert.alert('Permission Restricted', 'Only group admins are permitted to add shared expenses in this group.');
+            return;
         }
+        setEditingExpense(null);
+        setExpenseTitle('');
+        setExpenseAmount('');
+        setExpenseNote('');
+        setSelectedSplitMembers(selectedGroup.memberUids);
+        setSelectedExpensePayerUid(currentUserId || selectedGroup.members[0]?.uid || '');
         setExpenseCategory(GROUP_CATEGORIES[0].name);
         setExpenseReceiptImage(null);
         setShowAddExpense(true);
-    }, [selectedGroup, currentUserId]);
+    }, [selectedGroup, currentUserId, isCurrentUserAdmin]);
+
+    const handleStartEditExpense = useCallback((expense: GroupExpense) => {
+        if (!selectedGroup) return;
+        if (selectedGroup.settings?.onlyAdminCanEditExpense && !isCurrentUserAdmin) {
+            Alert.alert('Permission Restricted', 'Only group admins are permitted to edit expenses in this group.');
+            return;
+        }
+        setEditingExpense(expense);
+        setExpenseTitle(expense.title);
+        setExpenseAmount(expense.amount.toString());
+        setExpenseCategory(expense.category);
+        setExpenseNote(expense.note || '');
+        setSelectedExpensePayerUid(expense.paidBy);
+        setSelectedSplitMembers(expense.splits.map(s => s.uid));
+        setExpenseReceiptImage(expense.receiptImage || null);
+        setShowExpenseDetailModal(false);
+        setShowAddExpense(true);
+    }, [selectedGroup, isCurrentUserAdmin]);
+
+    // ─── Admin Member & Permissions Handlers ─────────────────────
+    const handlePromoteAdmin = async (member: GroupMember) => {
+        if (!selectedGroup) return;
+        setIsUpdatingMemberAction(true);
+        try {
+            await setMemberAdminRole(
+                selectedGroup.id,
+                member.uid,
+                'admin',
+                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+            );
+            toast(`${member.displayName} is now an Admin! 👑`);
+            setShowMemberActionModal(false);
+            setSelectedMemberForAction(null);
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to promote member.');
+        } finally {
+            if (isMounted.current) setIsUpdatingMemberAction(false);
+        }
+    };
+
+    const handleDemoteAdmin = async (member: GroupMember) => {
+        if (!selectedGroup) return;
+        setIsUpdatingMemberAction(true);
+        try {
+            await setMemberAdminRole(
+                selectedGroup.id,
+                member.uid,
+                'member',
+                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+            );
+            toast(`${member.displayName} is now a regular Member.`);
+            setShowMemberActionModal(false);
+            setSelectedMemberForAction(null);
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to demote admin.');
+        } finally {
+            if (isMounted.current) setIsUpdatingMemberAction(false);
+        }
+    };
+
+    const handleKickMember = (member: GroupMember) => {
+        if (!selectedGroup) return;
+        Alert.alert(
+            'Kick Member',
+            `Are you sure you want to remove "${member.displayName}" from this group?\n\nThey will be removed from the member list, but past expenses will remain intact for balance tracking. They can rejoin with the invite code.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Kick Member',
+                    style: 'destructive',
+                    onPress: async () => {
+                        setIsUpdatingMemberAction(true);
+                        try {
+                            await kickGroupMember(
+                                selectedGroup.id,
+                                member.uid,
+                                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+                            );
+                            toast(`${member.displayName} was removed from the group.`);
+                            setShowMemberActionModal(false);
+                            setSelectedMemberForAction(null);
+                        } catch (e: any) {
+                            Alert.alert('Error', e.message || 'Failed to kick member.');
+                        } finally {
+                            if (isMounted.current) setIsUpdatingMemberAction(false);
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    const handleBanMember = async () => {
+        if (!selectedGroup || !selectedMemberForAction) return;
+        setIsUpdatingMemberAction(true);
+        try {
+            await banGroupMember(
+                selectedGroup.id,
+                selectedMemberForAction.uid,
+                banReasonInput.trim() || undefined,
+                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+            );
+            toast(`${selectedMemberForAction.displayName} was banned from the group.`);
+            setShowBanModal(false);
+            setBanReasonInput('');
+            setShowMemberActionModal(false);
+            setSelectedMemberForAction(null);
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to ban member.');
+        } finally {
+            if (isMounted.current) setIsUpdatingMemberAction(false);
+        }
+    };
+
+    const handleUnbanMember = async (banned: BannedMember) => {
+        if (!selectedGroup) return;
+        Alert.alert(
+            'Unban Member',
+            `Unban "${banned.displayName}"? They will be allowed to rejoin the group using the invite code.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Unban',
+                    onPress: async () => {
+                        try {
+                            await unbanGroupMember(
+                                selectedGroup.id,
+                                banned.uid,
+                                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+                            );
+                            toast(`${banned.displayName} was unbanned.`);
+                        } catch (e: any) {
+                            Alert.alert('Error', e.message || 'Failed to unban member.');
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    const handleToggleSetting = async (key: keyof GroupSettings, newValue: boolean) => {
+        if (!selectedGroup || isTogglingSetting) return;
+        setIsTogglingSetting(true);
+        try {
+            await updateGroupSettings(
+                selectedGroup.id,
+                { [key]: newValue },
+                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+            );
+            // Optimistically update selectedGroup settings in state
+            setSelectedGroup(prev => prev ? {
+                ...prev,
+                settings: {
+                    ...(prev.settings || {}),
+                    [key]: newValue,
+                },
+            } : null);
+            toast('Permission updated');
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to update setting.');
+        } finally {
+            if (isMounted.current) setIsTogglingSetting(false);
+        }
+    };
 
     const openExpenseDetail = useCallback((expense: GroupExpense) => {
         setSelectedExpenseForDetail(expense);
@@ -3643,25 +3931,36 @@ export default function GroupsScreen() {
                                                 : `Confirmed by ${expDetail.settlementConfirmedByName || expDetail.splits[0]?.displayName || 'recipient'}. Both balances have been cleared.`}
                                         </Text>
 
-                                        {/* If user is receiver and status is PENDING, show Action Buttons directly in detail modal */}
-                                        {expDetail.settlementStatus === 'PENDING' && expDetail.splits[0]?.uid === currentUserId && (
-                                            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-                                                <TouchableOpacity
-                                                    style={styles.pendingConfirmBtn}
-                                                    onPress={() => handleConfirmSettlement(expDetail)}
-                                                    activeOpacity={0.8}
-                                                >
-                                                    <MaterialCommunityIcons name="check-circle-outline" size={16} color="#ffffff" />
-                                                    <Text style={styles.pendingConfirmBtnText}>Confirm Received ✅</Text>
-                                                </TouchableOpacity>
-                                                <TouchableOpacity
-                                                    style={styles.pendingDeclineBtn}
-                                                    onPress={() => handleDeclineSettlement(expDetail)}
-                                                    activeOpacity={0.8}
-                                                >
-                                                    <MaterialCommunityIcons name="close-circle-outline" size={16} color={colors.error} />
-                                                    <Text style={styles.pendingDeclineBtnText}>Decline ❌</Text>
-                                                </TouchableOpacity>
+                                        {/* If user is receiver OR an admin, and status is PENDING, show Action Buttons directly in detail modal */}
+                                        {expDetail.settlementStatus === 'PENDING' && (expDetail.splits[0]?.uid === currentUserId || isCurrentUserAdmin) && (
+                                            <View style={{ marginTop: 12 }}>
+                                                {expDetail.splits[0]?.uid !== currentUserId && isCurrentUserAdmin && (
+                                                    <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary, marginBottom: 6 }}>
+                                                        🛡️ ADMIN OVERRIDE (Resolve Dispute / Confirm for Receiver)
+                                                    </Text>
+                                                )}
+                                                <View style={{ flexDirection: 'row', gap: 8 }}>
+                                                    <TouchableOpacity
+                                                        style={styles.pendingConfirmBtn}
+                                                        onPress={() => handleConfirmSettlement(expDetail)}
+                                                        activeOpacity={0.8}
+                                                    >
+                                                        <MaterialCommunityIcons name="check-circle-outline" size={16} color="#ffffff" />
+                                                        <Text style={styles.pendingConfirmBtnText}>
+                                                            {expDetail.splits[0]?.uid === currentUserId ? 'Confirm Received ✅' : 'Admin Confirm ✅'}
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                    <TouchableOpacity
+                                                        style={styles.pendingDeclineBtn}
+                                                        onPress={() => handleDeclineSettlement(expDetail)}
+                                                        activeOpacity={0.8}
+                                                    >
+                                                        <MaterialCommunityIcons name="close-circle-outline" size={16} color={colors.error} />
+                                                        <Text style={styles.pendingDeclineBtnText}>
+                                                            {expDetail.splits[0]?.uid === currentUserId ? 'Decline ❌' : 'Admin Decline ❌'}
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                </View>
                                             </View>
                                         )}
                                     </View>
@@ -3849,8 +4148,8 @@ export default function GroupsScreen() {
                                 )}
 
                                 {/* Bottom Action Buttons */}
-                                <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-                                    {(isMyExpDetail || selectedGroup?.createdBy === currentUserId) && (
+                                <View style={{ flexDirection: 'row', gap: 10, marginTop: 4, alignItems: 'center' }}>
+                                    {(isCurrentUserAdmin || (!selectedGroup?.settings?.onlyAdminCanDeleteExpense && (isMyExpDetail || expDetail.createdBy === currentUserId))) && (
                                         <IconButton
                                             icon="trash-can-outline"
                                             iconColor={colors.error}
@@ -3866,6 +4165,17 @@ export default function GroupsScreen() {
                                                 handleDeleteExpense(expDetail);
                                             }}
                                         />
+                                    )}
+                                    {!expDetail.isSettlement && (isCurrentUserAdmin || (!selectedGroup?.settings?.onlyAdminCanEditExpense && (isMyExpDetail || expDetail.createdBy === currentUserId))) && (
+                                        <Button
+                                            mode="contained-tonal"
+                                            icon="pencil-outline"
+                                            style={{ borderRadius: 12 }}
+                                            textColor={colors.primary}
+                                            onPress={() => handleStartEditExpense(expDetail)}
+                                        >
+                                            Edit
+                                        </Button>
                                     )}
                                     <Button
                                         mode="outlined"
@@ -3888,12 +4198,12 @@ export default function GroupsScreen() {
             {/* ══════════════════════════════════════════════════════ */}
             {/* ─── ADD EXPENSE MODAL ─── */}
             {/* ══════════════════════════════════════════════════════ */}
-            <Modal visible={showAddExpense} animationType="slide" transparent onRequestClose={() => setShowAddExpense(false)}>
+            <Modal visible={showAddExpense} animationType="slide" transparent onRequestClose={() => { setShowAddExpense(false); setEditingExpense(null); }}>
                 <KeyboardAvoidingView
                     behavior={Platform.OS === 'ios' ? 'padding' : undefined}
                     style={styles.modalAvoidContainer}
                 >
-                    <Pressable style={styles.modalBackdrop} onPress={() => setShowAddExpense(false)} />
+                    <Pressable style={styles.modalBackdrop} onPress={() => { setShowAddExpense(false); setEditingExpense(null); }} />
                     <View style={[styles.bottomSheetTall, { paddingBottom: Math.max(insets.bottom, 24) }]}>
                         <KeyboardAwareScrollView
                             showsVerticalScrollIndicator={false}
@@ -3903,7 +4213,7 @@ export default function GroupsScreen() {
                             contentContainerStyle={{ paddingBottom: 24 }}
                         >
                             <View style={styles.handleBar} />
-                            <Text variant="titleMedium" style={styles.modalTitle}>Add Expense</Text>
+                            <Text variant="titleMedium" style={styles.modalTitle}>{editingExpense ? 'Edit Expense' : 'Add Expense'}</Text>
 
                             <Text style={styles.inputLabel}>WHAT FOR?</Text>
                             <TextInput
@@ -4080,7 +4390,7 @@ export default function GroupsScreen() {
                                 onPress={handleAddExpense}
                                 style={[styles.primaryBtn, { marginTop: 16 }]}
                             >
-                                Add Expense
+                                {editingExpense ? 'Save Changes' : 'Add Expense'}
                             </Button>
                         </KeyboardAwareScrollView>
                     </View>
@@ -4107,47 +4417,103 @@ export default function GroupsScreen() {
 
                             {/* Invite Code */}
                             <Text style={styles.inputLabel}>INVITE CODE</Text>
-                            <TouchableOpacity onPress={() => handleCopyCode(selectedGroup.inviteCode)} style={styles.codeBox}>
-                                <Text style={styles.codeText}>{selectedGroup.inviteCode}</Text>
-                                <MaterialCommunityIcons name="content-copy" size={18} color={colors.primary} />
-                            </TouchableOpacity>
-                            <Button
-                                mode="outlined"
-                                compact
-                                icon="share-variant"
-                                textColor={colors.text}
-                                style={{ borderColor: colors.border, borderRadius: 10, marginBottom: 16 }}
-                                onPress={() => handleShareInvite(selectedGroup)}
-                            >
-                                Share Invite Link
-                            </Button>
+                            {selectedGroup.settings?.allowMemberInvite === false && !isCurrentUserAdmin ? (
+                                <View style={{ padding: 12, backgroundColor: colors.surfaceVariant, borderRadius: 10, marginBottom: 16 }}>
+                                    <Text style={{ fontSize: 12, color: colors.textSecondary, textAlign: 'center' }}>
+                                        🔒 Member invites are restricted to group admins.
+                                    </Text>
+                                </View>
+                            ) : (
+                                <>
+                                    <TouchableOpacity onPress={() => handleCopyCode(selectedGroup.inviteCode)} style={styles.codeBox}>
+                                        <Text style={styles.codeText}>{selectedGroup.inviteCode}</Text>
+                                        <MaterialCommunityIcons name="content-copy" size={18} color={colors.primary} />
+                                    </TouchableOpacity>
+                                    <Button
+                                        mode="outlined"
+                                        compact
+                                        icon="share-variant"
+                                        textColor={colors.text}
+                                        style={{ borderColor: colors.border, borderRadius: 10, marginBottom: 16 }}
+                                        onPress={() => handleShareInvite(selectedGroup)}
+                                    >
+                                        Share Invite Link
+                                    </Button>
+                                </>
+                            )}
 
                             {/* Members */}
-                            <Text style={[styles.inputLabel, { marginTop: 4 }]}>MEMBERS ({selectedGroup.members.length})</Text>
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, marginBottom: 6 }}>
+                                <Text style={styles.inputLabel}>MEMBERS ({selectedGroup.members.length})</Text>
+                                {isCurrentUserAdmin && (
+                                    <Text style={{ fontSize: 10, color: colors.primary, fontWeight: '700' }}>Tap member to manage</Text>
+                                )}
+                            </View>
                             <ScrollView style={{ maxHeight: 160 }} showsVerticalScrollIndicator={false}>
-                                {selectedGroup.members.map(member => (
-                                    <View key={member.uid} style={styles.memberRow}>
-                                        <View style={styles.memberAvatar}>
-                                            <Text style={{ fontSize: 14, fontWeight: '900', color: colors.primary }}>
-                                                {(member.displayName || 'U')[0].toUpperCase()}
-                                            </Text>
-                                        </View>
-                                        <View style={{ flex: 1 }}>
-                                            <Text style={{ fontSize: 14, fontWeight: '600', color: colors.text }}>
-                                                {member.uid === currentUserId ? `${member.displayName} (You)` : member.displayName}
-                                            </Text>
-                                            <Text style={{ fontSize: 11, color: colors.textSecondary }}>{member.email}</Text>
-                                        </View>
-                                        {member.uid === selectedGroup.createdBy && (
-                                            <View style={styles.ownerBadge}>
-                                                <Text style={{ fontSize: 10, fontWeight: '800', color: colors.primary }}>ADMIN</Text>
+                                {selectedGroup.members.map(member => {
+                                    const isCreator = member.uid === selectedGroup.createdBy;
+                                    const isAdmin = isUserGroupAdmin(selectedGroup, member.uid);
+                                    const canManage = isCurrentUserAdmin && !isCreator && member.uid !== currentUserId;
+
+                                    return (
+                                        <TouchableOpacity
+                                            key={member.uid}
+                                            activeOpacity={canManage ? 0.7 : 1}
+                                            onPress={() => {
+                                                if (canManage) {
+                                                    setSelectedMemberForAction(member);
+                                                    setShowMemberActionModal(true);
+                                                }
+                                            }}
+                                            style={[styles.memberRow, canManage && { paddingVertical: 6 }]}
+                                        >
+                                            <View style={styles.memberAvatar}>
+                                                <Text style={{ fontSize: 14, fontWeight: '900', color: colors.primary }}>
+                                                    {(member.displayName || 'U')[0].toUpperCase()}
+                                                </Text>
                                             </View>
-                                        )}
-                                    </View>
-                                ))}
+                                            <View style={{ flex: 1 }}>
+                                                <Text style={{ fontSize: 14, fontWeight: '600', color: colors.text }}>
+                                                    {member.uid === currentUserId ? `${member.displayName} (You)` : member.displayName}
+                                                </Text>
+                                                <Text style={{ fontSize: 11, color: colors.textSecondary }}>{member.email}</Text>
+                                            </View>
+                                            {isCreator ? (
+                                                <View style={styles.ownerBadge}>
+                                                    <Text style={{ fontSize: 10, fontWeight: '800', color: colors.primary }}>OWNER 👑</Text>
+                                                </View>
+                                            ) : isAdmin ? (
+                                                <View style={styles.adminBadge}>
+                                                    <Text style={styles.adminBadgeText}>ADMIN 🛡️</Text>
+                                                </View>
+                                            ) : (
+                                                <Text style={styles.memberRoleText}>Member</Text>
+                                            )}
+                                            {canManage && (
+                                                <MaterialCommunityIcons name="dots-vertical" size={18} color={colors.textSecondary} style={{ marginLeft: 4 }} />
+                                            )}
+                                        </TouchableOpacity>
+                                    );
+                                })}
                             </ScrollView>
 
-                            <Divider style={{ marginVertical: 16, backgroundColor: colors.divider }} />
+                            {/* Admin Settings Button */}
+                            {isCurrentUserAdmin && (
+                                <Button
+                                    mode="contained-tonal"
+                                    icon="tune"
+                                    textColor={colors.primary}
+                                    style={{ borderRadius: 10, marginTop: 12 }}
+                                    onPress={() => {
+                                        setShowGroupInfo(false);
+                                        setShowAdminSettingsModal(true);
+                                    }}
+                                >
+                                    Admin Settings & Permissions
+                                </Button>
+                            )}
+
+                            <Divider style={{ marginVertical: 14, backgroundColor: colors.divider }} />
 
                             {/* Actions */}
                             {selectedGroup.createdBy === currentUserId ? (
@@ -4179,6 +4545,346 @@ export default function GroupsScreen() {
                         </>
                     )}
                 </View>
+            </Modal>
+
+            {/* ══════════════════════════════════════════════════════ */}
+            {/* ─── MEMBER ACTION MODAL (ADMIN ONLY) ─── */}
+            {/* ══════════════════════════════════════════════════════ */}
+            <Modal
+                visible={showMemberActionModal}
+                animationType="fade"
+                transparent
+                onRequestClose={() => {
+                    setShowMemberActionModal(false);
+                    setSelectedMemberForAction(null);
+                }}
+            >
+                <Pressable
+                    style={styles.modalBackdrop}
+                    onPress={() => {
+                        setShowMemberActionModal(false);
+                        setSelectedMemberForAction(null);
+                    }}
+                />
+                <View style={styles.centerModal}>
+                    {selectedMemberForAction && (
+                        <>
+                            <View style={{ alignItems: 'center', marginBottom: 16 }}>
+                                <View style={[styles.memberAvatar, { width: 50, height: 50, borderRadius: 25, marginBottom: 8 }]}>
+                                    <Text style={{ fontSize: 20, fontWeight: '900', color: colors.primary }}>
+                                        {(selectedMemberForAction.displayName || 'U')[0].toUpperCase()}
+                                    </Text>
+                                </View>
+                                <Text variant="titleMedium" style={{ fontWeight: '900', color: colors.text }}>
+                                    {selectedMemberForAction.displayName}
+                                </Text>
+                                <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
+                                    {selectedMemberForAction.email || 'No email registered'}
+                                </Text>
+                                {isUserGroupAdmin(selectedGroup, selectedMemberForAction.uid) && (
+                                    <View style={[styles.adminBadge, { marginTop: 6 }]}>
+                                        <Text style={styles.adminBadgeText}>Group Admin 🛡️</Text>
+                                    </View>
+                                )}
+                            </View>
+
+                            <Divider style={{ marginBottom: 16, backgroundColor: colors.divider }} />
+
+                            {/* Promote / Demote */}
+                            {isUserGroupAdmin(selectedGroup, selectedMemberForAction.uid) ? (
+                                <TouchableOpacity
+                                    style={styles.memberActionBtn}
+                                    onPress={() => handleDemoteAdmin(selectedMemberForAction)}
+                                    disabled={isUpdatingMemberAction}
+                                >
+                                    <MaterialCommunityIcons name="shield-off-outline" size={22} color="#f59e0b" />
+                                    <View style={{ flex: 1 }}>
+                                        <Text style={styles.memberActionBtnText}>Demote to Member</Text>
+                                        <Text style={{ fontSize: 11, color: colors.textSecondary }}>Remove group admin privileges</Text>
+                                    </View>
+                                </TouchableOpacity>
+                            ) : (
+                                <TouchableOpacity
+                                    style={styles.memberActionBtn}
+                                    onPress={() => handlePromoteAdmin(selectedMemberForAction)}
+                                    disabled={isUpdatingMemberAction}
+                                >
+                                    <MaterialCommunityIcons name="shield-crown-outline" size={22} color={colors.primary} />
+                                    <View style={{ flex: 1 }}>
+                                        <Text style={styles.memberActionBtnText}>Promote to Admin 👑</Text>
+                                        <Text style={{ fontSize: 11, color: colors.textSecondary }}>Grant full group admin permissions</Text>
+                                    </View>
+                                </TouchableOpacity>
+                            )}
+
+                            {/* Kick */}
+                            <TouchableOpacity
+                                style={styles.memberActionBtn}
+                                onPress={() => handleKickMember(selectedMemberForAction)}
+                                disabled={isUpdatingMemberAction}
+                            >
+                                <MaterialCommunityIcons name="account-remove-outline" size={22} color="#ea580c" />
+                                <View style={{ flex: 1 }}>
+                                    <Text style={[styles.memberActionBtnText, { color: '#ea580c' }]}>Kick Member</Text>
+                                    <Text style={{ fontSize: 11, color: colors.textSecondary }}>Remove from group (can rejoin with code)</Text>
+                                </View>
+                            </TouchableOpacity>
+
+                            {/* Ban */}
+                            <TouchableOpacity
+                                style={[styles.memberActionBtn, { backgroundColor: isDark ? '#450a0a' : '#ffebee' }]}
+                                onPress={() => {
+                                    setShowBanModal(true);
+                                }}
+                                disabled={isUpdatingMemberAction}
+                            >
+                                <MaterialCommunityIcons name="gavel" size={22} color={colors.error} />
+                                <View style={{ flex: 1 }}>
+                                    <Text style={[styles.memberActionBtnText, { color: colors.error }]}>Ban Member</Text>
+                                    <Text style={{ fontSize: 11, color: isDark ? '#fca5a5' : '#b71c1c' }}>Kick and block from rejoining</Text>
+                                </View>
+                            </TouchableOpacity>
+
+                            <Button
+                                mode="outlined"
+                                style={{ borderRadius: 10, marginTop: 8, borderColor: colors.border }}
+                                textColor={colors.text}
+                                onPress={() => {
+                                    setShowMemberActionModal(false);
+                                    setSelectedMemberForAction(null);
+                                }}
+                            >
+                                Cancel
+                            </Button>
+                        </>
+                    )}
+                </View>
+            </Modal>
+
+            {/* ══════════════════════════════════════════════════════ */}
+            {/* ─── BAN MEMBER CONFIRMATION MODAL ─── */}
+            {/* ══════════════════════════════════════════════════════ */}
+            <Modal
+                visible={showBanModal}
+                animationType="fade"
+                transparent
+                onRequestClose={() => setShowBanModal(false)}
+            >
+                <Pressable style={styles.modalBackdrop} onPress={() => setShowBanModal(false)} />
+                <View style={styles.centerModal}>
+                    {selectedMemberForAction && (
+                        <>
+                            <View style={{ alignItems: 'center', marginBottom: 14 }}>
+                                <MaterialCommunityIcons name="gavel" size={40} color={colors.error} style={{ marginBottom: 6 }} />
+                                <Text variant="titleMedium" style={{ fontWeight: '900', color: colors.error }}>
+                                    Ban Member
+                                </Text>
+                                <Text style={{ color: colors.text, fontSize: 13, textAlign: 'center', marginTop: 4, lineHeight: 18 }}>
+                                    Are you sure you want to ban <Text style={{ fontWeight: '700' }}>{selectedMemberForAction.displayName}</Text>?
+                                </Text>
+                                <Text style={{ color: colors.textSecondary, fontSize: 11, textAlign: 'center', marginTop: 4 }}>
+                                    They will be removed immediately and blocked from rejoining until unbanned.
+                                </Text>
+                            </View>
+
+                            <Text style={styles.inputLabel}>BAN REASON (OPTIONAL)</Text>
+                            <TextInput
+                                style={[styles.textInput, { marginBottom: 16 }]}
+                                placeholder="e.g. Unresponsive, duplicate account, rule violation..."
+                                placeholderTextColor={colors.textMuted}
+                                value={banReasonInput}
+                                onChangeText={setBanReasonInput}
+                                maxLength={80}
+                            />
+
+                            <View style={{ flexDirection: 'row', gap: 10 }}>
+                                <Button
+                                    mode="outlined"
+                                    style={{ flex: 1, borderRadius: 10, borderColor: colors.border }}
+                                    textColor={colors.text}
+                                    onPress={() => {
+                                        setShowBanModal(false);
+                                        setBanReasonInput('');
+                                    }}
+                                >
+                                    Cancel
+                                </Button>
+                                <Button
+                                    mode="contained"
+                                    buttonColor={colors.error}
+                                    textColor="#ffffff"
+                                    loading={isUpdatingMemberAction}
+                                    disabled={isUpdatingMemberAction}
+                                    style={{ flex: 1, borderRadius: 10 }}
+                                    onPress={handleBanMember}
+                                >
+                                    Ban
+                                </Button>
+                            </View>
+                        </>
+                    )}
+                </View>
+            </Modal>
+
+            {/* ══════════════════════════════════════════════════════ */}
+            {/* ─── ADMIN SETTINGS & PERMISSIONS MODAL ─── */}
+            {/* ══════════════════════════════════════════════════════ */}
+            <Modal
+                visible={showAdminSettingsModal}
+                animationType="slide"
+                transparent
+                onRequestClose={() => setShowAdminSettingsModal(false)}
+            >
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                    style={styles.modalAvoidContainer}
+                >
+                    <Pressable style={styles.modalBackdrop} onPress={() => setShowAdminSettingsModal(false)} />
+                    <View style={[styles.bottomSheetTall, { paddingBottom: Math.max(insets.bottom, 24) }]}>
+                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
+                            <View style={styles.handleBar} />
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                                <MaterialCommunityIcons name="shield-account" size={24} color={colors.primary} />
+                                <Text variant="titleMedium" style={styles.modalTitle}>Admin Settings</Text>
+                            </View>
+                            <Text style={{ fontSize: 12, color: colors.textSecondary, marginBottom: 16 }}>
+                                Control member permissions and manage banned users for this group.
+                            </Text>
+
+                            <Text style={styles.sectionLabel}>FEATURE PERMISSIONS</Text>
+                            <Card style={[styles.balancesCard, { paddingHorizontal: 14, paddingVertical: 4, marginBottom: 16 }]}>
+                                {/* Toggle 1: Add Expense */}
+                                <View style={styles.settingItemRow}>
+                                    <View style={styles.settingItemContent}>
+                                        <Text style={styles.settingItemTitle}>Allow Members to Add Expenses</Text>
+                                        <Text style={styles.settingItemDesc}>
+                                            When off, only group admins can record new shared expenses.
+                                        </Text>
+                                    </View>
+                                    <Switch
+                                        value={selectedGroup?.settings?.allowMemberAddExpense !== false}
+                                        onValueChange={v => handleToggleSetting('allowMemberAddExpense', v)}
+                                        color={colors.primary}
+                                    />
+                                </View>
+
+                                {/* Toggle 2: Settle */}
+                                <View style={styles.settingItemRow}>
+                                    <View style={styles.settingItemContent}>
+                                        <Text style={styles.settingItemTitle}>Allow Members to Record Settlements</Text>
+                                        <Text style={styles.settingItemDesc}>
+                                            When off, only group admins can record settlement payments.
+                                        </Text>
+                                    </View>
+                                    <Switch
+                                        value={selectedGroup?.settings?.allowMemberSettle !== false}
+                                        onValueChange={v => handleToggleSetting('allowMemberSettle', v)}
+                                        color={colors.primary}
+                                    />
+                                </View>
+
+                                {/* Toggle 3: Invite */}
+                                <View style={styles.settingItemRow}>
+                                    <View style={styles.settingItemContent}>
+                                        <Text style={styles.settingItemTitle}>Allow Members to Invite Friends</Text>
+                                        <Text style={styles.settingItemDesc}>
+                                            When off, the invite code and share link are only visible to admins.
+                                        </Text>
+                                    </View>
+                                    <Switch
+                                        value={selectedGroup?.settings?.allowMemberInvite !== false}
+                                        onValueChange={v => handleToggleSetting('allowMemberInvite', v)}
+                                        color={colors.primary}
+                                    />
+                                </View>
+
+                                {/* Toggle 4: Only Admin Delete Expense */}
+                                <View style={styles.settingItemRow}>
+                                    <View style={styles.settingItemContent}>
+                                        <Text style={styles.settingItemTitle}>Only Admins Can Delete Expenses</Text>
+                                        <Text style={styles.settingItemDesc}>
+                                            Prevent regular members from deleting expenses they created.
+                                        </Text>
+                                    </View>
+                                    <Switch
+                                        value={!!selectedGroup?.settings?.onlyAdminCanDeleteExpense}
+                                        onValueChange={v => handleToggleSetting('onlyAdminCanDeleteExpense', v)}
+                                        color={colors.primary}
+                                    />
+                                </View>
+
+                                {/* Toggle 5: Only Admin Edit Expense */}
+                                <View style={[styles.settingItemRow, { borderBottomWidth: 0 }]}>
+                                    <View style={styles.settingItemContent}>
+                                        <Text style={styles.settingItemTitle}>Only Admins Can Edit Expenses</Text>
+                                        <Text style={styles.settingItemDesc}>
+                                            Prevent regular members from editing expenses.
+                                        </Text>
+                                    </View>
+                                    <Switch
+                                        value={!!selectedGroup?.settings?.onlyAdminCanEditExpense}
+                                        onValueChange={v => handleToggleSetting('onlyAdminCanEditExpense', v)}
+                                        color={colors.primary}
+                                    />
+                                </View>
+                            </Card>
+
+                            {/* Banned Members Section */}
+                            <Text style={styles.sectionLabel}>
+                                BANNED MEMBERS ({selectedGroup?.bannedMembers?.length || 0})
+                            </Text>
+                            {selectedGroup?.bannedMembers && selectedGroup.bannedMembers.length > 0 ? (
+                                <View style={{ gap: 8, marginBottom: 16 }}>
+                                    {selectedGroup.bannedMembers.map(b => (
+                                        <View key={b.uid} style={styles.bannedMemberCard}>
+                                            <View style={{ flex: 1, marginRight: 8 }}>
+                                                <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>
+                                                    {b.displayName}
+                                                </Text>
+                                                {b.email && (
+                                                    <Text style={{ fontSize: 11, color: colors.textSecondary }}>{b.email}</Text>
+                                                )}
+                                                {b.reason && (
+                                                    <Text style={{ fontSize: 11, color: colors.error, fontStyle: 'italic', marginTop: 2 }}>
+                                                        Reason: {b.reason}
+                                                    </Text>
+                                                )}
+                                                <Text style={{ fontSize: 10, color: colors.textMuted, marginTop: 2 }}>
+                                                    Banned on {formatDate(b.bannedAt)} by {b.bannedByName}
+                                                </Text>
+                                            </View>
+                                            <Button
+                                                mode="outlined"
+                                                compact
+                                                textColor={colors.primary}
+                                                style={{ borderColor: colors.primary, borderRadius: 8 }}
+                                                onPress={() => handleUnbanMember(b)}
+                                            >
+                                                Unban
+                                            </Button>
+                                        </View>
+                                    ))}
+                                </View>
+                            ) : (
+                                <View style={{ padding: 16, backgroundColor: colors.surfaceVariant, borderRadius: 12, marginBottom: 16, alignItems: 'center' }}>
+                                    <MaterialCommunityIcons name="account-check-outline" size={28} color={colors.textSecondary} style={{ marginBottom: 4 }} />
+                                    <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                                        No members are currently banned from this group.
+                                    </Text>
+                                </View>
+                            )}
+
+                            <Button
+                                mode="contained"
+                                buttonColor={colors.primary}
+                                style={{ borderRadius: 10, marginTop: 8 }}
+                                onPress={() => setShowAdminSettingsModal(false)}
+                            >
+                                Done
+                            </Button>
+                        </ScrollView>
+                    </View>
+                </KeyboardAvoidingView>
             </Modal>
             {/* ══════════════════════════════════════════════════════ */}
             {/* ─── RECORD SETTLEMENT MODAL ─── */}

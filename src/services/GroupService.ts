@@ -27,6 +27,26 @@ export interface GroupMember {
     email: string;
     joinedAt: number;
     upiId?: string | null;
+    role?: 'admin' | 'member';
+}
+
+export interface GroupSettings {
+    allowMemberAddExpense?: boolean; // default true: if false, only admins can add expenses
+    allowMemberSettle?: boolean; // default true: if false, only admins can record settlements
+    allowMemberInvite?: boolean; // default true: if false, non-admins cannot copy/share invite code
+    onlyAdminCanDeleteExpense?: boolean; // default false: if true, only admins can delete expenses
+    onlyAdminCanEditExpense?: boolean; // default false: if true, only admins can edit expenses
+    onlyAdminCanEditGroup?: boolean; // default true: only admins can rename/change group icon
+}
+
+export interface BannedMember {
+    uid: string;
+    displayName: string;
+    email?: string;
+    bannedAt: number;
+    bannedBy: string;
+    bannedByName: string;
+    reason?: string;
 }
 
 export interface Group {
@@ -39,6 +59,10 @@ export interface Group {
     memberUids: string[];
     memberEmails?: string[];
     members: GroupMember[];
+    admins?: string[];
+    bannedUids?: string[];
+    bannedMembers?: BannedMember[];
+    settings?: GroupSettings;
     createdAt: number;
     updatedAt: number;
     inviteCode: string;
@@ -165,6 +189,18 @@ export const getCurrentUserId = (overrideUid?: string): string | undefined => {
     return getCachedUserProfile()?.uid || getFirebaseAuth()?.currentUser?.uid;
 };
 
+/**
+ * Checks whether a user has administrative authority in a group.
+ * Creator is always the root admin. Members in group.admins or with role: 'admin' are also admins.
+ */
+export const isUserGroupAdmin = (group?: Group | null, uid?: string | null): boolean => {
+    if (!group || !uid) return false;
+    if (group.createdBy === uid) return true;
+    if (Array.isArray(group.admins) && group.admins.includes(uid)) return true;
+    const member = group.members?.find(m => m.uid === uid);
+    return member?.role === 'admin';
+};
+
 const getRequiredDb = () => {
     const db = getDb();
     if (!db) throw new Error('Firebase Firestore is not ready on this device.');
@@ -241,6 +277,7 @@ export const createGroup = async (
         email: userEmail,
         joinedAt: now,
         upiId: cachedProfile?.upiId || null,
+        role: 'admin',
     };
 
     const groupData = {
@@ -252,6 +289,15 @@ export const createGroup = async (
         memberUids: [user.uid],
         memberEmails: userEmail ? [userEmail] : [],
         members: [member],
+        admins: [user.uid],
+        settings: {
+            allowMemberAddExpense: true,
+            allowMemberSettle: true,
+            allowMemberInvite: true,
+            onlyAdminCanDeleteExpense: false,
+            onlyAdminCanEditExpense: false,
+            onlyAdminCanEditGroup: true,
+        },
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
         inviteCode: generateInviteCode(),
@@ -415,6 +461,20 @@ export const joinGroupByCode = async (
 
     const docSnap = snapshot.docs[0];
     const data = docSnap.data() as any;
+
+    // Check if user is banned from this group
+    if (Array.isArray(data.bannedUids) && data.bannedUids.includes(user.uid)) {
+        throw new Error('You have been banned from this group by an admin.');
+    }
+    if (userEmail && Array.isArray(data.bannedMembers)) {
+        const isBannedByEmail = data.bannedMembers.some(
+            (b: any) => b.email && b.email.trim().toLowerCase() === userEmail
+        );
+        if (isBannedByEmail) {
+            throw new Error('You have been banned from this group by an admin.');
+        }
+    }
+
     const rawMembers: GroupMember[] = Array.isArray(data.members) ? data.members : [];
     const cleanedMembers = deduplicateMembers(rawMembers);
 
@@ -461,6 +521,7 @@ export const joinGroupByCode = async (
         email: userEmail,
         joinedAt: Date.now(),
         upiId: cachedProfile?.upiId || null,
+        role: 'member',
     };
 
     const updatedMembers = [...cleanedMembers, newMember];
@@ -501,6 +562,7 @@ export const leaveGroup = async (
         m => m.uid !== user.uid && (!userEmail || !m.email || m.email.trim().toLowerCase() !== userEmail)
     );
     const updatedUids = (data.memberUids as string[] || []).filter(uid => uid !== user.uid);
+    const updatedAdmins = (data.admins as string[] || []).filter((uid: string) => uid !== user.uid);
 
     // If everyone leaves the group (0 members remaining), delete the group completely:
     if (updatedMembers.length === 0 || updatedUids.length === 0) {
@@ -512,15 +574,221 @@ export const leaveGroup = async (
         memberUids: updatedUids,
         ...(userEmail ? { memberEmails: arrayRemove(userEmail) } : {}),
         members: updatedMembers,
+        admins: updatedAdmins,
         updatedAt: serverTimestamp(),
     };
 
-    // If creator is leaving but other members remain, transfer creator to next member
+    // If creator is leaving but other members remain, transfer creator to next member and make them admin
     if (data.createdBy === user.uid && updatedMembers.length > 0) {
         updates.createdBy = updatedMembers[0].uid;
+        if (!updatedAdmins.includes(updatedMembers[0].uid)) {
+            updatedAdmins.push(updatedMembers[0].uid);
+        }
+        updates.admins = updatedAdmins;
     }
 
     await updateDoc(docRef, updates);
+};
+
+// ─── Admin Member & Settings Management ─────────────────────────
+
+export const kickGroupMember = async (
+    groupId: string,
+    targetUid: string,
+    actingUser?: { uid: string; displayName: string; email: string }
+): Promise<void> => {
+    const db = getRequiredDb();
+    const user = getCurrentUser(actingUser);
+    const groupRef = doc(db, 'groups', groupId);
+    const snap = await getDoc(groupRef);
+    if (!snap.exists()) throw new Error('Group not found.');
+    const group = snap.data() as Group;
+
+    if (!isUserGroupAdmin(group, user.uid)) {
+        throw new Error('Only group admins can kick members.');
+    }
+    if (group.createdBy === targetUid) {
+        throw new Error('The group creator cannot be removed from the group.');
+    }
+    if (targetUid === user.uid) {
+        throw new Error('You cannot kick yourself. Use "Leave Group" instead.');
+    }
+
+    const targetMember = group.members.find(m => m.uid === targetUid);
+    const targetEmail = targetMember?.email?.trim().toLowerCase();
+
+    const updatedMembers = group.members.filter(m => m.uid !== targetUid);
+    const updatedUids = (group.memberUids || []).filter(u => u !== targetUid);
+    const updatedEmails = targetEmail
+        ? (group.memberEmails || []).filter(e => e.trim().toLowerCase() !== targetEmail)
+        : group.memberEmails || [];
+    const updatedAdmins = (group.admins || []).filter(u => u !== targetUid);
+
+    await updateDoc(groupRef, {
+        members: updatedMembers,
+        memberUids: updatedUids,
+        memberEmails: updatedEmails,
+        admins: updatedAdmins,
+        updatedAt: serverTimestamp(),
+    });
+};
+
+export const banGroupMember = async (
+    groupId: string,
+    targetUid: string,
+    reason?: string,
+    actingUser?: { uid: string; displayName: string; email: string }
+): Promise<void> => {
+    const db = getRequiredDb();
+    const user = getCurrentUser(actingUser);
+    const groupRef = doc(db, 'groups', groupId);
+    const snap = await getDoc(groupRef);
+    if (!snap.exists()) throw new Error('Group not found.');
+    const group = snap.data() as Group;
+
+    if (!isUserGroupAdmin(group, user.uid)) {
+        throw new Error('Only group admins can ban members.');
+    }
+    if (group.createdBy === targetUid) {
+        throw new Error('The group creator cannot be banned.');
+    }
+    if (targetUid === user.uid) {
+        throw new Error('You cannot ban yourself.');
+    }
+
+    const targetMember = group.members.find(m => m.uid === targetUid);
+    const targetEmail = targetMember?.email?.trim().toLowerCase();
+
+    const updatedMembers = group.members.filter(m => m.uid !== targetUid);
+    const updatedUids = (group.memberUids || []).filter(u => u !== targetUid);
+    const updatedEmails = targetEmail
+        ? (group.memberEmails || []).filter(e => e.trim().toLowerCase() !== targetEmail)
+        : group.memberEmails || [];
+    const updatedAdmins = (group.admins || []).filter(u => u !== targetUid);
+
+    const bannedRecord: BannedMember = {
+        uid: targetUid,
+        displayName: targetMember?.displayName || 'Member',
+        email: targetEmail || undefined,
+        bannedAt: Date.now(),
+        bannedBy: user.uid,
+        bannedByName: user.displayName || 'Admin',
+        reason: reason?.trim() || undefined,
+    };
+
+    const existingBanned = (group.bannedMembers || []).filter(b => b.uid !== targetUid);
+
+    await updateDoc(groupRef, {
+        members: updatedMembers,
+        memberUids: updatedUids,
+        memberEmails: updatedEmails,
+        admins: updatedAdmins,
+        bannedUids: arrayUnion(targetUid),
+        bannedMembers: [...existingBanned, bannedRecord],
+        updatedAt: serverTimestamp(),
+    });
+};
+
+export const unbanGroupMember = async (
+    groupId: string,
+    targetUid: string,
+    actingUser?: { uid: string; displayName: string; email: string }
+): Promise<void> => {
+    const db = getRequiredDb();
+    const user = getCurrentUser(actingUser);
+    const groupRef = doc(db, 'groups', groupId);
+    const snap = await getDoc(groupRef);
+    if (!snap.exists()) throw new Error('Group not found.');
+    const group = snap.data() as Group;
+
+    if (!isUserGroupAdmin(group, user.uid)) {
+        throw new Error('Only group admins can unban members.');
+    }
+
+    const updatedBannedUids = (group.bannedUids || []).filter(u => u !== targetUid);
+    const updatedBannedMembers = (group.bannedMembers || []).filter(b => b.uid !== targetUid);
+
+    await updateDoc(groupRef, {
+        bannedUids: updatedBannedUids,
+        bannedMembers: updatedBannedMembers,
+        updatedAt: serverTimestamp(),
+    });
+};
+
+export const setMemberAdminRole = async (
+    groupId: string,
+    targetUid: string,
+    role: 'admin' | 'member',
+    actingUser?: { uid: string; displayName: string; email: string }
+): Promise<void> => {
+    const db = getRequiredDb();
+    const user = getCurrentUser(actingUser);
+    const groupRef = doc(db, 'groups', groupId);
+    const snap = await getDoc(groupRef);
+    if (!snap.exists()) throw new Error('Group not found.');
+    const group = snap.data() as Group;
+
+    if (!isUserGroupAdmin(group, user.uid)) {
+        throw new Error('Only group admins can promote or demote members.');
+    }
+    if (group.createdBy === targetUid && role !== 'admin') {
+        throw new Error('The group creator must remain an admin.');
+    }
+
+    const updatedMembers = group.members.map(m => {
+        if (m.uid === targetUid) {
+            return { ...m, role };
+        }
+        return m;
+    });
+
+    const currentAdmins = new Set(group.admins || []);
+    if (role === 'admin') {
+        currentAdmins.add(targetUid);
+    } else {
+        currentAdmins.delete(targetUid);
+    }
+
+    await updateDoc(groupRef, {
+        members: updatedMembers,
+        admins: Array.from(currentAdmins),
+        updatedAt: serverTimestamp(),
+    });
+};
+
+export const updateGroupSettings = async (
+    groupId: string,
+    settings: Partial<GroupSettings>,
+    actingUser?: { uid: string; displayName: string; email: string }
+): Promise<void> => {
+    const db = getRequiredDb();
+    const user = getCurrentUser(actingUser);
+    const groupRef = doc(db, 'groups', groupId);
+    const snap = await getDoc(groupRef);
+    if (!snap.exists()) throw new Error('Group not found.');
+    const group = snap.data() as Group;
+
+    if (!isUserGroupAdmin(group, user.uid)) {
+        throw new Error('Only group admins can update group settings.');
+    }
+
+    const currentSettings = group.settings || {
+        allowMemberAddExpense: true,
+        allowMemberSettle: true,
+        allowMemberInvite: true,
+        onlyAdminCanDeleteExpense: false,
+        onlyAdminCanEditExpense: false,
+        onlyAdminCanEditGroup: true,
+    };
+    const newSettings: GroupSettings = {
+        ...currentSettings,
+        ...settings,
+    };
+
+    await updateDoc(groupRef, {
+        settings: newSettings,
+        updatedAt: serverTimestamp(),
+    });
 };
 
 // ─── Real-time Listeners & Fetch ─────────────────────────────────
@@ -945,13 +1213,121 @@ export const addGroupExpense = async (
     return { id: docRef.id, ...expenseData, createdAt: Date.now() } as unknown as GroupExpense;
 };
 
+export const updateGroupExpense = async (
+    groupId: string,
+    expenseId: string,
+    updates: {
+        title: string;
+        amount: number;
+        category: string;
+        splitAmong: GroupMember[];
+        note?: string;
+        paidByUser?: { uid: string; displayName: string; email: string };
+        receiptImage?: string | null;
+    },
+    actingUser?: { uid: string; displayName: string; email: string }
+): Promise<GroupExpense> => {
+    const db = getRequiredDb();
+    const user = getCurrentUser(actingUser);
+    const expenseRef = doc(db, 'groups', groupId, 'expenses', expenseId);
+    const expenseSnap = await getDoc(expenseRef);
+    if (!expenseSnap.exists()) throw new Error('Expense not found.');
+
+    const oldData = expenseSnap.data() as any;
+    const groupSnap = await getDoc(doc(db, 'groups', groupId));
+    const groupData = groupSnap.data() as Group | undefined;
+
+    const isAdmin = isUserGroupAdmin(groupData, user.uid);
+    const isPayerOrCreator = oldData.paidBy === user.uid || oldData.createdBy === user.uid;
+
+    if (!isAdmin && !isPayerOrCreator) {
+        throw new Error('You do not have permission to edit this expense.');
+    }
+
+    if (!isAdmin && groupData?.settings?.onlyAdminCanEditExpense) {
+        throw new Error('Only group admins are permitted to edit expenses in this group.');
+    }
+
+    const payer = updates.paidByUser || { uid: oldData.paidBy, displayName: oldData.paidByName };
+    const perPersonAmount = parseFloat((updates.amount / updates.splitAmong.length).toFixed(2));
+    const remainder = parseFloat((updates.amount - perPersonAmount * updates.splitAmong.length).toFixed(2));
+
+    // Preserve existing split paid status where possible
+    const oldSplitsMap = new Map<string, boolean>();
+    if (Array.isArray(oldData.splits)) {
+        oldData.splits.forEach((s: any) => oldSplitsMap.set(s.uid, !!s.isPaid));
+    }
+
+    const newSplits: ExpenseSplit[] = updates.splitAmong.map((member, index) => ({
+        uid: member.uid,
+        displayName: member.displayName,
+        amount: index === 0 ? perPersonAmount + remainder : perPersonAmount,
+        isPaid: member.uid === payer.uid ? true : (oldSplitsMap.get(member.uid) ?? false),
+    }));
+
+    const expenseUpdates: any = {
+        title: updates.title.trim(),
+        amount: updates.amount,
+        category: updates.category,
+        paidBy: payer.uid,
+        paidByName: payer.displayName,
+        splits: newSplits,
+        updatedAt: serverTimestamp(),
+        note: updates.note ? updates.note.trim() : '',
+    };
+
+    if (updates.receiptImage !== undefined) {
+        expenseUpdates.receiptImage = updates.receiptImage;
+    }
+
+    await updateDoc(expenseRef, expenseUpdates);
+
+    const amountDiff = updates.amount - (oldData.amount || 0);
+    if (Math.abs(amountDiff) > 0.001) {
+        await updateDoc(doc(db, 'groups', groupId), {
+            totalExpenses: increment(amountDiff),
+            updatedAt: serverTimestamp(),
+        });
+    } else {
+        await updateDoc(doc(db, 'groups', groupId), {
+            updatedAt: serverTimestamp(),
+        });
+    }
+
+    return {
+        id: expenseId,
+        ...oldData,
+        ...expenseUpdates,
+        splits: newSplits,
+        updatedAt: Date.now(),
+    } as unknown as GroupExpense;
+};
+
 export const deleteGroupExpense = async (
     groupId: string, 
     expenseId: string, 
     amount: number, 
-    isSettlement?: boolean
+    isSettlement?: boolean,
+    actingUser?: { uid: string; displayName: string; email: string }
 ) => {
     const db = getRequiredDb();
+    if (actingUser) {
+        const user = getCurrentUser(actingUser);
+        const groupSnap = await getDoc(doc(db, 'groups', groupId));
+        const groupData = groupSnap.data() as Group | undefined;
+        const expenseSnap = await getDoc(doc(db, 'groups', groupId, 'expenses', expenseId));
+        if (expenseSnap.exists()) {
+            const expData = expenseSnap.data() as any;
+            const isAdmin = isUserGroupAdmin(groupData, user.uid);
+            const isCreatorOrPayer = expData.paidBy === user.uid || expData.createdBy === user.uid;
+            if (!isAdmin && !isCreatorOrPayer) {
+                throw new Error('Only admins or the creator/payer can delete this expense.');
+            }
+            if (!isAdmin && groupData?.settings?.onlyAdminCanDeleteExpense) {
+                throw new Error('Only admins are permitted to delete expenses in this group.');
+            }
+        }
+    }
     await deleteDoc(doc(db, 'groups', groupId, 'expenses', expenseId));
     if (!isSettlement) {
         await updateDoc(doc(db, 'groups', groupId), {
@@ -1107,16 +1483,20 @@ export const confirmGroupSettlement = async (
     const data = snap.data() as any;
     if (!data.isSettlement) throw new Error('Target expense is not a settlement.');
 
-    // Only the receiver (toMember) can confirm receipt
+    const groupSnap = await getDoc(doc(db, 'groups', groupId));
+    const groupData = groupSnap.data() as Group | undefined;
+    const isAdmin = isUserGroupAdmin(groupData, user.uid);
+
+    // Only the receiver (toMember) OR an admin can confirm receipt
     const receiverUid = data.splits?.[0]?.uid;
-    if (receiverUid && receiverUid !== user.uid) {
-        throw new Error('Only the recipient of this settlement can confirm receipt.');
+    if (receiverUid && receiverUid !== user.uid && !isAdmin) {
+        throw new Error('Only the recipient of this settlement or a group admin can confirm receipt.');
     }
 
     const updates = {
         settlementStatus: 'CONFIRMED' as SettlementStatus,
         settlementConfirmedBy: user.uid,
-        settlementConfirmedByName: user.displayName || 'Receiver',
+        settlementConfirmedByName: isAdmin && receiverUid !== user.uid ? `${user.displayName || 'Admin'} (Admin)` : (user.displayName || 'Receiver'),
         settlementConfirmedAt: Date.now(),
         updatedAt: serverTimestamp(),
     };
@@ -1180,16 +1560,20 @@ export const declineGroupSettlement = async (
         throw new Error('This settlement has already been confirmed.');
     }
 
+    const groupSnap = await getDoc(doc(db, 'groups', groupId));
+    const groupData = groupSnap.data() as Group | undefined;
+    const isAdmin = isUserGroupAdmin(groupData, user.uid);
+
     const receiverUid = data.splits?.[0]?.uid;
     const payerUid = data.paidBy;
-    if (receiverUid !== user.uid && payerUid !== user.uid) {
-        throw new Error('Only parties involved in this settlement can decline it.');
+    if (receiverUid !== user.uid && payerUid !== user.uid && !isAdmin) {
+        throw new Error('Only parties involved in this settlement or a group admin can decline it.');
     }
 
     const updates = {
         settlementStatus: 'DECLINED' as SettlementStatus,
         settlementDeclinedBy: user.uid,
-        settlementDeclinedByName: user.displayName || 'Recipient',
+        settlementDeclinedByName: isAdmin && receiverUid !== user.uid && payerUid !== user.uid ? `${user.displayName || 'Admin'} (Admin)` : (user.displayName || 'Recipient'),
         settlementDeclinedAt: Date.now(),
         ...(reason && reason.trim().length > 0 ? { declineReason: reason.trim() } : {}),
         updatedAt: serverTimestamp(),
