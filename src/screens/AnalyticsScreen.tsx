@@ -21,6 +21,7 @@ import CategoryIcon from '../components/CategoryIcon';
 type TimeFilter = "ALL" | "MONTH" | "WEEK" | "DAY" | "CUSTOM";
 type WidgetId = 'BUDGET' | 'WEALTH' | 'CHART' | 'TREND' | 'PEAK_DAY' | 'TOP_EXPENSES';
 export type BalanceDisplayMode = 'ACCOUNT' | 'TOTAL' | 'TYPE_TOTAL';
+export type AccountSystemMode = 'SINGLE' | 'MULTIPLE';
 
 interface WidgetConfig {
     id: WidgetId;
@@ -219,6 +220,7 @@ interface AnalyticsTxRowProps {
     typeLabel: string;
   };
   balanceDisplayMode: BalanceDisplayMode;
+  accountSystemMode?: AccountSystemMode;
   dateLabel?: string;
   showDivider: boolean;
   isPeakDay?: boolean;
@@ -230,6 +232,7 @@ const AnalyticsTxRow = React.memo(function AnalyticsTxRow({
   category,
   balInfo,
   balanceDisplayMode,
+  accountSystemMode,
   dateLabel,
   showDivider,
   isPeakDay = false,
@@ -273,7 +276,9 @@ const AnalyticsTxRow = React.memo(function AnalyticsTxRow({
             </Text>
             {balInfo !== undefined && (
               <Text style={styles.txBalanceSubtext} numberOfLines={1}>
-                {balanceDisplayMode === 'ACCOUNT'
+                {accountSystemMode === 'SINGLE'
+                  ? `Total: ₹${balInfo.totalBalance.toFixed(0)}`
+                  : balanceDisplayMode === 'ACCOUNT'
                   ? `${balInfo.shortAccountName}: ₹${balInfo.accountBalance.toFixed(0)}`
                   : balanceDisplayMode === 'TOTAL'
                   ? `Total: ₹${balInfo.totalBalance.toFixed(0)}`
@@ -302,6 +307,7 @@ export default function AnalyticsScreen({ navigation }: any) {
     const [layout, setLayout] = useState<WidgetConfig[]>(DEFAULT_LAYOUT);
     const [isEditingLayout, setIsEditingLayout] = useState(false);
     const [balanceDisplayMode, setBalanceDisplayMode] = useState<BalanceDisplayMode>('ACCOUNT');
+    const [accountSystemMode, setAccountSystemMode] = useState<AccountSystemMode>('MULTIPLE');
     const [isBankExpanded, setIsBankExpanded] = useState(false);
     const [isCashExpanded, setIsCashExpanded] = useState(false);
 
@@ -512,6 +518,11 @@ export default function AnalyticsScreen({ navigation }: any) {
             AsyncStorage.getItem('@transaction_balance_mode').then(savedMode => {
                 if (isActive && isMounted.current && savedMode && (savedMode === 'ACCOUNT' || savedMode === 'TOTAL' || savedMode === 'TYPE_TOTAL')) {
                     setBalanceDisplayMode(savedMode as BalanceDisplayMode);
+                }
+            }).catch(() => {});
+            AsyncStorage.getItem('@account_system_mode').then(savedAccMode => {
+                if (isActive && isMounted.current && (savedAccMode === 'SINGLE' || savedAccMode === 'MULTIPLE')) {
+                    setAccountSystemMode(savedAccMode as AccountSystemMode);
                 }
             }).catch(() => {});
             const loadData = async () => {
@@ -1220,157 +1231,178 @@ export default function AnalyticsScreen({ navigation }: any) {
                     </View>
                 </View>
 
-                <Divider style={{ marginVertical: 14, backgroundColor: colors.divider }} />
+                {accountSystemMode === 'SINGLE' ? (
+                    <View style={{ marginTop: 14, backgroundColor: colors.surfaceVariant, padding: 12, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: colors.border }}>
+                        <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.primary + (isDark ? '25' : '15'), alignItems: 'center', justifyContent: 'center' }}>
+                            <MaterialCommunityIcons name="wallet" size={18} color={colors.primary} />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Personal Account</Text>
+                            <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                                Single Mode • Total Balance ₹{closingBalance.toFixed(0)}
+                            </Text>
+                        </View>
+                        <View style={{ backgroundColor: isDark ? colors.surfaceVariant : '#ecfdf5', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
+                            <Text style={{ fontSize: 10, fontWeight: '700', color: isDark ? '#4ade80' : '#15803d' }}>
+                                Combined
+                            </Text>
+                        </View>
+                    </View>
+                ) : (
+                    <>
+                        <Divider style={{ marginVertical: 14, backgroundColor: colors.divider }} />
 
-                {/* --- 3. BANK BALANCE DROPDOWN --- */}
-                <View style={styles.accountTypeContainer}>
-                    <TouchableOpacity 
-                        activeOpacity={0.7} 
-                        style={styles.accountTypeHeader}
-                        onPress={() => setIsBankExpanded(prev => !prev)}
-                    >
-                        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                            <View style={[styles.typeIconCircle, { backgroundColor: isDark ? colors.card : '#ede7f6' }]}>
-                                <MaterialCommunityIcons name="bank" size={18} color={colors.primary} />
-                            </View>
-                            <View style={{ marginLeft: 10, flex: 1 }}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                    <Text style={styles.accountTypeName}>Bank Balance</Text>
-                                    {bankSummary.affectedCount > 0 && (
-                                        <View style={styles.affectedTag}>
-                                            <Text style={styles.affectedTagText}>
-                                                {bankSummary.affectedCount} active
-                                            </Text>
+                        {/* --- 3. BANK BALANCE DROPDOWN --- */}
+                        <View style={styles.accountTypeContainer}>
+                            <TouchableOpacity 
+                                activeOpacity={0.7} 
+                                style={styles.accountTypeHeader}
+                                onPress={() => setIsBankExpanded(prev => !prev)}
+                            >
+                                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                                    <View style={[styles.typeIconCircle, { backgroundColor: isDark ? colors.card : '#ede7f6' }]}>
+                                        <MaterialCommunityIcons name="bank" size={18} color={colors.primary} />
+                                    </View>
+                                    <View style={{ marginLeft: 10, flex: 1 }}>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                            <Text style={styles.accountTypeName}>Bank Balance</Text>
+                                            {bankSummary.affectedCount > 0 && (
+                                                <View style={styles.affectedTag}>
+                                                    <Text style={styles.affectedTagText}>
+                                                        {bankSummary.affectedCount} active
+                                                    </Text>
+                                                </View>
+                                            )}
                                         </View>
+                                        <Text style={styles.accountTypeSubtext}>
+                                            Open: ₹{bankSummary.opening.toFixed(0)} → Close: ₹{bankSummary.closing.toFixed(0)}
+                                        </Text>
+                                    </View>
+                                </View>
+                                <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
+                                    <Text style={[styles.accountTypeNet, { color: bankSummary.net >= 0 ? colors.success : colors.error }]}>
+                                        {bankSummary.net >= 0 ? '+' : ''}₹{bankSummary.net.toFixed(0)}
+                                    </Text>
+                                    <MaterialCommunityIcons 
+                                        name={isBankExpanded ? "chevron-up" : "chevron-down"} 
+                                        size={18} 
+                                        color={colors.textSecondary} 
+                                    />
+                                </View>
+                            </TouchableOpacity>
+
+                            {/* EXPANDED BANK ACCOUNTS LIST */}
+                            {isBankExpanded && (
+                                <View style={styles.dropdownContent}>
+                                    {bankSummary.accounts.length === 0 ? (
+                                        <Text style={styles.noAccountsText}>No bank accounts found</Text>
+                                    ) : (
+                                        bankSummary.accounts.map((item, idx) => (
+                                            <View key={item.account.id} style={[styles.dropdownItem, idx > 0 && styles.dropdownItemBorder]}>
+                                                <View style={{ flex: 1 }}>
+                                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                                        <Text style={styles.accountDetailName}>{item.account.name}</Text>
+                                                        {item.isAffected && (
+                                                            <View style={styles.activePill}>
+                                                                <Text style={styles.activePillText}>{item.txCount} tx</Text>
+                                                            </View>
+                                                        )}
+                                                    </View>
+                                                    <Text style={styles.accountDetailBalances}>
+                                                        Opening: ₹{item.opening.toFixed(0)}  →  Closing: ₹{item.closing.toFixed(0)}
+                                                    </Text>
+                                                </View>
+                                                <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
+                                                    <Text style={[styles.accountDetailNet, { color: item.net >= 0 ? colors.success : colors.error }]}>
+                                                        {item.net >= 0 ? '+' : ''}₹{item.net.toFixed(0)}
+                                                    </Text>
+                                                    <Text style={styles.accountDetailFlow}>
+                                                        +{item.cashIn.toFixed(0)} / -{item.cashOut.toFixed(0)}
+                                                    </Text>
+                                                </View>
+                                            </View>
+                                        ))
                                     )}
                                 </View>
-                                <Text style={styles.accountTypeSubtext}>
-                                    Open: ₹{bankSummary.opening.toFixed(0)} → Close: ₹{bankSummary.closing.toFixed(0)}
-                                </Text>
-                            </View>
-                        </View>
-                        <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
-                            <Text style={[styles.accountTypeNet, { color: bankSummary.net >= 0 ? colors.success : colors.error }]}>
-                                {bankSummary.net >= 0 ? '+' : ''}₹{bankSummary.net.toFixed(0)}
-                            </Text>
-                            <MaterialCommunityIcons 
-                                name={isBankExpanded ? "chevron-up" : "chevron-down"} 
-                                size={18} 
-                                color={colors.textSecondary} 
-                            />
-                        </View>
-                    </TouchableOpacity>
-
-                    {/* EXPANDED BANK ACCOUNTS LIST */}
-                    {isBankExpanded && (
-                        <View style={styles.dropdownContent}>
-                            {bankSummary.accounts.length === 0 ? (
-                                <Text style={styles.noAccountsText}>No bank accounts found</Text>
-                            ) : (
-                                bankSummary.accounts.map((item, idx) => (
-                                    <View key={item.account.id} style={[styles.dropdownItem, idx > 0 && styles.dropdownItemBorder]}>
-                                        <View style={{ flex: 1 }}>
-                                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                                <Text style={styles.accountDetailName}>{item.account.name}</Text>
-                                                {item.isAffected && (
-                                                    <View style={styles.activePill}>
-                                                        <Text style={styles.activePillText}>{item.txCount} tx</Text>
-                                                    </View>
-                                                )}
-                                            </View>
-                                            <Text style={styles.accountDetailBalances}>
-                                                Opening: ₹{item.opening.toFixed(0)}  →  Closing: ₹{item.closing.toFixed(0)}
-                                            </Text>
-                                        </View>
-                                        <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
-                                            <Text style={[styles.accountDetailNet, { color: item.net >= 0 ? colors.success : colors.error }]}>
-                                                {item.net >= 0 ? '+' : ''}₹{item.net.toFixed(0)}
-                                            </Text>
-                                            <Text style={styles.accountDetailFlow}>
-                                                +{item.cashIn.toFixed(0)} / -{item.cashOut.toFixed(0)}
-                                            </Text>
-                                        </View>
-                                    </View>
-                                ))
                             )}
                         </View>
-                    )}
-                </View>
 
-                {/* --- 4. CASH BALANCE DROPDOWN --- */}
-                <View style={[styles.accountTypeContainer, { marginTop: 10 }]}>
-                    <TouchableOpacity 
-                        activeOpacity={0.7} 
-                        style={styles.accountTypeHeader}
-                        onPress={() => setIsCashExpanded(prev => !prev)}
-                    >
-                        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                            <View style={[styles.typeIconCircle, { backgroundColor: isDark ? colors.card : '#e8f5e9' }]}>
-                                <MaterialCommunityIcons name="cash-multiple" size={18} color={colors.success} />
-                            </View>
-                            <View style={{ marginLeft: 10, flex: 1 }}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                    <Text style={styles.accountTypeName}>Cash Balance</Text>
-                                    {cashSummary.affectedCount > 0 && (
-                                        <View style={[styles.affectedTag, { backgroundColor: isDark ? '#052e16' : '#e8f5e9' }]}>
-                                            <Text style={[styles.affectedTagText, { color: colors.success }]}>
-                                                {cashSummary.affectedCount} active
-                                            </Text>
+                        {/* --- 4. CASH BALANCE DROPDOWN --- */}
+                        <View style={[styles.accountTypeContainer, { marginTop: 10 }]}>
+                            <TouchableOpacity 
+                                activeOpacity={0.7} 
+                                style={styles.accountTypeHeader}
+                                onPress={() => setIsCashExpanded(prev => !prev)}
+                            >
+                                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                                    <View style={[styles.typeIconCircle, { backgroundColor: isDark ? colors.card : '#e8f5e9' }]}>
+                                        <MaterialCommunityIcons name="cash-multiple" size={18} color={colors.success} />
+                                    </View>
+                                    <View style={{ marginLeft: 10, flex: 1 }}>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                            <Text style={styles.accountTypeName}>Cash Balance</Text>
+                                            {cashSummary.affectedCount > 0 && (
+                                                <View style={[styles.affectedTag, { backgroundColor: isDark ? '#052e16' : '#e8f5e9' }]}>
+                                                    <Text style={[styles.affectedTagText, { color: colors.success }]}>
+                                                        {cashSummary.affectedCount} active
+                                                    </Text>
+                                                </View>
+                                            )}
                                         </View>
+                                        <Text style={styles.accountTypeSubtext}>
+                                            Open: ₹{cashSummary.opening.toFixed(0)} → Close: ₹{cashSummary.closing.toFixed(0)}
+                                        </Text>
+                                    </View>
+                                </View>
+                                <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
+                                    <Text style={[styles.accountTypeNet, { color: cashSummary.net >= 0 ? colors.success : colors.error }]}>
+                                        {cashSummary.net >= 0 ? '+' : ''}₹{cashSummary.net.toFixed(0)}
+                                    </Text>
+                                    <MaterialCommunityIcons 
+                                        name={isCashExpanded ? "chevron-up" : "chevron-down"} 
+                                        size={18} 
+                                        color={colors.textSecondary} 
+                                    />
+                                </View>
+                            </TouchableOpacity>
+
+                            {/* EXPANDED CASH ACCOUNTS LIST */}
+                            {isCashExpanded && (
+                                <View style={styles.dropdownContent}>
+                                    {cashSummary.accounts.length === 0 ? (
+                                        <Text style={styles.noAccountsText}>No cash accounts found</Text>
+                                    ) : (
+                                        cashSummary.accounts.map((item, idx) => (
+                                            <View key={item.account.id} style={[styles.dropdownItem, idx > 0 && styles.dropdownItemBorder]}>
+                                                <View style={{ flex: 1 }}>
+                                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                                        <Text style={styles.accountDetailName}>{item.account.name}</Text>
+                                                        {item.isAffected && (
+                                                            <View style={[styles.activePill, { backgroundColor: isDark ? '#052e16' : '#e8f5e9' }]}>
+                                                                <Text style={[styles.activePillText, { color: colors.success }]}>{item.txCount} tx</Text>
+                                                            </View>
+                                                        )}
+                                                    </View>
+                                                    <Text style={styles.accountDetailBalances}>
+                                                        Opening: ₹{item.opening.toFixed(0)}  →  Closing: ₹{item.closing.toFixed(0)}
+                                                    </Text>
+                                                </View>
+                                                <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
+                                                    <Text style={[styles.accountDetailNet, { color: item.net >= 0 ? colors.success : colors.error }]}>
+                                                        {item.net >= 0 ? '+' : ''}₹{item.net.toFixed(0)}
+                                                    </Text>
+                                                    <Text style={styles.accountDetailFlow}>
+                                                        +{item.cashIn.toFixed(0)} / -{item.cashOut.toFixed(0)}
+                                                    </Text>
+                                                </View>
+                                            </View>
+                                        ))
                                     )}
                                 </View>
-                                <Text style={styles.accountTypeSubtext}>
-                                    Open: ₹{cashSummary.opening.toFixed(0)} → Close: ₹{cashSummary.closing.toFixed(0)}
-                                </Text>
-                            </View>
-                        </View>
-                        <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
-                            <Text style={[styles.accountTypeNet, { color: cashSummary.net >= 0 ? colors.success : colors.error }]}>
-                                {cashSummary.net >= 0 ? '+' : ''}₹{cashSummary.net.toFixed(0)}
-                            </Text>
-                            <MaterialCommunityIcons 
-                                name={isCashExpanded ? "chevron-up" : "chevron-down"} 
-                                size={18} 
-                                color={colors.textSecondary} 
-                            />
-                        </View>
-                    </TouchableOpacity>
-
-                    {/* EXPANDED CASH ACCOUNTS LIST */}
-                    {isCashExpanded && (
-                        <View style={styles.dropdownContent}>
-                            {cashSummary.accounts.length === 0 ? (
-                                <Text style={styles.noAccountsText}>No cash accounts found</Text>
-                            ) : (
-                                cashSummary.accounts.map((item, idx) => (
-                                    <View key={item.account.id} style={[styles.dropdownItem, idx > 0 && styles.dropdownItemBorder]}>
-                                        <View style={{ flex: 1 }}>
-                                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                                <Text style={styles.accountDetailName}>{item.account.name}</Text>
-                                                {item.isAffected && (
-                                                    <View style={[styles.activePill, { backgroundColor: isDark ? '#052e16' : '#e8f5e9' }]}>
-                                                        <Text style={[styles.activePillText, { color: colors.success }]}>{item.txCount} tx</Text>
-                                                    </View>
-                                                )}
-                                            </View>
-                                            <Text style={styles.accountDetailBalances}>
-                                                Opening: ₹{item.opening.toFixed(0)}  →  Closing: ₹{item.closing.toFixed(0)}
-                                            </Text>
-                                        </View>
-                                        <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
-                                            <Text style={[styles.accountDetailNet, { color: item.net >= 0 ? colors.success : colors.error }]}>
-                                                {item.net >= 0 ? '+' : ''}₹{item.net.toFixed(0)}
-                                            </Text>
-                                            <Text style={styles.accountDetailFlow}>
-                                                +{item.cashIn.toFixed(0)} / -{item.cashOut.toFixed(0)}
-                                            </Text>
-                                        </View>
-                                    </View>
-                                ))
                             )}
                         </View>
-                    )}
-                </View>
+                    </>
+                )}
             </Card>
         );
     };
@@ -1468,6 +1500,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                 category={t.category_id ? categoriesMap.get(t.category_id) : null}
                                 balInfo={txBalanceMap[t.id]}
                                 balanceDisplayMode={balanceDisplayMode}
+                                accountSystemMode={accountSystemMode}
                                 showDivider={idx < peakDayInfo.transactions.length - 1}
                                 isPeakDay={true}
                             />
@@ -1512,6 +1545,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                             category={t.category_id ? categoriesMap.get(t.category_id) : null}
                             balInfo={txBalanceMap[t.id]}
                             balanceDisplayMode={balanceDisplayMode}
+                            accountSystemMode={accountSystemMode}
                             dateLabel={getDateSeparatorLabel(t.date)}
                             showDivider={index < topExpenses.length - 1}
                             isPeakDay={false}
@@ -1885,47 +1919,58 @@ export default function AnalyticsScreen({ navigation }: any) {
                         {/* Balance Display Mode Selector */}
                         <View style={styles.balanceModeContainer}>
                             <Text variant="labelSmall" style={styles.balanceModeTitle}>TRANSACTION BALANCE SUBTEXT</Text>
-                            <View style={styles.balanceModeRow}>
-                                <TouchableOpacity 
-                                    activeOpacity={0.7}
-                                    style={[styles.balanceModeBtn, balanceDisplayMode === 'ACCOUNT' && styles.balanceModeBtnActive]}
-                                    onPress={() => handleBalanceDisplayModeChange('ACCOUNT')}
-                                >
-                                    <MaterialCommunityIcons name="wallet-outline" size={14} color={balanceDisplayMode === 'ACCOUNT' ? '#fff' : colors.textSecondary} />
-                                    <Text style={[styles.balanceModeText, balanceDisplayMode === 'ACCOUNT' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
-                                        Account
+                            {accountSystemMode === 'SINGLE' ? (
+                                <View style={{ backgroundColor: isDark ? colors.surface : '#f0fdf4', padding: 10, borderRadius: 8, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                    <MaterialCommunityIcons name="scale-balance" size={18} color="#16a34a" />
+                                    <Text style={{ fontSize: 11, color: colors.text, flex: 1, fontWeight: '600' }}>
+                                        Single Account Mode: All transactions show Total Balance.
                                     </Text>
-                                </TouchableOpacity>
+                                </View>
+                            ) : (
+                                <>
+                                    <View style={styles.balanceModeRow}>
+                                        <TouchableOpacity 
+                                            activeOpacity={0.7}
+                                            style={[styles.balanceModeBtn, balanceDisplayMode === 'ACCOUNT' && styles.balanceModeBtnActive]}
+                                            onPress={() => handleBalanceDisplayModeChange('ACCOUNT')}
+                                        >
+                                            <MaterialCommunityIcons name="wallet-outline" size={14} color={balanceDisplayMode === 'ACCOUNT' ? '#fff' : colors.textSecondary} />
+                                            <Text style={[styles.balanceModeText, balanceDisplayMode === 'ACCOUNT' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
+                                                Account
+                                            </Text>
+                                        </TouchableOpacity>
 
-                                <TouchableOpacity 
-                                    activeOpacity={0.7}
-                                    style={[styles.balanceModeBtn, balanceDisplayMode === 'TOTAL' && styles.balanceModeBtnActive]}
-                                    onPress={() => handleBalanceDisplayModeChange('TOTAL')}
-                                >
-                                    <MaterialCommunityIcons name="scale-balance" size={14} color={balanceDisplayMode === 'TOTAL' ? '#fff' : colors.textSecondary} />
-                                    <Text style={[styles.balanceModeText, balanceDisplayMode === 'TOTAL' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
-                                        Bank + Cash
-                                    </Text>
-                                </TouchableOpacity>
+                                        <TouchableOpacity 
+                                            activeOpacity={0.7}
+                                            style={[styles.balanceModeBtn, balanceDisplayMode === 'TOTAL' && styles.balanceModeBtnActive]}
+                                            onPress={() => handleBalanceDisplayModeChange('TOTAL')}
+                                        >
+                                            <MaterialCommunityIcons name="scale-balance" size={14} color={balanceDisplayMode === 'TOTAL' ? '#fff' : colors.textSecondary} />
+                                            <Text style={[styles.balanceModeText, balanceDisplayMode === 'TOTAL' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
+                                                Bank + Cash
+                                            </Text>
+                                        </TouchableOpacity>
 
-                                <TouchableOpacity 
-                                    activeOpacity={0.7}
-                                    style={[styles.balanceModeBtn, balanceDisplayMode === 'TYPE_TOTAL' && styles.balanceModeBtnActive]}
-                                    onPress={() => handleBalanceDisplayModeChange('TYPE_TOTAL')}
-                                >
-                                    <MaterialCommunityIcons name="bank-transfer" size={14} color={balanceDisplayMode === 'TYPE_TOTAL' ? '#fff' : colors.textSecondary} />
-                                    <Text style={[styles.balanceModeText, balanceDisplayMode === 'TYPE_TOTAL' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
-                                        Bank / Cash
+                                        <TouchableOpacity 
+                                            activeOpacity={0.7}
+                                            style={[styles.balanceModeBtn, balanceDisplayMode === 'TYPE_TOTAL' && styles.balanceModeBtnActive]}
+                                            onPress={() => handleBalanceDisplayModeChange('TYPE_TOTAL')}
+                                        >
+                                            <MaterialCommunityIcons name="bank-transfer" size={14} color={balanceDisplayMode === 'TYPE_TOTAL' ? '#fff' : colors.textSecondary} />
+                                            <Text style={[styles.balanceModeText, balanceDisplayMode === 'TYPE_TOTAL' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
+                                                Bank / Cash
+                                            </Text>
+                                        </TouchableOpacity>
+                                    </View>
+                                    <Text style={styles.balanceModeHint}>
+                                        {balanceDisplayMode === 'ACCOUNT' 
+                                            ? "Shows affected account & balance (e.g. HDFC: ₹12,500)" 
+                                            : balanceDisplayMode === 'TOTAL' 
+                                            ? "Shows total liquid balance (e.g. Total: ₹45,200)" 
+                                            : "Shows total for Bank or Cash (e.g. Bank: ₹38,000 / Cash: ₹7,200)"}
                                     </Text>
-                                </TouchableOpacity>
-                            </View>
-                            <Text style={styles.balanceModeHint}>
-                                {balanceDisplayMode === 'ACCOUNT' 
-                                    ? "Shows affected account & balance (e.g. HDFC: ₹12,500)" 
-                                    : balanceDisplayMode === 'TOTAL' 
-                                    ? "Shows total liquid balance (e.g. Total: ₹45,200)" 
-                                    : "Shows total for Bank or Cash (e.g. Bank: ₹38,000 / Cash: ₹7,200)"}
-                            </Text>
+                                </>
+                            )}
                         </View>
 
                         <View style={{ height: 250 }}>

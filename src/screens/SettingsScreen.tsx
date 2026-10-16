@@ -1017,7 +1017,9 @@ export default function SettingsScreen({ navigation }: any) {
                 <List.Item
                     title="Transaction Balance Subtext"
                     description={
-                        balanceMode === 'ACCOUNT' 
+                        accountSystemMode === 'SINGLE'
+                            ? 'Always Total Balance (Single Account Mode Active)'
+                            : balanceMode === 'ACCOUNT' 
                             ? 'Affected Account (e.g. HDFC: ₹12,500)' 
                             : balanceMode === 'TOTAL' 
                             ? 'Liquid Net Worth (e.g. Total: ₹45,200)' 
@@ -1032,7 +1034,16 @@ export default function SettingsScreen({ navigation }: any) {
                         </View>
                     )}
                     right={props => <List.Icon {...props} icon="chevron-right" color={colors.textMuted} />}
-                    onPress={() => setShowBalanceModeDialog(true)}
+                    onPress={() => {
+                        if (accountSystemMode === 'SINGLE') {
+                            Alert.alert(
+                                "Single Account Mode Active",
+                                "In Single Account Mode, all transactions and balances are displayed as your combined Total Balance. Switch to Multiple Accounts Mode if you would like to customize individual account subtexts."
+                            );
+                        } else {
+                            setShowBalanceModeDialog(true);
+                        }
+                    }}
                 />
                 <Divider style={styles.divider} />
                 <List.Item

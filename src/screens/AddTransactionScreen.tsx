@@ -208,6 +208,10 @@ export default function AddTransactionScreen({ route, navigation }: any) {
         return { iouAccounts: ious, realAccounts: reals };
     }, [accounts]);
 
+    const totalPersonalBalance = useMemo(() => {
+        return realAccounts.reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
+    }, [realAccounts]);
+
     const visibleAccounts = useMemo(() => isIouMode ? iouAccounts : realAccounts, [isIouMode, iouAccounts, realAccounts]);
 
     const handleIouToggle = (val: boolean) => {
@@ -544,7 +548,24 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                         </View>
                     </View>
                     
-                    {realAccounts.length === 0 ? (
+                    {accountSystemMode === 'SINGLE' ? (
+                        <View style={{ backgroundColor: colors.surfaceVariant, padding: 12, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: colors.border }}>
+                            <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.error + (isDark ? '25' : '15'), alignItems: 'center', justifyContent: 'center' }}>
+                                <MaterialCommunityIcons name="wallet" size={18} color={colors.error} />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Personal Account</Text>
+                                <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                                    Total Balance: ₹{totalPersonalBalance.toFixed(0)}
+                                </Text>
+                            </View>
+                            <View style={{ backgroundColor: isDark ? colors.surfaceVariant : '#fee2e2', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
+                                <Text style={{ fontSize: 10, fontWeight: '700', color: colors.error }}>
+                                    Active
+                                </Text>
+                            </View>
+                        </View>
+                    ) : realAccounts.length === 0 ? (
                         <View style={[styles.emptyAccountBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
                             <Text style={{ color: colors.textSecondary, marginBottom: 8 }}>No bank/cash accounts found.</Text>
                             <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} compact onPress={() => navigateSafely('AddAccount')}>+ Create Account</Button>
@@ -592,7 +613,24 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                         </View>
                     </View>
                     
-                    {visibleAccounts.length === 0 && !isLoadingData ? (
+                    {accountSystemMode === 'SINGLE' ? (
+                        <View style={{ backgroundColor: colors.surfaceVariant, padding: 12, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: colors.border }}>
+                            <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary + (isDark ? '25' : '15'), alignItems: 'center', justifyContent: 'center' }}>
+                                <MaterialCommunityIcons name="wallet" size={20} color={colors.primary} />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                                <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>Personal Account</Text>
+                                <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                                    Total Balance: ₹{totalPersonalBalance.toFixed(0)}
+                                </Text>
+                            </View>
+                            <View style={{ backgroundColor: isDark ? colors.surfaceVariant : '#ecfdf5', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 }}>
+                                <Text style={{ fontSize: 10, fontWeight: '700', color: isDark ? '#4ade80' : '#15803d' }}>
+                                    Active
+                                </Text>
+                            </View>
+                        </View>
+                    ) : visibleAccounts.length === 0 && !isLoadingData ? (
                         <View style={[styles.emptyAccountBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
                             <Text style={{ color: colors.textSecondary, marginBottom: 8 }}>No bank/cash accounts found.</Text>
                             <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} compact onPress={() => navigateSafely('AddAccount')}>+ Create Account</Button>

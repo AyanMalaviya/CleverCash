@@ -60,6 +60,7 @@ interface TransactionRowProps {
     typeLabel: string;
   };
   balanceDisplayMode: BalanceDisplayMode;
+  accountSystemMode?: AccountSystemMode;
   showDateSeparator: boolean;
   isFirstDateSeparator?: boolean;
   dateSeparatorLabel: string;
@@ -185,6 +186,7 @@ const TransactionRow = React.memo(function TransactionRow({
   category,
   balInfo,
   balanceDisplayMode,
+  accountSystemMode,
   showDateSeparator,
   isFirstDateSeparator,
   dateSeparatorLabel,
@@ -303,7 +305,9 @@ const TransactionRow = React.memo(function TransactionRow({
             </Text>
             {balInfo !== undefined && (
               <Text style={styles.txBalanceSubtext} numberOfLines={1}>
-                {balanceDisplayMode === 'ACCOUNT'
+                {accountSystemMode === 'SINGLE'
+                  ? `Total: ₹${balInfo.totalBalance.toFixed(0)}`
+                  : balanceDisplayMode === 'ACCOUNT'
                   ? `${balInfo.shortAccountName}: ₹${balInfo.accountBalance.toFixed(0)}`
                   : balanceDisplayMode === 'TOTAL'
                   ? `Total: ₹${balInfo.totalBalance.toFixed(0)}`
@@ -1189,7 +1193,7 @@ export default function DashboardScreen({ navigation }: any) {
                                   </View>
                                   <View>
                                       <Text variant="labelSmall" style={styles.balanceLabelDark}>
-                                          {realAccounts.length === 1 ? realAccounts[0].name.toUpperCase() : "PERSONAL ACCOUNT"}
+                                          PERSONAL ACCOUNT
                                       </Text>
                                       <Text style={{ fontSize: 11, color: colors.textSecondary }}>
                                           Combined Total Balance
@@ -1212,9 +1216,7 @@ export default function DashboardScreen({ navigation }: any) {
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                                   <MaterialCommunityIcons name="layers-outline" size={13} color={colors.textMuted} />
                                   <Text style={{ fontSize: 11, color: colors.textMuted }}>
-                                      {realAccounts.length > 1
-                                          ? `${realAccounts.length} accounts combined • Tap for breakdown`
-                                          : "Tap for details & options"}
+                                      Total Balance • Tap for details & options
                                   </Text>
                               </View>
                               <MaterialCommunityIcons name="chevron-right" size={16} color={colors.textMuted} />
@@ -1406,6 +1408,7 @@ export default function DashboardScreen({ navigation }: any) {
                             category={t.category_id ? categoriesMap.get(t.category_id) : null}
                             balInfo={txBalanceMap[t.id]}
                             balanceDisplayMode={balanceDisplayMode}
+                            accountSystemMode={accountSystemMode}
                             showDateSeparator={showDateSeparator}
                             isFirstDateSeparator={isFirstDateSeparator}
                             dateSeparatorLabel={getDateSeparatorLabel(t.date)}
@@ -1535,47 +1538,58 @@ export default function DashboardScreen({ navigation }: any) {
                 {/* Balance Display Mode Selector */}
                 <View style={styles.balanceModeContainer}>
                     <Text variant="labelSmall" style={styles.balanceModeTitle}>TRANSACTION BALANCE SUBTEXT</Text>
-                    <View style={styles.balanceModeRow}>
-                        <TouchableOpacity 
-                            activeOpacity={0.7}
-                            style={[styles.balanceModeBtn, balanceDisplayMode === 'ACCOUNT' && styles.balanceModeBtnActive]}
-                            onPress={() => handleBalanceDisplayModeChange('ACCOUNT')}
-                        >
-                            <MaterialCommunityIcons name="wallet-outline" size={14} color={balanceDisplayMode === 'ACCOUNT' ? '#fff' : colors.textSecondary} />
-                            <Text style={[styles.balanceModeText, balanceDisplayMode === 'ACCOUNT' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
-                                Account
+                    {accountSystemMode === 'SINGLE' ? (
+                        <View style={{ backgroundColor: isDark ? colors.surface : '#f0fdf4', padding: 10, borderRadius: 8, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <MaterialCommunityIcons name="scale-balance" size={18} color="#16a34a" />
+                            <Text style={{ fontSize: 11, color: colors.text, flex: 1, fontWeight: '600' }}>
+                                Single Account Mode: All transactions show Total Balance.
                             </Text>
-                        </TouchableOpacity>
+                        </View>
+                    ) : (
+                        <>
+                            <View style={styles.balanceModeRow}>
+                                <TouchableOpacity 
+                                    activeOpacity={0.7}
+                                    style={[styles.balanceModeBtn, balanceDisplayMode === 'ACCOUNT' && styles.balanceModeBtnActive]}
+                                    onPress={() => handleBalanceDisplayModeChange('ACCOUNT')}
+                                >
+                                    <MaterialCommunityIcons name="wallet-outline" size={14} color={balanceDisplayMode === 'ACCOUNT' ? '#fff' : colors.textSecondary} />
+                                    <Text style={[styles.balanceModeText, balanceDisplayMode === 'ACCOUNT' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
+                                        Account
+                                    </Text>
+                                </TouchableOpacity>
 
-                        <TouchableOpacity 
-                            activeOpacity={0.7}
-                            style={[styles.balanceModeBtn, balanceDisplayMode === 'TOTAL' && styles.balanceModeBtnActive]}
-                            onPress={() => handleBalanceDisplayModeChange('TOTAL')}
-                        >
-                            <MaterialCommunityIcons name="scale-balance" size={14} color={balanceDisplayMode === 'TOTAL' ? '#fff' : colors.textSecondary} />
-                            <Text style={[styles.balanceModeText, balanceDisplayMode === 'TOTAL' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
-                                Bank + Cash
-                            </Text>
-                        </TouchableOpacity>
+                                <TouchableOpacity 
+                                    activeOpacity={0.7}
+                                    style={[styles.balanceModeBtn, balanceDisplayMode === 'TOTAL' && styles.balanceModeBtnActive]}
+                                    onPress={() => handleBalanceDisplayModeChange('TOTAL')}
+                                >
+                                    <MaterialCommunityIcons name="scale-balance" size={14} color={balanceDisplayMode === 'TOTAL' ? '#fff' : colors.textSecondary} />
+                                    <Text style={[styles.balanceModeText, balanceDisplayMode === 'TOTAL' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
+                                        Bank + Cash
+                                    </Text>
+                                </TouchableOpacity>
 
-                        <TouchableOpacity 
-                            activeOpacity={0.7}
-                            style={[styles.balanceModeBtn, balanceDisplayMode === 'TYPE_TOTAL' && styles.balanceModeBtnActive]}
-                            onPress={() => handleBalanceDisplayModeChange('TYPE_TOTAL')}
-                        >
-                            <MaterialCommunityIcons name="bank-transfer" size={14} color={balanceDisplayMode === 'TYPE_TOTAL' ? '#fff' : colors.textSecondary} />
-                            <Text style={[styles.balanceModeText, balanceDisplayMode === 'TYPE_TOTAL' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
-                                Bank / Cash
+                                <TouchableOpacity 
+                                    activeOpacity={0.7}
+                                    style={[styles.balanceModeBtn, balanceDisplayMode === 'TYPE_TOTAL' && styles.balanceModeBtnActive]}
+                                    onPress={() => handleBalanceDisplayModeChange('TYPE_TOTAL')}
+                                >
+                                    <MaterialCommunityIcons name="bank-transfer" size={14} color={balanceDisplayMode === 'TYPE_TOTAL' ? '#fff' : colors.textSecondary} />
+                                    <Text style={[styles.balanceModeText, balanceDisplayMode === 'TYPE_TOTAL' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
+                                        Bank / Cash
+                                    </Text>
+                                </TouchableOpacity>
+                            </View>
+                            <Text style={styles.balanceModeHint}>
+                                {balanceDisplayMode === 'ACCOUNT' 
+                                    ? "Shows affected account & balance (e.g. HDFC: ₹12,500)" 
+                                    : balanceDisplayMode === 'TOTAL' 
+                                    ? "Shows total liquid balance (e.g. Total: ₹45,200)" 
+                                    : "Shows total for Bank or Cash (e.g. Bank: ₹38,000 / Cash: ₹7,200)"}
                             </Text>
-                        </TouchableOpacity>
-                    </View>
-                    <Text style={styles.balanceModeHint}>
-                        {balanceDisplayMode === 'ACCOUNT' 
-                            ? "Shows affected account & balance (e.g. HDFC: ₹12,500)" 
-                            : balanceDisplayMode === 'TOTAL' 
-                            ? "Shows total liquid balance (e.g. Total: ₹45,200)" 
-                            : "Shows total for Bank or Cash (e.g. Bank: ₹38,000 / Cash: ₹7,200)"}
-                    </Text>
+                        </>
+                    )}
                 </View>
 
                 <View style={{ height: 250 }}>
@@ -1809,38 +1823,15 @@ export default function DashboardScreen({ navigation }: any) {
                 </Text>
             </View>
 
-            {realAccounts.length > 0 && (
-                <View style={{ marginBottom: 12 }}>
-                    <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 }}>
-                        Connected Accounts ({realAccounts.length})
-                    </Text>
-                    <ScrollView style={{ maxHeight: 180 }} showsVerticalScrollIndicator={false}>
-                        {realAccounts.map(acc => {
-                            const accIcon = acc.type === 'BANK' ? 'bank' : acc.type === 'CASH' ? 'cash-multiple' : acc.type === 'CREDIT' ? 'credit-card' : 'wallet';
-                            return (
-                                <List.Item
-                                    key={acc.id}
-                                    title={acc.name}
-                                    titleStyle={{ fontSize: 13, fontWeight: '600', color: colors.text }}
-                                    description={acc.type}
-                                    descriptionStyle={{ fontSize: 11, color: colors.textSecondary }}
-                                    left={() => (
-                                        <View style={styles.modalIconBg}>
-                                            <MaterialCommunityIcons name={accIcon as any} size={18} color={colors.text} />
-                                        </View>
-                                    )}
-                                    right={() => (
-                                        <Text style={{ fontWeight: 'bold', alignSelf: 'center', fontSize: 14, color: colors.text }}>
-                                            ₹{acc.balance.toFixed(0)}
-                                        </Text>
-                                    )}
-                                    style={{ paddingVertical: 2, paddingHorizontal: 0 }}
-                                />
-                            );
-                        })}
-                    </ScrollView>
+            <View style={{ backgroundColor: colors.surfaceVariant, padding: 14, borderRadius: 12, marginBottom: 16, borderWidth: 1, borderColor: colors.border }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                    <MaterialCommunityIcons name="information-outline" size={16} color={colors.primary} />
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Single Account Mode Active</Text>
                 </View>
-            )}
+                <Text style={{ fontSize: 12, color: colors.textSecondary, lineHeight: 18 }}>
+                    All your finances and transactions are unified into this one single Total Balance. Individual account balances are hidden.
+                </Text>
+            </View>
 
             <View style={{ gap: 8, marginTop: 4 }}>
                 <Button
@@ -1995,25 +1986,29 @@ export default function DashboardScreen({ navigation }: any) {
             <View style={styles.modalHandleBar} />
             <Text variant="titleMedium" style={{ fontWeight: 'bold', marginBottom: 16, color: colors.text }}>Transaction Filters</Text>
             
-            <Text variant="labelMedium" style={{ color: colors.textSecondary, marginBottom: 8 }}>ACCOUNT FILTER</Text>
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
-                {['ALL', 'BANK', 'CASH'].map((type) => (
-                    <Chip key={type} selected={accountFilter === type} onPress={() => setAccountFilter(type as AccountFilter)}
-                        style={[styles.filterChip, accountFilter === type && { backgroundColor: colors.primary }]}
-                        textStyle={[styles.filterChipText, accountFilter === type && { color: '#fff' }]}>
-                        {type.charAt(0) + type.slice(1).toLowerCase()}
-                    </Chip>
-                ))}
-                {accountFilter.startsWith('ID:') && (() => {
-                    const accId = parseInt(accountFilter.replace('ID:', ''), 10);
-                    const acc = accountsMap.get(accId);
-                    return acc ? (
-                        <Chip selected onPress={() => setAccountFilter('ALL')} style={[styles.filterChip, { backgroundColor: colors.primary }]} textStyle={[styles.filterChipText, { color: '#fff' }]}>
-                            {acc.name} (Active)
-                        </Chip>
-                    ) : null;
-                })()}
-            </View>
+            {accountSystemMode !== 'SINGLE' && (
+                <>
+                    <Text variant="labelMedium" style={{ color: colors.textSecondary, marginBottom: 8 }}>ACCOUNT FILTER</Text>
+                    <View style={{ flexDirection: 'row', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
+                        {['ALL', 'BANK', 'CASH'].map((type) => (
+                            <Chip key={type} selected={accountFilter === type} onPress={() => setAccountFilter(type as AccountFilter)}
+                                style={[styles.filterChip, accountFilter === type && { backgroundColor: colors.primary }]}
+                                textStyle={[styles.filterChipText, accountFilter === type && { color: '#fff' }]}>
+                                {type.charAt(0) + type.slice(1).toLowerCase()}
+                            </Chip>
+                        ))}
+                        {accountFilter.startsWith('ID:') && (() => {
+                            const accId = parseInt(accountFilter.replace('ID:', ''), 10);
+                            const acc = accountsMap.get(accId);
+                            return acc ? (
+                                <Chip selected onPress={() => setAccountFilter('ALL')} style={[styles.filterChip, { backgroundColor: colors.primary }]} textStyle={[styles.filterChipText, { color: '#fff' }]}>
+                                    {acc.name} (Active)
+                                </Chip>
+                            ) : null;
+                        })()}
+                    </View>
+                </>
+            )}
 
             <Text variant="labelMedium" style={{ color: colors.textSecondary, marginBottom: 8 }}>TIME PERIOD</Text>
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 20 }}>
@@ -2130,7 +2125,9 @@ export default function DashboardScreen({ navigation }: any) {
 
                     <View style={styles.txDetailRow}>
                         <Text variant="labelSmall" style={styles.txDetailLabel}>
-                            {modalData?.isIouTheyPaidForMe 
+                            {accountSystemMode === 'SINGLE'
+                                ? 'Account'
+                                : modalData?.isIouTheyPaidForMe 
                                 ? 'Paid by (Friend)' 
                                 : modalData?.isIouPaidForThem 
                                 ? 'Paid From' 
@@ -2139,7 +2136,9 @@ export default function DashboardScreen({ navigation }: any) {
                                 : 'Account'}
                         </Text>
                         <Text variant="bodySmall" style={styles.txDetailValue}>
-                            {modalData?.fromAccount}{modalData?.isIouTheyPaidForMe ? ' (on your behalf)' : ''}
+                            {accountSystemMode === 'SINGLE'
+                                ? (modalData?.isIouTheyPaidForMe ? `${modalData?.fromAccount} (on your behalf)` : 'Personal Account')
+                                : `${modalData?.fromAccount}${modalData?.isIouTheyPaidForMe ? ' (on your behalf)' : ''}`}
                         </Text>
                     </View>
 
@@ -2159,7 +2158,7 @@ export default function DashboardScreen({ navigation }: any) {
                         </View>
                     )}
                     
-                    {animatingTx?.type === 'TRANSFER' && animatingTx?.to_account_id && (
+                    {accountSystemMode !== 'SINGLE' && animatingTx?.type === 'TRANSFER' && animatingTx?.to_account_id && (
                         <>
                             <Divider style={{ backgroundColor: colors.divider }} />
                             <View style={styles.txDetailRow}>
@@ -2179,73 +2178,108 @@ export default function DashboardScreen({ navigation }: any) {
                                 </Text>
                             </View>
 
-                            {/* Affected Account Balance */}
-                            <View style={{ marginBottom: animatingTx.type === 'TRANSFER' ? 8 : 4 }}>
-                                <Text style={{ fontSize: 11, color: colors.textSecondary, fontWeight: '600', marginBottom: 4 }}>
-                                    {modalData?.fromAccount}
-                                </Text>
-                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                                    <View>
-                                        <Text style={{ fontSize: 10, color: colors.textMuted }}>Before</Text>
-                                        <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textSecondary }}>
-                                            ₹{txBalanceMap[animatingTx.id].accountBalanceBefore.toFixed(0)}
-                                        </Text>
-                                    </View>
-                                    <View style={{ alignItems: 'center', paddingHorizontal: 6 }}>
-                                        <MaterialCommunityIcons 
-                                            name="arrow-right-thin" 
-                                            size={20} 
-                                            color={animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER' ? colors.error : colors.success} 
-                                        />
-                                        <Text style={{ fontSize: 9, fontWeight: 'bold', color: animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER' ? colors.error : colors.success }}>
-                                            {animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER' ? '-' : '+'}₹{animatingTx.amount.toFixed(0)}
-                                        </Text>
-                                    </View>
-                                    <View style={{ alignItems: 'flex-end' }}>
-                                        <Text style={{ fontSize: 10, color: colors.textMuted }}>After</Text>
-                                        <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
-                                            ₹{txBalanceMap[animatingTx.id].accountBalance.toFixed(0)}
-                                        </Text>
-                                    </View>
-                                </View>
-                            </View>
-
-                            {/* To Account Balance if Transfer */}
-                            {animatingTx.type === 'TRANSFER' && txBalanceMap[animatingTx.id].toAccountBalance !== undefined && (
-                                <View style={{ marginTop: 6, paddingTop: 6, borderTopWidth: 1, borderTopColor: colors.divider }}>
+                            {accountSystemMode === 'SINGLE' ? (
+                                /* Total Personal Balance Impact for Single Mode */
+                                <View style={{ marginBottom: 4 }}>
                                     <Text style={{ fontSize: 11, color: colors.textSecondary, fontWeight: '600', marginBottom: 4 }}>
-                                        {modalData?.toAccount}
+                                        Total Balance
                                     </Text>
                                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                                         <View>
                                             <Text style={{ fontSize: 10, color: colors.textMuted }}>Before</Text>
                                             <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textSecondary }}>
-                                                ₹{(txBalanceMap[animatingTx.id].toAccountBalanceBefore ?? 0).toFixed(0)}
+                                                ₹{txBalanceMap[animatingTx.id].totalBalanceBefore.toFixed(0)}
                                             </Text>
                                         </View>
                                         <View style={{ alignItems: 'center', paddingHorizontal: 6 }}>
-                                            <MaterialCommunityIcons name="arrow-right-thin" size={20} color={colors.success} />
-                                            <Text style={{ fontSize: 9, fontWeight: 'bold', color: colors.success }}>
-                                                +₹{animatingTx.amount.toFixed(0)}
+                                            <MaterialCommunityIcons 
+                                                name="arrow-right-thin" 
+                                                size={20} 
+                                                color={animatingTx.type === 'EXPENSE' ? colors.error : colors.success} 
+                                            />
+                                            <Text style={{ fontSize: 9, fontWeight: 'bold', color: animatingTx.type === 'EXPENSE' ? colors.error : colors.success }}>
+                                                {animatingTx.type === 'EXPENSE' ? '-' : '+'}₹{animatingTx.amount.toFixed(0)}
                                             </Text>
                                         </View>
                                         <View style={{ alignItems: 'flex-end' }}>
                                             <Text style={{ fontSize: 10, color: colors.textMuted }}>After</Text>
                                             <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
-                                                ₹{(txBalanceMap[animatingTx.id].toAccountBalance ?? 0).toFixed(0)}
+                                                ₹{txBalanceMap[animatingTx.id].totalBalance.toFixed(0)}
                                             </Text>
                                         </View>
                                     </View>
                                 </View>
-                            )}
+                            ) : (
+                                <>
+                                    {/* Affected Account Balance */}
+                                    <View style={{ marginBottom: animatingTx.type === 'TRANSFER' ? 8 : 4 }}>
+                                        <Text style={{ fontSize: 11, color: colors.textSecondary, fontWeight: '600', marginBottom: 4 }}>
+                                            {modalData?.fromAccount}
+                                        </Text>
+                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                            <View>
+                                                <Text style={{ fontSize: 10, color: colors.textMuted }}>Before</Text>
+                                                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textSecondary }}>
+                                                    ₹{txBalanceMap[animatingTx.id].accountBalanceBefore.toFixed(0)}
+                                                </Text>
+                                            </View>
+                                            <View style={{ alignItems: 'center', paddingHorizontal: 6 }}>
+                                                <MaterialCommunityIcons 
+                                                    name="arrow-right-thin" 
+                                                    size={20} 
+                                                    color={animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER' ? colors.error : colors.success} 
+                                                />
+                                                <Text style={{ fontSize: 9, fontWeight: 'bold', color: animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER' ? colors.error : colors.success }}>
+                                                    {animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER' ? '-' : '+'}₹{animatingTx.amount.toFixed(0)}
+                                                </Text>
+                                            </View>
+                                            <View style={{ alignItems: 'flex-end' }}>
+                                                <Text style={{ fontSize: 10, color: colors.textMuted }}>After</Text>
+                                                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
+                                                    ₹{txBalanceMap[animatingTx.id].accountBalance.toFixed(0)}
+                                                </Text>
+                                            </View>
+                                        </View>
+                                    </View>
 
-                            {/* Total Liquid Balance */}
-                            <View style={{ marginTop: 8, paddingTop: 6, borderTopWidth: 1, borderTopColor: colors.divider, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <Text style={{ fontSize: 10, color: colors.textSecondary, fontWeight: '500' }}>Total (Bank+Cash)</Text>
-                                <Text style={{ fontSize: 11, color: colors.text, fontWeight: '600' }}>
-                                    ₹{txBalanceMap[animatingTx.id].totalBalanceBefore.toFixed(0)} → ₹{txBalanceMap[animatingTx.id].totalBalance.toFixed(0)}
-                                </Text>
-                            </View>
+                                    {/* To Account Balance if Transfer */}
+                                    {animatingTx.type === 'TRANSFER' && txBalanceMap[animatingTx.id].toAccountBalance !== undefined && (
+                                        <View style={{ marginTop: 6, paddingTop: 6, borderTopWidth: 1, borderTopColor: colors.divider }}>
+                                            <Text style={{ fontSize: 11, color: colors.textSecondary, fontWeight: '600', marginBottom: 4 }}>
+                                                {modalData?.toAccount}
+                                            </Text>
+                                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                <View>
+                                                    <Text style={{ fontSize: 10, color: colors.textMuted }}>Before</Text>
+                                                    <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textSecondary }}>
+                                                        ₹{(txBalanceMap[animatingTx.id].toAccountBalanceBefore ?? 0).toFixed(0)}
+                                                    </Text>
+                                                </View>
+                                                <View style={{ alignItems: 'center', paddingHorizontal: 6 }}>
+                                                    <MaterialCommunityIcons name="arrow-right-thin" size={20} color={colors.success} />
+                                                    <Text style={{ fontSize: 9, fontWeight: 'bold', color: colors.success }}>
+                                                        +₹{animatingTx.amount.toFixed(0)}
+                                                    </Text>
+                                                </View>
+                                                <View style={{ alignItems: 'flex-end' }}>
+                                                    <Text style={{ fontSize: 10, color: colors.textMuted }}>After</Text>
+                                                    <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
+                                                        ₹{(txBalanceMap[animatingTx.id].toAccountBalance ?? 0).toFixed(0)}
+                                                    </Text>
+                                                </View>
+                                            </View>
+                                        </View>
+                                    )}
+
+                                    {/* Total Liquid Balance */}
+                                    <View style={{ marginTop: 8, paddingTop: 6, borderTopWidth: 1, borderTopColor: colors.divider, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <Text style={{ fontSize: 10, color: colors.textSecondary, fontWeight: '500' }}>Total (Bank+Cash)</Text>
+                                        <Text style={{ fontSize: 11, color: colors.text, fontWeight: '600' }}>
+                                            ₹{txBalanceMap[animatingTx.id].totalBalanceBefore.toFixed(0)} → ₹{txBalanceMap[animatingTx.id].totalBalance.toFixed(0)}
+                                        </Text>
+                                    </View>
+                                </>
+                            )}
                         </View>
                     )}
                     
