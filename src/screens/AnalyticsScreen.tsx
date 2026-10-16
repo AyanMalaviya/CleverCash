@@ -1249,7 +1249,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                         </View>
                     </View>
                 ) : (
-                    <>
+                    <View>
                         <Divider style={{ marginVertical: 14, backgroundColor: colors.divider }} />
 
                         {/* --- 3. BANK BALANCE DROPDOWN --- */}
@@ -1401,7 +1401,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                 </View>
                             )}
                         </View>
-                    </>
+                    </View>
                 )}
             </Card>
         );
@@ -1436,7 +1436,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                     </Text>
                                 </View>
                             ) : (
-                                <>
+                                <View>
                                     {categoryData.slice(0, 5).map((item, idx) => (
                                         <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 3 }}>
                                             <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: item.color, marginRight: 8 }} />
@@ -1451,7 +1451,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                             +{categoryData.length - 5} more categories
                                         </Text>
                                     )}
-                                </>
+                                </View>
                             )}
                         </View>
                     </Card.Content>
@@ -1534,24 +1534,26 @@ export default function AnalyticsScreen({ navigation }: any) {
                 </View>
             </View>
             <Card style={styles.listCard}>
-                {topExpenses.length === 0 ? (
-                    <Text style={{ padding: 16, textAlign: 'center', color: colors.textMuted }}>No expenses to show.</Text>
-                ) : (
-                    topExpenses.map((t, index) => (
-                        <AnalyticsTxRow
-                            key={t.id}
-                            t={t}
-                            fromAcc={accountsMap.get(t.account_id)}
-                            category={t.category_id ? categoriesMap.get(t.category_id) : null}
-                            balInfo={txBalanceMap[t.id]}
-                            balanceDisplayMode={balanceDisplayMode}
-                            accountSystemMode={accountSystemMode}
-                            dateLabel={getDateSeparatorLabel(t.date)}
-                            showDivider={index < topExpenses.length - 1}
-                            isPeakDay={false}
-                        />
-                    ))
-                )}
+                <Card.Content style={{ padding: 0 }}>
+                    {topExpenses.length === 0 ? (
+                        <Text style={{ padding: 16, textAlign: 'center', color: colors.textMuted }}>No expenses to show.</Text>
+                    ) : (
+                        topExpenses.map((t, index) => (
+                            <AnalyticsTxRow
+                                key={t.id}
+                                t={t}
+                                fromAcc={accountsMap.get(t.account_id)}
+                                category={t.category_id ? categoriesMap.get(t.category_id) : null}
+                                balInfo={txBalanceMap[t.id]}
+                                balanceDisplayMode={balanceDisplayMode}
+                                accountSystemMode={accountSystemMode}
+                                dateLabel={getDateSeparatorLabel(t.date)}
+                                showDivider={index < topExpenses.length - 1}
+                                isPeakDay={false}
+                            />
+                        ))
+                    )}
+                </Card.Content>
             </Card>
         </View>
     );
@@ -1927,7 +1929,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                     </Text>
                                 </View>
                             ) : (
-                                <>
+                                <View>
                                     <View style={styles.balanceModeRow}>
                                         <TouchableOpacity 
                                             activeOpacity={0.7}
@@ -1969,7 +1971,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                             ? "Shows total liquid balance (e.g. Total: ₹45,200)" 
                                             : "Shows total for Bank or Cash (e.g. Bank: ₹38,000 / Cash: ₹7,200)"}
                                     </Text>
-                                </>
+                                </View>
                             )}
                         </View>
 
