@@ -196,7 +196,7 @@ const createAnalyticsStyles = (colors: AppColors, isDark: boolean) => StyleSheet
     chartCard: { backgroundColor: colors.card, borderRadius: 20, marginBottom: 24, elevation: 1, overflow: 'visible', borderWidth: isDark ? 1 : 0, borderColor: colors.border },
     
     listCard: { backgroundColor: colors.card, borderRadius: 20, marginBottom: 24, overflow: 'hidden', elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
-    transactionIconBox: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginRight: 10, alignSelf: 'center' },
+    transactionIconBox: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', marginRight: 10, alignSelf: 'center' },
     txBalanceSubtext: { fontSize: 11, color: colors.textSecondary, marginTop: 2, fontWeight: '500' },
     
     emptyStateContainer: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, borderRadius: 20, padding: 32, marginTop: 12, elevation: 1, marginHorizontal: 0, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
@@ -338,7 +338,7 @@ const AnalyticsTxRow = React.memo(function AnalyticsTxRow({
         )}
       />
       {showDivider && (
-        <Divider style={{ marginLeft: isPeakDay ? 64 : 56, backgroundColor: colors.divider }} />
+        <Divider style={{ marginLeft: isPeakDay ? 60 : 56, backgroundColor: colors.divider }} />
       )}
     </View>
   );

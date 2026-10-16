@@ -97,7 +97,7 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
         >
           <MaterialCommunityIcons
             name="handshake"
-            size={12}
+            size={10.5}
             color={isDark ? '#818cf8' : '#6366f1'}
           />
         </View>
@@ -119,13 +119,13 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
           {isCustomIcon(category.icon) ? (
             <Image
               source={{ uri: getCategoryIconUri(category.icon)! }}
-              style={{ width: 14, height: 14, borderRadius: 4 }}
+              style={{ width: 13, height: 13, borderRadius: 4 }}
               resizeMode="cover"
             />
           ) : (
             <MaterialCommunityIcons
               name={(category.icon || 'receipt') as any}
-              size={14}
+              size={13}
               color={category.color || (isDark ? '#fff' : colors.text)}
             />
           )}
@@ -185,7 +185,7 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
 const styles = StyleSheet.create({
   // Small Overlap Styles (List rows)
   smallOverlapContainer: {
-    width: 38,
+    width: 34,
     height: 34,
     position: 'relative',
     marginRight: 10,
@@ -195,9 +195,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 0,
     bottom: 0,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 19,
+    height: 19,
+    borderRadius: 9.5,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
@@ -207,18 +207,18 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     top: 0,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 25,
+    height: 25,
+    borderRadius: 12.5,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 2,
   },
   smallSingleContainer: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
