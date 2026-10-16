@@ -1130,13 +1130,13 @@ const GroupCardItem = React.memo(function GroupCardItem({ group, onPress }: Grou
           <View style={styles.groupEmoji}>
             <Text style={{ fontSize: 24 }}>{group.emoji}</Text>
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.groupName}>{group.name}</Text>
-            <Text style={styles.groupMeta}>
+          <View style={{ flex: 1, marginRight: 8 }}>
+            <Text style={styles.groupName} numberOfLines={1}>{group.name}</Text>
+            <Text style={styles.groupMeta} numberOfLines={1}>
               {group.members.length} member{group.members.length !== 1 ? 's' : ''} • ₹{(group.totalExpenses || 0).toFixed(0)} total
             </Text>
           </View>
-          <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />
+          <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} style={{ flexShrink: 0 }} />
         </View>
       </Card>
     </TouchableOpacity>
@@ -1270,7 +1270,7 @@ const GroupExpenseItem = React.memo(function GroupExpenseItem({
             ))}
           </View>
         </View>
-        <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
+        <View style={{ alignItems: 'flex-end', marginLeft: 8, flexShrink: 0 }}>
           <Text style={styles.expenseAmount}>₹{expense.amount.toFixed(0)}</Text>
           {iOweSomething && (
             <Text

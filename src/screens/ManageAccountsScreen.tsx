@@ -577,13 +577,13 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     iconBox: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
     
     textContainer: { flex: 1, justifyContent: 'center' },
-    accountName: { fontSize: 15, fontWeight: '700', color: colors.text },
+    accountName: { fontSize: 15, fontWeight: '700', color: colors.text, flexShrink: 1 },
     accountDesc: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
     
-    defaultTag: { backgroundColor: colors.successLight, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, marginLeft: 8 },
+    defaultTag: { backgroundColor: colors.successLight, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, marginLeft: 8, flexShrink: 0 },
     defaultTagText: { color: colors.success, fontSize: 9, fontWeight: 'bold', letterSpacing: 0.5 },
 
-    actionRow: { flexDirection: 'row', alignItems: 'center' },
+    actionRow: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
     
     dialogCard: { backgroundColor: colors.card, borderRadius: 24, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
     dialogTitle: { fontWeight: 'bold', color: colors.text },

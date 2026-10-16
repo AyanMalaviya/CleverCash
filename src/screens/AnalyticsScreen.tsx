@@ -104,20 +104,20 @@ const createAnalyticsStyles = (colors: AppColors, isDark: boolean) => StyleSheet
     accountTypeContainer: { backgroundColor: colors.surfaceVariant, borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
     accountTypeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 12 },
     typeIconCircle: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-    accountTypeName: { fontSize: 13, fontWeight: '700', color: colors.text },
+    accountTypeName: { fontSize: 13, fontWeight: '700', color: colors.text, flexShrink: 1 },
     accountTypeSubtext: { fontSize: 10, color: colors.textSecondary, marginTop: 2 },
     accountTypeNet: { fontSize: 13, fontWeight: '800' },
-    affectedTag: { backgroundColor: isDark ? colors.primaryLight : '#ede7f6', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, marginLeft: 6 },
+    affectedTag: { backgroundColor: isDark ? colors.primaryLight : '#ede7f6', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, marginLeft: 6, flexShrink: 0 },
     affectedTagText: { fontSize: 9, fontWeight: 'bold', color: colors.primary },
 
     dropdownContent: { borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface, paddingHorizontal: 12, paddingVertical: 4 },
     dropdownItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8 },
     dropdownItemBorder: { borderTopWidth: 1, borderTopColor: colors.divider },
-    accountDetailName: { fontSize: 12, fontWeight: '600', color: colors.text },
+    accountDetailName: { fontSize: 12, fontWeight: '600', color: colors.text, flexShrink: 1 },
     accountDetailBalances: { fontSize: 10, color: colors.textSecondary, marginTop: 2 },
     accountDetailNet: { fontSize: 12, fontWeight: '700' },
     accountDetailFlow: { fontSize: 9, color: colors.textMuted, marginTop: 1 },
-    activePill: { backgroundColor: isDark ? colors.primaryLight : '#ede7f6', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 6, marginLeft: 6 },
+    activePill: { backgroundColor: isDark ? colors.primaryLight : '#ede7f6', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 6, marginLeft: 6, flexShrink: 0 },
     activePillText: { fontSize: 8, fontWeight: 'bold', color: colors.primary },
     noAccountsText: { fontSize: 11, color: colors.textMuted, fontStyle: 'italic', paddingVertical: 8, textAlign: 'center' },
 
@@ -278,7 +278,9 @@ const AnalyticsTxRow = React.memo(function AnalyticsTxRow({
     <View key={t.id}>
       <List.Item
         title={t.title}
+        titleNumberOfLines={1}
         description={desc}
+        descriptionNumberOfLines={1}
         titleStyle={{ fontSize: 14, fontWeight: '700', color: colors.text }}
         descriptionStyle={{ fontSize: 11, color: colors.textSecondary }}
         style={{ paddingVertical: 6, paddingHorizontal: isPeakDay ? 16 : 12 }}
@@ -291,7 +293,7 @@ const AnalyticsTxRow = React.memo(function AnalyticsTxRow({
           />
         )}
         right={() => (
-          <View style={{ alignItems: 'flex-end', justifyContent: 'center', maxWidth: 130 }}>
+          <View style={{ alignItems: 'flex-end', justifyContent: 'center', maxWidth: 130, flexShrink: 0 }}>
             <Text style={{ fontWeight: '900', color: colors.error, fontSize: 14 }}>
               -₹{t.amount.toFixed(0)}
             </Text>
@@ -1300,7 +1302,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                         </Text>
                                     </View>
                                 </View>
-                                <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
+                                <View style={{ alignItems: 'flex-end', marginLeft: 8, flexShrink: 0 }}>
                                     <Text style={[styles.accountTypeNet, { color: bankSummary.net >= 0 ? colors.success : colors.error }]}>
                                         {bankSummary.net >= 0 ? '+' : ''}₹{bankSummary.net.toFixed(0)}
                                     </Text>
@@ -1322,7 +1324,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                             <View key={item.account.id} style={[styles.dropdownItem, idx > 0 && styles.dropdownItemBorder]}>
                                                 <View style={{ flex: 1 }}>
                                                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                                        <Text style={styles.accountDetailName}>{item.account.name}</Text>
+                                                        <Text style={styles.accountDetailName} numberOfLines={1}>{item.account.name}</Text>
                                                         {item.isAffected && (
                                                             <View style={styles.activePill}>
                                                                 <Text style={styles.activePillText}>{item.txCount} tx</Text>
@@ -1333,7 +1335,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                                         Opening: ₹{item.opening.toFixed(0)}  →  Closing: ₹{item.closing.toFixed(0)}
                                                     </Text>
                                                 </View>
-                                                <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
+                                                <View style={{ alignItems: 'flex-end', marginLeft: 8, flexShrink: 0 }}>
                                                     <Text style={[styles.accountDetailNet, { color: item.net >= 0 ? colors.success : colors.error }]}>
                                                         {item.net >= 0 ? '+' : ''}₹{item.net.toFixed(0)}
                                                     </Text>
@@ -1375,7 +1377,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                         </Text>
                                     </View>
                                 </View>
-                                <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
+                                <View style={{ alignItems: 'flex-end', marginLeft: 8, flexShrink: 0 }}>
                                     <Text style={[styles.accountTypeNet, { color: cashSummary.net >= 0 ? colors.success : colors.error }]}>
                                         {cashSummary.net >= 0 ? '+' : ''}₹{cashSummary.net.toFixed(0)}
                                     </Text>
@@ -1397,7 +1399,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                             <View key={item.account.id} style={[styles.dropdownItem, idx > 0 && styles.dropdownItemBorder]}>
                                                 <View style={{ flex: 1 }}>
                                                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                                        <Text style={styles.accountDetailName}>{item.account.name}</Text>
+                                                        <Text style={styles.accountDetailName} numberOfLines={1}>{item.account.name}</Text>
                                                         {item.isAffected && (
                                                             <View style={[styles.activePill, { backgroundColor: isDark ? '#052e16' : '#e8f5e9' }]}>
                                                                 <Text style={[styles.activePillText, { color: colors.success }]}>{item.txCount} tx</Text>
@@ -1408,7 +1410,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                                         Opening: ₹{item.opening.toFixed(0)}  →  Closing: ₹{item.closing.toFixed(0)}
                                                     </Text>
                                                 </View>
-                                                <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
+                                                <View style={{ alignItems: 'flex-end', marginLeft: 8, flexShrink: 0 }}>
                                                     <Text style={[styles.accountDetailNet, { color: item.net >= 0 ? colors.success : colors.error }]}>
                                                         {item.net >= 0 ? '+' : ''}₹{item.net.toFixed(0)}
                                                     </Text>

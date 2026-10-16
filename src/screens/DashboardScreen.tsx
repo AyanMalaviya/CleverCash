@@ -92,16 +92,16 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
 
   balanceRow: { flexDirection: "row", paddingHorizontal: 12, marginBottom: 16, gap: 10 },
   balanceCardWrapper: { flex: 1 },
-  balanceCardInner: { borderRadius: 20, padding: 14, minHeight: 96, justifyContent: 'space-between', elevation: 3, shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: isDark ? 0.35 : 0.08, shadowRadius: 8 },
-  balanceHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  balanceCardInner: { borderRadius: 20, padding: 14, minHeight: 96, justifyContent: 'space-between', elevation: 3, shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: isDark ? 0.35 : 0.08, shadowRadius: 8, overflow: 'hidden' },
+  balanceHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, overflow: 'hidden' },
   balanceLabel: { color: "rgba(255,255,255,0.7)", fontWeight: 'bold', letterSpacing: 0.5 },
   balanceAmount: { color: "#fff", fontWeight: "900", marginTop: 4 },
-  balanceLabelDark: { fontWeight: '800', letterSpacing: 0.5, fontSize: 11 },
+  balanceLabelDark: { flex: 1, flexShrink: 1, fontWeight: '800', letterSpacing: 0.5, fontSize: 11 },
   balanceAmountDark: { color: colors.text, fontWeight: "900", marginTop: 4, letterSpacing: -0.5 },
 
   singleBalanceContainer: { paddingHorizontal: 12, marginBottom: 16 },
   singleBalanceCardWrapper: { width: '100%' },
-  singleBalanceCardInner: { borderRadius: 20, padding: 16, minHeight: 110, justifyContent: 'space-between', elevation: 3, shadowColor: colors.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: isDark ? 0.35 : 0.08, shadowRadius: 10 },
+  singleBalanceCardInner: { borderRadius: 20, padding: 16, minHeight: 110, justifyContent: 'space-between', elevation: 3, shadowColor: colors.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: isDark ? 0.35 : 0.08, shadowRadius: 10, overflow: 'hidden' },
   singleBalanceHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   singleIconCircle: { width: 38, height: 38, borderRadius: 19, justifyContent: 'center', alignItems: 'center' },
   modePillBadge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12, borderWidth: 1 },
@@ -110,13 +110,13 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
 
   modalBadgePill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, borderWidth: 1, borderColor: isDark ? colors.border : '#e0e7ff', backgroundColor: isDark ? colors.surfaceVariant : '#eef2ff', gap: 3 },
   modalBadgeText: { fontSize: 10, fontWeight: '700', color: colors.primary },
-  cardActionIndicator: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8, gap: 3 },
+  cardActionIndicator: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8, gap: 3, flexShrink: 0 },
   cardActionIndicatorText: { fontSize: 10, fontWeight: '700' },
   cardFooterHintRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   cardFooterHintText: { fontSize: 10, color: colors.textMuted, fontWeight: '500' },
 
   scrollAccountCard: { width: 160, height: 96 },
-  scrollAccountCardInner: { borderRadius: 20, padding: 14, height: '100%', justifyContent: 'space-between', elevation: 3, shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: isDark ? 0.35 : 0.08, shadowRadius: 8 },
+  scrollAccountCardInner: { borderRadius: 20, padding: 14, height: '100%', justifyContent: 'space-between', elevation: 3, shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: isDark ? 0.35 : 0.08, shadowRadius: 8, overflow: 'hidden' },
 
   setupOptionCard: { borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 16, marginBottom: 12, backgroundColor: colors.surface },
   setupOptionCardActive: { borderColor: colors.primary, backgroundColor: isDark ? colors.surfaceVariant : '#f5f3ff' },
@@ -129,9 +129,9 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
   quickActionPill: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 11, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: isDark ? colors.border : '#e2e8f0', backgroundColor: isDark ? colors.surface : '#ffffff', elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: isDark ? 0.25 : 0.05, shadowRadius: 4, gap: 8 },
   quickActionText: { fontSize: 13, fontWeight: '700' },
 
-  iouPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: colors.border, gap: 4 },
-  iouPillText: { fontSize: 12, fontWeight: '700', color: colors.text },
-  iouPillAmount: { fontSize: 12, fontWeight: '900' },
+  iouPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: colors.border, gap: 4, overflow: 'hidden' },
+  iouPillText: { fontSize: 12, fontWeight: '700', color: colors.text, maxWidth: 110, flexShrink: 1 },
+  iouPillAmount: { fontSize: 12, fontWeight: '900', flexShrink: 0 },
 
   emptyCard: { marginHorizontal: 12, marginTop: 12, borderRadius: 16, backgroundColor: colors.card, elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
   
@@ -352,9 +352,11 @@ const TransactionRow = React.memo(function TransactionRow({
       )}
       <List.Item
         title={t.title}
+        titleNumberOfLines={1}
         onPress={handlePress}
         titleStyle={styles.txTitle}
         description={catName}
+        descriptionNumberOfLines={1}
         descriptionStyle={styles.txDesc}
         style={styles.txItem}
         left={() => (
@@ -369,7 +371,7 @@ const TransactionRow = React.memo(function TransactionRow({
           />
         )}
         right={() => (
-          <View style={{ alignItems: 'flex-end', justifyContent: 'center', maxWidth: 130 }}>
+          <View style={{ alignItems: 'flex-end', justifyContent: 'center', maxWidth: 130, flexShrink: 0 }}>
             <Text
               style={[
                 styles.transactionAmount,
@@ -1251,11 +1253,11 @@ export default function DashboardScreen({ navigation }: any) {
             {pendingApprovals.map((pending, index) => (
                 <View key={pending.id} style={{ marginTop: 8 }}>
                     <View style={styles.pendingItemRow}>
-                        <View style={{ flex: 1 }}>
-                            <Text style={styles.pendingItemTitle}>{pending.title}</Text>
+                        <View style={{ flex: 1, marginRight: 8 }}>
+                            <Text style={styles.pendingItemTitle} numberOfLines={1}>{pending.title}</Text>
                             <Text style={styles.pendingItemDesc}>Due: {formatDate(pending.due_date)}</Text>
                         </View>
-                        <Text style={[styles.pendingItemAmount, { color: pending.type === 'EXPENSE' ? colors.error : colors.success }]}>
+                        <Text style={[styles.pendingItemAmount, { color: pending.type === 'EXPENSE' ? colors.error : colors.success, flexShrink: 0 }]}>
                             ₹{pending.amount.toFixed(0)}
                         </Text>
                     </View>
@@ -1286,18 +1288,18 @@ export default function DashboardScreen({ navigation }: any) {
                           style={[styles.singleBalanceCardInner, { borderWidth: 1, borderColor: isDark ? 'rgba(139, 92, 246, 0.35)' : '#ede9fe' }]}
                       >
                           <View style={styles.singleBalanceHeaderRow}>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, marginRight: 8 }}>
                                   <AppIcon3D name="wallet" size="medium" />
-                                  <View>
-                                      <Text variant="labelSmall" style={[styles.balanceLabelDark, { color: isDark ? '#c084fc' : '#7c3aed' }]}>
+                                  <View style={{ flex: 1 }}>
+                                      <Text variant="labelSmall" style={[styles.balanceLabelDark, { color: isDark ? '#c084fc' : '#7c3aed' }]} numberOfLines={1}>
                                           PERSONAL ACCOUNT
                                       </Text>
-                                      <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                                      <Text style={{ fontSize: 11, color: colors.textSecondary }} numberOfLines={1}>
                                           Combined Total Balance
                                       </Text>
                                   </View>
                               </View>
-                              <View style={[styles.cardActionIndicator, { backgroundColor: isDark ? 'rgba(139, 92, 246, 0.2)' : '#ede9fe' }]}>
+                              <View style={[styles.cardActionIndicator, { backgroundColor: isDark ? 'rgba(139, 92, 246, 0.2)' : '#ede9fe', flexShrink: 0 }]}>
                                   <Text style={[styles.cardActionIndicatorText, { color: isDark ? '#c084fc' : '#7c3aed' }]}>Details</Text>
                                   <MaterialCommunityIcons name="arrow-top-right" size={13} color={isDark ? '#c084fc' : '#7c3aed'} />
                               </View>
@@ -1448,13 +1450,13 @@ export default function DashboardScreen({ navigation }: any) {
                               colors={isDark ? ['#2d1b06', '#1c1103'] : ['#ffffff', '#fffbeb']}
                               start={{ x: 0, y: 0 }}
                               end={{ x: 1, y: 1 }}
-                              style={{ paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, borderWidth: 1, borderColor: isDark ? 'rgba(245, 158, 11, 0.35)' : '#fef3c7', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
+                              style={{ paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, borderWidth: 1, borderColor: isDark ? 'rgba(245, 158, 11, 0.35)' : '#fef3c7', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', overflow: 'hidden' }}
                           >
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, marginRight: 8 }}>
                                   <AppIcon3D name="credit" size="xsmall" />
-                                  <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#fbbf24' : '#b45309' }}>CREDIT CARDS ({creditAccounts.length})</Text>
+                                  <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#fbbf24' : '#b45309', flex: 1 }} numberOfLines={1}>CREDIT CARDS ({creditAccounts.length})</Text>
                               </View>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                                   <Text style={{ fontSize: 13, fontWeight: '900', color: colors.text }}>₹{creditBalance.toFixed(0)}</Text>
                                   <View style={[styles.cardActionIndicator, { backgroundColor: isDark ? 'rgba(245, 158, 11, 0.2)' : '#fef3c7' }]}>
                                       <MaterialCommunityIcons name="arrow-top-right" size={11} color={isDark ? '#fbbf24' : '#b45309'} />
@@ -1540,7 +1542,7 @@ export default function DashboardScreen({ navigation }: any) {
                           >
                               <View style={styles.balanceHeader}>
                                   <AppIcon3D name={iconType} size="small" />
-                                  <Text variant="labelSmall" style={[styles.balanceLabelDark, { color: theme.accent }]} numberOfLines={1}>{acc.name.toUpperCase()}</Text>
+                                  <Text variant="labelSmall" style={[styles.balanceLabelDark, { color: theme.accent, flex: 1 }]} numberOfLines={1} ellipsizeMode="tail">{acc.name.toUpperCase()}</Text>
                                   <View style={[styles.cardActionIndicator, { marginLeft: 'auto', backgroundColor: theme.pillBg }]}>
                                       <MaterialCommunityIcons name="arrow-top-right" size={12} color={theme.accent} />
                                   </View>
@@ -1583,7 +1585,7 @@ export default function DashboardScreen({ navigation }: any) {
                                   >
                                       <View style={styles.balanceHeader}>
                                           <AppIcon3D name={iconType} size="small" />
-                                          <Text variant="labelSmall" style={[styles.balanceLabelDark, { color: theme.accent }]} numberOfLines={1}>{acc.name.toUpperCase()}</Text>
+                                          <Text variant="labelSmall" style={[styles.balanceLabelDark, { color: theme.accent, flex: 1 }]} numberOfLines={1} ellipsizeMode="tail">{acc.name.toUpperCase()}</Text>
                                           <View style={[styles.cardActionIndicator, { marginLeft: 'auto', backgroundColor: theme.pillBg }]}>
                                               <MaterialCommunityIcons name="arrow-top-right" size={12} color={theme.accent} />
                                           </View>
@@ -1615,7 +1617,7 @@ export default function DashboardScreen({ navigation }: any) {
                               >
                                   <View style={styles.balanceHeader}>
                                       <AppIcon3D name={iconType} size="small" />
-                                      <Text variant="labelSmall" style={[styles.balanceLabelDark, { color: theme.accent }]} numberOfLines={1}>{acc.name.toUpperCase()}</Text>
+                                      <Text variant="labelSmall" style={[styles.balanceLabelDark, { color: theme.accent, flex: 1 }]} numberOfLines={1} ellipsizeMode="tail">{acc.name.toUpperCase()}</Text>
                                       <View style={[styles.cardActionIndicator, { marginLeft: 'auto', backgroundColor: theme.pillBg }]}>
                                           <MaterialCommunityIcons name="arrow-top-right" size={12} color={theme.accent} />
                                       </View>
