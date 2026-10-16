@@ -49,181 +49,181 @@ interface Icon3DProps {
 
 interface IconConfig {
   icon: string;
-  gradient: readonly [string, string, ...string[]];
+  gradient: readonly [string, string];
+  darkGradient: readonly [string, string];
   shadowColor: string;
-  accentGlow: string;
 }
 
 const ICON_CONFIGS: Record<Icon3DName, IconConfig> = {
   bank: {
     icon: 'bank',
-    gradient: ['#60a5fa', '#2563eb', '#1d4ed8'] as const,
-    shadowColor: '#2563eb',
-    accentGlow: 'rgba(96, 165, 250, 0.4)',
+    gradient: ['#2563eb', '#1d4ed8'] as const,
+    darkGradient: ['#1d4ed8', '#172554'] as const,
+    shadowColor: '#1d4ed8',
   },
   cash: {
     icon: 'cash-multiple',
-    gradient: ['#4ade80', '#16a34a', '#15803d'] as const,
-    shadowColor: '#16a34a',
-    accentGlow: 'rgba(74, 222, 128, 0.4)',
+    gradient: ['#10b981', '#059669'] as const,
+    darkGradient: ['#059669', '#064e3b'] as const,
+    shadowColor: '#059669',
   },
   wallet: {
     icon: 'wallet',
-    gradient: ['#c084fc', '#8b5cf6', '#6d28d9'] as const,
-    shadowColor: '#8b5cf6',
-    accentGlow: 'rgba(192, 132, 252, 0.45)',
+    gradient: ['#7c3aed', '#6d28d9'] as const,
+    darkGradient: ['#6d28d9', '#4c1d95'] as const,
+    shadowColor: '#6d28d9',
   },
   credit: {
     icon: 'credit-card-chip',
-    gradient: ['#fbbf24', '#f59e0b', '#d97706'] as const,
-    shadowColor: '#f59e0b',
-    accentGlow: 'rgba(251, 191, 36, 0.4)',
+    gradient: ['#d97706', '#b45309'] as const,
+    darkGradient: ['#b45309', '#78350f'] as const,
+    shadowColor: '#b45309',
   },
   transfer: {
     icon: 'swap-horizontal-bold',
-    gradient: ['#38bdf8', '#0284c7', '#0369a1'] as const,
-    shadowColor: '#0284c7',
-    accentGlow: 'rgba(56, 189, 248, 0.4)',
+    gradient: ['#0284c7', '#0369a1'] as const,
+    darkGradient: ['#0369a1', '#082f49'] as const,
+    shadowColor: '#0369a1',
   },
   'add-account': {
-    icon: 'plus-circle-outline',
-    gradient: ['#2dd4bf', '#0d9488', '#115e59'] as const,
-    shadowColor: '#0d9488',
-    accentGlow: 'rgba(45, 212, 191, 0.4)',
+    icon: 'plus',
+    gradient: ['#7c3aed', '#6d28d9'] as const,
+    darkGradient: ['#6d28d9', '#4c1d95'] as const,
+    shadowColor: '#6d28d9',
   },
   iou: {
     icon: 'handshake',
-    gradient: ['#818cf8', '#6366f1', '#4338ca'] as const,
-    shadowColor: '#6366f1',
-    accentGlow: 'rgba(129, 140, 248, 0.4)',
+    gradient: ['#6366f1', '#4f46e5'] as const,
+    darkGradient: ['#4f46e5', '#312e81'] as const,
+    shadowColor: '#4f46e5',
   },
   calendar: {
     icon: 'calendar-month',
-    gradient: ['#fb7185', '#e11d48', '#be123c'] as const,
-    shadowColor: '#e11d48',
-    accentGlow: 'rgba(251, 113, 133, 0.4)',
+    gradient: ['#6366f1', '#4f46e5'] as const,
+    darkGradient: ['#4f46e5', '#312e81'] as const,
+    shadowColor: '#4f46e5',
   },
   filter: {
     icon: 'tune-vertical-variant',
-    gradient: ['#818cf8', '#6366f1', '#4338ca'] as const,
-    shadowColor: '#6366f1',
-    accentGlow: 'rgba(99, 102, 241, 0.45)',
+    gradient: ['#6366f1', '#4f46e5'] as const,
+    darkGradient: ['#4f46e5', '#312e81'] as const,
+    shadowColor: '#4f46e5',
   },
   tune: {
     icon: 'tune',
-    gradient: ['#a78bfa', '#7c3aed', '#5b21b6'] as const,
-    shadowColor: '#7c3aed',
-    accentGlow: 'rgba(167, 139, 250, 0.4)',
+    gradient: ['#6366f1', '#4f46e5'] as const,
+    darkGradient: ['#4f46e5', '#312e81'] as const,
+    shadowColor: '#4f46e5',
   },
   bell: {
     icon: 'bell-ring',
-    gradient: ['#f43f5e', '#e11d48', '#9f1239'] as const,
-    shadowColor: '#f43f5e',
-    accentGlow: 'rgba(244, 63, 94, 0.45)',
+    gradient: ['#ef4444', '#dc2626'] as const,
+    darkGradient: ['#dc2626', '#7f1d1d'] as const,
+    shadowColor: '#dc2626',
   },
   check: {
     icon: 'check-decagram',
-    gradient: ['#34d399', '#059669', '#047857'] as const,
+    gradient: ['#10b981', '#059669'] as const,
+    darkGradient: ['#059669', '#064e3b'] as const,
     shadowColor: '#059669',
-    accentGlow: 'rgba(52, 211, 153, 0.4)',
   },
   chart: {
     icon: 'chart-arc',
-    gradient: ['#f472b6', '#db2777', '#9d174d'] as const,
-    shadowColor: '#db2777',
-    accentGlow: 'rgba(244, 114, 182, 0.4)',
+    gradient: ['#2563eb', '#1d4ed8'] as const,
+    darkGradient: ['#1d4ed8', '#172554'] as const,
+    shadowColor: '#1d4ed8',
   },
   swap: {
     icon: 'arrow-left-right-bold',
-    gradient: ['#38bdf8', '#0284c7', '#075985'] as const,
-    shadowColor: '#0284c7',
-    accentGlow: 'rgba(56, 189, 248, 0.4)',
+    gradient: ['#0284c7', '#0369a1'] as const,
+    darkGradient: ['#0369a1', '#082f49'] as const,
+    shadowColor: '#0369a1',
   },
   coins: {
     icon: 'circle-multiple',
-    gradient: ['#facc15', '#eab308', '#ca8a04'] as const,
-    shadowColor: '#eab308',
-    accentGlow: 'rgba(250, 204, 21, 0.4)',
+    gradient: ['#d97706', '#b45309'] as const,
+    darkGradient: ['#b45309', '#78350f'] as const,
+    shadowColor: '#b45309',
   },
   sparkles: {
     icon: 'creation',
-    gradient: ['#f472b6', '#c084fc', '#818cf8'] as const,
-    shadowColor: '#c084fc',
-    accentGlow: 'rgba(192, 132, 252, 0.4)',
+    gradient: ['#7c3aed', '#6d28d9'] as const,
+    darkGradient: ['#6d28d9', '#4c1d95'] as const,
+    shadowColor: '#6d28d9',
   },
   dashboard: {
     icon: 'view-dashboard',
-    gradient: ['#818cf8', '#6366f1', '#4338ca'] as const,
-    shadowColor: '#6366f1',
-    accentGlow: 'rgba(99, 102, 241, 0.45)',
+    gradient: ['#6366f1', '#4f46e5'] as const,
+    darkGradient: ['#4f46e5', '#312e81'] as const,
+    shadowColor: '#4f46e5',
   },
   analytics: {
     icon: 'chart-pie',
-    gradient: ['#60a5fa', '#2563eb', '#1d4ed8'] as const,
-    shadowColor: '#2563eb',
-    accentGlow: 'rgba(96, 165, 250, 0.4)',
+    gradient: ['#2563eb', '#1d4ed8'] as const,
+    darkGradient: ['#1d4ed8', '#172554'] as const,
+    shadowColor: '#1d4ed8',
   },
   groups: {
     icon: 'account-group',
-    gradient: ['#fbbf24', '#f59e0b', '#d97706'] as const,
-    shadowColor: '#f59e0b',
-    accentGlow: 'rgba(251, 191, 36, 0.4)',
+    gradient: ['#6366f1', '#4f46e5'] as const,
+    darkGradient: ['#4f46e5', '#312e81'] as const,
+    shadowColor: '#4f46e5',
   },
   categories: {
     icon: 'shape',
-    gradient: ['#c084fc', '#9333ea', '#6b21a8'] as const,
-    shadowColor: '#9333ea',
-    accentGlow: 'rgba(192, 132, 252, 0.45)',
+    gradient: ['#7c3aed', '#6d28d9'] as const,
+    darkGradient: ['#6d28d9', '#4c1d95'] as const,
+    shadowColor: '#6d28d9',
   },
   schedules: {
     icon: 'calendar-clock',
-    gradient: ['#f87171', '#ef4444', '#b91c1c'] as const,
-    shadowColor: '#ef4444',
-    accentGlow: 'rgba(248, 113, 113, 0.45)',
+    gradient: ['#ef4444', '#dc2626'] as const,
+    darkGradient: ['#dc2626', '#7f1d1d'] as const,
+    shadowColor: '#dc2626',
   },
   budget: {
     icon: 'piggy-bank',
-    gradient: ['#2dd4bf', '#0d9488', '#0f766e'] as const,
-    shadowColor: '#0d9488',
-    accentGlow: 'rgba(45, 212, 191, 0.4)',
+    gradient: ['#0d9488', '#0f766e'] as const,
+    darkGradient: ['#0f766e', '#134e4a'] as const,
+    shadowColor: '#0f766e',
   },
   security: {
     icon: 'shield-check',
-    gradient: ['#94a3b8', '#64748b', '#334155'] as const,
-    shadowColor: '#64748b',
-    accentGlow: 'rgba(148, 163, 184, 0.4)',
+    gradient: ['#475569', '#334155'] as const,
+    darkGradient: ['#334155', '#1e293b'] as const,
+    shadowColor: '#334155',
   },
   help: {
     icon: 'help-circle',
-    gradient: ['#f472b6', '#ec4899', '#be185d'] as const,
-    shadowColor: '#ec4899',
-    accentGlow: 'rgba(244, 114, 182, 0.4)',
+    gradient: ['#64748b', '#475569'] as const,
+    darkGradient: ['#475569', '#334155'] as const,
+    shadowColor: '#475569',
   },
   update: {
     icon: 'cloud-download',
-    gradient: ['#38bdf8', '#0284c7', '#0369a1'] as const,
-    shadowColor: '#0284c7',
-    accentGlow: 'rgba(56, 189, 248, 0.4)',
+    gradient: ['#2563eb', '#1d4ed8'] as const,
+    darkGradient: ['#1d4ed8', '#172554'] as const,
+    shadowColor: '#1d4ed8',
   },
 };
 
 const getSizeDimension = (size: Icon3DSize): { dim: number; iconSize: number; radius: number } => {
   if (typeof size === 'number') {
-    return { dim: size, iconSize: Math.round(size * 0.52), radius: Math.round(size * 0.3) };
+    return { dim: size, iconSize: Math.round(size * 0.52), radius: Math.round(size * 0.28) };
   }
   switch (size) {
     case 'xsmall':
-      return { dim: 22, iconSize: 12, radius: 7 };
+      return { dim: 22, iconSize: 13, radius: 6.5 };
     case 'small':
-      return { dim: 28, iconSize: 15, radius: 9 };
+      return { dim: 28, iconSize: 16, radius: 8 };
     case 'medium':
-      return { dim: 38, iconSize: 20, radius: 12 };
+      return { dim: 38, iconSize: 21, radius: 11 };
     case 'large':
-      return { dim: 48, iconSize: 26, radius: 15 };
+      return { dim: 48, iconSize: 26, radius: 14 };
     case 'xlarge':
-      return { dim: 58, iconSize: 32, radius: 18 };
+      return { dim: 58, iconSize: 32, radius: 16 };
     default:
-      return { dim: 38, iconSize: 20, radius: 12 };
+      return { dim: 38, iconSize: 21, radius: 11 };
   }
 };
 
@@ -241,11 +241,12 @@ export const AppIcon3D: React.FC<Icon3DProps> = ({
   const { isDark } = useAppTheme();
   const config = ICON_CONFIGS[name as Icon3DName] || {
     icon: customIcon || 'star',
-    gradient: customGradient || (['#6366f1', '#4f46e5', '#3730a3'] as const),
-    shadowColor: '#6366f1',
-    accentGlow: 'rgba(99, 102, 241, 0.4)',
+    gradient: ['#6366f1', '#4f46e5'] as const,
+    darkGradient: ['#4f46e5', '#312e81'] as const,
+    shadowColor: '#4f46e5',
   };
 
+  const activeGradient = isDark ? config.darkGradient : config.gradient;
   const { dim, iconSize, radius } = useMemo(() => getSizeDimension(size), [size]);
   const borderRadius = shape === 'circle' ? dim / 2 : radius;
 
@@ -257,52 +258,30 @@ export const AppIcon3D: React.FC<Icon3DProps> = ({
           width: dim,
           height: dim,
           borderRadius,
-          shadowColor: config.shadowColor,
+          shadowColor: isDark ? '#000000' : config.shadowColor,
+          shadowOpacity: isDark ? 0.35 : 0.16,
         },
         style,
       ]}
     >
-      {/* 3D Primary Gradient Body */}
       <LinearGradient
-        colors={customGradient || config.gradient}
-        start={{ x: 0.1, y: 0 }}
-        end={{ x: 0.9, y: 1 }}
+        colors={customGradient || activeGradient}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
         style={[
           styles.gradientBody,
           {
             borderRadius,
-            borderColor: isDark ? 'rgba(255, 255, 255, 0.25)' : 'rgba(255, 255, 255, 0.55)',
+            borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(255, 255, 255, 0.35)',
           },
         ]}
       >
-        {/* Specular 3D Gloss Highlight (Top Half Dome) */}
-        <LinearGradient
-          colors={['rgba(255, 255, 255, 0.55)', 'rgba(255, 255, 255, 0.05)']}
-          start={{ x: 0.5, y: 0 }}
-          end={{ x: 0.5, y: 1 }}
-          style={[styles.specularGloss, { borderTopLeftRadius: borderRadius - 1, borderTopRightRadius: borderRadius - 1 }]}
-        />
-
-        {/* Ambient Bottom Shadow for Depth */}
-        <View style={[styles.bottomDepthShadow, { borderBottomLeftRadius: borderRadius - 1, borderBottomRightRadius: borderRadius - 1 }]} />
-
-        {/* Embossed Drop Shadow Glyph (Behind) */}
-        <MaterialCommunityIcons
-          name={(customIcon || config.icon) as any}
-          size={iconSize}
-          color="rgba(0, 0, 0, 0.35)"
-          style={[styles.glyphLayer, { transform: [{ translateY: 1 }, { translateX: 0.5 }] }]}
-        />
-
-        {/* Primary Foreground Glyph */}
         <MaterialCommunityIcons
           name={(customIcon || config.icon) as any}
           size={iconSize}
           color={customGlyphColor}
-          style={styles.glyphLayer}
         />
 
-        {/* Modal Indicator (Tiny diagonal arrow badge on bottom-right) */}
         {showModalIndicator && (
           <View style={styles.modalIndicatorBadge}>
             <MaterialCommunityIcons name="arrow-top-right" size={Math.max(8, Math.round(iconSize * 0.45))} color="#ffffff" />
@@ -315,10 +294,9 @@ export const AppIcon3D: React.FC<Icon3DProps> = ({
 
 const styles = StyleSheet.create({
   outerContainer: {
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.32,
-    shadowRadius: 5.5,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 1.5 },
+    shadowRadius: 3.5,
+    elevation: 2,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -327,33 +305,15 @@ const styles = StyleSheet.create({
     height: '100%',
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1.2,
+    borderWidth: 1,
     overflow: 'hidden',
-  },
-  specularGloss: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: '48%',
-  },
-  bottomDepthShadow: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: '30%',
-    backgroundColor: 'rgba(0, 0, 0, 0.15)',
-  },
-  glyphLayer: {
-    position: 'absolute',
   },
   modalIndicatorBadge: {
     position: 'absolute',
     right: 2,
     bottom: 2,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
-    borderRadius: 6,
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    borderRadius: 5,
     padding: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -361,4 +321,3 @@ const styles = StyleSheet.create({
 });
 
 export default AppIcon3D;
-

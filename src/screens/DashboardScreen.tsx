@@ -149,13 +149,13 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
     paddingVertical: 4,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: isDark ? 'rgba(99, 102, 241, 0.35)' : '#e0e7ff',
+    borderColor: isDark ? colors.border : '#e2e8f0',
     backgroundColor: isDark ? colors.surface : '#ffffff',
-    elevation: 2,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: isDark ? 0.3 : 0.08,
-    shadowRadius: 6,
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: isDark ? 0.2 : 0.04,
+    shadowRadius: 3,
     flexShrink: 1,
   },
   dateLabelTrigger: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, gap: 5, flexShrink: 1 },
@@ -166,13 +166,13 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
     paddingVertical: 5,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: isDark ? 'rgba(99, 102, 241, 0.35)' : '#e0e7ff',
+    borderColor: isDark ? colors.border : '#e2e8f0',
     backgroundColor: isDark ? colors.surface : '#ffffff',
-    elevation: 2,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: isDark ? 0.3 : 0.08,
-    shadowRadius: 6,
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: isDark ? 0.2 : 0.04,
+    shadowRadius: 3,
     gap: 5,
     flexShrink: 1,
   },
@@ -1268,16 +1268,16 @@ export default function DashboardScreen({ navigation }: any) {
                       onPress={() => setIsSingleAccountModalVisible(true)}
                   >
                       <LinearGradient
-                          colors={isDark ? ['#1f1838', '#151028'] : ['#ffffff', '#f5f3ff']}
+                          colors={isDark ? [colors.surface, colors.surface] : ['#ffffff', '#ffffff']}
                           start={{ x: 0, y: 0 }}
                           end={{ x: 1, y: 1 }}
-                          style={[styles.singleBalanceCardInner, { borderWidth: 1, borderColor: isDark ? 'rgba(139, 92, 246, 0.35)' : '#ede9fe' }]}
+                          style={[styles.singleBalanceCardInner, { borderWidth: 1, borderColor: isDark ? colors.border : '#e2e8f0' }]}
                       >
                           <View style={styles.singleBalanceHeaderRow}>
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, marginRight: 8 }}>
                                   <AppIcon3D name="wallet" size="medium" />
                                   <View style={{ flex: 1 }}>
-                                      <Text variant="labelSmall" style={[styles.balanceLabelDark, { color: isDark ? '#c084fc' : '#7c3aed' }]} numberOfLines={1}>
+                                      <Text variant="labelSmall" style={[styles.balanceLabelDark, { color: colors.textSecondary }]} numberOfLines={1}>
                                           PERSONAL ACCOUNT
                                       </Text>
                                       <Text style={{ fontSize: 11, color: colors.textSecondary }} numberOfLines={1}>
@@ -1285,9 +1285,9 @@ export default function DashboardScreen({ navigation }: any) {
                                       </Text>
                                   </View>
                               </View>
-                              <View style={[styles.cardActionIndicator, { backgroundColor: isDark ? 'rgba(139, 92, 246, 0.2)' : '#ede9fe', flexShrink: 0 }]}>
-                                  <Text style={[styles.cardActionIndicatorText, { color: isDark ? '#c084fc' : '#7c3aed' }]}>Details</Text>
-                                  <MaterialCommunityIcons name="arrow-top-right" size={13} color={isDark ? '#c084fc' : '#7c3aed'} />
+                              <View style={[styles.cardActionIndicator, { backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9', flexShrink: 0 }]}>
+                                  <Text style={[styles.cardActionIndicatorText, { color: colors.textSecondary }]}>Details</Text>
+                                  <MaterialCommunityIcons name="arrow-top-right" size={13} color={colors.textSecondary} />
                               </View>
                           </View>
 
@@ -1297,14 +1297,14 @@ export default function DashboardScreen({ navigation }: any) {
                               </Text>
                           </View>
 
-                          <View style={[styles.singleBalanceFooterRow, { borderColor: isDark ? 'rgba(139, 92, 246, 0.2)' : '#ede9fe' }]}>
+                          <View style={[styles.singleBalanceFooterRow, { borderColor: isDark ? colors.border : '#f1f5f9' }]}>
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                                  <MaterialCommunityIcons name="layers-outline" size={13} color={isDark ? '#c084fc' : '#7c3aed'} />
+                                  <MaterialCommunityIcons name="layers-outline" size={13} color={colors.textSecondary} />
                                   <Text style={{ fontSize: 11, color: colors.textSecondary, fontWeight: '500' }}>
                                       Tap card to view options or manage accounts
                                   </Text>
                               </View>
-                              <MaterialCommunityIcons name="chevron-right" size={16} color={isDark ? '#c084fc' : '#7c3aed'} />
+                              <MaterialCommunityIcons name="chevron-right" size={16} color={colors.textMuted} />
                           </View>
                       </LinearGradient>
                   </TouchableOpacity>
@@ -1321,16 +1321,13 @@ export default function DashboardScreen({ navigation }: any) {
                       style={styles.balanceCardWrapper}
                       onPress={() => navigation.navigate('AddAccount')}
                   >
-                      <LinearGradient
-                          colors={isDark ? ['#1e1b4b', '#171336'] : ['#ffffff', '#f5f3ff']}
-                          start={{ x: 0, y: 0 }}
-                          end={{ x: 1, y: 1 }}
-                          style={[styles.balanceCardInner, { borderWidth: 1, borderColor: isDark ? 'rgba(139, 92, 246, 0.3)' : '#ede9fe', borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', paddingVertical: 16 }]}
+                      <View
+                          style={[styles.balanceCardInner, { backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc', borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', paddingVertical: 16 }]}
                       >
                           <AppIcon3D name="add-account" size="medium" />
-                          <Text style={{ fontSize: 13, fontWeight: 'bold', color: isDark ? '#c084fc' : '#7c3aed', marginTop: 6 }}>Add First Account</Text>
+                          <Text style={{ fontSize: 13, fontWeight: 'bold', color: colors.primary, marginTop: 6 }}>Add First Account</Text>
                           <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>Bank, Cash, or Credit</Text>
-                      </LinearGradient>
+                      </View>
                   </TouchableOpacity>
               </View>
           );
@@ -1357,7 +1354,7 @@ export default function DashboardScreen({ navigation }: any) {
                           style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? colors.surfaceVariant : '#f3f4f6', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, gap: 4 }}
                       >
                           <AppIcon3D name="swap" size="xsmall" />
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary }}>
                               Show Separate
                           </Text>
                       </TouchableOpacity>
@@ -1371,21 +1368,21 @@ export default function DashboardScreen({ navigation }: any) {
                           onPress={() => setBalanceBreakdownType('BANK')}
                       >
                           <LinearGradient
-                              colors={isDark ? ['#131e3a', '#0d152a'] : ['#ffffff', '#f0f7ff']}
+                              colors={isDark ? [colors.surface, colors.surface] : ['#ffffff', '#ffffff']}
                               start={{ x: 0, y: 0 }}
                               end={{ x: 1, y: 1 }}
-                              style={[styles.balanceCardInner, { borderWidth: 1, borderColor: isDark ? 'rgba(59, 130, 246, 0.35)' : '#dbeafe' }]}
+                              style={[styles.balanceCardInner, { borderWidth: 1, borderColor: isDark ? colors.border : '#e2e8f0' }]}
                           >
                               <View style={styles.balanceHeader}>
                                   <AppIcon3D name="bank" size="small" />
-                                  <Text variant="labelSmall" style={[styles.balanceLabelDark, { color: isDark ? '#60a5fa' : '#2563eb' }]} numberOfLines={1}>
+                                  <Text variant="labelSmall" style={[styles.balanceLabelDark, { color: colors.textSecondary }]} numberOfLines={1}>
                                       BANK
                                   </Text>
-                                  <View style={[styles.cardActionIndicator, { marginLeft: 'auto', backgroundColor: isDark ? 'rgba(59, 130, 246, 0.2)' : '#e0f2fe' }]}>
-                                      <Text style={[styles.cardActionIndicatorText, { color: isDark ? '#60a5fa' : '#0284c7' }]}>
+                                  <View style={[styles.cardActionIndicator, { marginLeft: 'auto', backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9' }]}>
+                                      <Text style={[styles.cardActionIndicatorText, { color: colors.textSecondary }]}>
                                           {bankAccounts.length} {bankAccounts.length === 1 ? 'acc' : 'accs'}
                                       </Text>
-                                      <MaterialCommunityIcons name="arrow-top-right" size={12} color={isDark ? '#60a5fa' : '#0284c7'} />
+                                      <MaterialCommunityIcons name="arrow-top-right" size={12} color={colors.textSecondary} />
                                   </View>
                               </View>
                               <Text variant="titleLarge" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>
@@ -1401,21 +1398,21 @@ export default function DashboardScreen({ navigation }: any) {
                           onPress={() => setBalanceBreakdownType('CASH')}
                       >
                           <LinearGradient
-                              colors={isDark ? ['#0e2a1d', '#091c13'] : ['#ffffff', '#f0fdf4']}
+                              colors={isDark ? [colors.surface, colors.surface] : ['#ffffff', '#ffffff']}
                               start={{ x: 0, y: 0 }}
                               end={{ x: 1, y: 1 }}
-                              style={[styles.balanceCardInner, { borderWidth: 1, borderColor: isDark ? 'rgba(34, 197, 94, 0.35)' : '#dcfce7' }]}
+                              style={[styles.balanceCardInner, { borderWidth: 1, borderColor: isDark ? colors.border : '#e2e8f0' }]}
                           >
                               <View style={styles.balanceHeader}>
                                   <AppIcon3D name="cash" size="small" />
-                                  <Text variant="labelSmall" style={[styles.balanceLabelDark, { color: isDark ? '#4ade80' : '#16a34a' }]} numberOfLines={1}>
+                                  <Text variant="labelSmall" style={[styles.balanceLabelDark, { color: colors.textSecondary }]} numberOfLines={1}>
                                       CASH
                                   </Text>
-                                  <View style={[styles.cardActionIndicator, { marginLeft: 'auto', backgroundColor: isDark ? 'rgba(34, 197, 94, 0.2)' : '#dcfce7' }]}>
-                                      <Text style={[styles.cardActionIndicatorText, { color: isDark ? '#4ade80' : '#16a34a' }]}>
+                                  <View style={[styles.cardActionIndicator, { marginLeft: 'auto', backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9' }]}>
+                                      <Text style={[styles.cardActionIndicatorText, { color: colors.textSecondary }]}>
                                           {cashAccounts.length} {cashAccounts.length === 1 ? 'acc' : 'accs'}
                                       </Text>
-                                      <MaterialCommunityIcons name="arrow-top-right" size={12} color={isDark ? '#4ade80' : '#16a34a'} />
+                                      <MaterialCommunityIcons name="arrow-top-right" size={12} color={colors.textSecondary} />
                                   </View>
                               </View>
                               <Text variant="titleLarge" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>
@@ -1433,19 +1430,19 @@ export default function DashboardScreen({ navigation }: any) {
                           style={{ marginHorizontal: 12, marginTop: -6 }}
                       >
                           <LinearGradient
-                              colors={isDark ? ['#2d1b06', '#1c1103'] : ['#ffffff', '#fffbeb']}
+                              colors={isDark ? [colors.surface, colors.surface] : ['#ffffff', '#ffffff']}
                               start={{ x: 0, y: 0 }}
                               end={{ x: 1, y: 1 }}
-                              style={{ paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, borderWidth: 1, borderColor: isDark ? 'rgba(245, 158, 11, 0.35)' : '#fef3c7', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', overflow: 'hidden' }}
+                              style={{ paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, borderWidth: 1, borderColor: isDark ? colors.border : '#e2e8f0', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', overflow: 'hidden' }}
                           >
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, marginRight: 8 }}>
                                   <AppIcon3D name="credit" size="xsmall" />
-                                  <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#fbbf24' : '#b45309', flex: 1 }} numberOfLines={1}>CREDIT CARDS ({creditAccounts.length})</Text>
+                                  <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textSecondary, flex: 1 }} numberOfLines={1}>CREDIT CARDS ({creditAccounts.length})</Text>
                               </View>
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                                   <Text style={{ fontSize: 13, fontWeight: '900', color: colors.text }}>₹{creditBalance.toFixed(0)}</Text>
-                                  <View style={[styles.cardActionIndicator, { backgroundColor: isDark ? 'rgba(245, 158, 11, 0.2)' : '#fef3c7' }]}>
-                                      <MaterialCommunityIcons name="arrow-top-right" size={11} color={isDark ? '#fbbf24' : '#b45309'} />
+                                  <View style={[styles.cardActionIndicator, { backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9' }]}>
+                                      <MaterialCommunityIcons name="arrow-top-right" size={11} color={colors.textSecondary} />
                                   </View>
                               </View>
                           </LinearGradient>
@@ -1477,36 +1474,12 @@ export default function DashboardScreen({ navigation }: any) {
           </View>
       );
 
-      const getAccountCardTheme = (type: string) => {
-          if (type === 'BANK') {
-              return {
-                  grad: isDark ? ['#131e3a', '#0d152a'] as const : ['#ffffff', '#f0f7ff'] as const,
-                  border: isDark ? 'rgba(59, 130, 246, 0.35)' : '#dbeafe',
-                  accent: isDark ? '#60a5fa' : '#2563eb',
-                  pillBg: isDark ? 'rgba(59, 130, 246, 0.2)' : '#e0f2fe',
-              };
-          }
-          if (type === 'CASH') {
-              return {
-                  grad: isDark ? ['#0e2a1d', '#091c13'] as const : ['#ffffff', '#f0fdf4'] as const,
-                  border: isDark ? 'rgba(34, 197, 94, 0.35)' : '#dcfce7',
-                  accent: isDark ? '#4ade80' : '#16a34a',
-                  pillBg: isDark ? 'rgba(34, 197, 94, 0.2)' : '#dcfce7',
-              };
-          }
-          if (type === 'CREDIT') {
-              return {
-                  grad: isDark ? ['#2d1b06', '#1c1103'] as const : ['#ffffff', '#fffbeb'] as const,
-                  border: isDark ? 'rgba(245, 158, 11, 0.35)' : '#fef3c7',
-                  accent: isDark ? '#fbbf24' : '#d97706',
-                  pillBg: isDark ? 'rgba(245, 158, 11, 0.2)' : '#fef3c7',
-              };
-          }
+      const getAccountCardTheme = (_type: string) => {
           return {
-              grad: isDark ? ['#1f1838', '#151028'] as const : ['#ffffff', '#f5f3ff'] as const,
-              border: isDark ? 'rgba(139, 92, 246, 0.35)' : '#ede9fe',
-              accent: isDark ? '#c084fc' : '#7c3aed',
-              pillBg: isDark ? 'rgba(139, 92, 246, 0.2)' : '#ede9fe',
+              grad: isDark ? [colors.surface, colors.surface] as const : ['#ffffff', '#ffffff'] as const,
+              border: isDark ? colors.border : '#e2e8f0',
+              accent: colors.textSecondary,
+              pillBg: isDark ? colors.surfaceVariant : '#f1f5f9',
           };
       };
 
@@ -1538,15 +1511,12 @@ export default function DashboardScreen({ navigation }: any) {
                       </TouchableOpacity>
 
                       <TouchableOpacity activeOpacity={0.8} style={styles.balanceCardWrapper} onPress={() => navigation.navigate('AddAccount')}>
-                          <LinearGradient
-                              colors={isDark ? ['#1e1b4b', '#171336'] : ['#ffffff', '#f5f3ff']}
-                              start={{ x: 0, y: 0 }}
-                              end={{ x: 1, y: 1 }}
-                              style={[styles.balanceCardInner, { borderWidth: 1, borderColor: isDark ? 'rgba(139, 92, 246, 0.3)' : '#ede9fe', borderStyle: 'dashed', justifyContent: 'center', alignItems: 'center' }]}
+                          <View
+                              style={[styles.balanceCardInner, { backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc', borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed', justifyContent: 'center', alignItems: 'center' }]}
                           >
                               <AppIcon3D name="add-account" size="small" />
-                              <Text style={{ fontSize: 12, fontWeight: 'bold', color: isDark ? '#c084fc' : '#7c3aed', marginTop: 4 }}>+ Add Account</Text>
-                          </LinearGradient>
+                              <Text style={{ fontSize: 12, fontWeight: 'bold', color: colors.primary, marginTop: 4 }}>+ Add Account</Text>
+                          </View>
                       </TouchableOpacity>
                   </View>
               </View>
@@ -1614,15 +1584,12 @@ export default function DashboardScreen({ navigation }: any) {
                       );
                   })}
                   <TouchableOpacity activeOpacity={0.8} style={styles.scrollAccountCard} onPress={() => navigation.navigate('AddAccount')}>
-                      <LinearGradient
-                          colors={isDark ? ['#1e1b4b', '#171336'] : ['#ffffff', '#f5f3ff']}
-                          start={{ x: 0, y: 0 }}
-                          end={{ x: 1, y: 1 }}
-                          style={[styles.scrollAccountCardInner, { borderWidth: 1, borderColor: isDark ? 'rgba(139, 92, 246, 0.3)' : '#ede9fe', borderStyle: 'dashed', justifyContent: 'center', alignItems: 'center' }]}
+                      <View
+                          style={[styles.scrollAccountCardInner, { backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc', borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed', justifyContent: 'center', alignItems: 'center' }]}
                       >
                           <AppIcon3D name="add-account" size="small" />
-                          <Text style={{ fontSize: 12, fontWeight: 'bold', color: isDark ? '#c084fc' : '#7c3aed', marginTop: 4 }}>+ Add</Text>
-                      </LinearGradient>
+                          <Text style={{ fontSize: 12, fontWeight: 'bold', color: colors.primary, marginTop: 4 }}>+ Add</Text>
+                      </View>
                   </TouchableOpacity>
               </ScrollView>
           </View>
@@ -1685,7 +1652,7 @@ export default function DashboardScreen({ navigation }: any) {
                                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
                                   style={{ opacity: isPrevDisabled ? 0.35 : 1, paddingHorizontal: 2 }}
                               >
-                                  <MaterialCommunityIcons name="chevron-left" size={18} color={colors.primary} />
+                                  <MaterialCommunityIcons name="chevron-left" size={18} color={colors.textSecondary} />
                               </TouchableOpacity>
                               
                               <TouchableOpacity 
@@ -1698,7 +1665,7 @@ export default function DashboardScreen({ navigation }: any) {
                                       {getPeriodLabel()}
                                   </Text>
                                   {accountFilter !== 'ALL' && <View style={styles.activeFilterDot} />}
-                                  <MaterialCommunityIcons name="menu-down" size={15} color={colors.primary} />
+                                  <MaterialCommunityIcons name="menu-down" size={15} color={colors.textSecondary} />
                               </TouchableOpacity>
 
                               <TouchableOpacity 
@@ -1707,7 +1674,7 @@ export default function DashboardScreen({ navigation }: any) {
                                   hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
                                   style={{ opacity: isNextDisabled ? 0.35 : 1, paddingHorizontal: 2 }}
                               >
-                                  <MaterialCommunityIcons name="chevron-right" size={18} color={colors.primary} />
+                                  <MaterialCommunityIcons name="chevron-right" size={18} color={colors.textSecondary} />
                               </TouchableOpacity>
                           </View>
                       ) : (
@@ -1721,7 +1688,7 @@ export default function DashboardScreen({ navigation }: any) {
                                   {timeFilter === 'CUSTOM' ? `${formatDate(customStart.toISOString())} - ${formatDate(customEnd.toISOString())}` : timeFilter}
                               </Text>
                               {accountFilter !== 'ALL' && <View style={styles.activeFilterDot} />}
-                              <MaterialCommunityIcons name="menu-down" size={15} color={colors.primary} />
+                              <MaterialCommunityIcons name="menu-down" size={15} color={colors.textSecondary} />
                           </TouchableOpacity>
                       )}
                   </View>

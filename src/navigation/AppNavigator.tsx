@@ -289,8 +289,8 @@ function CustomDrawerContent(props: any) {
             {/* ── Section 1: Main Views ── */}
             <View style={styles.drawerSectionContainer}>
                 <View style={styles.drawerSectionHeaderRow}>
-                    <MaterialCommunityIcons name="compass-outline" size={13} color={colors.primary} />
-                    <Text style={[styles.drawerSectionHeader, { color: colors.textMuted }]}>EXPLORE</Text>
+                    <MaterialCommunityIcons name="compass-outline" size={13} color={colors.textSecondary} />
+                    <Text style={[styles.drawerSectionHeader, { color: colors.textSecondary }]}>EXPLORE</Text>
                 </View>
                 <View style={[styles.drawerSectionCard, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
                     <DrawerItemRow
@@ -310,8 +310,8 @@ function CustomDrawerContent(props: any) {
                         title="Split Groups"
                         subtitle="Shared expenses with friends"
                         badge="SYNC"
-                        badgeBg={isDark ? '#451a03' : '#fef3c7'}
-                        badgeColor={isDark ? '#fbbf24' : '#b45309'}
+                        badgeBg={isDark ? colors.primaryLight : '#f0e6ff'}
+                        badgeColor={colors.primary}
                         showDivider={false}
                         onPress={() => navigation.navigate('MainTabs', { screen: 'Groups' })}
                     />
@@ -321,8 +321,8 @@ function CustomDrawerContent(props: any) {
             {/* ── Section 2: Financial Data ── */}
             <View style={styles.drawerSectionContainer}>
                 <View style={styles.drawerSectionHeaderRow}>
-                    <MaterialCommunityIcons name="wallet-outline" size={13} color={isDark ? '#34d399' : '#059669'} />
-                    <Text style={[styles.drawerSectionHeader, { color: colors.textMuted }]}>FINANCIAL DATA</Text>
+                    <MaterialCommunityIcons name="wallet-outline" size={13} color={colors.textSecondary} />
+                    <Text style={[styles.drawerSectionHeader, { color: colors.textSecondary }]}>FINANCIAL DATA</Text>
                 </View>
                 <View style={[styles.drawerSectionCard, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
                     <DrawerItemRow
@@ -356,8 +356,8 @@ function CustomDrawerContent(props: any) {
             {/* ── Section 3: System & Settings ── */}
             <View style={styles.drawerSectionContainer}>
                 <View style={styles.drawerSectionHeaderRow}>
-                    <MaterialCommunityIcons name="shield-outline" size={13} color={isDark ? '#94a3b8' : '#64748b'} />
-                    <Text style={[styles.drawerSectionHeader, { color: colors.textMuted }]}>PREFERENCES & SUPPORT</Text>
+                    <MaterialCommunityIcons name="shield-outline" size={13} color={colors.textSecondary} />
+                    <Text style={[styles.drawerSectionHeader, { color: colors.textSecondary }]}>PREFERENCES & SUPPORT</Text>
                 </View>
                 <View style={[styles.drawerSectionCard, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
                     <DrawerItemRow
@@ -379,8 +379,8 @@ function CustomDrawerContent(props: any) {
             {/* ── Section 4: App Updates ── */}
             <View style={styles.drawerSectionContainer}>
                 <View style={styles.drawerSectionHeaderRow}>
-                    <MaterialCommunityIcons name="cellphone-arrow-down" size={13} color={isDark ? '#60a5fa' : '#2563eb'} />
-                    <Text style={[styles.drawerSectionHeader, { color: colors.textMuted }]}>APP UPDATES</Text>
+                    <MaterialCommunityIcons name="cellphone-arrow-down" size={13} color={colors.textSecondary} />
+                    <Text style={[styles.drawerSectionHeader, { color: colors.textSecondary }]}>APP UPDATES</Text>
                 </View>
                 <View style={[styles.drawerSectionCard, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
                     {availableUpdate ? (
