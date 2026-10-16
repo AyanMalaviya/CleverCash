@@ -26,6 +26,7 @@ type AccountFilter = "ALL" | "CASH" | "BANK" | string;
 type WidgetId = 'BALANCES' | 'ACTIONS' | 'IOUS' | 'LEDGER';
 export type BalanceDisplayMode = 'ACCOUNT' | 'TOTAL' | 'TYPE_TOTAL';
 export type AccountSystemMode = 'SINGLE' | 'MULTIPLE';
+export type MultipleAccountDisplay = 'COMBINED_TYPE' | 'SEPARATE';
 
 interface WidgetConfig {
     id: WidgetId;
@@ -373,6 +374,7 @@ export default function DashboardScreen({ navigation }: any) {
   const [isEditingLayout, setIsEditingLayout] = useState(false);
   const [balanceDisplayMode, setBalanceDisplayMode] = useState<BalanceDisplayMode>('ACCOUNT');
   const [accountSystemMode, setAccountSystemMode] = useState<AccountSystemMode>('MULTIPLE');
+  const [multipleAccountDisplay, setMultipleAccountDisplay] = useState<MultipleAccountDisplay>('COMBINED_TYPE');
   const [isAccountSetupModalVisible, setIsAccountSetupModalVisible] = useState(false);
   const [selectedDetailAccount, setSelectedDetailAccount] = useState<Account | null>(null);
   const [isSingleAccountModalVisible, setIsSingleAccountModalVisible] = useState(false);
@@ -380,6 +382,7 @@ export default function DashboardScreen({ navigation }: any) {
   // Setup Onboarding State
   const [setupSelectedMode, setSetupSelectedMode] = useState<AccountSystemMode>('SINGLE');
   const [setupMultipleType, setSetupMultipleType] = useState<'TWO_BANKS' | 'BANK_AND_CASH' | 'CUSTOM'>('TWO_BANKS');
+  const [setupMultipleDisplay, setSetupMultipleDisplay] = useState<MultipleAccountDisplay>('COMBINED_TYPE');
   const [setupBank1Name, setSetupBank1Name] = useState('Primary Bank');
   const [setupBank2Name, setSetupBank2Name] = useState('Secondary Bank');
   const [isSavingSetup, setIsSavingSetup] = useState(false);
@@ -396,7 +399,7 @@ export default function DashboardScreen({ navigation }: any) {
   const [showEndPicker, setShowEndPicker] = useState(false);
 
   const [refreshing, setRefreshing] = useState(false);
-  const [balanceBreakdownType, setBalanceBreakdownType] = useState<'BANK' | 'CASH' | null>(null);
+  const [balanceBreakdownType, setBalanceBreakdownType] = useState<'BANK' | 'CASH' | 'CREDIT' | null>(null);
 
   const [isTxDialogVisible, setIsTxDialogVisible] = useState(false);
   const [animatingTx, setAnimatingTx] = useState<Transaction | null>(null); 
@@ -472,10 +475,11 @@ export default function DashboardScreen({ navigation }: any) {
   useEffect(() => {
       const loadLayout = async () => {
           try {
-              const [savedLayout, savedMode, savedAccMode] = await Promise.all([
+              const [savedLayout, savedMode, savedAccMode, savedMultiDisplay] = await Promise.all([
                   AsyncStorage.getItem('@dashboard_layout'),
                   AsyncStorage.getItem('@transaction_balance_mode'),
-                  AsyncStorage.getItem('@account_system_mode')
+                  AsyncStorage.getItem('@account_system_mode'),
+                  AsyncStorage.getItem('@multiple_account_display'),
               ]);
               if (savedMode && (savedMode === 'ACCOUNT' || savedMode === 'TOTAL' || savedMode === 'TYPE_TOTAL')) {
                   if (isMounted.current) setBalanceDisplayMode(savedMode as BalanceDisplayMode);
@@ -484,6 +488,9 @@ export default function DashboardScreen({ navigation }: any) {
                   if (isMounted.current) setAccountSystemMode(savedAccMode as AccountSystemMode);
               } else {
                   if (isMounted.current) setIsAccountSetupModalVisible(true);
+              }
+              if (savedMultiDisplay && (savedMultiDisplay === 'COMBINED_TYPE' || savedMultiDisplay === 'SEPARATE')) {
+                  if (isMounted.current) setMultipleAccountDisplay(savedMultiDisplay as MultipleAccountDisplay);
               }
               if (savedLayout && isMounted.current) {
                   const filtered = JSON.parse(savedLayout).filter((w: any) => w.id !== 'CHART' && w.id !== 'PENDING');
@@ -521,11 +528,24 @@ export default function DashboardScreen({ navigation }: any) {
       }
   };
 
+  const handleMultipleAccountDisplayChange = async (display: MultipleAccountDisplay) => {
+      setMultipleAccountDisplay(display);
+      try {
+          await AsyncStorage.setItem('@multiple_account_display', display);
+      } catch (e) {
+          console.error("Failed to save multiple account display", e);
+      }
+  };
+
   const handleConfirmAccountSetup = async () => {
       setIsSavingSetup(true);
       try {
           await AsyncStorage.setItem('@account_system_mode', setupSelectedMode);
           setAccountSystemMode(setupSelectedMode);
+          if (setupSelectedMode === 'MULTIPLE') {
+              await AsyncStorage.setItem('@multiple_account_display', setupMultipleDisplay);
+              setMultipleAccountDisplay(setupMultipleDisplay);
+          }
 
           const existingReal = accounts.filter(a => a.type !== 'IOU');
           if (existingReal.length === 0) {
@@ -645,13 +665,17 @@ export default function DashboardScreen({ navigation }: any) {
       if (isMounted.current) {
           Promise.all([
               AsyncStorage.getItem('@transaction_balance_mode'),
-              AsyncStorage.getItem('@account_system_mode')
-          ]).then(([savedMode, savedAccMode]) => {
+              AsyncStorage.getItem('@account_system_mode'),
+              AsyncStorage.getItem('@multiple_account_display')
+          ]).then(([savedMode, savedAccMode, savedMultiDisplay]) => {
               if (isMounted.current && savedMode && (savedMode === 'ACCOUNT' || savedMode === 'TOTAL' || savedMode === 'TYPE_TOTAL')) {
                   setBalanceDisplayMode(savedMode as BalanceDisplayMode);
               }
               if (isMounted.current && savedAccMode && (savedAccMode === 'SINGLE' || savedAccMode === 'MULTIPLE')) {
                   setAccountSystemMode(savedAccMode as AccountSystemMode);
+              }
+              if (isMounted.current && savedMultiDisplay && (savedMultiDisplay === 'COMBINED_TYPE' || savedMultiDisplay === 'SEPARATE')) {
+                  setMultipleAccountDisplay(savedMultiDisplay as MultipleAccountDisplay);
               }
           }).catch(() => {});
           if (timeFilter !== 'CUSTOM') {
@@ -1246,57 +1270,192 @@ export default function DashboardScreen({ navigation }: any) {
           );
       }
 
+      if (multipleAccountDisplay === 'COMBINED_TYPE') {
+          const bankAccounts = realAccounts.filter(a => a.type === 'BANK');
+          const cashAccounts = realAccounts.filter(a => a.type === 'CASH');
+          const creditAccounts = realAccounts.filter(a => a.type === 'CREDIT');
+
+          return (
+              <View style={{ marginBottom: 16 }} key="BALANCES">
+                  {/* Switcher Header */}
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 14, marginBottom: 8 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <MaterialCommunityIcons name="layers-outline" size={14} color={colors.textSecondary} />
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary, letterSpacing: 0.5, textTransform: 'uppercase' }}>
+                              COMBINED (BANK & CASH)
+                          </Text>
+                      </View>
+                      <TouchableOpacity
+                          activeOpacity={0.7}
+                          onPress={() => handleMultipleAccountDisplayChange('SEPARATE')}
+                          style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? colors.surfaceVariant : '#f3f4f6', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}
+                      >
+                          <MaterialCommunityIcons name="view-grid-outline" size={12} color={colors.primary} />
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary, marginLeft: 4 }}>
+                              Show Separate
+                          </Text>
+                      </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.balanceRow}>
+                      {/* BANK CARD */}
+                      <TouchableOpacity 
+                          activeOpacity={0.8} 
+                          style={styles.balanceCardWrapper} 
+                          onPress={() => setBalanceBreakdownType('BANK')}
+                      >
+                          <View style={[styles.balanceCardInner, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }]}>
+                              <View style={styles.balanceHeader}>
+                                  <MaterialCommunityIcons name="bank" size={16} color={colors.primary} />
+                                  <Text variant="labelSmall" style={styles.balanceLabelDark} numberOfLines={1}>
+                                      BANK
+                                  </Text>
+                                  <View style={{ marginLeft: 'auto', backgroundColor: isDark ? colors.surfaceVariant : '#ede7f6', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                                      <Text style={{ fontSize: 9, fontWeight: '700', color: colors.primary }}>
+                                          {bankAccounts.length} {bankAccounts.length === 1 ? 'acc' : 'accs'}
+                                      </Text>
+                                  </View>
+                              </View>
+                              <Text variant="titleLarge" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>
+                                  ₹{bankBalance.toFixed(0)}
+                              </Text>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, paddingTop: 4, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border }}>
+                                  <Text style={{ fontSize: 10, color: colors.textMuted }}>Tap for breakdown</Text>
+                                  <MaterialCommunityIcons name="chevron-right" size={12} color={colors.textMuted} />
+                              </View>
+                          </View>
+                      </TouchableOpacity>
+
+                      {/* CASH CARD */}
+                      <TouchableOpacity 
+                          activeOpacity={0.8} 
+                          style={styles.balanceCardWrapper} 
+                          onPress={() => setBalanceBreakdownType('CASH')}
+                      >
+                          <View style={[styles.balanceCardInner, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }]}>
+                              <View style={styles.balanceHeader}>
+                                  <MaterialCommunityIcons name="cash-multiple" size={16} color="#34c759" />
+                                  <Text variant="labelSmall" style={styles.balanceLabelDark} numberOfLines={1}>
+                                      CASH
+                                  </Text>
+                                  <View style={{ marginLeft: 'auto', backgroundColor: isDark ? colors.surfaceVariant : '#e8f5e9', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                                      <Text style={{ fontSize: 9, fontWeight: '700', color: '#16a34a' }}>
+                                          {cashAccounts.length} {cashAccounts.length === 1 ? 'acc' : 'accs'}
+                                      </Text>
+                                  </View>
+                              </View>
+                              <Text variant="titleLarge" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>
+                                  ₹{cashBalance.toFixed(0)}
+                              </Text>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, paddingTop: 4, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border }}>
+                                  <Text style={{ fontSize: 10, color: colors.textMuted }}>Tap for breakdown</Text>
+                                  <MaterialCommunityIcons name="chevron-right" size={12} color={colors.textMuted} />
+                              </View>
+                          </View>
+                      </TouchableOpacity>
+                  </View>
+
+                  {/* CREDIT CARDS ROW IF ANY */}
+                  {creditAccounts.length > 0 && (
+                      <TouchableOpacity 
+                          activeOpacity={0.8}
+                          onPress={() => setBalanceBreakdownType('CREDIT')}
+                          style={{ marginHorizontal: 12, marginTop: -6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
+                      >
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              <MaterialCommunityIcons name="credit-card" size={15} color="#f59e0b" />
+                              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>CREDIT CARDS ({creditAccounts.length})</Text>
+                          </View>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                              <Text style={{ fontSize: 13, fontWeight: '900', color: colors.text }}>₹{creditBalance.toFixed(0)}</Text>
+                              <MaterialCommunityIcons name="chevron-right" size={14} color={colors.textMuted} />
+                          </View>
+                      </TouchableOpacity>
+                  )}
+              </View>
+          );
+      }
+
+      // SEPARATE ACCOUNTS MODE
+      const separateHeader = (
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 14, marginBottom: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <MaterialCommunityIcons name="view-grid-outline" size={14} color={colors.textSecondary} />
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary, letterSpacing: 0.5, textTransform: 'uppercase' }}>
+                      ACCOUNTS ({realAccounts.length})
+                  </Text>
+              </View>
+              <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => handleMultipleAccountDisplayChange('COMBINED_TYPE')}
+                  style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? colors.surfaceVariant : '#f3f4f6', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}
+              >
+                  <MaterialCommunityIcons name="layers-outline" size={12} color={colors.primary} />
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary, marginLeft: 4 }}>
+                      Combine Bank & Cash
+                  </Text>
+              </TouchableOpacity>
+          </View>
+      );
+
       if (realAccounts.length === 1) {
           const acc = realAccounts[0];
           const accIcon = acc.type === 'BANK' ? 'bank' : acc.type === 'CASH' ? 'cash-multiple' : acc.type === 'CREDIT' ? 'credit-card' : 'wallet';
           const accColor = acc.type === 'BANK' ? colors.primary : acc.type === 'CASH' ? '#34c759' : acc.type === 'CREDIT' ? '#f59e0b' : colors.primary;
 
           return (
-              <View style={styles.balanceRow} key="BALANCES">
-                  <TouchableOpacity activeOpacity={0.8} style={styles.balanceCardWrapper} onPress={() => setSelectedDetailAccount(acc)}>
-                      <View style={[styles.balanceCardInner, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }]}>
-                          <View style={styles.balanceHeader}>
-                              <MaterialCommunityIcons name={accIcon as any} size={16} color={accColor} />
-                              <Text variant="labelSmall" style={styles.balanceLabelDark} numberOfLines={1}>{acc.name.toUpperCase()}</Text>
+              <View style={{ marginBottom: 16 }} key="BALANCES">
+                  {separateHeader}
+                  <View style={[styles.balanceRow, { marginBottom: 0 }]}>
+                      <TouchableOpacity activeOpacity={0.8} style={styles.balanceCardWrapper} onPress={() => setSelectedDetailAccount(acc)}>
+                          <View style={[styles.balanceCardInner, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }]}>
+                              <View style={styles.balanceHeader}>
+                                  <MaterialCommunityIcons name={accIcon as any} size={16} color={accColor} />
+                                  <Text variant="labelSmall" style={styles.balanceLabelDark} numberOfLines={1}>{acc.name.toUpperCase()}</Text>
+                              </View>
+                              <Text variant="titleLarge" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>₹{acc.balance.toFixed(0)}</Text>
                           </View>
-                          <Text variant="titleLarge" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>₹{acc.balance.toFixed(0)}</Text>
-                      </View>
-                  </TouchableOpacity>
+                      </TouchableOpacity>
 
-                  <TouchableOpacity activeOpacity={0.8} style={styles.balanceCardWrapper} onPress={() => navigation.navigate('AddAccount')}>
-                      <View style={[styles.balanceCardInner, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed', justifyContent: 'center', alignItems: 'center' }]}>
-                          <MaterialCommunityIcons name="plus-circle-outline" size={20} color={colors.primary} />
-                          <Text style={{ fontSize: 12, fontWeight: 'bold', color: colors.primary, marginTop: 4 }}>+ Add Account</Text>
-                      </View>
-                  </TouchableOpacity>
+                      <TouchableOpacity activeOpacity={0.8} style={styles.balanceCardWrapper} onPress={() => navigation.navigate('AddAccount')}>
+                          <View style={[styles.balanceCardInner, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed', justifyContent: 'center', alignItems: 'center' }]}>
+                              <MaterialCommunityIcons name="plus-circle-outline" size={20} color={colors.primary} />
+                              <Text style={{ fontSize: 12, fontWeight: 'bold', color: colors.primary, marginTop: 4 }}>+ Add Account</Text>
+                          </View>
+                      </TouchableOpacity>
+                  </View>
               </View>
           );
       }
 
       if (realAccounts.length === 2) {
           return (
-              <View style={styles.balanceRow} key="BALANCES">
-                  {realAccounts.map(acc => {
-                      const accIcon = acc.type === 'BANK' ? 'bank' : acc.type === 'CASH' ? 'cash-multiple' : acc.type === 'CREDIT' ? 'credit-card' : 'wallet';
-                      const accColor = acc.type === 'BANK' ? colors.primary : acc.type === 'CASH' ? '#34c759' : acc.type === 'CREDIT' ? '#f59e0b' : colors.primary;
-                      return (
-                          <TouchableOpacity key={acc.id} activeOpacity={0.8} style={styles.balanceCardWrapper} onPress={() => setSelectedDetailAccount(acc)}>
-                              <View style={[styles.balanceCardInner, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }]}>
-                                  <View style={styles.balanceHeader}>
-                                      <MaterialCommunityIcons name={accIcon as any} size={16} color={accColor} />
-                                      <Text variant="labelSmall" style={styles.balanceLabelDark} numberOfLines={1}>{acc.name.toUpperCase()}</Text>
+              <View style={{ marginBottom: 16 }} key="BALANCES">
+                  {separateHeader}
+                  <View style={[styles.balanceRow, { marginBottom: 0 }]}>
+                      {realAccounts.map(acc => {
+                          const accIcon = acc.type === 'BANK' ? 'bank' : acc.type === 'CASH' ? 'cash-multiple' : acc.type === 'CREDIT' ? 'credit-card' : 'wallet';
+                          const accColor = acc.type === 'BANK' ? colors.primary : acc.type === 'CASH' ? '#34c759' : acc.type === 'CREDIT' ? '#f59e0b' : colors.primary;
+                          return (
+                              <TouchableOpacity key={acc.id} activeOpacity={0.8} style={styles.balanceCardWrapper} onPress={() => setSelectedDetailAccount(acc)}>
+                                  <View style={[styles.balanceCardInner, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }]}>
+                                      <View style={styles.balanceHeader}>
+                                          <MaterialCommunityIcons name={accIcon as any} size={16} color={accColor} />
+                                          <Text variant="labelSmall" style={styles.balanceLabelDark} numberOfLines={1}>{acc.name.toUpperCase()}</Text>
+                                      </View>
+                                      <Text variant="titleLarge" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>₹{acc.balance.toFixed(0)}</Text>
                                   </View>
-                                  <Text variant="titleLarge" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>₹{acc.balance.toFixed(0)}</Text>
-                              </View>
-                          </TouchableOpacity>
-                      );
-                  })}
+                              </TouchableOpacity>
+                          );
+                      })}
+                  </View>
               </View>
           );
       }
 
       return (
           <View style={{ marginBottom: 16 }} key="BALANCES">
+              {separateHeader}
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 10 }}>
                   {realAccounts.map(acc => {
                       const accIcon = acc.type === 'BANK' ? 'bank' : acc.type === 'CASH' ? 'cash-multiple' : acc.type === 'CREDIT' ? 'credit-card' : 'wallet';
@@ -1501,7 +1660,7 @@ export default function DashboardScreen({ navigation }: any) {
                         >
                             <MaterialCommunityIcons name="wallet-outline" size={14} color={accountSystemMode === 'SINGLE' ? '#fff' : colors.textSecondary} />
                             <Text style={[styles.balanceModeText, accountSystemMode === 'SINGLE' && styles.balanceModeTextActive]} numberOfLines={1}>
-                                Single Account
+                                Single Personal
                             </Text>
                         </TouchableOpacity>
 
@@ -1516,10 +1675,44 @@ export default function DashboardScreen({ navigation }: any) {
                             </Text>
                         </TouchableOpacity>
                     </View>
+
+                    {accountSystemMode === 'MULTIPLE' && (
+                        <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border }}>
+                            <Text style={{ fontSize: 10, fontWeight: '700', color: colors.textSecondary, marginBottom: 6, textTransform: 'uppercase' }}>
+                                Multiple Accounts Layout:
+                            </Text>
+                            <View style={styles.balanceModeRow}>
+                                <TouchableOpacity 
+                                    activeOpacity={0.7}
+                                    style={[styles.balanceModeBtn, multipleAccountDisplay === 'COMBINED_TYPE' && styles.balanceModeBtnActive]}
+                                    onPress={() => handleMultipleAccountDisplayChange('COMBINED_TYPE')}
+                                >
+                                    <MaterialCommunityIcons name="layers-outline" size={14} color={multipleAccountDisplay === 'COMBINED_TYPE' ? '#fff' : colors.textSecondary} />
+                                    <Text style={[styles.balanceModeText, multipleAccountDisplay === 'COMBINED_TYPE' && styles.balanceModeTextActive]} numberOfLines={1}>
+                                        Combine Bank & Cash
+                                    </Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity 
+                                    activeOpacity={0.7}
+                                    style={[styles.balanceModeBtn, multipleAccountDisplay === 'SEPARATE' && styles.balanceModeBtnActive]}
+                                    onPress={() => handleMultipleAccountDisplayChange('SEPARATE')}
+                                >
+                                    <MaterialCommunityIcons name="view-grid-outline" size={14} color={multipleAccountDisplay === 'SEPARATE' ? '#fff' : colors.textSecondary} />
+                                    <Text style={[styles.balanceModeText, multipleAccountDisplay === 'SEPARATE' && styles.balanceModeTextActive]} numberOfLines={1}>
+                                        Separate Accounts
+                                    </Text>
+                                </TouchableOpacity>
+                            </View>
+                        </View>
+                    )}
+
                     <Text style={styles.balanceModeHint}>
                         {accountSystemMode === 'SINGLE' 
-                            ? "Shows 1 unified personal balance card with total combined funds." 
-                            : "Shows separate cards for each of your bank and cash accounts (e.g. 2 Bank accounts)."}
+                            ? "Shows 1 unified Personal Account card with total combined funds." 
+                            : multipleAccountDisplay === 'COMBINED_TYPE'
+                            ? "Combines bank accounts into a Bank card and cash into a Cash card for clean visibility. Tap to view breakdown."
+                            : "Shows separate individual cards for each of your bank and cash accounts (e.g. 2 Bank accounts)."}
                     </Text>
                     <TouchableOpacity 
                         style={{ marginTop: 8, alignSelf: 'center', flexDirection: 'row', alignItems: 'center' }}
@@ -1717,11 +1910,40 @@ export default function DashboardScreen({ navigation }: any) {
                                 Track individual bank accounts, cash, digital wallets, or credit cards separately. Displays your specific accounts directly on the dashboard.
                             </Text>
 
-                            {/* Quick configuration if multiple chosen and 0 accounts exist */}
-                            {setupSelectedMode === 'MULTIPLE' && realAccounts.length === 0 && (
+                            {/* Layout Selection */}
+                            {setupSelectedMode === 'MULTIPLE' && (
                                 <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderColor: colors.border }}>
                                     <Text style={{ fontSize: 11, fontWeight: 'bold', color: colors.textSecondary, marginBottom: 8, textTransform: 'uppercase' }}>
-                                        Initial setup:
+                                        Dashboard Visibility:
+                                    </Text>
+                                    <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                                        <Chip
+                                            selected={setupMultipleDisplay === 'COMBINED_TYPE'}
+                                            onPress={() => setSetupMultipleDisplay('COMBINED_TYPE')}
+                                            style={[styles.filterChip, setupMultipleDisplay === 'COMBINED_TYPE' && { backgroundColor: colors.primary }]}
+                                            textStyle={[styles.filterChipText, setupMultipleDisplay === 'COMBINED_TYPE' && { color: '#fff' }]}
+                                            icon="layers-outline"
+                                        >
+                                            Combine Bank & Cash
+                                        </Chip>
+                                        <Chip
+                                            selected={setupMultipleDisplay === 'SEPARATE'}
+                                            onPress={() => setSetupMultipleDisplay('SEPARATE')}
+                                            style={[styles.filterChip, setupMultipleDisplay === 'SEPARATE' && { backgroundColor: colors.primary }]}
+                                            textStyle={[styles.filterChipText, setupMultipleDisplay === 'SEPARATE' && { color: '#fff' }]}
+                                            icon="view-grid-outline"
+                                        >
+                                            Separate Accounts
+                                        </Chip>
+                                    </View>
+                                </View>
+                            )}
+
+                            {/* Quick configuration if multiple chosen and 0 accounts exist */}
+                            {setupSelectedMode === 'MULTIPLE' && realAccounts.length === 0 && (
+                                <View style={{ marginTop: 4, paddingTop: 10, borderTopWidth: 1, borderColor: colors.border }}>
+                                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: colors.textSecondary, marginBottom: 8, textTransform: 'uppercase' }}>
+                                        Initial Accounts:
                                     </Text>
                                     <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
                                         <Chip
@@ -1956,26 +2178,87 @@ export default function DashboardScreen({ navigation }: any) {
         </View>
       </Modal>
 
-      {/* BANK / CASH BREAKDOWN MODAL */}
+      {/* BANK / CASH / CREDIT BREAKDOWN MODAL */}
       <Modal visible={balanceBreakdownType !== null} animationType="fade" transparent={true} onRequestClose={() => setBalanceBreakdownType(null)}>
         <Pressable style={styles.modalBackdrop} onPress={() => setBalanceBreakdownType(null)} />
         <View style={styles.centerModalContainer}>
-            <Text variant="titleMedium" style={styles.modalTitle}>
-                {balanceBreakdownType === 'BANK' ? 'Bank Accounts' : 'Cash Accounts'}
-            </Text>
-            <ScrollView style={{ maxHeight: 300 }} showsVerticalScrollIndicator={false}>
-              {accounts.filter((a) => a.type === balanceBreakdownType).map((acc) => (
-                  <View key={acc.id} style={{ paddingVertical: 2 }}>
-                    <List.Item
-                      title={acc.name}
-                      titleStyle={{ fontSize: 14, color: colors.text, fontWeight: '500' }}
-                      left={() => <View style={styles.modalIconBg}><MaterialCommunityIcons name={balanceBreakdownType === 'BANK' ? 'bank' : 'cash-multiple'} size={20} color={colors.text} /></View>}
-                      right={() => <Text style={{ fontWeight: 'bold', alignSelf: 'center', fontSize: 16, color: colors.text }}>₹{acc.balance.toFixed(0)}</Text>}
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <MaterialCommunityIcons 
+                        name={(balanceBreakdownType === 'BANK' ? 'bank' : balanceBreakdownType === 'CASH' ? 'cash-multiple' : 'credit-card') as any} 
+                        size={22} 
+                        color={balanceBreakdownType === 'BANK' ? colors.primary : balanceBreakdownType === 'CASH' ? '#34c759' : '#f59e0b'} 
                     />
+                    <Text variant="titleMedium" style={{ fontWeight: 'bold', color: colors.text }}>
+                        {balanceBreakdownType === 'BANK' ? 'Bank Accounts' : balanceBreakdownType === 'CASH' ? 'Cash Accounts' : 'Credit Cards'}
+                    </Text>
+                </View>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textSecondary }}>
+                    Total: ₹{(balanceBreakdownType === 'BANK' ? bankBalance : balanceBreakdownType === 'CASH' ? cashBalance : creditBalance).toFixed(0)}
+                </Text>
+            </View>
+            <ScrollView style={{ maxHeight: 300 }} showsVerticalScrollIndicator={false}>
+              {accounts.filter((a) => a.type === balanceBreakdownType).length === 0 ? (
+                  <View style={{ paddingVertical: 20, alignItems: 'center' }}>
+                      <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+                          No {balanceBreakdownType === 'BANK' ? 'bank' : balanceBreakdownType === 'CASH' ? 'cash' : 'credit'} accounts found.
+                      </Text>
                   </View>
-                ))}
+              ) : (
+                  accounts.filter((a) => a.type === balanceBreakdownType).map((acc) => (
+                      <View key={acc.id} style={{ paddingVertical: 2 }}>
+                        <List.Item
+                          title={acc.name}
+                          titleStyle={{ fontSize: 14, color: colors.text, fontWeight: '600' }}
+                          description="Tap to view details, filter or transfer"
+                          descriptionStyle={{ fontSize: 11, color: colors.textSecondary }}
+                          onPress={() => {
+                            setBalanceBreakdownType(null);
+                            setSelectedDetailAccount(acc);
+                          }}
+                          left={() => (
+                            <View style={[styles.modalIconBg, { backgroundColor: (balanceBreakdownType === 'BANK' ? colors.primary : balanceBreakdownType === 'CASH' ? '#34c759' : '#f59e0b') + (isDark ? '25' : '15') }]}>
+                              <MaterialCommunityIcons 
+                                name={(balanceBreakdownType === 'BANK' ? 'bank' : balanceBreakdownType === 'CASH' ? 'cash-multiple' : 'credit-card') as any} 
+                                size={20} 
+                                color={balanceBreakdownType === 'BANK' ? colors.primary : balanceBreakdownType === 'CASH' ? '#34c759' : '#f59e0b'} 
+                              />
+                            </View>
+                          )}
+                          right={() => (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                              <Text style={{ fontWeight: 'bold', alignSelf: 'center', fontSize: 15, color: colors.text }}>₹{acc.balance.toFixed(0)}</Text>
+                              <MaterialCommunityIcons name="chevron-right" size={16} color={colors.textMuted} />
+                            </View>
+                          )}
+                        />
+                      </View>
+                  ))
+              )}
             </ScrollView>
-            <Button mode="contained" buttonColor={colors.surfaceVariant} textColor={colors.text} onPress={() => setBalanceBreakdownType(null)} style={{ marginTop: 12, borderRadius: 8 }}>Close</Button>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
+                <Button 
+                    mode="outlined" 
+                    icon="plus" 
+                    textColor={colors.primary}
+                    style={{ flex: 1, borderColor: colors.border, borderRadius: 8 }}
+                    onPress={() => {
+                        setBalanceBreakdownType(null);
+                        navigation.navigate('AddAccount');
+                    }}
+                >
+                    Add Account
+                </Button>
+                <Button 
+                    mode="contained" 
+                    buttonColor={colors.surfaceVariant} 
+                    textColor={colors.text} 
+                    onPress={() => setBalanceBreakdownType(null)} 
+                    style={{ borderRadius: 8 }}
+                >
+                    Close
+                </Button>
+            </View>
         </View>
       </Modal>
 

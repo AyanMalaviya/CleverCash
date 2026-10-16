@@ -109,6 +109,7 @@ export default function SettingsScreen({ navigation }: any) {
     const [balanceMode, setBalanceMode] = useState<'ACCOUNT' | 'TOTAL' | 'TYPE_TOTAL'>('ACCOUNT');
     const [showBalanceModeDialog, setShowBalanceModeDialog] = useState(false);
     const [accountSystemMode, setAccountSystemMode] = useState<'SINGLE' | 'MULTIPLE'>('MULTIPLE');
+    const [multipleAccountDisplay, setMultipleAccountDisplay] = useState<'COMBINED_TYPE' | 'SEPARATE'>('COMBINED_TYPE');
     const [showAccountSystemDialog, setShowAccountSystemDialog] = useState(false);
     const [selectedTimezone, setSelectedTimezone] = useState<string>(DEFAULT_TIMEZONE);
     const [showTimezoneDialog, setShowTimezoneDialog] = useState(false);
@@ -126,21 +127,34 @@ export default function SettingsScreen({ navigation }: any) {
         await setNotificationWarningDisabled(!val);
     };
 
-    const handleAccountSystemModeSettingChange = async (mode: 'SINGLE' | 'MULTIPLE') => {
-        setAccountSystemMode(mode);
+    const handleAccountSystemModeSettingChange = async (option: 'SINGLE' | 'MULTIPLE_COMBINED' | 'MULTIPLE_SEPARATE') => {
+        if (option === 'SINGLE') {
+            setAccountSystemMode('SINGLE');
+            await AsyncStorage.setItem('@account_system_mode', 'SINGLE');
+        } else if (option === 'MULTIPLE_COMBINED') {
+            setAccountSystemMode('MULTIPLE');
+            setMultipleAccountDisplay('COMBINED_TYPE');
+            await AsyncStorage.setItem('@account_system_mode', 'MULTIPLE');
+            await AsyncStorage.setItem('@multiple_account_display', 'COMBINED_TYPE');
+        } else {
+            setAccountSystemMode('MULTIPLE');
+            setMultipleAccountDisplay('SEPARATE');
+            await AsyncStorage.setItem('@account_system_mode', 'MULTIPLE');
+            await AsyncStorage.setItem('@multiple_account_display', 'SEPARATE');
+        }
         setShowAccountSystemDialog(false);
-        await AsyncStorage.setItem('@account_system_mode', mode);
     };
 
     useEffect(() => {
         const loadPreferences = async () => {
             try {
-                const [savedBalanceMode, savedTz, savedQuick, savedNotifWarn, savedAccMode] = await Promise.all([
+                const [savedBalanceMode, savedTz, savedQuick, savedNotifWarn, savedAccMode, savedMultiDisplay] = await Promise.all([
                     AsyncStorage.getItem('@transaction_balance_mode'),
                     loadStoredTimezone(),
                     isQuickActionsEnabled(),
                     isNotificationWarningDisabled(),
                     AsyncStorage.getItem('@account_system_mode'),
+                    AsyncStorage.getItem('@multiple_account_display'),
                 ]);
                 if (isMounted.current) {
                     if (savedBalanceMode === 'ACCOUNT' || savedBalanceMode === 'TOTAL' || savedBalanceMode === 'TYPE_TOTAL') {
@@ -148,6 +162,9 @@ export default function SettingsScreen({ navigation }: any) {
                     }
                     if (savedAccMode === 'SINGLE' || savedAccMode === 'MULTIPLE') {
                         setAccountSystemMode(savedAccMode);
+                    }
+                    if (savedMultiDisplay === 'COMBINED_TYPE' || savedMultiDisplay === 'SEPARATE') {
+                        setMultipleAccountDisplay(savedMultiDisplay);
                     }
                     if (savedTz) {
                         setSelectedTimezone(savedTz);
@@ -1047,11 +1064,13 @@ export default function SettingsScreen({ navigation }: any) {
                 />
                 <Divider style={styles.divider} />
                 <List.Item
-                    title="Account System Mode"
+                    title="Dashboard Accounts Display"
                     description={
                         accountSystemMode === 'SINGLE'
                             ? 'Single Account (Combined Balance)'
-                            : 'Multiple Accounts (Individual Cards)'
+                            : multipleAccountDisplay === 'COMBINED_TYPE'
+                            ? 'Multiple Accounts (Combine Bank & Cash)'
+                            : 'Multiple Accounts (Separate Cards)'
                     }
                     titleStyle={styles.listTitle}
                     left={props => (
@@ -1065,7 +1084,7 @@ export default function SettingsScreen({ navigation }: any) {
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                             <View style={[styles.themePill, { backgroundColor: isDark ? colors.surfaceVariant : '#ecfdf5' }]}>
                                 <Text style={[styles.themePillText, { color: isDark ? '#4ade80' : '#15803d' }]}>
-                                    {accountSystemMode === 'SINGLE' ? 'Single' : 'Multiple'}
+                                    {accountSystemMode === 'SINGLE' ? 'Single' : multipleAccountDisplay === 'COMBINED_TYPE' ? 'Combined' : 'Separate'}
                                 </Text>
                             </View>
                             <List.Icon {...props} icon="chevron-right" color={colors.textMuted} />
@@ -1939,9 +1958,12 @@ export default function SettingsScreen({ navigation }: any) {
 
                 {/* ACCOUNT SYSTEM MODE DIALOG */}
                 <Dialog visible={showAccountSystemDialog} onDismiss={() => setShowAccountSystemDialog(false)} style={styles.inputDialog}>
-                    <Dialog.Title style={styles.dialogTitleText}>Account System Mode</Dialog.Title>
+                    <Dialog.Title style={styles.dialogTitleText}>Dashboard Accounts Display</Dialog.Title>
                     <Dialog.Content>
-                        <RadioButton.Group onValueChange={(val) => handleAccountSystemModeSettingChange(val as any)} value={accountSystemMode}>
+                        <RadioButton.Group 
+                            onValueChange={(val) => handleAccountSystemModeSettingChange(val as any)} 
+                            value={accountSystemMode === 'SINGLE' ? 'SINGLE' : multipleAccountDisplay === 'COMBINED_TYPE' ? 'MULTIPLE_COMBINED' : 'MULTIPLE_SEPARATE'}
+                        >
                             <TouchableOpacity activeOpacity={0.7} onPress={() => handleAccountSystemModeSettingChange('SINGLE')} style={styles.radioRow}>
                                 <RadioButton.Item 
                                     label="Single Account (One combined personal balance for simple & fast logging)" 
@@ -1953,10 +1975,21 @@ export default function SettingsScreen({ navigation }: any) {
                                     color={colors.primary} 
                                 />
                             </TouchableOpacity>
-                            <TouchableOpacity activeOpacity={0.7} onPress={() => handleAccountSystemModeSettingChange('MULTIPLE')} style={styles.radioRow}>
+                            <TouchableOpacity activeOpacity={0.7} onPress={() => handleAccountSystemModeSettingChange('MULTIPLE_COMBINED')} style={styles.radioRow}>
                                 <RadioButton.Item 
-                                    label="Multiple Accounts (Separate cards for Bank, Cash, Credit, etc.)" 
-                                    value="MULTIPLE" 
+                                    label="Combine Bank & Cash (Clean 2 cards: total Bank & total Cash, tap for breakdown)" 
+                                    value="MULTIPLE_COMBINED" 
+                                    mode="android" 
+                                    position="leading" 
+                                    labelStyle={styles.radioLabel} 
+                                    style={{ paddingVertical: 4 }} 
+                                    color={colors.primary} 
+                                />
+                            </TouchableOpacity>
+                            <TouchableOpacity activeOpacity={0.7} onPress={() => handleAccountSystemModeSettingChange('MULTIPLE_SEPARATE')} style={styles.radioRow}>
+                                <RadioButton.Item 
+                                    label="Separate Accounts (Individual cards for each bank, cash, and credit account)" 
+                                    value="MULTIPLE_SEPARATE" 
                                     mode="android" 
                                     position="leading" 
                                     labelStyle={styles.radioLabel} 
