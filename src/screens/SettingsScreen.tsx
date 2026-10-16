@@ -32,7 +32,8 @@ import {
 
 import { isAppLockEnabled, enableAppLock, disableAppLock, triggerBiometricAuth, verifyPin, hasBiometricsEnrolled } from '../services/SecurityLockService';
 import { TIMEZONE_OPTIONS, loadStoredTimezone, saveAppTimezone, DEFAULT_TIMEZONE } from '../utils/dateUtils';
-import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useAppTheme, AppColors, IconTheme, ThemeMode } from '../context/ThemeContext';
+import { AppIcon3D } from '../components/AppIcon3D';
 import { 
     isQuickActionsEnabled, setQuickActionsEnabled,
     isNotificationWarningDisabled, setNotificationWarningDisabled
@@ -69,7 +70,7 @@ const formatBytes = (bytesStr?: string): string => {
 export default function SettingsScreen({ navigation }: any) {
     const isMounted = useRef(true);
     const insets = useSafeAreaInsets();
-    const { themeMode, setThemeMode, colors, isDark } = useAppTheme();
+    const { themeMode, setThemeMode, iconTheme, setIconTheme, colors, isDark } = useAppTheme();
     const styles = useMemo(() => createSettingsStyles(colors, isDark), [colors, isDark]);
 
     useEffect(() => {
@@ -106,6 +107,7 @@ export default function SettingsScreen({ navigation }: any) {
     }, []);
 
     const [showThemeDialog, setShowThemeDialog] = useState(false);
+    const [showIconThemeDialog, setShowIconThemeDialog] = useState(false);
     const [balanceMode, setBalanceMode] = useState<'ACCOUNT' | 'TOTAL' | 'TYPE_TOTAL'>('ACCOUNT');
     const [showBalanceModeDialog, setShowBalanceModeDialog] = useState(false);
     const [accountSystemMode, setAccountSystemMode] = useState<'SINGLE' | 'MULTIPLE'>('MULTIPLE');
@@ -375,7 +377,7 @@ export default function SettingsScreen({ navigation }: any) {
         showFeedback("Success", "Your App Lock PIN has been updated!", "SUCCESS");
     };
 
-    const handleThemeChange = async (newTheme: 'LIGHT' | 'DARK' | 'SYSTEM') => {
+    const handleThemeChange = async (newTheme: ThemeMode) => {
         setShowThemeDialog(false);
         try {
             await setThemeMode(newTheme);
@@ -1039,7 +1041,15 @@ export default function SettingsScreen({ navigation }: any) {
             <Card style={styles.card}>
                 <List.Item
                     title="App Theme"
-                    description={themeMode === 'LIGHT' ? 'Light Theme (Active)' : themeMode === 'DARK' ? 'Dark Theme (Selected)' : 'System Default'}
+                    description={
+                        themeMode === 'LIGHT'
+                            ? 'Light Theme'
+                            : themeMode === 'DARK'
+                            ? 'Dark Theme'
+                            : themeMode === 'MIDNIGHT'
+                            ? 'Midnight (Black & White OLED)'
+                            : 'System Default'
+                    }
                     titleStyle={styles.listTitle}
                     left={props => (
                         <View style={props.style}>
@@ -1052,13 +1062,55 @@ export default function SettingsScreen({ navigation }: any) {
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                             <View style={[styles.themePill, themeMode === 'LIGHT' && { backgroundColor: isDark ? colors.surfaceVariant : '#e8f5e9' }]}>
                                 <Text style={[styles.themePillText, themeMode === 'LIGHT' && { color: colors.success }]}>
-                                    {themeMode === 'LIGHT' ? 'Light' : themeMode === 'DARK' ? 'Dark' : 'System'}
+                                    {themeMode === 'LIGHT' ? 'Light' : themeMode === 'DARK' ? 'Dark' : themeMode === 'MIDNIGHT' ? 'Midnight' : 'System'}
                                 </Text>
                             </View>
                             <List.Icon {...props} icon="chevron-right" color={colors.textMuted} />
                         </View>
                     )}
                     onPress={() => setShowThemeDialog(true)}
+                />
+                <Divider style={styles.divider} />
+                <List.Item
+                    title="Icon Style & Theme"
+                    description={
+                        iconTheme === 'VIBRANT_3D'
+                            ? '3D Glossy (Classic Vibrant)'
+                            : iconTheme === 'MONOCHROME'
+                            ? 'Black & White (Monochrome Noir)'
+                            : iconTheme === 'NEON_CYBER'
+                            ? 'Neon Cyber (Electric Luminous)'
+                            : iconTheme === 'PASTEL_SOFT'
+                            ? 'Pastel Minimal (Soft & Calming)'
+                            : 'Modern Clean (Default / Sleek)'
+                    }
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff' }]}>
+                                <MaterialCommunityIcons name="shape-outline" size={24} color={colors.primary} />
+                            </View>
+                        </View>
+                    )}
+                    right={props => (
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <View style={[styles.themePill, { backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff' }]}>
+                                <Text style={[styles.themePillText, { color: colors.primary }]}>
+                                    {iconTheme === 'VIBRANT_3D'
+                                        ? '3D Glossy'
+                                        : iconTheme === 'MONOCHROME'
+                                        ? 'Black & White'
+                                        : iconTheme === 'NEON_CYBER'
+                                        ? 'Neon Cyber'
+                                        : iconTheme === 'PASTEL_SOFT'
+                                        ? 'Pastel Soft'
+                                        : 'Modern Clean'}
+                                </Text>
+                            </View>
+                            <List.Icon {...props} icon="chevron-right" color={colors.textMuted} />
+                        </View>
+                    )}
+                    onPress={() => setShowIconThemeDialog(true)}
                 />
                 <Divider style={styles.divider} />
                 <List.Item
@@ -1982,6 +2034,9 @@ export default function SettingsScreen({ navigation }: any) {
                             <TouchableOpacity activeOpacity={0.7} onPress={() => handleThemeChange('DARK')} style={styles.radioRow}>
                                 <RadioButton.Item label="Dark Theme" value="DARK" mode="android" position="leading" labelStyle={styles.radioLabel} style={{ paddingVertical: 4 }} color={colors.primary} />
                             </TouchableOpacity>
+                            <TouchableOpacity activeOpacity={0.7} onPress={() => handleThemeChange('MIDNIGHT')} style={styles.radioRow}>
+                                <RadioButton.Item label="Midnight (Black & White OLED)" value="MIDNIGHT" mode="android" position="leading" labelStyle={styles.radioLabel} style={{ paddingVertical: 4 }} color={colors.primary} />
+                            </TouchableOpacity>
                             <TouchableOpacity activeOpacity={0.7} onPress={() => handleThemeChange('SYSTEM')} style={styles.radioRow}>
                                 <RadioButton.Item label="System Default" value="SYSTEM" mode="android" position="leading" labelStyle={styles.radioLabel} style={{ paddingVertical: 4 }} color={colors.primary} />
                             </TouchableOpacity>
@@ -1989,6 +2044,69 @@ export default function SettingsScreen({ navigation }: any) {
                     </Dialog.Content>
                     <Dialog.Actions>
                         <Button onPress={() => setShowThemeDialog(false)} textColor={colors.textSecondary}>Cancel</Button>
+                    </Dialog.Actions>
+                </Dialog>
+
+                {/* ICON THEME PREFERENCE DIALOG */}
+                <Dialog visible={showIconThemeDialog} onDismiss={() => setShowIconThemeDialog(false)} style={[styles.inputDialog, { maxHeight: '85%' }]}>
+                    <Dialog.Title style={styles.dialogTitleText}>Select Icon Theme</Dialog.Title>
+                    <Dialog.ScrollArea style={{ maxHeight: 420, paddingHorizontal: 0 }}>
+                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 10 }}>
+                            {([
+                                { key: 'MODERN_CLEAN' as IconTheme, title: 'Modern Clean', subtitle: 'Refined, theme-anchored flat gradients' },
+                                { key: 'VIBRANT_3D' as IconTheme, title: '3D Glossy', subtitle: 'Original rich 3D with specular shine & depth' },
+                                { key: 'MONOCHROME' as IconTheme, title: 'Black & White', subtitle: 'Minimalist high-contrast obsidian & white' },
+                                { key: 'NEON_CYBER' as IconTheme, title: 'Neon Cyber', subtitle: 'Luminous electric cyber gradients' },
+                                { key: 'PASTEL_SOFT' as IconTheme, title: 'Pastel Soft', subtitle: 'Gentle, soothing matte aesthetic pastels' },
+                            ]).map((opt) => {
+                                const isSelected = iconTheme === opt.key;
+                                return (
+                                    <TouchableOpacity
+                                        key={opt.key}
+                                        activeOpacity={0.7}
+                                        onPress={async () => {
+                                            await setIconTheme(opt.key);
+                                            setShowIconThemeDialog(false);
+                                        }}
+                                        style={[
+                                            styles.iconThemeOptionCard,
+                                            {
+                                                backgroundColor: isSelected
+                                                    ? isDark ? 'rgba(187, 134, 252, 0.12)' : '#f3e8ff'
+                                                    : isDark ? colors.surfaceVariant : '#f8fafc',
+                                                borderColor: isSelected ? colors.primary : colors.border,
+                                            },
+                                        ]}
+                                    >
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                                            <View style={{ flex: 1, marginRight: 8 }}>
+                                                <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text }}>{opt.title}</Text>
+                                                <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 1 }}>{opt.subtitle}</Text>
+                                            </View>
+                                            <RadioButton
+                                                value={opt.key}
+                                                status={isSelected ? 'checked' : 'unchecked'}
+                                                onPress={async () => {
+                                                    await setIconTheme(opt.key);
+                                                    setShowIconThemeDialog(false);
+                                                }}
+                                                color={colors.primary}
+                                            />
+                                        </View>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 2 }}>
+                                            <AppIcon3D name="bank" size={30} shape="squircle" overrideTheme={opt.key} />
+                                            <AppIcon3D name="wallet" size={30} shape="squircle" overrideTheme={opt.key} />
+                                            <AppIcon3D name="cash" size={30} shape="squircle" overrideTheme={opt.key} />
+                                            <AppIcon3D name="chart" size={30} shape="squircle" overrideTheme={opt.key} />
+                                            <AppIcon3D name="sparkles" size={30} shape="squircle" overrideTheme={opt.key} />
+                                        </View>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </ScrollView>
+                    </Dialog.ScrollArea>
+                    <Dialog.Actions>
+                        <Button onPress={() => setShowIconThemeDialog(false)} textColor={colors.textSecondary}>Close</Button>
                     </Dialog.Actions>
                 </Dialog>
 
@@ -2565,5 +2683,11 @@ const createSettingsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.
     backupOptionCardDeleteSelected: {
         borderColor: colors.error,
         backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : '#fef2f2',
+    },
+    iconThemeOptionCard: {
+        padding: 12,
+        borderRadius: 14,
+        borderWidth: 1.5,
+        marginBottom: 10,
     },
 });

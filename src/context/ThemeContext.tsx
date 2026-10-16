@@ -5,7 +5,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MD3LightTheme, MD3DarkTheme, MD3Theme } from 'react-native-paper';
 import { DefaultTheme as NavDefaultTheme, DarkTheme as NavDarkTheme, Theme as NavTheme } from '@react-navigation/native';
 
-export type ThemeMode = 'LIGHT' | 'DARK' | 'SYSTEM';
+export type ThemeMode = 'LIGHT' | 'DARK' | 'MIDNIGHT' | 'SYSTEM';
+export type IconTheme = 'MODERN_CLEAN' | 'VIBRANT_3D' | 'MONOCHROME' | 'NEON_CYBER' | 'PASTEL_SOFT';
 
 export interface AppColors {
     isDark: boolean;
@@ -179,6 +180,61 @@ export const darkColors: AppColors = {
     drawerItemBg: '#242424',
 };
 
+export const midnightColors: AppColors = {
+    isDark: true,
+    background: '#000000',
+    surface: '#0d0d0d',
+    surfaceVariant: '#171717',
+    surfaceElevated: '#1f1f1f',
+    
+    border: '#27272a',
+    borderSubtle: '#18181b',
+    divider: '#1c1c1e',
+    
+    text: '#ffffff',
+    textSecondary: '#a1a1aa',
+    textMuted: '#71717a',
+    
+    primary: '#e4e4e7',
+    primaryLight: '#27272a',
+    primaryDark: '#a1a1aa',
+    onPrimary: '#000000',
+    
+    success: '#4ade80',
+    successLight: '#052e16',
+    successDark: '#22c55e',
+    
+    error: '#f87171',
+    errorLight: '#450a0a',
+    errorDark: '#ef4444',
+    
+    warning: '#facc15',
+    warningLight: '#422006',
+    warningDark: '#eab308',
+    
+    info: '#38bdf8',
+    infoLight: '#082f49',
+    infoDark: '#0284c7',
+    
+    card: '#0a0a0a',
+    cardBorder: '#222222',
+    inputBg: '#121212',
+    chipBg: '#1a1a1a',
+    chipText: '#f4f4f5',
+    modalBackdrop: 'rgba(0, 0, 0, 0.85)',
+    modalBg: '#0d0d0d',
+    
+    tabBarBg: '#000000',
+    tabBarBorder: '#1c1c1e',
+    tabBarActive: '#ffffff',
+    tabBarInactive: '#666666',
+    headerBg: '#000000',
+    headerText: '#ffffff',
+    headerBorder: '#1c1c1e',
+    drawerBg: '#050505',
+    drawerItemBg: '#111111',
+};
+
 export const paperLightTheme: MD3Theme = {
     ...MD3LightTheme,
     colors: {
@@ -211,6 +267,22 @@ export const paperDarkTheme: MD3Theme = {
     },
 };
 
+export const paperMidnightTheme: MD3Theme = {
+    ...MD3DarkTheme,
+    colors: {
+        ...MD3DarkTheme.colors,
+        primary: midnightColors.primary,
+        background: midnightColors.background,
+        surface: midnightColors.surface,
+        onSurface: midnightColors.text,
+        elevation: {
+            ...MD3DarkTheme.colors.elevation,
+            level1: '#0d0d0d',
+            level2: '#171717',
+        },
+    },
+};
+
 export const navLightTheme: NavTheme = {
     ...NavDefaultTheme,
     colors: {
@@ -237,6 +309,19 @@ export const navDarkTheme: NavTheme = {
     },
 };
 
+export const navMidnightTheme: NavTheme = {
+    ...NavDarkTheme,
+    colors: {
+        ...NavDarkTheme.colors,
+        primary: midnightColors.primary,
+        background: midnightColors.background,
+        card: midnightColors.surface,
+        text: midnightColors.text,
+        border: midnightColors.border,
+        notification: midnightColors.error,
+    },
+};
+
 interface ThemeContextType {
     themeMode: ThemeMode;
     isDark: boolean;
@@ -244,9 +329,12 @@ interface ThemeContextType {
     paperTheme: MD3Theme;
     navTheme: NavTheme;
     setThemeMode: (mode: ThemeMode) => Promise<void>;
+    iconTheme: IconTheme;
+    setIconTheme: (theme: IconTheme) => Promise<void>;
 }
 
 const THEME_STORAGE_KEY = '@app_theme';
+const ICON_THEME_STORAGE_KEY = '@app_icon_theme';
 
 const ThemeContext = createContext<ThemeContextType>({
     themeMode: 'LIGHT',
@@ -255,18 +343,25 @@ const ThemeContext = createContext<ThemeContextType>({
     paperTheme: paperLightTheme,
     navTheme: navLightTheme,
     setThemeMode: async () => {},
+    iconTheme: 'MODERN_CLEAN',
+    setIconTheme: async () => {},
 });
 
 export const ThemeProvider = ({ children }: { children: ReactNode }) => {
     const systemColorScheme = useColorScheme();
     const [themeMode, setThemeModeState] = useState<ThemeMode>('LIGHT');
+    const [iconTheme, setIconThemeState] = useState<IconTheme>('MODERN_CLEAN');
 
     useEffect(() => {
         const loadTheme = async () => {
             try {
                 const saved = await AsyncStorage.getItem(THEME_STORAGE_KEY);
-                if (saved === 'LIGHT' || saved === 'DARK' || saved === 'SYSTEM') {
+                if (saved === 'LIGHT' || saved === 'DARK' || saved === 'MIDNIGHT' || saved === 'SYSTEM') {
                     setThemeModeState(saved);
+                }
+                const savedIcon = await AsyncStorage.getItem(ICON_THEME_STORAGE_KEY);
+                if (savedIcon && ['MODERN_CLEAN', 'VIBRANT_3D', 'MONOCHROME', 'NEON_CYBER', 'PASTEL_SOFT'].includes(savedIcon)) {
+                    setIconThemeState(savedIcon as IconTheme);
                 }
             } catch (e) {
                 console.error('Failed to load theme preference', e);
@@ -284,15 +379,35 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
         }
     };
 
+    const setIconTheme = async (theme: IconTheme) => {
+        try {
+            setIconThemeState(theme);
+            await AsyncStorage.setItem(ICON_THEME_STORAGE_KEY, theme);
+        } catch (e) {
+            console.error('Failed to save icon theme preference', e);
+        }
+    };
+
     const isDark = useMemo(() => {
-        if (themeMode === 'DARK') return true;
+        if (themeMode === 'DARK' || themeMode === 'MIDNIGHT') return true;
         if (themeMode === 'LIGHT') return false;
         return systemColorScheme === 'dark';
     }, [themeMode, systemColorScheme]);
 
-    const colors = useMemo(() => (isDark ? darkColors : lightColors), [isDark]);
-    const paperTheme = useMemo(() => (isDark ? paperDarkTheme : paperLightTheme), [isDark]);
-    const navTheme = useMemo(() => (isDark ? navDarkTheme : navLightTheme), [isDark]);
+    const colors = useMemo(() => {
+        if (themeMode === 'MIDNIGHT') return midnightColors;
+        return isDark ? darkColors : lightColors;
+    }, [themeMode, isDark]);
+
+    const paperTheme = useMemo(() => {
+        if (themeMode === 'MIDNIGHT') return paperMidnightTheme;
+        return isDark ? paperDarkTheme : paperLightTheme;
+    }, [themeMode, isDark]);
+
+    const navTheme = useMemo(() => {
+        if (themeMode === 'MIDNIGHT') return navMidnightTheme;
+        return isDark ? navDarkTheme : navLightTheme;
+    }, [themeMode, isDark]);
 
     const value = useMemo(
         () => ({
@@ -302,12 +417,13 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
             paperTheme,
             navTheme,
             setThemeMode,
+            iconTheme,
+            setIconTheme,
         }),
-        [themeMode, isDark, colors, paperTheme, navTheme]
+        [themeMode, isDark, colors, paperTheme, navTheme, iconTheme]
     );
 
     return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 };
 
 export const useAppTheme = () => useContext(ThemeContext);
-
