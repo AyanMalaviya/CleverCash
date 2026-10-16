@@ -1,0 +1,16 @@
+# robots.txt for https://clevercash.online/
+# Allows major search engines (Googlebot, Bingbot, DuckDuckBot, etc.) to crawl public pages
+
+User-agent: *
+Allow: /
+Allow: /split
+Allow: /cleversplit
+Allow: /download
+Allow: /privacy
+Allow: /terms
+
+# Disallow internal backend API endpoints
+Disallow: /api/
+
+# Sitemap location for Google Search Console and Bing Webmaster
+Sitemap: https://clevercash.online/sitemap.xml

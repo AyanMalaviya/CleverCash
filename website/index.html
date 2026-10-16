@@ -74,7 +74,15 @@
           "Private Google Drive Cloud Backup and Restore",
           "Tax-Ready PDF Statements and Excel CSV Export",
           "1-Tap Direct UPI Payments with Google Pay, PhonePe, Paytm",
-          "True OLED Dark Mode and Custom Category Icons",
+          "5 App Icon Themes (Modern, Vibrant 3D, Monochrome, Neon Cyber, Pastel)",
+          "True OLED Midnight Black Mode and Custom Category Icons",
+          "Real-Time Spending Recommendations and Instant Suggestions",
+          "Duplicate Transaction and Settlement Detection Engine",
+          "Budget Overflow and Overspend Warning Alerts",
+          "CleverSplit Full Group Admin Authority and Feature Switches",
+          "Member Moderation: Kick and Ban Controls with 1-Tap Unban",
+          "Direct Solo Developer Support and 1-Tap Diagnostic Bug Reporter",
+          "15-Day Recycle Bin Safety Net for Deleted Records",
           "Universal Multi-Currency Support (INR, USD, EUR, GBP)",
           "Instant Keyword Search and Multi-Filter Engine",
           "Zero Ads, Zero Subscriptions, No Bank Account Linking Needed"
@@ -137,6 +145,38 @@
             "acceptedAnswer": {
               "@type": "Answer",
               "text": "CleverCash allows you to create automatic scheduled or one-tap manual backups to your personal Google Drive account. All backup files are encrypted with your secret password so only you can restore them on a new phone."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How customizable is CleverCash?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "CleverCash provides full visual customization: choose between 5 app icon themes (Modern Clean, Vibrant 3D, Monochrome Black & White, Neon Cyber, Pastel Soft), upload custom category images or select emojis, switch to true OLED pitch black, and choose Indian (Lakhs/Crores) or Western number formatting."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do instant suggestions and smart recommendations work?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "CleverCash features real-time predictive insights that warn you of unusual spending spikes, alert you at 80% and 100% of category budgets, detect duplicate recent payments to prevent paying twice, and surface dynamic quick-action shortcuts for frequent spends."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What developer support and bug fix guarantees exist?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "CleverCash is maintained by an active solo developer with rapid turnaround on user requests. It includes a 1-tap in-app bug reporter that pre-fills device diagnostics directly to ayanmalaviya111@gmail.com, graceful error handling that prevents raw system crashes, and a 15-day recycle bin for recovering deleted items."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What admin powers do group creators have in CleverSplit?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Group creators enjoy complete admin control: full power to edit or delete any group expense or settlement, toggle granular member permissions (who can add, settle, edit, or invite), and moderate members with kick and ban controls (including custom reasons and 1-tap unban)."
             }
           }
         ]
@@ -298,7 +338,11 @@
 
       <!-- Desktop Links -->
       <nav class="hidden lg:flex items-center gap-1 text-sm font-medium text-gray-300 bg-white/[0.02] border border-white/[0.06] px-3 py-1.5 rounded-full backdrop-blur-md">
-        <a href="#features" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">All Features</a>
+        <a href="#features" class="text-white bg-indigo-600/30 border border-indigo-500/40 px-3.5 py-1.5 rounded-full font-bold shadow-sm hover:bg-indigo-600/50 hover:border-indigo-400 transition-all duration-150 flex items-center gap-1.5">
+          <i class="fa-solid fa-sparkles text-amber-400 text-xs"></i>
+          <span>Features</span>
+          <span class="px-1.5 py-0.2 rounded-full bg-indigo-500/30 text-[10px] text-indigo-200 font-extrabold">24+</span>
+        </a>
         <a href="#cleversplit" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">CleverSplit™ (Free Bill Split)</a>
         <a href="#ios-pwa" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">iOS &amp; Windows PWA</a>
         <a href="#security" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">Security &amp; Privacy</a>
@@ -350,9 +394,13 @@
         </span>
       </div>
       <nav class="flex flex-col space-y-1">
-        <a href="#features" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:text-white hover:bg-white/[0.06] transition flex items-center justify-between">
-          <span>All App Features</span>
-          <i class="fa-solid fa-chevron-right text-[10px] text-gray-500"></i>
+        <a href="#features" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-bold text-white bg-indigo-600/20 border border-indigo-500/30 transition flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-sparkles text-amber-400 text-xs"></i>
+            <span>All App Features</span>
+            <span class="px-1.5 py-0.5 rounded-full bg-indigo-500/30 text-[10px] text-indigo-300 font-extrabold">24+</span>
+          </div>
+          <i class="fa-solid fa-chevron-right text-[10px] text-indigo-400"></i>
         </a>
         <a href="#cleversplit" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:text-white hover:bg-white/[0.06] transition flex items-center justify-between">
           <span>CleverSplit™ (Free Bill Split)</span>
@@ -596,191 +644,380 @@
     </div>
   </section>
 
-  <!-- Native Android App Features: Comprehensive Suite (All 16 Features) -->
+  <!-- Native App & Web Features: Comprehensive Suite (All 24 Features) -->
   <section id="features" class="py-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 overflow-hidden">
-    <div class="text-center max-w-3xl mx-auto mb-16 space-y-4">
-      <h2 class="text-xs font-bold text-brand-500 uppercase tracking-widest">Complete Native Android Experience</h2>
-      <h3 class="text-3xl sm:text-4xl font-display font-extrabold text-white">Every single feature you need. Nothing locked behind paywalls.</h3>
-      <p class="text-gray-400 text-base leading-relaxed">
-        Whether you are tracking daily chai expenses, budgeting for rent, managing credit card bills, or splitting vacation costs with friends, CleverCash delivers a complete, private suite of financial tools with zero ads.
+    <div class="text-center max-w-3xl mx-auto mb-12 space-y-4">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-bold uppercase tracking-widest">
+        <i class="fa-solid fa-sparkles text-amber-400"></i> The Complete Financial Super-Suite
+      </div>
+      <h3 class="text-3xl sm:text-5xl font-display font-extrabold text-white tracking-tight">
+        Every single feature you need. <span class="text-gradient">Nothing locked.</span>
+      </h3>
+      <p class="text-gray-300 text-sm sm:text-base leading-relaxed">
+        Whether you are tracking daily chai expenses, budgeting for rent, customizing themes, managing credit cards, or splitting shared flat costs with friends, CleverCash delivers a complete, private suite of financial tools with zero ads.
       </p>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+    <!-- Category Filter Tabs -->
+    <div class="flex items-center justify-center flex-wrap gap-2 mb-12">
+      <button onclick="filterFeatures('all', this)" class="feature-filter-btn px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 bg-indigo-600 text-white shadow-lg shadow-indigo-600/30 flex items-center gap-1.5">
+        <i class="fa-solid fa-layer-group text-xs"></i>
+        <span>All Features (24)</span>
+      </button>
+      <button onclick="filterFeatures('custom', this)" class="feature-filter-btn px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-1.5">
+        <i class="fa-solid fa-palette text-xs text-pink-400"></i>
+        <span>Customizability &amp; Themes</span>
+      </button>
+      <button onclick="filterFeatures('smart', this)" class="feature-filter-btn px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-1.5">
+        <i class="fa-solid fa-bolt text-xs text-amber-400"></i>
+        <span>Smart Insights &amp; Actions</span>
+      </button>
+      <button onclick="filterFeatures('split', this)" class="feature-filter-btn px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-1.5">
+        <i class="fa-solid fa-users text-xs text-emerald-400"></i>
+        <span>CleverSplit™ &amp; Admin Powers</span>
+      </button>
+      <button onclick="filterFeatures('security', this)" class="feature-filter-btn px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-1.5">
+        <i class="fa-solid fa-shield-halved text-xs text-cyan-400"></i>
+        <span>Security &amp; Solo Dev Care</span>
+      </button>
+    </div>
+
+    <!-- 24 Features Grid -->
+    <div id="features-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
       
-      <!-- Feature 1: Offline Expense Tracking -->
-      <div class="card-glass p-6 rounded-3xl space-y-3 hover:translate-y-[-2px] transition duration-300">
-        <div class="w-12 h-12 rounded-2xl bg-brand-600/20 text-brand-400 flex items-center justify-center text-xl">
-          <i class="fa-solid fa-receipt"></i>
+      <!-- Feature 1: Multiple Icon Themes -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="custom">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-purple-600/30 to-pink-500/20 text-pink-400 flex items-center justify-center text-xl border border-pink-500/20">
+            <i class="fa-solid fa-icons"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-pink-500/10 text-pink-300 border border-pink-500/20">Customization</span>
         </div>
-        <h4 class="text-lg font-display font-bold text-white">100% Offline Expense Tracking</h4>
+        <h4 class="text-base font-display font-bold text-white">5 App Icon Themes</h4>
         <p class="text-gray-400 text-xs leading-relaxed">
-          Log expenses, income, and transfers instantly without internet. Works anywhere — on flights, remote travel, or low signal areas with zero loading lag.
+          Switch between <strong>Modern Clean</strong>, <strong>Vibrant 3D</strong>, <strong>Monochrome Black &amp; White</strong>, <strong>Neon Cyber</strong>, and <strong>Pastel Soft</strong> to personalize your home screen icon.
         </p>
       </div>
 
-      <!-- Feature 2: Multi-Account Management -->
-      <div class="card-glass p-6 rounded-3xl space-y-3 hover:translate-y-[-2px] transition duration-300">
-        <div class="w-12 h-12 rounded-2xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-xl">
-          <i class="fa-solid fa-wallet"></i>
+      <!-- Feature 2: Custom Category Icons & Emojis -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="custom">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-cyan-600/30 to-blue-500/20 text-cyan-400 flex items-center justify-center text-xl border border-cyan-500/20">
+            <i class="fa-solid fa-image"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">Customization</span>
         </div>
-        <h4 class="text-lg font-display font-bold text-white">Multi-Account &amp; Wallets</h4>
+        <h4 class="text-base font-display font-bold text-white">Custom Category Icons &amp; Emojis</h4>
         <p class="text-gray-400 text-xs leading-relaxed">
-          Manage cash in your wallet, multiple bank accounts (HDFC, SBI, ICICI), credit cards, and digital wallets. View real-time balances and inter-account transfers.
+          Import your own custom 1:1 image icons, pick from hundreds of curated emojis, and assign custom accent colors to personalize your spending categories.
         </p>
       </div>
 
-      <!-- Feature 3: Smart Budgets & Limits -->
-      <div class="card-glass p-6 rounded-3xl space-y-3 hover:translate-y-[-2px] transition duration-300">
-        <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xl">
-          <i class="fa-solid fa-chart-pie"></i>
+      <!-- Feature 3: True OLED Midnight Black Mode -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="custom">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-gray-700/40 to-gray-600/20 text-gray-300 flex items-center justify-center text-xl border border-gray-600/30">
+            <i class="fa-solid fa-moon"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/10 text-gray-300 border border-white/20">AMOLED Friendly</span>
         </div>
-        <h4 class="text-lg font-display font-bold text-white">Smart Monthly Budgets</h4>
+        <h4 class="text-base font-display font-bold text-white">True OLED Midnight Black</h4>
         <p class="text-gray-400 text-xs leading-relaxed">
-          Set monthly spending limits for dining, groceries, shopping, or entertainment. Visual progress meters alert you before you exceed your budget.
+          Pitch-black #000000 theme optimizes battery life on AMOLED screens and prevents eye strain during night-time budget reviews, alongside a crisp light mode.
         </p>
       </div>
 
-      <!-- Feature 4: Interactive Analytics & Charts -->
-      <div class="card-glass p-6 rounded-3xl space-y-3 hover:translate-y-[-2px] transition duration-300">
-        <div class="w-12 h-12 rounded-2xl bg-purple-500/20 text-purple-400 flex items-center justify-center text-xl">
-          <i class="fa-solid fa-chart-line"></i>
+      <!-- Feature 4: Multi-Currency & Formats -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="custom">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600/30 to-teal-500/20 text-emerald-400 flex items-center justify-center text-xl border border-emerald-500/20">
+            <i class="fa-solid fa-money-bill-transfer"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">Global</span>
         </div>
-        <h4 class="text-lg font-display font-bold text-white">Visual Analytics &amp; Trends</h4>
+        <h4 class="text-base font-display font-bold text-white">Multi-Currency &amp; Formats</h4>
         <p class="text-gray-400 text-xs leading-relaxed">
-          Interactive category pie charts, cash flow bars, and monthly comparison graphs help you discover spending habits and grow your savings faster.
+          Full support for INR (₹), USD ($), EUR (€), GBP (£), and global currencies. Toggle Indian Lakhs/Crores vs Western Millions/Billions comma formats with 1 tap.
         </p>
       </div>
 
-      <!-- Feature 5: Bill Reminders & Scheduled Payments -->
-      <div class="card-glass p-6 rounded-3xl space-y-3 hover:translate-y-[-2px] transition duration-300">
-        <div class="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-xl">
-          <i class="fa-solid fa-bell"></i>
+      <!-- Feature 5: Real-Time Spending Recommendations -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="smart">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-600/30 to-yellow-500/20 text-amber-400 flex items-center justify-center text-xl border border-amber-500/20">
+            <i class="fa-solid fa-lightbulb"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-300 border border-amber-500/20">Smart Insights</span>
         </div>
-        <h4 class="text-lg font-display font-bold text-white">Bill Reminders &amp; Schedules</h4>
+        <h4 class="text-base font-display font-bold text-white">Instant Spending Suggestions</h4>
         <p class="text-gray-400 text-xs leading-relaxed">
-          Never miss rent, electricity, Netflix, SIP investments, or credit card bills. Set recurring daily, monthly, or yearly payment reminders with snooze.
+          Intelligent real-time insights warn you of unusual spending spikes, upcoming recurring obligations, and habit trends to help you save more every week.
         </p>
       </div>
 
-      <!-- Feature 6: Debt & Loan Tracker (IOUs) -->
-      <div class="card-glass p-6 rounded-3xl space-y-3 hover:translate-y-[-2px] transition duration-300">
-        <div class="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-400 flex items-center justify-center text-xl">
-          <i class="fa-solid fa-hand-holding-dollar"></i>
+      <!-- Feature 6: Budget Overflow Warnings -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="smart">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-rose-600/30 to-orange-500/20 text-rose-400 flex items-center justify-center text-xl border border-rose-500/20">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-300 border border-rose-500/20">Prevention</span>
         </div>
-        <h4 class="text-lg font-display font-bold text-white">Debt &amp; Loan Tracker (IOUs)</h4>
+        <h4 class="text-base font-display font-bold text-white">Budget Overflow Warnings</h4>
         <p class="text-gray-400 text-xs leading-relaxed">
-          Keep track of money you lent to friends or borrowed from colleagues. Record repayment dates, partial settlements, and outstanding balances with ease.
+          Set monthly category spending caps. Visual threshold meters alert you when you reach 80% and 100% so you never face end-of-month budget shocks.
         </p>
       </div>
 
-      <!-- Feature 7: Custom Category Icons -->
-      <div class="card-glass p-6 rounded-3xl space-y-3 hover:translate-y-[-2px] transition duration-300">
-        <div class="w-12 h-12 rounded-2xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center text-xl">
-          <i class="fa-solid fa-icons"></i>
+      <!-- Feature 7: Duplicate Settlement & Expense Detection -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="smart">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600/30 to-purple-500/20 text-indigo-400 flex items-center justify-center text-xl border border-indigo-500/20">
+            <i class="fa-solid fa-clone"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">Zero Double-Pay</span>
         </div>
-        <h4 class="text-lg font-display font-bold text-white">Custom Category Icons</h4>
+        <h4 class="text-base font-display font-bold text-white">Duplicate Detection Engine</h4>
         <p class="text-gray-400 text-xs leading-relaxed">
-          Import your own custom 1:1 image icons, select emojis, and assign beautiful colors to customize categories exactly the way you like.
+          Detects duplicate payments and settlements instantly. Warns you before you accidentally record the same dinner bill twice or double-pay a friend.
         </p>
       </div>
 
-      <!-- Feature 8: Private Google Drive Backups -->
-      <div class="card-glass p-6 rounded-3xl space-y-3 hover:translate-y-[-2px] transition duration-300">
-        <div class="w-12 h-12 rounded-2xl bg-blue-500/20 text-blue-400 flex items-center justify-center text-xl">
-          <i class="fa-brands fa-google-drive"></i>
+      <!-- Feature 8: Dynamic Quick Actions -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="smart">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-brand-600/30 to-indigo-500/20 text-brand-400 flex items-center justify-center text-xl border border-brand-500/20">
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-brand-500/10 text-brand-300 border border-brand-500/20">1-Tap Speed</span>
         </div>
-        <h4 class="text-lg font-display font-bold text-white">Private Google Drive Backups</h4>
+        <h4 class="text-base font-display font-bold text-white">Dynamic Quick Actions</h4>
         <p class="text-gray-400 text-xs leading-relaxed">
-          Automatic scheduled or manual 1-tap backups to your personal Google Drive account. Password-protected so only you can access or restore your records.
+          Concise, space-optimized quick action shortcuts on your dashboard let you log frequent daily spends like chai, groceries, and travel in under 2 seconds.
         </p>
       </div>
 
-      <!-- Feature 9: Biometric & PIN Security -->
-      <div class="card-glass p-6 rounded-3xl space-y-3 hover:translate-y-[-2px] transition duration-300">
-        <div class="w-12 h-12 rounded-2xl bg-teal-500/20 text-teal-400 flex items-center justify-center text-xl">
-          <i class="fa-solid fa-fingerprint"></i>
+      <!-- Feature 9: Unified Analytics with Combined Filters -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="smart">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-purple-600/30 to-indigo-500/20 text-purple-400 flex items-center justify-center text-xl border border-purple-500/20">
+            <i class="fa-solid fa-chart-pie"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/10 text-purple-300 border border-purple-500/20">Redesigned</span>
         </div>
-        <h4 class="text-lg font-display font-bold text-white">Biometric Fingerprint &amp; PIN</h4>
+        <h4 class="text-base font-display font-bold text-white">Unified Analytics &amp; Trends</h4>
         <p class="text-gray-400 text-xs leading-relaxed">
-          Lock your app with fingerprint recognition, face unlock, or a secure 4-digit PIN. Toggle the privacy shield to blur sensitive balances in public.
+          Combined period and wallet filters allow you to drill down into spending categories, monthly cash flows, and savings trends across any custom date range.
         </p>
       </div>
 
-      <!-- Feature 10: PDF & CSV Statement Export -->
-      <div class="card-glass p-6 rounded-3xl space-y-3 hover:translate-y-[-2px] transition duration-300">
-        <div class="w-12 h-12 rounded-2xl bg-orange-500/20 text-orange-400 flex items-center justify-center text-xl">
-          <i class="fa-solid fa-file-pdf"></i>
+      <!-- Feature 10: CleverSplit Full Admin Authority -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="split">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-600/30 to-yellow-500/20 text-amber-400 flex items-center justify-center text-xl border border-amber-500/20">
+            <i class="fa-solid fa-crown"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-300 border border-amber-500/20">Admin Power</span>
         </div>
-        <h4 class="text-lg font-display font-bold text-white">PDF &amp; Excel Statement Export</h4>
+        <h4 class="text-base font-display font-bold text-white">Full Group Admin Authority</h4>
         <p class="text-gray-400 text-xs leading-relaxed">
-          Export tax-ready PDF account statements and raw Excel/CSV spreadsheets for any custom date range. Perfect for tax filing and personal audits.
+          Group creators hold full admin rights to edit or delete any expense, settlement, or note in the group to keep shared balances 100% accurate.
         </p>
       </div>
 
-      <!-- Feature 11: CleverSplit Bill Splitting -->
-      <div class="card-glass p-6 rounded-3xl space-y-3 hover:translate-y-[-2px] transition duration-300">
-        <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xl">
-          <i class="fa-solid fa-users-viewfinder"></i>
+      <!-- Feature 11: Granular Group Feature Switches -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="split">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-teal-600/30 to-emerald-500/20 text-teal-400 flex items-center justify-center text-xl border border-teal-500/20">
+            <i class="fa-solid fa-sliders"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/10 text-teal-300 border border-teal-500/20">Permissions</span>
         </div>
-        <h4 class="text-lg font-display font-bold text-white">CleverSplit™ Group Bill Split</h4>
+        <h4 class="text-base font-display font-bold text-white">Group Feature Switches</h4>
         <p class="text-gray-400 text-xs leading-relaxed">
-          Split travel trips, flatmate expenses, and dinners with friends. Two-way mutual confirmation prevents accidental debt clearance.
+          Admins can toggle who can add expenses, record settlements, invite new members, or edit bills. Customize each group’s rules to match your circle.
         </p>
       </div>
 
-      <!-- Feature 12: Direct UPI Payments -->
-      <div class="card-glass p-6 rounded-3xl space-y-3 hover:translate-y-[-2px] transition duration-300">
-        <div class="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-xl">
-          <i class="fa-solid fa-qrcode"></i>
+      <!-- Feature 12: Member Moderation (Kick & Ban Controls) -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="split">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-rose-600/30 to-red-500/20 text-rose-400 flex items-center justify-center text-xl border border-rose-500/20">
+            <i class="fa-solid fa-user-slash"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-300 border border-rose-500/20">Moderation</span>
         </div>
-        <h4 class="text-lg font-display font-bold text-white">1-Tap Direct UPI Settlement</h4>
+        <h4 class="text-base font-display font-bold text-white">Kick &amp; Ban Moderation</h4>
         <p class="text-gray-400 text-xs leading-relaxed">
-          Save your UPI ID. Friends can tap "Pay via UPI" to open Google Pay, PhonePe, Paytm, or BHIM with your UPI ID and exact amount prefilled.
+          Kick inactive members or ban problematic users with an optional custom explanation. 1-tap unban allows quick reinstatement anytime.
         </p>
       </div>
 
-      <!-- Feature 13: True OLED Black Dark Mode -->
-      <div class="card-glass p-6 rounded-3xl space-y-3 hover:translate-y-[-2px] transition duration-300">
-        <div class="w-12 h-12 rounded-2xl bg-gray-500/20 text-gray-300 flex items-center justify-center text-xl">
-          <i class="fa-solid fa-moon"></i>
+      <!-- Feature 13: Mutual Two-Way Settlement Handshake -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="split">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600/30 to-cyan-500/20 text-emerald-400 flex items-center justify-center text-xl border border-emerald-500/20">
+            <i class="fa-solid fa-handshake"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">Zero Fraud</span>
         </div>
-        <h4 class="text-lg font-display font-bold text-white">True OLED Dark Mode</h4>
+        <h4 class="text-base font-display font-bold text-white">Two-Way Mutual Handshake</h4>
         <p class="text-gray-400 text-xs leading-relaxed">
-          Pitch-black OLED dark theme saves battery life and reduces eye strain during late-night finance tracking. Smooth light theme also available.
+          When someone records a settlement, the receiver receives an instant notification to confirm receipt. Debts only clear when both parties agree.
         </p>
       </div>
 
-      <!-- Feature 14: Multi-Currency & Formats -->
-      <div class="card-glass p-6 rounded-3xl space-y-3 hover:translate-y-[-2px] transition duration-300">
-        <div class="w-12 h-12 rounded-2xl bg-green-500/20 text-green-400 flex items-center justify-center text-xl">
-          <i class="fa-solid fa-money-bill-transfer"></i>
+      <!-- Feature 14: 1-Tap Direct UPI Settlement -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="split">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600/30 to-purple-500/20 text-indigo-400 flex items-center justify-center text-xl border border-indigo-500/20">
+            <i class="fa-solid fa-qrcode"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">Instant UPI</span>
         </div>
-        <h4 class="text-lg font-display font-bold text-white">Multi-Currency &amp; Formats</h4>
+        <h4 class="text-base font-display font-bold text-white">1-Tap Direct UPI Payments</h4>
         <p class="text-gray-400 text-xs leading-relaxed">
-          Supports INR (₹), USD ($), EUR (€), GBP (£), and global currencies. Choose Indian (Lakhs/Crores) or Western (Millions/Billions) comma formatting.
+          Deep-links directly to Google Pay, PhonePe, Paytm, or BHIM with your friend’s UPI ID and the exact balance prefilled. Settle up in seconds.
         </p>
       </div>
 
-      <!-- Feature 15: Global Search & Filtering -->
-      <div class="card-glass p-6 rounded-3xl space-y-3 hover:translate-y-[-2px] transition duration-300">
-        <div class="w-12 h-12 rounded-2xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-xl">
-          <i class="fa-solid fa-magnifying-glass"></i>
+      <!-- Feature 15: Unlimited Free Splitwise Alternative -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="split">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600/30 to-green-500/20 text-emerald-400 flex items-center justify-center text-xl border border-emerald-500/20">
+            <i class="fa-solid fa-infinity"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">No Paywalls</span>
         </div>
-        <h4 class="text-lg font-display font-bold text-white">Global Search &amp; Multi-Filters</h4>
+        <h4 class="text-base font-display font-bold text-white">Unlimited Shared Expenses</h4>
         <p class="text-gray-400 text-xs leading-relaxed">
-          Find any past transaction instantly. Search by keyword, note, or amount, and filter by account, category, payment mode, or custom date range.
+          Zero daily limits, zero countdown wait timers, and zero paywalls. Enjoy free smart debt simplification that minimizes total transactions.
         </p>
       </div>
 
-      <!-- Feature 16: Zero Ads & 100% Free -->
-      <div class="card-glass p-6 rounded-3xl space-y-3 hover:translate-y-[-2px] transition duration-300">
-        <div class="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-400 flex items-center justify-center text-xl">
-          <i class="fa-solid fa-shield-heart"></i>
+      <!-- Feature 16: Cross-Platform Web PWA -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="split">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-brand-600/30 to-indigo-500/20 text-brand-400 flex items-center justify-center text-xl border border-brand-500/20">
+            <i class="fa-brands fa-apple"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-brand-500/10 text-brand-300 border border-brand-500/20">iOS &amp; Windows</span>
         </div>
-        <h4 class="text-lg font-display font-bold text-white">Zero Ads &amp; Zero Tracking</h4>
+        <h4 class="text-base font-display font-bold text-white">Cross-Platform Web PWA</h4>
         <p class="text-gray-400 text-xs leading-relaxed">
-          100% free forever. No sponsored banners, no popup ads, no subscriptions, and never any bank account login or OTP access required.
+          Friends on iPhone, iPad, Windows, or Mac can join groups via web browser at <span class="text-indigo-300 font-semibold">clevercash.online/split</span> without downloading an app.
+        </p>
+      </div>
+
+      <!-- Feature 17: Solo Developer Rapid Support -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="security">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-cyan-600/30 to-teal-500/20 text-cyan-400 flex items-center justify-center text-xl border border-cyan-500/20">
+            <i class="fa-solid fa-code"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">Rapid Updates</span>
+        </div>
+        <h4 class="text-base font-display font-bold text-white">Direct Solo Developer Support</h4>
+        <p class="text-gray-400 text-xs leading-relaxed">
+          Actively maintained with rapid bug turnaround and community-driven features. No corporate bureaucracy — speak directly with the developer.
+        </p>
+      </div>
+
+      <!-- Feature 18: Built-In 1-Tap Bug Reporter -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="security">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-600/30 to-rose-500/20 text-amber-400 flex items-center justify-center text-xl border border-amber-500/20">
+            <i class="fa-solid fa-bug"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-300 border border-amber-500/20">1-Tap Report</span>
+        </div>
+        <h4 class="text-base font-display font-bold text-white">Built-In 1-Tap Bug Reporter</h4>
+        <p class="text-gray-400 text-xs leading-relaxed">
+          Encounter an issue? Tap "Report Bug" to auto-attach device diagnostics and prefill an email directly to <span class="text-indigo-300 font-semibold">ayanmalaviya111@gmail.com</span>.
+        </p>
+      </div>
+
+      <!-- Feature 19: Humanized Friendly Error Dialogs -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="security">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600/30 to-indigo-500/20 text-blue-400 flex items-center justify-center text-xl border border-blue-500/20">
+            <i class="fa-solid fa-heart-circle-check"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-300 border border-blue-500/20">Zero Crashes</span>
+        </div>
+        <h4 class="text-base font-display font-bold text-white">Friendly Error Protection</h4>
+        <p class="text-gray-400 text-xs leading-relaxed">
+          Zero raw crashes. Dev exceptions are intercepted gracefully and presented in warm, actionable modals with direct 1-tap support options.
+        </p>
+      </div>
+
+      <!-- Feature 20: 15-Day Recycle Bin Safety Net -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="security">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600/30 to-teal-500/20 text-emerald-400 flex items-center justify-center text-xl border border-emerald-500/20">
+            <i class="fa-solid fa-trash-arrow-up"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">Safety Net</span>
+        </div>
+        <h4 class="text-base font-display font-bold text-white">15-Day Recycle Bin Protection</h4>
+        <p class="text-gray-400 text-xs leading-relaxed">
+          Deleted an expense, account, or shared group by mistake? Everything is safely held in the Recycle Bin for 15 days with 1-tap restore.
+        </p>
+      </div>
+
+      <!-- Feature 21: 100% Offline SQLite Engine -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="security">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-brand-600/30 to-purple-500/20 text-brand-400 flex items-center justify-center text-xl border border-brand-500/20">
+            <i class="fa-solid fa-database"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-brand-500/10 text-brand-300 border border-brand-500/20">100% Offline</span>
+        </div>
+        <h4 class="text-base font-display font-bold text-white">100% Offline SQLite Engine</h4>
+        <p class="text-gray-400 text-xs leading-relaxed">
+          Personal transactions are stored on-device in SQLite with instant speed and zero network latency. Works offline on flights and remote travel.
+        </p>
+      </div>
+
+      <!-- Feature 22: Multi-Account & Wallets -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="custom">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600/30 to-blue-500/20 text-indigo-400 flex items-center justify-center text-xl border border-indigo-500/20">
+            <i class="fa-solid fa-wallet"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">Accounts</span>
+        </div>
+        <h4 class="text-base font-display font-bold text-white">Multi-Account &amp; Wallets</h4>
+        <p class="text-gray-400 text-xs leading-relaxed">
+          Manage cash, bank accounts (HDFC, SBI, ICICI), credit cards, and digital wallets. Real-time balance calculations with inter-account transfers.
+        </p>
+      </div>
+
+      <!-- Feature 23: Biometric PIN & Privacy Shield -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="security">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-teal-600/30 to-emerald-500/20 text-teal-400 flex items-center justify-center text-xl border border-teal-500/20">
+            <i class="fa-solid fa-fingerprint"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/10 text-teal-300 border border-teal-500/20">Biometrics</span>
+        </div>
+        <h4 class="text-base font-display font-bold text-white">Biometric PIN &amp; Privacy Shield</h4>
+        <p class="text-gray-400 text-xs leading-relaxed">
+          Lock CleverCash with fingerprint unlock, Face ID, or a 4-digit PIN. Toggle the privacy shield to blur balances when viewing finances in public.
+        </p>
+      </div>
+
+      <!-- Feature 24: Private Google Drive Backups -->
+      <div class="feature-card card-glass p-6 rounded-3xl space-y-3.5 hover:translate-y-[-2px] transition duration-300 border border-white/10" data-category="security">
+        <div class="flex items-center justify-between">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600/30 to-cyan-500/20 text-blue-400 flex items-center justify-center text-xl border border-blue-500/20">
+            <i class="fa-brands fa-google-drive"></i>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-300 border border-blue-500/20">Encrypted</span>
+        </div>
+        <h4 class="text-base font-display font-bold text-white">Private Google Drive Backups</h4>
+        <p class="text-gray-400 text-xs leading-relaxed">
+          Scheduled automatic or 1-tap manual backups to your personal Google Drive account. Encrypted with your custom password so only you can restore them.
         </p>
       </div>
 
@@ -1259,14 +1496,47 @@
         </p>
       </div>
 
-      <!-- FAQ 7 -->
+      <!-- FAQ 8 -->
       <div class="card-glass p-6 rounded-2xl border border-white/10 space-y-2">
         <h4 class="text-base font-bold text-white flex items-center gap-2">
-          <i class="fa-solid fa-circle-question text-blue-400 text-sm"></i>
-          How do I backup and restore my financial data?
+          <i class="fa-solid fa-circle-question text-pink-400 text-sm"></i>
+          How customizable is CleverCash?
         </h4>
         <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
-          CleverCash allows you to create automatic scheduled or one-tap manual backups to your personal Google Drive account. All backup files are encrypted with your secret password so only you can restore them on a new phone.
+          CleverCash gives you complete control over your app’s appearance: choose between <strong>5 app icon themes</strong> (Modern Clean, Vibrant 3D, Monochrome Black &amp; White, Neon Cyber, Pastel Soft), import custom category images or select emojis, activate true <strong>OLED pitch black</strong> for battery savings, and toggle Indian numbering (Lakhs/Crores) or Western formatting (Millions/Billions).
+        </p>
+      </div>
+
+      <!-- FAQ 9 -->
+      <div class="card-glass p-6 rounded-2xl border border-white/10 space-y-2">
+        <h4 class="text-base font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-circle-question text-amber-400 text-sm"></i>
+          How do instant suggestions and smart recommendations work?
+        </h4>
+        <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
+          CleverCash includes a real-time smart suggestions engine. It alerts you before you exceed 80% or 100% of category budgets, detects duplicate recent payments to prevent paying friends twice, provides contextual quick-action shortcuts for frequent spends (like chai or groceries), and offers unified analytics with combined time and wallet filters.
+        </p>
+      </div>
+
+      <!-- FAQ 10 -->
+      <div class="card-glass p-6 rounded-2xl border border-white/10 space-y-2">
+        <h4 class="text-base font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-circle-question text-cyan-400 text-sm"></i>
+          What developer support and bug fix guarantees exist?
+        </h4>
+        <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
+          CleverCash is maintained by an active solo developer who rapidly rolls out community-requested features and bug fixes. The app features a built-in <strong>Report Bug</strong> modal that automatically captures device diagnostics and prefills an email to <code class="text-indigo-300 font-mono text-xs">ayanmalaviya111@gmail.com</code>. Dev exceptions are caught gracefully with friendly guidance rather than crashes, and a <strong>15-day Recycle Bin</strong> safeguards all deleted records.
+        </p>
+      </div>
+
+      <!-- FAQ 11 -->
+      <div class="card-glass p-6 rounded-2xl border border-white/10 space-y-2">
+        <h4 class="text-base font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-circle-question text-emerald-400 text-sm"></i>
+          What admin controls are available in CleverSplit groups?
+        </h4>
+        <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
+          Group creators hold full admin authority: you can edit or delete any expense or settlement, toggle feature switches (who can add expenses, record settlements, invite friends, or edit bills), and moderate members by kicking inactive users or banning disruptive participants with custom reasons and 1-tap unban.
         </p>
       </div>
 
@@ -1483,6 +1753,31 @@
           icon.classList.add('fa-bars');
         }
       }
+    }
+
+    // Feature Filter Tabs
+    function filterFeatures(category, btn) {
+      const cards = document.querySelectorAll('.feature-card');
+      const buttons = document.querySelectorAll('.feature-filter-btn');
+
+      buttons.forEach(b => {
+        b.classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-600/30');
+        b.classList.add('bg-white/[0.05]', 'text-gray-400', 'hover:text-white', 'hover:bg-white/[0.1]', 'border', 'border-white/[0.08]');
+      });
+
+      if (btn) {
+        btn.classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-600/30');
+        btn.classList.remove('bg-white/[0.05]', 'text-gray-400', 'hover:text-white', 'hover:bg-white/[0.1]', 'border-white/[0.08]');
+      }
+
+      cards.forEach(card => {
+        const cat = card.getAttribute('data-category') || '';
+        if (category === 'all' || cat.includes(category)) {
+          card.style.display = 'block';
+        } else {
+          card.style.display = 'none';
+        }
+      });
     }
 
     // Dynamic Version Resolver
