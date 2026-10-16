@@ -15,11 +15,11 @@
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#4306cd"
+      "backgroundColor": "#07080d"
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#4306cd",
+        "backgroundColor": "#07080d",
         "foregroundImage": "./assets/adaptive-icon.png"
       },
       "predictiveBackGestureEnabled": false,
@@ -36,7 +36,7 @@
       "favicon": "./assets/favicon.png",
       "name": "CleverCash",
       "shortName": "CleverCash",
-      "themeColor": "#4306cd",
+      "themeColor": "#07080d",
       "backgroundColor": "#07080d",
       "display": "standalone",
       "orientation": "portrait",
