@@ -6,8 +6,8 @@ import { getScheduledPayments, setupDefaultCategories, getPendingApprovals, appr
 import * as Notifications from 'expo-notifications';
 import { DatabaseProvider, useDatabase } from './src/context/DatabaseContext';
 import AppNavigator, { navigate } from './src/navigation/AppNavigator';
-import { PaperProvider, Text, MD3LightTheme } from 'react-native-paper';
-import { isAppLockEnabled, initializeSecuritySettings } from './src/services/SecurityLockService';
+import { PaperProvider, Text } from 'react-native-paper';
+import { isAppLockEnabled, initializeSecuritySettings, enablePrivacyMode, disablePrivacyMode } from './src/services/SecurityLockService';
 import { checkAndRunAutoBackup } from './src/services/AutoBackupService';
 import AppLockOverlay from './src/components/AppLockOverlay';
 
@@ -131,16 +131,31 @@ const RootHarness = () => {
 
         const checkInitialLock = async () => {
             const enabled = await isAppLockEnabled();
-            if (enabled) setIsLocked(true);
+            if (enabled) {
+                setIsLocked(true);
+                await enablePrivacyMode();
+            } else {
+                setIsLocked(false);
+                await disablePrivacyMode();
+            }
         };
         checkInitialLock();
 
         const appStateSubscription = AppState.addEventListener('change', async (nextAppState: AppStateStatus) => {
             if (nextAppState === 'background' || nextAppState === 'inactive') {
                 const enabled = await isAppLockEnabled();
-                if (enabled) setIsLocked(true);
+                if (enabled) {
+                    setIsLocked(true);
+                    await enablePrivacyMode();
+                }
             } else if (nextAppState === 'active') {
                 checkAndRunAutoBackup();
+                const enabled = await isAppLockEnabled();
+                if (enabled) {
+                    await enablePrivacyMode();
+                } else {
+                    await disablePrivacyMode();
+                }
             }
         });
 

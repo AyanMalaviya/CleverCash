@@ -30,7 +30,7 @@ import {
     AutoBackupConfig, DEFAULT_FREQUENCY_DAYS, DEFAULT_RETENTION_DAYS 
 } from '../services/AutoBackupService';
 
-import { isAppLockEnabled, enableAppLock, disableAppLock, triggerBiometricAuth, verifyPin } from '../services/SecurityLockService';
+import { isAppLockEnabled, enableAppLock, disableAppLock, triggerBiometricAuth, verifyPin, hasBiometricsEnrolled } from '../services/SecurityLockService';
 import { TIMEZONE_OPTIONS, loadStoredTimezone, saveAppTimezone, DEFAULT_TIMEZONE } from '../utils/dateUtils';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { 
@@ -297,18 +297,48 @@ export default function SettingsScreen({ navigation }: any) {
     const [newPinEntry, setNewPinEntry] = useState('');
     const [confirmNewPinEntry, setConfirmNewPinEntry] = useState('');
 
+    const [showDisablePinDialog, setShowDisablePinDialog] = useState(false);
+    const [disablePinEntry, setDisablePinEntry] = useState('');
+
     const handleAppLockToggle = async () => {
         if (appLockEnabled) {
-            const success = await triggerBiometricAuth();
-            if (success && isMounted.current) {
-                await disableAppLock();
-                if (!isMounted.current) return;
-                setAppLockEnabled(false);
-                showFeedback("Security", "App Lock has been disabled.", "INFO");
+            const hasBio = await hasBiometricsEnrolled();
+            if (hasBio) {
+                const success = await triggerBiometricAuth();
+                if (success && isMounted.current) {
+                    await disableAppLock();
+                    if (!isMounted.current) return;
+                    setAppLockEnabled(false);
+                    showFeedback("Security", "App Lock disabled. Screenshots are now allowed.", "INFO");
+                    return;
+                }
+            }
+            if (isMounted.current) {
+                setDisablePinEntry('');
+                setShowDisablePinDialog(true);
             }
         } else {
             setShowPinSetupDialog(true);
         }
+    };
+
+    const confirmDisablePin = async () => {
+        if (disablePinEntry.length !== 6) {
+            showFeedback("Error", "Please enter your 6-digit PIN.", "ERROR");
+            return;
+        }
+        const isValid = await verifyPin(disablePinEntry);
+        if (!isValid) {
+            showFeedback("Error", "Incorrect PIN.", "ERROR");
+            if (isMounted.current) setDisablePinEntry('');
+            return;
+        }
+        await disableAppLock();
+        if (!isMounted.current) return;
+        setAppLockEnabled(false);
+        setShowDisablePinDialog(false);
+        setDisablePinEntry('');
+        showFeedback("Security", "App Lock disabled. Screenshots are now allowed.", "INFO");
     };
 
     const confirmPinSetup = async () => {
@@ -322,7 +352,7 @@ export default function SettingsScreen({ navigation }: any) {
         setShowPinSetupDialog(false);
         setSetupPin('');
         setConfirmSetupPin('');
-        showFeedback("Security", "App Lock activated successfully!", "SUCCESS");
+        showFeedback("Security", "App Lock activated! Screenshots are now blocked for privacy.", "SUCCESS");
     };
 
     const executePinChange = async () => {
@@ -1193,7 +1223,7 @@ export default function SettingsScreen({ navigation }: any) {
             <Card style={styles.card}>
                 <List.Item
                     title="Biometric & PIN Lock"
-                    description="Lock CleverCash when app is closed"
+                    description={appLockEnabled ? "Lock active • Screenshots blocked for privacy" : "Lock CleverCash • Screenshots allowed when off"}
                     titleStyle={styles.listTitle}
                     left={props => (
                         <View style={props.style}>
@@ -1911,6 +1941,33 @@ export default function SettingsScreen({ navigation }: any) {
                     <Dialog.Actions>
                         <Button onPress={() => { setShowChangePinDialog(false); setOldPinEntry(''); setNewPinEntry(''); setConfirmNewPinEntry(''); }} textColor={colors.textSecondary}>Cancel</Button>
                         <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} style={{ borderRadius: 8 }} onPress={executePinChange} disabled={oldPinEntry.length !== 6 || newPinEntry.length !== 6 || newPinEntry !== confirmNewPinEntry}>Update PIN</Button>
+                    </Dialog.Actions>
+                </Dialog>
+
+                {/* DISABLE PIN DIALOG */}
+                <Dialog visible={showDisablePinDialog} onDismiss={() => { setShowDisablePinDialog(false); setDisablePinEntry(''); }} style={styles.inputDialog}>
+                    <Dialog.Title style={styles.dialogTitleText}>Confirm PIN to Disable</Dialog.Title>
+                    <Dialog.Content>
+                        <Text variant="bodyMedium" style={{ marginBottom: 16, color: colors.textSecondary }}>
+                            Enter your 6-digit PIN to disable App Lock and allow screenshots.
+                        </Text>
+                        <PaperInput
+                            label="Current 6-Digit PIN"
+                            value={disablePinEntry}
+                            onChangeText={(text) => setDisablePinEntry(text.replace(/[^0-9]/g, '').slice(0, 6))}
+                            keyboardType="number-pad"
+                            secureTextEntry
+                            mode="outlined"
+                            textColor={colors.text}
+                            outlineColor={colors.border}
+                            activeOutlineColor={colors.primary}
+                            style={{ backgroundColor: colors.surfaceVariant }}
+                            autoFocus
+                        />
+                    </Dialog.Content>
+                    <Dialog.Actions>
+                        <Button onPress={() => { setShowDisablePinDialog(false); setDisablePinEntry(''); }} textColor={colors.textSecondary}>Cancel</Button>
+                        <Button mode="contained" buttonColor={colors.error} textColor="#ffffff" style={{ borderRadius: 8 }} onPress={confirmDisablePin} disabled={disablePinEntry.length !== 6}>Disable Lock</Button>
                     </Dialog.Actions>
                 </Dialog>
 

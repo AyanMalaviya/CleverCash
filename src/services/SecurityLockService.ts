@@ -5,8 +5,8 @@ import * as ScreenCapture from 'expo-screen-capture';
 
 const PIN_KEY = 'CLEVERCASH_APP_LOCK_PIN';
 
-// --- NEW: PRIVACY SCREEN MODE ---
-// Hides the screen in Android Recent Apps & prevents screenshots
+// --- PRIVACY SCREEN MODE ---
+// Hides the screen in Android Recent Apps & prevents screenshots when App Lock is enabled
 export const enablePrivacyMode = async (): Promise<void> => {
     try {
         await ScreenCapture.preventScreenCaptureAsync();
@@ -23,51 +23,78 @@ export const disablePrivacyMode = async (): Promise<void> => {
     }
 };
 
-// Initializes privacy mode on app startup if lock is enabled
+// Initializes privacy mode on app startup based on lock status
 export const initializeSecuritySettings = async (): Promise<void> => {
     const isLocked = await isAppLockEnabled();
     if (isLocked) {
         await enablePrivacyMode();
+    } else {
+        await disablePrivacyMode();
     }
 };
 
-// --- EXISTING LOCK LOGIC (Upgraded with Privacy Mode) ---
-
-// Saves the 6-digit PIN securely and blacks out recent apps screen
+// Saves the 6-digit PIN securely and enables privacy mode (blocks screenshots)
 export const enableAppLock = async (pin: string): Promise<void> => {
     await SecureStore.setItemAsync(PIN_KEY, pin);
     await enablePrivacyMode();
 };
 
-// Removes the PIN and makes the app visible in recent apps again
+// Removes the PIN and disables privacy mode (allows screenshots)
 export const disableAppLock = async (): Promise<void> => {
-    await SecureStore.deleteItemAsync(PIN_KEY);
+    try {
+        await SecureStore.deleteItemAsync(PIN_KEY);
+    } catch (e) {
+        console.warn("Failed to delete PIN from SecureStore:", e);
+    }
     await disablePrivacyMode();
 };
 
 // Checks if the user has enabled the lock
 export const isAppLockEnabled = async (): Promise<boolean> => {
-    const pin = await SecureStore.getItemAsync(PIN_KEY);
-    return pin !== null;
+    try {
+        const pin = await SecureStore.getItemAsync(PIN_KEY);
+        return pin !== null && pin.trim().length > 0;
+    } catch (e) {
+        console.warn("Error checking app lock status:", e);
+        return false;
+    }
 };
 
 // Validates the entered PIN against the Secure Store
 export const verifyPin = async (enteredPin: string): Promise<boolean> => {
-    const savedPin = await SecureStore.getItemAsync(PIN_KEY);
-    return savedPin === enteredPin;
+    try {
+        const savedPin = await SecureStore.getItemAsync(PIN_KEY);
+        return savedPin === enteredPin;
+    } catch (e) {
+        console.warn("Error verifying PIN:", e);
+        return false;
+    }
+};
+
+export const hasBiometricsEnrolled = async (): Promise<boolean> => {
+    try {
+        const hasHardware = await LocalAuthentication.hasHardwareAsync();
+        const isEnrolled = await LocalAuthentication.isEnrolledAsync();
+        return hasHardware && isEnrolled;
+    } catch {
+        return false;
+    }
 };
 
 export const triggerBiometricAuth = async (): Promise<boolean> => {
-    const hasHardware = await LocalAuthentication.hasHardwareAsync();
-    const isEnrolled = await LocalAuthentication.isEnrolledAsync();
+    try {
+        const enrolled = await hasBiometricsEnrolled();
+        if (!enrolled) return false;
 
-    if (!hasHardware || !isEnrolled) return false;
+        const result = await LocalAuthentication.authenticateAsync({
+            promptMessage: 'Unlock CleverCash',
+            fallbackLabel: 'Use PIN',
+            disableDeviceFallback: true,
+        });
 
-    const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Unlock CleverCash',
-        fallbackLabel: 'Use PIN',
-        disableDeviceFallback: true,
-    });
-
-    return result.success;
+        return result.success;
+    } catch (e) {
+        console.warn("Biometric authentication error:", e);
+        return false;
+    }
 };
