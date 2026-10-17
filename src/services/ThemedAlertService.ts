@@ -1,6 +1,5 @@
 // src/services/ThemedAlertService.ts
 import { Alert } from 'react-native';
-import { isDevErrorMessage, classifyError, sendBugReportEmail } from './ErrorReporterService';
 
 export type ThemedAlertButtonStyle = 'default' | 'cancel' | 'destructive';
 
@@ -26,10 +25,22 @@ export interface ThemedAlertData {
 
 type AlertListener = (data: ThemedAlertData | null) => void;
 
+export type AlertInterceptor = (
+  title: string,
+  message?: string,
+  buttons?: ThemedAlertButton[],
+  options?: ThemedAlertOptions
+) => boolean;
+
 let currentAlert: ThemedAlertData | null = null;
 const listeners: Set<AlertListener> = new Set();
 let isInitialized = false;
 let nativeAlertRef: typeof Alert.alert | null = null;
+let alertInterceptor: AlertInterceptor | null = null;
+
+export const setAlertInterceptor = (interceptor: AlertInterceptor | null) => {
+  alertInterceptor = interceptor;
+};
 
 export const showThemedAlert = (
   title: string,
@@ -88,37 +99,8 @@ export const setupThemedAlert = () => {
     buttons?: ThemedAlertButton[],
     options?: ThemedAlertOptions
   ) => {
-    // Intercept dev errors, native rejections, or stack traces
-    if (typeof message === 'string' && isDevErrorMessage(message)) {
-      const classified = classifyError(message, title);
-      const isCustomAction = buttons && buttons.length > 1;
-
-      const alertButtons: ThemedAlertButton[] = isCustomAction
-        ? buttons
-        : [
-            { text: 'Dismiss', style: 'cancel' },
-            {
-              text: 'Report Bug',
-              onPress: () => {
-                sendBugReportEmail({
-                  error: message,
-                  context: title,
-                  technicalDetails: classified.technicalDetails,
-                });
-              },
-            },
-          ];
-
-      const cleanSummary = classified.technicalDetails
-        ? `\n\nTechnical summary:\n${classified.technicalDetails.substring(0, 150)}${classified.technicalDetails.length > 150 ? '...' : ''}`
-        : '';
-
-      showThemedAlert(
-        classified.title || title,
-        `${classified.userFacingMessage}${cleanSummary}`,
-        alertButtons,
-        options
-      );
+    // If an external interceptor handles this alert (e.g. ErrorReporterService for dev errors), return early
+    if (alertInterceptor && alertInterceptor(title, message, buttons, options)) {
       return;
     }
 

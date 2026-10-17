@@ -12,11 +12,6 @@
       "backgroundColor": "#f8f9fa",
       "translucent": false
     },
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#ffffff",
@@ -43,10 +38,17 @@
       "lang": "en"
     },
     "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
+        }
+      ],
       "expo-sqlite",
       "expo-secure-store",
       "expo-sharing",
-      "@react-native-vector-icons/material-design-icons",
       "@react-native-community/datetimepicker",
       "expo-web-browser",
       "@react-native-google-signin/google-signin",

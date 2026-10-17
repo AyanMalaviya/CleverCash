@@ -1,7 +1,7 @@
 // src/services/ErrorReporterService.ts
 import { Linking, Platform } from 'react-native';
 import * as Application from 'expo-application';
-import { showThemedAlert, ThemedAlertButton } from './ThemedAlertService';
+import { showThemedAlert, ThemedAlertButton, setAlertInterceptor } from './ThemedAlertService';
 
 export const DEVELOPER_EMAIL = 'ayanmalaviya111@gmail.com';
 export const APP_VERSION = Application.nativeApplicationVersion || '1.1.1';
@@ -307,3 +307,41 @@ export const showProperErrorModal = (options: {
         );
     }
 };
+
+// Register dev error interception with ThemedAlertService to avoid circular dependency
+setAlertInterceptor((title, message, buttons, options) => {
+    if (typeof message === 'string' && isDevErrorMessage(message)) {
+        const classified = classifyError(message, title);
+        const isCustomAction = buttons && buttons.length > 1;
+
+        const alertButtons: ThemedAlertButton[] = isCustomAction
+            ? buttons
+            : [
+                { text: 'Dismiss', style: 'cancel' },
+                {
+                    text: 'Report Bug',
+                    onPress: () => {
+                        sendBugReportEmail({
+                            error: message,
+                            context: title,
+                            technicalDetails: classified.technicalDetails,
+                        });
+                    },
+                },
+            ];
+
+        const cleanSummary = classified.technicalDetails
+            ? `\n\nTechnical summary:\n${classified.technicalDetails.substring(0, 150)}${classified.technicalDetails.length > 150 ? '...' : ''}`
+            : '';
+
+        showThemedAlert(
+            classified.title || title,
+            `${classified.userFacingMessage}${cleanSummary}`,
+            alertButtons,
+            options
+        );
+        return true;
+    }
+    return false;
+});
+
