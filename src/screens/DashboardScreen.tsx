@@ -38,7 +38,7 @@ interface WidgetConfig {
 
 const DEFAULT_LAYOUT: WidgetConfig[] = [
     { id: 'BALANCES', title: 'Account Balances', visible: true },
-    { id: 'ACTIONS', title: 'Quick Actions', visible: true },
+    { id: 'ACTIONS', title: 'Quick Actions', visible: false },
     { id: 'IOUS', title: 'Active IOUs', visible: true },
     { id: 'LEDGER', title: 'Recent Transactions', visible: true },
 ];
@@ -99,7 +99,7 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
   balanceLabelDark: { flex: 1, flexShrink: 1, fontWeight: '800', letterSpacing: 0.5, fontSize: 11 },
   balanceAmountDark: { color: colors.text, fontWeight: "900", marginTop: 4, letterSpacing: -0.5 },
 
-  singleBalanceContainer: { paddingHorizontal: 12, marginBottom: 16 },
+  singleBalanceContainer: { paddingHorizontal: 12, marginBottom: 8 },
   singleBalanceCardWrapper: { width: '100%' },
   singleBalanceCardInner: { borderRadius: 20, padding: 16, minHeight: 110, justifyContent: 'space-between', elevation: 3, shadowColor: colors.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: isDark ? 0.35 : 0.08, shadowRadius: 10, overflow: 'hidden' },
   singleBalanceHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
@@ -152,6 +152,63 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
 
   emptyCard: { marginHorizontal: 12, marginTop: 12, borderRadius: 16, backgroundColor: colors.card, elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
   
+  // Clean Full-Width Empty Account Card
+  emptyAccountCard: {
+    borderRadius: 20,
+    padding: 20,
+    alignItems: 'center',
+    borderWidth: 1,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: isDark ? 0.3 : 0.06,
+    shadowRadius: 6,
+  },
+  emptyAccountTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  emptyAccountSubtitle: {
+    fontSize: 12,
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: 16,
+    paddingHorizontal: 8,
+  },
+  emptyAccountActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'center',
+  },
+  emptyAccountPrimaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 12,
+    gap: 6,
+  },
+  emptyAccountPrimaryBtnText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  emptyAccountSecondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 5,
+  },
+  emptyAccountSecondaryBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+
   noDataText: { color: colors.textMuted, textAlign: 'center' },
   
   // Redesigned Ledger Header & Date Navigator
@@ -569,8 +626,16 @@ export default function DashboardScreen({ navigation }: any) {
               }
               if (savedLayout && isMounted.current) {
                   const filtered = JSON.parse(savedLayout).filter((w: any) => w.id !== 'CHART' && w.id !== 'PENDING');
-                  if (!filtered.find((w: any) => w.id === 'ACTIONS')) {
-                      filtered.splice(2, 0, { id: 'ACTIONS', title: 'Quick Actions', visible: true });
+                  const actionsItem = filtered.find((w: any) => w.id === 'ACTIONS');
+                  if (!actionsItem) {
+                      filtered.splice(1, 0, { id: 'ACTIONS', title: 'Quick Actions', visible: false });
+                  }
+                  const actionsMigrated = await AsyncStorage.getItem('@actions_header_migrated_v1');
+                  if (!actionsMigrated) {
+                      filtered.forEach((w: any) => {
+                          if (w.id === 'ACTIONS') w.visible = false;
+                      });
+                      await AsyncStorage.setItem('@actions_header_migrated_v1', 'true');
                   }
                   setLayout(filtered);
               }
@@ -1276,9 +1341,56 @@ export default function DashboardScreen({ navigation }: any) {
   };
 
   const renderBalances = () => {
+      // 1. If NO real accounts exist at all (in either SINGLE or MULTIPLE mode):
+      if (realAccounts.length === 0) {
+          return (
+              <View style={{ paddingHorizontal: 12, marginBottom: 8 }} key="BALANCES">
+                  <View
+                      style={[
+                          styles.emptyAccountCard,
+                          {
+                              backgroundColor: isDark ? colors.surface : '#ffffff',
+                              borderColor: isDark ? colors.border : '#e2e8f0',
+                          }
+                      ]}
+                  >
+                      <View style={{ marginBottom: 8, alignItems: 'center' }}>
+                          <AppIcon3D name="wallet" size="medium" />
+                      </View>
+                      <Text style={[styles.emptyAccountTitle, { color: colors.text }]}>
+                          No Accounts Yet
+                      </Text>
+                      <Text style={[styles.emptyAccountSubtitle, { color: colors.textSecondary }]}>
+                          Add a Bank account or Cash wallet to begin tracking your balances, income, expenses, and transfers.
+                      </Text>
+                      
+                      <View style={styles.emptyAccountActionsRow}>
+                          <TouchableOpacity 
+                              activeOpacity={0.8}
+                              style={[styles.emptyAccountPrimaryBtn, { backgroundColor: colors.primary }]}
+                              onPress={() => navigation.navigate('AddAccount')}
+                          >
+                              <MaterialCommunityIcons name="plus-circle-outline" size={16} color="#ffffff" />
+                              <Text style={styles.emptyAccountPrimaryBtnText}>+ Add First Account</Text>
+                          </TouchableOpacity>
+
+                          <TouchableOpacity 
+                              activeOpacity={0.8}
+                              style={[styles.emptyAccountSecondaryBtn, { borderColor: isDark ? colors.border : '#e2e8f0', backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc' }]}
+                              onPress={() => setIsAccountSetupModalVisible(true)}
+                          >
+                              <MaterialCommunityIcons name="magic-staff" size={15} color={colors.primary} />
+                              <Text style={[styles.emptyAccountSecondaryBtnText, { color: colors.text }]}>Quick Setup</Text>
+                          </TouchableOpacity>
+                      </View>
+                  </View>
+              </View>
+          );
+      }
+
       if (accountSystemMode === 'SINGLE') {
           return (
-              <View style={styles.singleBalanceContainer} key="BALANCES">
+              <View style={[styles.singleBalanceContainer, { marginBottom: 8 }]} key="BALANCES">
                   <TouchableOpacity
                       activeOpacity={0.85}
                       style={styles.singleBalanceCardWrapper}
@@ -1329,34 +1441,13 @@ export default function DashboardScreen({ navigation }: any) {
           );
       }
 
-      // MULTIPLE ACCOUNTS MODE
-      if (realAccounts.length === 0) {
-          return (
-              <View style={styles.balanceRow} key="BALANCES">
-                  <TouchableOpacity 
-                      activeOpacity={0.8} 
-                      style={styles.balanceCardWrapper}
-                      onPress={() => navigation.navigate('AddAccount')}
-                  >
-                      <View
-                          style={[styles.balanceCardInner, { backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc', borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', paddingVertical: 16 }]}
-                      >
-                          <AppIcon3D name="add-account" size="medium" />
-                          <Text style={{ fontSize: 13, fontWeight: 'bold', color: colors.primary, marginTop: 6 }}>Add First Account</Text>
-                          <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>Bank, Cash, or Credit</Text>
-                      </View>
-                  </TouchableOpacity>
-              </View>
-          );
-      }
-
       if (multipleAccountDisplay === 'COMBINED_TYPE') {
           const bankAccounts = realAccounts.filter(a => a.type === 'BANK');
           const cashAccounts = realAccounts.filter(a => a.type === 'CASH');
           const creditAccounts = realAccounts.filter(a => a.type === 'CREDIT');
 
           return (
-              <View style={{ marginBottom: 16 }} key="BALANCES">
+              <View style={{ marginBottom: 8 }} key="BALANCES">
                   {/* Switcher Header */}
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 14, marginBottom: 8 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -1365,19 +1456,33 @@ export default function DashboardScreen({ navigation }: any) {
                               ACCOUNTS OVERVIEW
                           </Text>
                       </View>
-                      <TouchableOpacity
-                          activeOpacity={0.7}
-                          onPress={() => handleMultipleAccountDisplayChange('SEPARATE')}
-                          style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? colors.surfaceVariant : '#f3f4f6', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, gap: 4 }}
-                      >
-                          <AppIcon3D name="swap" size="xsmall" />
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary }}>
-                              Show Separate
-                          </Text>
-                      </TouchableOpacity>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          {realAccounts.length > 1 && (
+                              <TouchableOpacity
+                                  activeOpacity={0.7}
+                                  onPress={() => navigation.navigate('AddTransfer')}
+                                  style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? colors.surfaceVariant : '#f3f4f6', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, gap: 4 }}
+                              >
+                                  <AppIcon3D name="transfer" size="xsmall" />
+                                  <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>
+                                      Transfer
+                                  </Text>
+                              </TouchableOpacity>
+                          )}
+                          <TouchableOpacity
+                              activeOpacity={0.7}
+                              onPress={() => handleMultipleAccountDisplayChange('SEPARATE')}
+                              style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? colors.surfaceVariant : '#f3f4f6', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, gap: 4 }}
+                          >
+                              <AppIcon3D name="swap" size="xsmall" />
+                              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary }}>
+                                  Show Separate
+                              </Text>
+                          </TouchableOpacity>
+                      </View>
                   </View>
 
-                  <View style={styles.balanceRow}>
+                  <View style={[styles.balanceRow, { marginBottom: creditAccounts.length > 0 ? 8 : 0 }]}>
                       {/* BANK CARD */}
                       <TouchableOpacity 
                           activeOpacity={0.8} 
@@ -1444,7 +1549,7 @@ export default function DashboardScreen({ navigation }: any) {
                       <TouchableOpacity 
                           activeOpacity={0.8}
                           onPress={() => setBalanceBreakdownType('CREDIT')}
-                          style={{ marginHorizontal: 12, marginTop: -6 }}
+                          style={{ marginHorizontal: 12, marginTop: 0 }}
                       >
                           <LinearGradient
                               colors={isDark ? [colors.surface, colors.surface] : ['#ffffff', '#ffffff']}
@@ -1478,16 +1583,30 @@ export default function DashboardScreen({ navigation }: any) {
                       ACCOUNTS ({realAccounts.length})
                   </Text>
               </View>
-              <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => handleMultipleAccountDisplayChange('COMBINED_TYPE')}
-                  style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? colors.surfaceVariant : '#f3f4f6', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, gap: 4 }}
-              >
-                  <AppIcon3D name="swap" size="xsmall" />
-                  <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>
-                      Combine Bank & Cash
-                  </Text>
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  {realAccounts.length > 1 && (
+                      <TouchableOpacity
+                          activeOpacity={0.7}
+                          onPress={() => navigation.navigate('AddTransfer')}
+                          style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? colors.surfaceVariant : '#f3f4f6', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, gap: 4 }}
+                      >
+                          <AppIcon3D name="transfer" size="xsmall" />
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>
+                              Transfer
+                          </Text>
+                      </TouchableOpacity>
+                  )}
+                  <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() => handleMultipleAccountDisplayChange('COMBINED_TYPE')}
+                      style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? colors.surfaceVariant : '#f3f4f6', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, gap: 4 }}
+                  >
+                      <AppIcon3D name="swap" size="xsmall" />
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>
+                          Combine Bank & Cash
+                      </Text>
+                  </TouchableOpacity>
+              </View>
           </View>
       );
 
@@ -1506,7 +1625,7 @@ export default function DashboardScreen({ navigation }: any) {
           const theme = getAccountCardTheme(acc.type);
 
           return (
-              <View style={{ marginBottom: 16 }} key="BALANCES">
+              <View style={{ marginBottom: 8 }} key="BALANCES">
                   {separateHeader}
                   <View style={[styles.balanceRow, { marginBottom: 0 }]}>
                       <TouchableOpacity activeOpacity={0.8} style={styles.balanceCardWrapper} onPress={() => setSelectedDetailAccount(acc)}>
@@ -1542,7 +1661,7 @@ export default function DashboardScreen({ navigation }: any) {
 
       if (realAccounts.length === 2) {
           return (
-              <View style={{ marginBottom: 16 }} key="BALANCES">
+              <View style={{ marginBottom: 8 }} key="BALANCES">
                   {separateHeader}
                   <View style={[styles.balanceRow, { marginBottom: 0 }]}>
                       {realAccounts.map(acc => {
@@ -1574,7 +1693,7 @@ export default function DashboardScreen({ navigation }: any) {
       }
 
       return (
-          <View style={{ marginBottom: 16 }} key="BALANCES">
+          <View style={{ marginBottom: 8 }} key="BALANCES">
               {separateHeader}
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 10 }}>
                   {realAccounts.map(acc => {
@@ -1613,27 +1732,31 @@ export default function DashboardScreen({ navigation }: any) {
       );
   };
 
-  const renderActions = () => (
-      <View style={styles.quickActionsContainer} key="ACTIONS">
-        <TouchableOpacity 
-            activeOpacity={0.75} 
-            style={styles.quickActionPill} 
-            onPress={() => navigation.navigate('AddTransfer')}
-        >
-            <AppIcon3D name="transfer" size="xsmall" />
-            <Text style={styles.quickActionText}>Transfer</Text>
-        </TouchableOpacity>
+  const renderActions = () => {
+      if (realAccounts.length === 0) return null;
 
-        <TouchableOpacity 
-            activeOpacity={0.75} 
-            style={styles.quickActionPill} 
-            onPress={() => navigation.navigate('AddAccount')}
-        >
-            <AppIcon3D name="add-account" size="xsmall" />
-            <Text style={styles.quickActionText}>Add Account</Text>
-        </TouchableOpacity>
-      </View>
-  );
+      return (
+          <View style={styles.quickActionsContainer} key="ACTIONS">
+            <TouchableOpacity 
+                activeOpacity={0.75} 
+                style={styles.quickActionPill} 
+                onPress={() => navigation.navigate('AddTransfer')}
+            >
+                <AppIcon3D name="transfer" size="xsmall" />
+                <Text style={styles.quickActionText}>Transfer</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity 
+                activeOpacity={0.75} 
+                style={styles.quickActionPill} 
+                onPress={() => navigation.navigate('AddAccount')}
+            >
+                <AppIcon3D name="add-account" size="xsmall" />
+                <Text style={styles.quickActionText}>Add Account</Text>
+            </TouchableOpacity>
+          </View>
+      );
+  };
 
   const renderIOUs = () => {
       if (iouAccounts.length === 0) return null;
@@ -1807,17 +1930,6 @@ export default function DashboardScreen({ navigation }: any) {
                 default: return null;
             }
         })}
-
-        {accounts.length === 0 && (
-          <Card style={styles.emptyCard}>
-            <View style={{ padding: 16, alignItems: 'center' }}>
-              <MaterialCommunityIcons name="wallet-plus" size={32} color={colors.textMuted} style={{ marginBottom: 8 }} />
-              <Text variant="labelLarge" style={{ fontWeight: 'bold', color: colors.text, marginBottom: 4 }}>No Accounts Yet</Text>
-              <Text variant="bodySmall" style={{ textAlign: "center", color: colors.textSecondary, marginBottom: 12 }}>Add your first account to start tracking.</Text>
-              <Button mode="contained" buttonColor={colors.primary} compact onPress={() => navigation.navigate('AddAccount')}>Add Account</Button>
-            </View>
-          </Card>
-        )}
 
         <View style={[styles.bottomPadding, { height: Math.max(insets.bottom, 16) + 80 }]} />
       </ScrollView>
