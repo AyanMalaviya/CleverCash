@@ -39,6 +39,7 @@ import {
 import { Account, Category } from '../types/database';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { formatTxDateTime } from '../utils/dateUtils';
 import { pickAndCompressReceipt } from '../services/ReceiptImageService';
 
@@ -1185,6 +1186,7 @@ interface GroupCardItemProps {
 
 const GroupCardItem = React.memo(function GroupCardItem({ group, onPress }: GroupCardItemProps) {
   const { colors, isDark } = useAppTheme();
+  const { formatAmount } = useCurrency();
   const styles = useMemo(() => createGroupsStyles(colors, isDark), [colors, isDark]);
 
   return (
@@ -1197,7 +1199,7 @@ const GroupCardItem = React.memo(function GroupCardItem({ group, onPress }: Grou
           <View style={{ flex: 1, marginRight: 8 }}>
             <Text style={styles.groupName} numberOfLines={1}>{group.name}</Text>
             <Text style={styles.groupMeta} numberOfLines={1}>
-              {group.members.length} member{group.members.length !== 1 ? 's' : ''} • ₹{(group.totalExpenses || 0).toFixed(0)} total
+              {group.members.length} member{group.members.length !== 1 ? 's' : ''} • {formatAmount(group.totalExpenses || 0)} total
             </Text>
           </View>
           <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} style={{ flexShrink: 0 }} />
@@ -1225,6 +1227,7 @@ const GroupExpenseItem = React.memo(function GroupExpenseItem({
   formatDate,
 }: GroupExpenseItemProps) {
   const { colors, isDark } = useAppTheme();
+  const { formatAmount } = useCurrency();
   const styles = useMemo(() => createGroupsStyles(colors, isDark), [colors, isDark]);
 
   const catMeta = getCategoryMeta(expense.category);
@@ -1327,7 +1330,7 @@ const GroupExpenseItem = React.memo(function GroupExpenseItem({
                   {split.uid === currentUserId
                     ? 'You'
                     : split.displayName.split(' ')[0]}{' '}
-                  ₹{split.amount.toFixed(0)}
+                  {formatAmount(split.amount)}
                   {split.isPaid ? ' ✓' : ''}
                 </Text>
               </View>
@@ -1335,7 +1338,7 @@ const GroupExpenseItem = React.memo(function GroupExpenseItem({
           </View>
         </View>
         <View style={{ alignItems: 'flex-end', marginLeft: 8, flexShrink: 0 }}>
-          <Text style={styles.expenseAmount}>₹{expense.amount.toFixed(0)}</Text>
+          <Text style={styles.expenseAmount}>{formatAmount(expense.amount)}</Text>
           {iOweSomething && (
             <Text
               style={{
@@ -1345,7 +1348,7 @@ const GroupExpenseItem = React.memo(function GroupExpenseItem({
                 marginTop: 2,
               }}
             >
-              you owe ₹{mySplit!.amount.toFixed(0)}
+              you owe {formatAmount(mySplit!.amount)}
             </Text>
           )}
         </View>
@@ -1359,6 +1362,7 @@ const toast = showToast;
 
 export default function GroupsScreen() {
     const { colors, isDark } = useAppTheme();
+    const { formatAmount, currencySymbol } = useCurrency();
     const insets = useSafeAreaInsets();
     const { user, isSigningIn, signIn } = useAuth();
     const styles = useMemo(() => createGroupsStyles(colors, isDark), [colors, isDark]);
@@ -1559,11 +1563,11 @@ export default function GroupsScreen() {
         const unsubscribe = subscribeToMyGroupNotifications(user.uid, (notif) => {
             if (!notif.read) {
                 if (notif.type === 'SETTLEMENT_RECORDED') {
-                    toast(`🔔 ${notif.fromName} recorded settlement of ₹${notif.amount} in ${notif.groupName}`);
+                    toast(`🔔 ${notif.fromName} recorded settlement of ${formatAmount(notif.amount)} in ${notif.groupName}`);
                 } else if (notif.type === 'SETTLEMENT_REMINDER') {
                     toast(`🔔 ${notif.fromName} requested settlement in ${notif.groupName}`);
                 } else if (notif.type === 'SETTLEMENT_CONFIRMED') {
-                    toast(`🎉 ${notif.fromName} confirmed your settlement of ₹${notif.amount}!`);
+                    toast(`🎉 ${notif.fromName} confirmed your settlement of ${formatAmount(notif.amount)}!`);
                 } else if (notif.type === 'SETTLEMENT_DECLINED') {
                     toast(`⚠️ Settlement declined by ${notif.fromName}: ${notif.note || 'No reason provided'}`);
                 } else if (notif.type === 'GROUP_MOVED_TO_RECYCLE_BIN') {
@@ -2220,7 +2224,7 @@ export default function GroupsScreen() {
         if (!selectedGroup) return;
         Alert.alert(
             'Confirm Cash Receipt 🤝',
-            `Did you receive ₹${expense.amount.toFixed(2)} in cash from ${expense.paidByName}?\n\nConfirming will clear this debt from both your balances.`,
+            `Did you receive ${formatAmount(expense.amount, { forcedDecimals: 2 })} in cash from ${expense.paidByName}?\n\nConfirming will clear this debt from both your balances.`,
             [
                 { text: 'Cancel', style: 'cancel' },
                 {
@@ -2286,7 +2290,7 @@ export default function GroupsScreen() {
             'Decline Settlement ❌',
             isDebtAlreadySettled
                 ? `This debt from ${expense.paidByName} was already confirmed settled.\n\nDo you want to dismiss this duplicate claim?`
-                : `Are you sure you want to decline this ₹${expense.amount.toFixed(2)} cash settlement claim from ${expense.paidByName}?\n\nThe outstanding debt will NOT be cleared.`,
+                : `Are you sure you want to decline this ${formatAmount(expense.amount, { forcedDecimals: 2 })} cash settlement claim from ${expense.paidByName}?\n\nThe outstanding debt will NOT be cleared.`,
             [
                 { text: 'Cancel', style: 'cancel' },
                 {
@@ -2673,7 +2677,7 @@ export default function GroupsScreen() {
         );
     };
 
-    const formatCurrency = (amount: number) => `₹${Math.abs(amount).toFixed(0)}`;
+    const formatCurrency = (amount: number) => formatAmount(Math.abs(amount));
     const formatDate = useCallback((timestamp: number) => {
         const d = new Date(timestamp);
         const dd = String(d.getDate()).padStart(2, '0');
@@ -2850,7 +2854,7 @@ export default function GroupsScreen() {
                                 <Text style={styles.summaryLabelDark}>YOU OWE</Text>
                             </View>
                             <Text style={[styles.summaryAmountDark, { color: totalAggregatedOwe > 0 ? colors.error : colors.text }]}>
-                                ₹{totalAggregatedOwe.toFixed(0)}
+                                {formatAmount(totalAggregatedOwe)}
                             </Text>
                             <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2, gap: 2 }}>
                                 <Text style={{ fontSize: 10, color: colors.textSecondary, fontWeight: '700' }}>Tap for breakdown →</Text>
@@ -2870,7 +2874,7 @@ export default function GroupsScreen() {
                                 <Text style={styles.summaryLabelDark}>{"YOU'RE OWED"}</Text>
                             </View>
                             <Text style={[styles.summaryAmountDark, { color: totalAggregatedOwed > 0 ? colors.success : colors.text }]}>
-                                ₹{totalAggregatedOwed.toFixed(0)}
+                                {formatAmount(totalAggregatedOwed)}
                             </Text>
                             <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2, gap: 2 }}>
                                 <Text style={{ fontSize: 10, color: colors.textSecondary, fontWeight: '700' }}>Tap for breakdown →</Text>
@@ -3200,7 +3204,7 @@ export default function GroupsScreen() {
                                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, paddingHorizontal: 2 }}>
                                         <Text style={styles.sectionLabel}>SHARED EXPENSES</Text>
                                         <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
-                                            ₹{(selectedGroup.totalExpenses || 0).toFixed(0)} total
+                                            {formatAmount(selectedGroup.totalExpenses || 0)} total
                                         </Text>
                                     </View>
 
@@ -3266,7 +3270,7 @@ export default function GroupsScreen() {
                                                     <View style={styles.pendingSettlementHeader}>
                                                         <MaterialCommunityIcons name="hand-coin-outline" size={20} color="#d97706" />
                                                         <Text style={styles.pendingSettlementTitle}>
-                                                            {exp.paidByName} claims they paid you ₹{exp.amount.toFixed(2)}
+                                                            {exp.paidByName} claims they paid you {formatAmount(exp.amount, { forcedDecimals: 2 })}
                                                         </Text>
                                                     </View>
                                                     <Text style={styles.pendingSettlementDesc}>
@@ -3337,7 +3341,7 @@ export default function GroupsScreen() {
                                                     <MaterialCommunityIcons name="clock-outline" size={18} color="#d97706" />
                                                     <View style={{ flex: 1 }}>
                                                         <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>
-                                                            Awaiting Confirmation: ₹{exp.amount.toFixed(2)} to {exp.splits[0]?.displayName || 'Recipient'}
+                                                            Awaiting Confirmation: {formatAmount(exp.amount, { forcedDecimals: 2 })} to {exp.splits[0]?.displayName || 'Recipient'}
                                                         </Text>
                                                         <Text style={{ fontSize: 11, color: colors.textSecondary }}>
                                                             Waiting for recipient to confirm cash receipt • Debt remains active until verified
@@ -3592,15 +3596,15 @@ export default function GroupsScreen() {
                                         <View style={styles.spendingStatsRow}>
                                             <View style={styles.spendingStatBox}>
                                                 <Text style={styles.spendingStatLabel}>TOTAL SPENT</Text>
-                                                <Text style={styles.spendingStatValue}>₹{(selectedGroup.totalExpenses || 0).toFixed(0)}</Text>
+                                                <Text style={styles.spendingStatValue}>{formatAmount(selectedGroup.totalExpenses || 0)}</Text>
                                             </View>
                                             <View style={styles.spendingStatDivider} />
                                             <View style={styles.spendingStatBox}>
                                                 <Text style={styles.spendingStatLabel}>PER PERSON AVG</Text>
                                                 <Text style={styles.spendingStatValue}>
-                                                    ₹{selectedGroup.members.length > 0
-                                                        ? ((selectedGroup.totalExpenses || 0) / selectedGroup.members.length).toFixed(0)
-                                                        : '0'}
+                                                    {formatAmount(selectedGroup.members.length > 0
+                                                        ? ((selectedGroup.totalExpenses || 0) / selectedGroup.members.length)
+                                                        : 0)}
                                                 </Text>
                                             </View>
                                             <View style={styles.spendingStatDivider} />
@@ -3619,7 +3623,7 @@ export default function GroupsScreen() {
                                                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                                                     <View style={{ flex: 1, paddingRight: 8 }}>
                                                         <Text style={styles.personalBannerTitle}>YOUR PERSONAL GROUP SHARE</Text>
-                                                        <Text style={styles.personalBannerAmount}>₹{mySpending.actualExpense.toFixed(2)}</Text>
+                                                        <Text style={styles.personalBannerAmount}>{formatAmount(mySpending.actualExpense, { forcedDecimals: 2 })}</Text>
                                                         <Text style={styles.personalBannerSub}>
                                                             Your pure bill spending share across this group (excluding debt transfers)
                                                         </Text>
@@ -3676,7 +3680,7 @@ export default function GroupsScreen() {
                                                                 )}
                                                             </View>
                                                             <Text style={styles.memberSpendingSub}>
-                                                                Pure share: ₹{member.actualExpense.toFixed(0)} • Total split: ₹{member.totalShare.toFixed(0)}
+                                                                Pure share: {formatAmount(member.actualExpense)} • Total split: {formatAmount(member.totalShare)}
                                                             </Text>
                                                             {isUser && member.actualExpense > 0 && (
                                                                 <TouchableOpacity
@@ -3701,7 +3705,7 @@ export default function GroupsScreen() {
 
                                                     <View style={{ alignItems: 'flex-end' }}>
                                                         <Text style={styles.memberSpendingPaidAmount}>
-                                                            ₹{member.totalPaid.toFixed(0)}
+                                                            {formatAmount(member.totalPaid)}
                                                         </Text>
                                                         <Text style={styles.memberSpendingPaidLabel}>Total Paid</Text>
                                                     </View>
@@ -3748,9 +3752,9 @@ export default function GroupsScreen() {
                                                             }
                                                         ]}>
                                                             {member.netBalance > 0
-                                                                ? `+₹${member.netBalance.toFixed(0)} (Gets back)`
+                                                                ? `+${formatAmount(member.netBalance)} (Gets back)`
                                                                 : member.netBalance < 0
-                                                                ? `-₹${Math.abs(member.netBalance).toFixed(0)} (Owes)`
+                                                                ? `-${formatAmount(Math.abs(member.netBalance))} (Owes)`
                                                                 : 'Settled up'}
                                                         </Text>
                                                     </View>
@@ -3783,7 +3787,7 @@ export default function GroupsScreen() {
                                                                         {catItem.count} {catItem.count === 1 ? 'bill' : 'bills'}
                                                                     </Text>
                                                                     <Text style={styles.catAmountText}>
-                                                                        ₹{catItem.amount.toFixed(0)}
+                                                                        {formatAmount(catItem.amount)}
                                                                     </Text>
                                                                 </View>
                                                             );
@@ -3850,7 +3854,7 @@ export default function GroupsScreen() {
                                         {expDetail.title}
                                     </Text>
                                     <Text variant="headlineMedium" style={{ fontWeight: '900', color: colors.text, marginTop: 2 }}>
-                                        ₹{expDetail.amount.toFixed(2)}
+                                        {formatAmount(expDetail.amount, { forcedDecimals: 2 })}
                                     </Text>
                                 </View>
 
@@ -3920,9 +3924,9 @@ export default function GroupsScreen() {
                                         <Text style={{ fontSize: 12, color: colors.text, lineHeight: 18 }}>
                                             {expDetail.settlementStatus === 'PENDING'
                                                 ? (expDetail.splits[0]?.uid === currentUserId
-                                                    ? `${expDetail.paidByName} claims they paid you ₹${expDetail.amount.toFixed(2)}. Please confirm receipt to clear this debt.`
+                                                    ? `${expDetail.paidByName} claims they paid you ${formatAmount(expDetail.amount, { forcedDecimals: 2 })}. Please confirm receipt to clear this debt.`
                                                     : expDetail.paidBy === currentUserId
-                                                    ? `You recorded paying ₹${expDetail.amount.toFixed(2)} to ${expDetail.splits[0]?.displayName}. Waiting for recipient to confirm receipt before debt is cleared.`
+                                                    ? `You recorded paying ${formatAmount(expDetail.amount, { forcedDecimals: 2 })} to ${expDetail.splits[0]?.displayName}. Waiting for recipient to confirm receipt before debt is cleared.`
                                                     : `${expDetail.paidByName} recorded payment to ${expDetail.splits[0]?.displayName}. Waiting for receiver confirmation.`)
                                                 : expDetail.settlementStatus === 'DECLINED'
                                                 ? `Declined by ${expDetail.settlementDeclinedByName || 'recipient'}. The outstanding debt remains active in this group.${expDetail.declineReason ? `\nReason: "${expDetail.declineReason}"` : ''}`
@@ -4002,7 +4006,7 @@ export default function GroupsScreen() {
                                         <View style={styles.detailRow}>
                                             <Text style={styles.detailLabel}>Total Share Per Person</Text>
                                             <Text style={[styles.detailValue, { color: colors.primary, fontWeight: '700' }]}>
-                                                ₹{(expDetail.amount / expDetail.splits.length).toFixed(2)}
+                                                {formatAmount(expDetail.amount / expDetail.splits.length, { forcedDecimals: 2 })}
                                             </Text>
                                         </View>
                                     )}
@@ -4078,7 +4082,7 @@ export default function GroupsScreen() {
 
                                                         <View style={{ alignItems: 'flex-end', gap: 4 }}>
                                                             <Text style={styles.detailSplitAmount}>
-                                                                ₹{split.amount.toFixed(2)}
+                                                                {formatAmount(split.amount, { forcedDecimals: 2 })}
                                                             </Text>
                                                             <View style={[
                                                                 styles.statusBadge,
@@ -4143,7 +4147,7 @@ export default function GroupsScreen() {
                                             });
                                         }}
                                     >
-                                        Add My Share (₹{mySplitDetail.amount.toFixed(2)}) to Personal Expenses
+                                        Add My Share ({formatAmount(mySplitDetail.amount, { forcedDecimals: 2 })}) to Personal Expenses
                                     </Button>
                                 )}
 
@@ -4225,7 +4229,7 @@ export default function GroupsScreen() {
                                 maxLength={60}
                             />
 
-                            <Text style={[styles.inputLabel, { marginTop: 12 }]}>AMOUNT (₹)</Text>
+                            <Text style={[styles.inputLabel, { marginTop: 12 }]}>AMOUNT ({currencySymbol})</Text>
                             <TextInput
                                 style={[styles.textInput, { fontSize: 24, fontWeight: '900' }]}
                                 placeholder="0"
@@ -4319,7 +4323,7 @@ export default function GroupsScreen() {
 
                             {selectedSplitMembers.length > 0 && expenseAmount && parseFloat(expenseAmount) > 0 && (
                                 <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '700', marginBottom: 12, textAlign: 'center' }}>
-                                    ₹{(parseFloat(expenseAmount) / selectedSplitMembers.length).toFixed(2)} per person
+                                    {formatAmount(parseFloat(expenseAmount) / selectedSplitMembers.length, { forcedDecimals: 2 })} per person
                                 </Text>
                             )}
 
@@ -4943,7 +4947,7 @@ export default function GroupsScreen() {
                                 </View>
                             )}
 
-                            <Text style={styles.inputLabel}>AMOUNT TO SETTLE (₹)</Text>
+                            <Text style={styles.inputLabel}>AMOUNT TO SETTLE ({currencySymbol})</Text>
                             <TextInput
                                 style={[styles.textInput, { fontSize: 24, fontWeight: '900' }]}
                                 placeholder="0"
@@ -5067,7 +5071,7 @@ export default function GroupsScreen() {
                                 maxLength={60}
                             />
 
-                            <Text style={[styles.inputLabel, { marginTop: 12 }]}>AMOUNT (₹)</Text>
+                            <Text style={[styles.inputLabel, { marginTop: 12 }]}>AMOUNT ({currencySymbol})</Text>
                             <TextInput
                                 style={[styles.textInput, { fontSize: 24, fontWeight: '900' }]}
                                 placeholder="0"
@@ -5088,7 +5092,7 @@ export default function GroupsScreen() {
                                         {personalAccounts.map(acc => {
                                             const isSelected = selectedPersonalAccountId === acc.id;
                                             return (
-                                                <TouchableOpacity
+                                                 <TouchableOpacity
                                                     key={acc.id}
                                                     onPress={() => setSelectedPersonalAccountId(acc.id)}
                                                     style={[
@@ -5102,7 +5106,7 @@ export default function GroupsScreen() {
                                                         color={isSelected ? '#ffffff' : colors.primary}
                                                     />
                                                     <Text style={[styles.choiceChipText, isSelected && styles.choiceChipTextActive]}>
-                                                        {acc.name} (₹{acc.balance.toFixed(0)})
+                                                        {acc.name} ({formatAmount(acc.balance)})
                                                     </Text>
                                                 </TouchableOpacity>
                                             );
@@ -5291,8 +5295,8 @@ export default function GroupsScreen() {
                                     </Text>
                                     <Text style={{ fontSize: 12, color: colors.textSecondary }}>
                                         {debtBreakdownType === 'owe'
-                                            ? `Total: ₹${totalAggregatedOwe.toFixed(2)}`
-                                            : `Total: ₹${totalAggregatedOwed.toFixed(2)}`}
+                                            ? `Total: ${formatAmount(totalAggregatedOwe, { forcedDecimals: 2 })}`
+                                            : `Total: ${formatAmount(totalAggregatedOwed, { forcedDecimals: 2 })}`}
                                     </Text>
                                 </View>
                             </View>
@@ -5351,7 +5355,7 @@ export default function GroupsScreen() {
                                                     </View>
 
                                                     <Text style={{ fontSize: 18, fontWeight: '900', color: debtBreakdownType === 'owe' ? colors.error : colors.success }}>
-                                                        ₹{item.amount.toFixed(2)}
+                                                        {formatAmount(item.amount, { forcedDecimals: 2 })}
                                                     </Text>
                                                 </View>
 
@@ -5491,7 +5495,7 @@ export default function GroupsScreen() {
                                                                 {grp.name}
                                                             </Text>
                                                             <Text style={{ fontSize: 11, color: colors.textSecondary }}>
-                                                                {grp.members?.length || 0} members • ₹{(grp.totalExpenses || 0).toFixed(0)} total
+                                                                {grp.members?.length || 0} members • {formatAmount(grp.totalExpenses || 0)} total
                                                             </Text>
                                                         </View>
                                                     </View>

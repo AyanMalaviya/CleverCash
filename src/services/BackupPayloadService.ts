@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SQLite from 'expo-sqlite';
 import { readAsStringAsync, writeAsStringAsync, deleteAsync, documentDirectory, EncodingType, makeDirectoryAsync, getInfoAsync, readDirectoryAsync } from 'expo-file-system/legacy';
 import { resetDatabaseConnection, initializeDatabase, openDatabase } from '../database/db';
-import { setupDefaultCategories } from '../database/services';
+import { setupDefaultCategories } from '../database/defaultCategories';
 
 export const ensureAbsoluteUri = (path: string): string => {
     if (!path) return '';

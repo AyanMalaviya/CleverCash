@@ -18,6 +18,7 @@ import { Account, Transaction, Category, PendingApproval } from "../types/databa
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { OverlapAvatar } from '../components/OverlapAvatar';
 import CategoryIcon from '../components/CategoryIcon';
 import { AppIcon3D } from '../components/AppIcon3D';
@@ -80,7 +81,6 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
   editLayoutText: { color: colors.textSecondary, fontWeight: '700', fontSize: 11 },
 
   sectionTitleNoPad: { marginBottom: 0, color: colors.textSecondary, fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: 0.5 },
-  
   inboxCard: { marginHorizontal: 12, marginBottom: 16, backgroundColor: colors.card, borderRadius: 16, elevation: 1, padding: 12, borderWidth: 1, borderColor: isDark ? colors.border : '#ffebee' },
   inboxHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
   inboxTitle: { color: colors.error, fontWeight: 'bold' },
@@ -90,7 +90,29 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
   pendingItemAmount: { fontSize: 16, fontWeight: '900' },
   pendingActionRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
 
+  // Modern Accounts Toolbar & Transfer Bridge
+  accountsToolbar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 14, paddingTop: 6, paddingBottom: 6 },
+  toolbarTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  toolbarTitleText: { fontSize: 13, fontWeight: '800', letterSpacing: -0.2 },
+  modeDropdownPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 9, paddingVertical: 4.5, borderRadius: 11, borderWidth: 1, gap: 5 },
+  modeDropdownText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.2 },
+  toolbarActionsGroup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  toolbarActionPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 9, borderWidth: 1, gap: 4 },
+  toolbarActionPillText: { fontSize: 11, fontWeight: '800' },
+  toolbarIconBtn: { width: 28, height: 28, borderRadius: 9, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+
   balanceRow: { flexDirection: "row", paddingHorizontal: 12, marginBottom: 16, gap: 10 },
+  balanceRowWithTransfer: { flexDirection: 'row', paddingHorizontal: 12, alignItems: 'center', marginBottom: 8, gap: 6 },
+  transferBridgeBtn: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 1, zIndex: 2 },
+  transferBridgeCircle: { width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', elevation: 3, shadowOffset: { width: 0, height: 2 }, shadowOpacity: isDark ? 0.35 : 0.12, shadowRadius: 4 },
+  transferBridgeText: { fontSize: 8.5, fontWeight: '900', marginTop: 2, letterSpacing: 0.3, textTransform: 'uppercase' },
+
+  accountViewOptionItem: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 14, borderWidth: 1.5, gap: 12 },
+  accountViewOptionActive: { borderColor: colors.primary, backgroundColor: isDark ? colors.surfaceVariant : '#f5f3ff' },
+  accountViewIconCircle: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  accountViewOptionTitle: { fontSize: 13.5, fontWeight: '800', marginBottom: 2 },
+  accountViewOptionDesc: { fontSize: 11, lineHeight: 15 },
+
   balanceCardWrapper: { flex: 1 },
   balanceCardInner: { borderRadius: 20, padding: 14, minHeight: 96, justifyContent: 'space-between', elevation: 3, shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: isDark ? 0.35 : 0.08, shadowRadius: 8, overflow: 'hidden' },
   balanceHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, overflow: 'hidden' },
@@ -329,6 +351,7 @@ const TransactionRow = React.memo(function TransactionRow({
   onPress,
 }: TransactionRowProps) {
   const { colors, isDark } = useAppTheme();
+  const { formatAmount } = useCurrency();
   const styles = useMemo(() => createDashboardStyles(colors, isDark), [colors, isDark]);
   let catName = 'Uncategorized';
   let iconName = 'help-circle-outline';
@@ -438,17 +461,17 @@ const TransactionRow = React.memo(function TransactionRow({
                 { color: amountColor },
               ]}
             >
-              {amountPrefix}₹{t.amount.toFixed(0)}
+              {amountPrefix}{formatAmount(t.amount)}
             </Text>
             {balInfo !== undefined && (
               <Text style={styles.txBalanceSubtext} numberOfLines={1}>
                 {accountSystemMode === 'SINGLE'
-                  ? `Total: ₹${balInfo.totalBalance.toFixed(0)}`
+                  ? `Total: ${formatAmount(balInfo.totalBalance)}`
                   : balanceDisplayMode === 'ACCOUNT'
-                  ? `${balInfo.shortAccountName}: ₹${balInfo.accountBalance.toFixed(0)}`
+                  ? `${balInfo.shortAccountName}: ${formatAmount(balInfo.accountBalance)}`
                   : balanceDisplayMode === 'TOTAL'
-                  ? `Total: ₹${balInfo.totalBalance.toFixed(0)}`
-                  : `${balInfo.typeLabel}: ₹${balInfo.typeTotalBalance.toFixed(0)}`}
+                  ? `Total: ${formatAmount(balInfo.totalBalance)}`
+                  : `${balInfo.typeLabel}: ${formatAmount(balInfo.typeTotalBalance)}`}
               </Text>
             )}
           </View>
@@ -467,6 +490,7 @@ const IouPillItem = React.memo(function IouPillItem({
   onPress: (iou: Account) => void;
 }) {
   const { colors, isDark } = useAppTheme();
+  const { formatAmount } = useCurrency();
   const styles = useMemo(() => createDashboardStyles(colors, isDark), [colors, isDark]);
   const theyOweYou = iou.balance > 0;
   return (
@@ -485,7 +509,7 @@ const IouPillItem = React.memo(function IouPillItem({
           { color: theyOweYou ? colors.success : colors.error },
         ]}
       >
-        {theyOweYou ? '+' : ''}₹{iou.balance.toFixed(0)}
+        {theyOweYou ? '+' : ''}{formatAmount(iou.balance)}
       </Text>
       <MaterialCommunityIcons name="arrow-top-right" size={12} color={colors.textMuted} style={{ marginLeft: 2 }} />
     </TouchableOpacity>
@@ -494,6 +518,7 @@ const IouPillItem = React.memo(function IouPillItem({
 
 export default function DashboardScreen({ navigation }: any) {
   const { colors, isDark } = useAppTheme();
+  const { formatAmount, formatCompact, currencySymbol } = useCurrency();
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => createDashboardStyles(colors, isDark), [colors, isDark]);
   const [isLoading, setIsLoading] = useState(true);
@@ -510,6 +535,7 @@ export default function DashboardScreen({ navigation }: any) {
   const [isAccountSetupModalVisible, setIsAccountSetupModalVisible] = useState(false);
   const [selectedDetailAccount, setSelectedDetailAccount] = useState<Account | null>(null);
   const [isSingleAccountModalVisible, setIsSingleAccountModalVisible] = useState(false);
+  const [isAccountsViewMenuVisible, setIsAccountsViewMenuVisible] = useState(false);
 
   // Setup Onboarding State
   const [setupSelectedMode, setSetupSelectedMode] = useState<AccountSystemMode>('SINGLE');
@@ -1326,7 +1352,7 @@ export default function DashboardScreen({ navigation }: any) {
                             <Text style={styles.pendingItemDesc}>Due: {formatDate(pending.due_date)}</Text>
                         </View>
                         <Text style={[styles.pendingItemAmount, { color: pending.type === 'EXPENSE' ? colors.error : colors.success, flexShrink: 0 }]}>
-                            ₹{pending.amount.toFixed(0)}
+                            {formatAmount(pending.amount)}
                         </Text>
                     </View>
                     <View style={styles.pendingActionRow}>
@@ -1388,9 +1414,131 @@ export default function DashboardScreen({ navigation }: any) {
           );
       }
 
+      // Compact, responsive Accounts Toolbar (zero overflow, replaces old header bloat)
+      const renderAccountsToolbar = () => (
+          <View style={styles.accountsToolbar}>
+              {/* Left: Mode Dropdown Pill */}
+              {accountSystemMode === 'SINGLE' ? (
+                  <TouchableOpacity
+                      activeOpacity={0.75}
+                      onPress={() => setIsAccountsViewMenuVisible(true)}
+                      style={[
+                          styles.modeDropdownPill,
+                          {
+                              backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9',
+                              borderColor: isDark ? colors.border : '#e2e8f0',
+                          }
+                      ]}
+                  >
+                      <MaterialCommunityIcons name="wallet-outline" size={14} color={colors.primary} />
+                      <Text style={[styles.modeDropdownText, { color: colors.text }]}>Personal Account</Text>
+                      <MaterialCommunityIcons name="chevron-down" size={14} color={colors.textSecondary} />
+                  </TouchableOpacity>
+              ) : (
+                  <TouchableOpacity
+                      activeOpacity={0.75}
+                      onPress={() => setIsAccountsViewMenuVisible(true)}
+                      style={[
+                          styles.modeDropdownPill,
+                          {
+                              backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9',
+                              borderColor: isDark ? colors.border : '#e2e8f0',
+                          }
+                      ]}
+                  >
+                      <MaterialCommunityIcons
+                          name={multipleAccountDisplay === 'COMBINED_TYPE' ? 'layers-outline' : 'view-grid-outline'}
+                          size={14}
+                          color={colors.primary}
+                      />
+                      <Text style={[styles.modeDropdownText, { color: colors.text }]}>
+                          {multipleAccountDisplay === 'COMBINED_TYPE' ? 'Bank & Cash' : `Accounts (${realAccounts.length})`}
+                      </Text>
+                      <MaterialCommunityIcons name="chevron-down" size={14} color={colors.textSecondary} />
+                  </TouchableOpacity>
+              )}
+
+              {/* Right: Actions (Transfer for separate 3+ accounts, Add Account, Customize) */}
+              <View style={styles.toolbarActionsGroup}>
+                  {accountSystemMode === 'MULTIPLE' && multipleAccountDisplay === 'SEPARATE' && realAccounts.length > 2 && (
+                      <TouchableOpacity
+                          activeOpacity={0.75}
+                          onPress={() => navigation.navigate('AddTransfer')}
+                          style={[
+                              styles.toolbarActionPill,
+                              {
+                                  backgroundColor: isDark ? colors.surfaceVariant : '#eef2ff',
+                                  borderColor: isDark ? colors.border : '#c7d2fe',
+                              }
+                          ]}
+                      >
+                          <MaterialCommunityIcons name="swap-horizontal" size={14} color={colors.primary} />
+                          <Text style={[styles.toolbarActionPillText, { color: colors.primary }]}>Transfer</Text>
+                      </TouchableOpacity>
+                  )}
+
+                  <TouchableOpacity
+                      activeOpacity={0.75}
+                      onPress={() => navigation.navigate('AddAccount')}
+                      style={[
+                          styles.toolbarIconBtn,
+                          {
+                              backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9',
+                              borderColor: isDark ? colors.border : '#e2e8f0',
+                          }
+                      ]}
+                      accessibilityLabel="Add Account"
+                  >
+                      <MaterialCommunityIcons name="plus" size={17} color={colors.textSecondary} />
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                      activeOpacity={0.75}
+                      onPress={() => setIsEditingLayout(true)}
+                      style={[
+                          styles.toolbarIconBtn,
+                          {
+                              backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9',
+                              borderColor: isDark ? colors.border : '#e2e8f0',
+                          }
+                      ]}
+                      accessibilityLabel="Customize Dashboard Layout"
+                  >
+                      <MaterialCommunityIcons name="tune-variant" size={16} color={colors.textSecondary} />
+                  </TouchableOpacity>
+              </View>
+          </View>
+      );
+
+      // Dedicated Transfer Bridge button between accounts
+      const renderTransferBridge = () => {
+          if (realAccounts.length < 2) return null;
+          return (
+              <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => navigation.navigate('AddTransfer')}
+                  style={styles.transferBridgeBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Transfer between accounts"
+              >
+                  <View style={[
+                      styles.transferBridgeCircle,
+                      {
+                          backgroundColor: isDark ? colors.surface : '#ffffff',
+                          borderColor: isDark ? colors.border : '#e2e8f0',
+                      }
+                  ]}>
+                      <MaterialCommunityIcons name="swap-horizontal" size={18} color={colors.primary} />
+                  </View>
+                  <Text style={[styles.transferBridgeText, { color: colors.primary }]}>TRANSFER</Text>
+              </TouchableOpacity>
+          );
+      };
+
       if (accountSystemMode === 'SINGLE') {
           return (
               <View style={[styles.singleBalanceContainer, { marginBottom: 8 }]} key="BALANCES">
+                  {renderAccountsToolbar()}
                   <TouchableOpacity
                       activeOpacity={0.85}
                       style={styles.singleBalanceCardWrapper}
@@ -1422,7 +1570,7 @@ export default function DashboardScreen({ navigation }: any) {
 
                           <View style={{ marginVertical: 8 }}>
                               <Text variant="headlineMedium" style={styles.singleBalanceAmount} numberOfLines={1} adjustsFontSizeToFit>
-                                  ₹{totalPersonalBalance.toFixed(0)}
+                                  {formatAmount(totalPersonalBalance)}
                               </Text>
                           </View>
 
@@ -1448,41 +1596,9 @@ export default function DashboardScreen({ navigation }: any) {
 
           return (
               <View style={{ marginBottom: 8 }} key="BALANCES">
-                  {/* Switcher Header */}
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 14, marginBottom: 8 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <MaterialCommunityIcons name="layers-outline" size={14} color={colors.textSecondary} />
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary, letterSpacing: 0.5, textTransform: 'uppercase' }}>
-                              ACCOUNTS OVERVIEW
-                          </Text>
-                      </View>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          {realAccounts.length > 1 && (
-                              <TouchableOpacity
-                                  activeOpacity={0.7}
-                                  onPress={() => navigation.navigate('AddTransfer')}
-                                  style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? colors.surfaceVariant : '#f3f4f6', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, gap: 4 }}
-                              >
-                                  <AppIcon3D name="transfer" size="xsmall" />
-                                  <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>
-                                      Transfer
-                                  </Text>
-                              </TouchableOpacity>
-                          )}
-                          <TouchableOpacity
-                              activeOpacity={0.7}
-                              onPress={() => handleMultipleAccountDisplayChange('SEPARATE')}
-                              style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? colors.surfaceVariant : '#f3f4f6', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, gap: 4 }}
-                          >
-                              <AppIcon3D name="swap" size="xsmall" />
-                              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary }}>
-                                  Show Separate
-                              </Text>
-                          </TouchableOpacity>
-                      </View>
-                  </View>
+                  {renderAccountsToolbar()}
 
-                  <View style={[styles.balanceRow, { marginBottom: creditAccounts.length > 0 ? 8 : 0 }]}>
+                  <View style={[styles.balanceRowWithTransfer, { marginBottom: creditAccounts.length > 0 ? 8 : 0 }]}>
                       {/* BANK CARD */}
                       <TouchableOpacity 
                           activeOpacity={0.8} 
@@ -1508,10 +1624,13 @@ export default function DashboardScreen({ navigation }: any) {
                                   </View>
                               </View>
                               <Text variant="titleLarge" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>
-                                  ₹{bankBalance.toFixed(0)}
+                                  {formatAmount(bankBalance)}
                               </Text>
                           </LinearGradient>
                       </TouchableOpacity>
+
+                      {/* TRANSFER BRIDGE BUTTON BETWEEN BANK AND CASH */}
+                      {renderTransferBridge()}
 
                       {/* CASH CARD */}
                       <TouchableOpacity 
@@ -1538,7 +1657,7 @@ export default function DashboardScreen({ navigation }: any) {
                                   </View>
                               </View>
                               <Text variant="titleLarge" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>
-                                  ₹{cashBalance.toFixed(0)}
+                                  {formatAmount(cashBalance)}
                               </Text>
                           </LinearGradient>
                       </TouchableOpacity>
@@ -1562,7 +1681,7 @@ export default function DashboardScreen({ navigation }: any) {
                                   <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textSecondary, flex: 1 }} numberOfLines={1}>CREDIT CARDS ({creditAccounts.length})</Text>
                               </View>
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                                  <Text style={{ fontSize: 13, fontWeight: '900', color: colors.text }}>₹{creditBalance.toFixed(0)}</Text>
+                                  <Text style={{ fontSize: 13, fontWeight: '900', color: colors.text }}>{formatAmount(creditBalance)}</Text>
                                   <View style={[styles.cardActionIndicator, { backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9' }]}>
                                       <MaterialCommunityIcons name="arrow-top-right" size={11} color={colors.textSecondary} />
                                   </View>
@@ -1575,41 +1694,6 @@ export default function DashboardScreen({ navigation }: any) {
       }
 
       // SEPARATE ACCOUNTS MODE
-      const separateHeader = (
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 14, marginBottom: 8 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <MaterialCommunityIcons name="view-grid-outline" size={14} color={colors.textSecondary} />
-                  <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary, letterSpacing: 0.5, textTransform: 'uppercase' }}>
-                      ACCOUNTS ({realAccounts.length})
-                  </Text>
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  {realAccounts.length > 1 && (
-                      <TouchableOpacity
-                          activeOpacity={0.7}
-                          onPress={() => navigation.navigate('AddTransfer')}
-                          style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? colors.surfaceVariant : '#f3f4f6', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, gap: 4 }}
-                      >
-                          <AppIcon3D name="transfer" size="xsmall" />
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>
-                              Transfer
-                          </Text>
-                      </TouchableOpacity>
-                  )}
-                  <TouchableOpacity
-                      activeOpacity={0.7}
-                      onPress={() => handleMultipleAccountDisplayChange('COMBINED_TYPE')}
-                      style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? colors.surfaceVariant : '#f3f4f6', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, gap: 4 }}
-                  >
-                      <AppIcon3D name="swap" size="xsmall" />
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>
-                          Combine Bank & Cash
-                      </Text>
-                  </TouchableOpacity>
-              </View>
-          </View>
-      );
-
       const getAccountCardTheme = (_type: string) => {
           return {
               grad: isDark ? [colors.surface, colors.surface] as const : ['#ffffff', '#ffffff'] as const,
@@ -1626,7 +1710,7 @@ export default function DashboardScreen({ navigation }: any) {
 
           return (
               <View style={{ marginBottom: 8 }} key="BALANCES">
-                  {separateHeader}
+                  {renderAccountsToolbar()}
                   <View style={[styles.balanceRow, { marginBottom: 0 }]}>
                       <TouchableOpacity activeOpacity={0.8} style={styles.balanceCardWrapper} onPress={() => setSelectedDetailAccount(acc)}>
                           <LinearGradient
@@ -1642,7 +1726,7 @@ export default function DashboardScreen({ navigation }: any) {
                                       <MaterialCommunityIcons name="arrow-top-right" size={12} color={theme.accent} />
                                   </View>
                               </View>
-                              <Text variant="titleLarge" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>₹{acc.balance.toFixed(0)}</Text>
+                              <Text variant="titleLarge" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>{formatAmount(acc.balance)}</Text>
                           </LinearGradient>
                       </TouchableOpacity>
 
@@ -1660,33 +1744,55 @@ export default function DashboardScreen({ navigation }: any) {
       }
 
       if (realAccounts.length === 2) {
+          const acc1 = realAccounts[0];
+          const acc2 = realAccounts[1];
+          const iconType1 = acc1.type === 'BANK' ? 'bank' : acc1.type === 'CASH' ? 'cash' : 'credit';
+          const iconType2 = acc2.type === 'BANK' ? 'bank' : acc2.type === 'CASH' ? 'cash' : 'credit';
+          const theme1 = getAccountCardTheme(acc1.type);
+          const theme2 = getAccountCardTheme(acc2.type);
+
           return (
               <View style={{ marginBottom: 8 }} key="BALANCES">
-                  {separateHeader}
-                  <View style={[styles.balanceRow, { marginBottom: 0 }]}>
-                      {realAccounts.map(acc => {
-                          const iconType = acc.type === 'BANK' ? 'bank' : acc.type === 'CASH' ? 'cash' : 'credit';
-                          const theme = getAccountCardTheme(acc.type);
-                          return (
-                              <TouchableOpacity key={acc.id} activeOpacity={0.8} style={styles.balanceCardWrapper} onPress={() => setSelectedDetailAccount(acc)}>
-                                  <LinearGradient
-                                      colors={theme.grad}
-                                      start={{ x: 0, y: 0 }}
-                                      end={{ x: 1, y: 1 }}
-                                      style={[styles.balanceCardInner, { borderWidth: 1, borderColor: theme.border }]}
-                                  >
-                                      <View style={styles.balanceHeader}>
-                                          <AppIcon3D name={iconType} size="small" />
-                                          <Text variant="labelSmall" style={[styles.balanceLabelDark, { color: theme.accent, flex: 1 }]} numberOfLines={1} ellipsizeMode="tail">{acc.name.toUpperCase()}</Text>
-                                          <View style={[styles.cardActionIndicator, { marginLeft: 'auto', backgroundColor: theme.pillBg }]}>
-                                              <MaterialCommunityIcons name="arrow-top-right" size={12} color={theme.accent} />
-                                          </View>
-                                      </View>
-                                      <Text variant="titleLarge" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>₹{acc.balance.toFixed(0)}</Text>
-                                  </LinearGradient>
-                              </TouchableOpacity>
-                          );
-                      })}
+                  {renderAccountsToolbar()}
+                  <View style={[styles.balanceRowWithTransfer, { marginBottom: 0 }]}>
+                      <TouchableOpacity activeOpacity={0.8} style={styles.balanceCardWrapper} onPress={() => setSelectedDetailAccount(acc1)}>
+                          <LinearGradient
+                              colors={theme1.grad}
+                              start={{ x: 0, y: 0 }}
+                              end={{ x: 1, y: 1 }}
+                              style={[styles.balanceCardInner, { borderWidth: 1, borderColor: theme1.border }]}
+                          >
+                              <View style={styles.balanceHeader}>
+                                  <AppIcon3D name={iconType1} size="small" />
+                                  <Text variant="labelSmall" style={[styles.balanceLabelDark, { color: theme1.accent, flex: 1 }]} numberOfLines={1} ellipsizeMode="tail">{acc1.name.toUpperCase()}</Text>
+                                  <View style={[styles.cardActionIndicator, { marginLeft: 'auto', backgroundColor: theme1.pillBg }]}>
+                                      <MaterialCommunityIcons name="arrow-top-right" size={12} color={theme1.accent} />
+                                  </View>
+                              </View>
+                              <Text variant="titleLarge" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>{formatAmount(acc1.balance)}</Text>
+                          </LinearGradient>
+                      </TouchableOpacity>
+
+                      {/* TRANSFER BUTTON BETWEEN 2 ACCOUNTS */}
+                      {renderTransferBridge()}
+
+                      <TouchableOpacity activeOpacity={0.8} style={styles.balanceCardWrapper} onPress={() => setSelectedDetailAccount(acc2)}>
+                          <LinearGradient
+                              colors={theme2.grad}
+                              start={{ x: 0, y: 0 }}
+                              end={{ x: 1, y: 1 }}
+                              style={[styles.balanceCardInner, { borderWidth: 1, borderColor: theme2.border }]}
+                          >
+                              <View style={styles.balanceHeader}>
+                                  <AppIcon3D name={iconType2} size="small" />
+                                  <Text variant="labelSmall" style={[styles.balanceLabelDark, { color: theme2.accent, flex: 1 }]} numberOfLines={1} ellipsizeMode="tail">{acc2.name.toUpperCase()}</Text>
+                                  <View style={[styles.cardActionIndicator, { marginLeft: 'auto', backgroundColor: theme2.pillBg }]}>
+                                      <MaterialCommunityIcons name="arrow-top-right" size={12} color={theme2.accent} />
+                                  </View>
+                              </View>
+                              <Text variant="titleLarge" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>{formatAmount(acc2.balance)}</Text>
+                          </LinearGradient>
+                      </TouchableOpacity>
                   </View>
               </View>
           );
@@ -1694,7 +1800,7 @@ export default function DashboardScreen({ navigation }: any) {
 
       return (
           <View style={{ marginBottom: 8 }} key="BALANCES">
-              {separateHeader}
+              {renderAccountsToolbar()}
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 10 }}>
                   {realAccounts.map(acc => {
                       const iconType = acc.type === 'BANK' ? 'bank' : acc.type === 'CASH' ? 'cash' : 'credit';
@@ -1714,7 +1820,7 @@ export default function DashboardScreen({ navigation }: any) {
                                           <MaterialCommunityIcons name="arrow-top-right" size={12} color={theme.accent} />
                                       </View>
                                   </View>
-                                  <Text variant="titleMedium" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>₹{acc.balance.toFixed(0)}</Text>
+                                  <Text variant="titleMedium" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>{formatAmount(acc.balance)}</Text>
                               </LinearGradient>
                           </TouchableOpacity>
                       );
@@ -1761,7 +1867,15 @@ export default function DashboardScreen({ navigation }: any) {
   const renderIOUs = () => {
       if (iouAccounts.length === 0) return null;
       return (
-          <View style={{ marginBottom: 16 }} key="IOUS">
+          <View style={{ marginBottom: 12 }} key="IOUS">
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, marginBottom: 6 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <MaterialCommunityIcons name="account-group-outline" size={13} color={colors.textSecondary} />
+                    <Text style={{ fontSize: 10.5, fontWeight: '800', color: colors.textSecondary, letterSpacing: 0.5, textTransform: 'uppercase' }}>
+                        PEOPLE & DEBTS ({iouAccounts.length})
+                    </Text>
+                </View>
+            </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
                 {iouAccounts.map(iou => (
                     <IouPillItem key={iou.id} iou={iou} onPress={handleOpenIouModal} />
@@ -1906,20 +2020,6 @@ export default function DashboardScreen({ navigation }: any) {
       >
         
         {renderPending()}
-
-        <View style={styles.subHeaderArea}>
-            <Text style={styles.subHeaderText}>Your Overview</Text>
-            <TouchableOpacity 
-                activeOpacity={0.7} 
-                style={styles.editLayoutBtnSmall} 
-                onPress={() => setIsEditingLayout(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Customize dashboard layout"
-            >
-                <AppIcon3D name="tune" size="xsmall" />
-                <Text style={styles.editLayoutText}>Customize</Text>
-            </TouchableOpacity>
-        </View>
 
         {layout.filter(w => w.visible).map(widget => {
             switch(widget.id) {
@@ -2077,10 +2177,10 @@ export default function DashboardScreen({ navigation }: any) {
                             </View>
                             <Text style={styles.balanceModeHint}>
                                 {balanceDisplayMode === 'ACCOUNT' 
-                                    ? "Shows affected account & balance (e.g. HDFC: ₹12,500)" 
+                                    ? `Shows affected account & balance (e.g. HDFC: ${currencySymbol}12,500)` 
                                     : balanceDisplayMode === 'TOTAL' 
-                                    ? "Shows total liquid balance (e.g. Total: ₹45,200)" 
-                                    : "Shows total for Bank or Cash (e.g. Bank: ₹38,000 / Cash: ₹7,200)"}
+                                    ? `Shows total liquid balance (e.g. Total: ${currencySymbol}45,200)` 
+                                    : `Shows total for Bank or Cash (e.g. Bank: ${currencySymbol}38,000 / Cash: ${currencySymbol}7,200)`}
                             </Text>
                         </>
                     )}
@@ -2322,6 +2422,154 @@ export default function DashboardScreen({ navigation }: any) {
         </View>
       </Modal>
 
+      {/* ACCOUNT VIEW / DISPLAY MODE DROPDOWN MODAL */}
+      <Modal
+        visible={isAccountsViewMenuVisible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setIsAccountsViewMenuVisible(false)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setIsAccountsViewMenuVisible(false)} />
+        <View style={[styles.bottomSheetContainer, { paddingBottom: Math.max(insets.bottom, 24) }]}>
+            <View style={styles.modalHandleBar} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <AppIcon3D name="wallet" size="small" />
+                    <Text variant="titleMedium" style={{ fontWeight: 'bold', color: colors.text }}>
+                        Account View Options
+                    </Text>
+                </View>
+                <TouchableOpacity onPress={() => setIsAccountsViewMenuVisible(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                    <MaterialCommunityIcons name="close" size={20} color={colors.textSecondary} />
+                </TouchableOpacity>
+            </View>
+
+            <View style={{ gap: 10 }}>
+                {/* Option 1: Combined Bank & Cash */}
+                <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={async () => {
+                        setIsAccountsViewMenuVisible(false);
+                        if (accountSystemMode === 'SINGLE') {
+                            await handleAccountSystemModeChange('MULTIPLE');
+                        }
+                        await handleMultipleAccountDisplayChange('COMBINED_TYPE');
+                    }}
+                    style={[
+                        styles.accountViewOptionItem,
+                        accountSystemMode === 'MULTIPLE' && multipleAccountDisplay === 'COMBINED_TYPE' && styles.accountViewOptionActive,
+                        { borderColor: isDark ? colors.border : '#e2e8f0', backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc' }
+                    ]}
+                >
+                    <View style={[styles.accountViewIconCircle, { backgroundColor: colors.primary + '18' }]}>
+                        <MaterialCommunityIcons name="layers-outline" size={20} color={colors.primary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                        <Text style={[styles.accountViewOptionTitle, { color: colors.text }]}>
+                            Combine Bank & Cash
+                        </Text>
+                        <Text style={[styles.accountViewOptionDesc, { color: colors.textSecondary }]}>
+                            Aggregates balances into Bank & Cash cards with instant Transfer bridge
+                        </Text>
+                    </View>
+                    {accountSystemMode === 'MULTIPLE' && multipleAccountDisplay === 'COMBINED_TYPE' && (
+                        <MaterialCommunityIcons name="check-circle" size={20} color={colors.primary} />
+                    )}
+                </TouchableOpacity>
+
+                {/* Option 2: Separate Accounts */}
+                <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={async () => {
+                        setIsAccountsViewMenuVisible(false);
+                        if (accountSystemMode === 'SINGLE') {
+                            await handleAccountSystemModeChange('MULTIPLE');
+                        }
+                        await handleMultipleAccountDisplayChange('SEPARATE');
+                    }}
+                    style={[
+                        styles.accountViewOptionItem,
+                        accountSystemMode === 'MULTIPLE' && multipleAccountDisplay === 'SEPARATE' && styles.accountViewOptionActive,
+                        { borderColor: isDark ? colors.border : '#e2e8f0', backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc' }
+                    ]}
+                >
+                    <View style={[styles.accountViewIconCircle, { backgroundColor: colors.primary + '18' }]}>
+                        <MaterialCommunityIcons name="view-grid-outline" size={20} color={colors.primary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                        <Text style={[styles.accountViewOptionTitle, { color: colors.text }]}>
+                            Separate Accounts
+                        </Text>
+                        <Text style={[styles.accountViewOptionDesc, { color: colors.textSecondary }]}>
+                            Shows individual cards for each of your bank and cash accounts
+                        </Text>
+                    </View>
+                    {accountSystemMode === 'MULTIPLE' && multipleAccountDisplay === 'SEPARATE' && (
+                        <MaterialCommunityIcons name="check-circle" size={20} color={colors.primary} />
+                    )}
+                </TouchableOpacity>
+
+                {/* Option 3: Single Personal Account Mode */}
+                <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={async () => {
+                        setIsAccountsViewMenuVisible(false);
+                        await handleAccountSystemModeChange('SINGLE');
+                    }}
+                    style={[
+                        styles.accountViewOptionItem,
+                        accountSystemMode === 'SINGLE' && styles.accountViewOptionActive,
+                        { borderColor: isDark ? colors.border : '#e2e8f0', backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc' }
+                    ]}
+                >
+                    <View style={[styles.accountViewIconCircle, { backgroundColor: colors.primary + '18' }]}>
+                        <MaterialCommunityIcons name="wallet-outline" size={20} color={colors.primary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                        <Text style={[styles.accountViewOptionTitle, { color: colors.text }]}>
+                            Single Personal Account
+                        </Text>
+                        <Text style={[styles.accountViewOptionDesc, { color: colors.textSecondary }]}>
+                            Unifies all accounts into one single total personal balance
+                        </Text>
+                    </View>
+                    {accountSystemMode === 'SINGLE' && (
+                        <MaterialCommunityIcons name="check-circle" size={20} color={colors.primary} />
+                    )}
+                </TouchableOpacity>
+            </View>
+
+            <Divider style={{ marginVertical: 14, backgroundColor: colors.divider }} />
+
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Button
+                    mode="outlined"
+                    icon="cog-outline"
+                    textColor={colors.primary}
+                    style={{ flex: 1, borderColor: colors.primary, borderRadius: 10 }}
+                    onPress={() => {
+                        setIsAccountsViewMenuVisible(false);
+                        navigation.navigate('ManageAccounts');
+                    }}
+                >
+                    Manage Accounts
+                </Button>
+                <Button
+                    mode="contained"
+                    buttonColor={colors.primary}
+                    textColor="#ffffff"
+                    style={{ flex: 1, borderRadius: 10 }}
+                    onPress={() => {
+                        setIsAccountsViewMenuVisible(false);
+                        navigation.navigate('AddAccount');
+                    }}
+                >
+                    + Add Account
+                </Button>
+            </View>
+        </View>
+      </Modal>
+
       {/* SINGLE ACCOUNT BREAKDOWN MODAL */}
       <Modal 
         visible={isSingleAccountModalVisible} 
@@ -2339,7 +2587,7 @@ export default function DashboardScreen({ navigation }: any) {
                     Personal Account
                 </Text>
                 <Text variant="headlineSmall" style={{ fontWeight: '900', color: colors.primary, marginTop: 4 }}>
-                    ₹{totalPersonalBalance.toFixed(2)}
+                    {formatAmount(totalPersonalBalance)}
                 </Text>
                 <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
                     Combined Total Balance • Single Mode
@@ -2420,7 +2668,7 @@ export default function DashboardScreen({ navigation }: any) {
                             </Text>
                         </View>
                         <Text variant="headlineSmall" style={{ fontWeight: '900', color: colors.text, marginTop: 8 }}>
-                            ₹{selectedDetailAccount.balance.toFixed(2)}
+                            {formatAmount(selectedDetailAccount.balance)}
                         </Text>
                     </View>
 
@@ -2490,7 +2738,7 @@ export default function DashboardScreen({ navigation }: any) {
                     </Text>
                 </View>
                 <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textSecondary }}>
-                    Total: ₹{(balanceBreakdownType === 'BANK' ? bankBalance : balanceBreakdownType === 'CASH' ? cashBalance : creditBalance).toFixed(0)}
+                    Total: {formatAmount(balanceBreakdownType === 'BANK' ? bankBalance : balanceBreakdownType === 'CASH' ? cashBalance : creditBalance)}
                 </Text>
             </View>
             <ScrollView style={{ maxHeight: 300 }} showsVerticalScrollIndicator={false}>
@@ -2522,7 +2770,7 @@ export default function DashboardScreen({ navigation }: any) {
                           )}
                           right={() => (
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                              <Text style={{ fontWeight: 'bold', alignSelf: 'center', fontSize: 15, color: colors.text }}>₹{acc.balance.toFixed(0)}</Text>
+                              <Text style={{ fontWeight: 'bold', alignSelf: 'center', fontSize: 15, color: colors.text }}>{formatAmount(acc.balance)}</Text>
                               <MaterialCommunityIcons name="chevron-right" size={16} color={colors.textMuted} />
                             </View>
                           )}
@@ -2661,7 +2909,10 @@ export default function DashboardScreen({ navigation }: any) {
                     {animatingTx?.title}
                 </Text>
                 <Text variant="headlineMedium" style={{ color: modalData?.primaryColor, fontWeight: '900' }}>
-                    {animatingTx?.type === 'EXPENSE' ? '-' : animatingTx?.type === 'INCOME' ? '+' : ''}₹{animatingTx?.amount?.toFixed(2) || '0.00'}
+                    {formatAmount(
+                        animatingTx?.type === 'EXPENSE' ? -(animatingTx?.amount || 0) : (animatingTx?.amount || 0),
+                        { prefixSign: animatingTx?.type === 'INCOME', forcedDecimals: 2 }
+                    )}
                 </Text>
             </View>
 
@@ -2733,8 +2984,24 @@ export default function DashboardScreen({ navigation }: any) {
                             </View>
                             <Text style={{ fontSize: 11, color: isDark ? '#fef3c7' : '#78350f', lineHeight: 16 }}>
                                 {`• Personal Expense: Counted under "${modalData?.activeCategoryName}" in Expense Analysis.`}{"\n"}
-                                • IOU Debt: You now owe {modalData?.fromAccount} ₹{animatingTx?.amount?.toFixed(0)}.{"\n"}
-                                • Accounts: ₹0 (No bank or cash deduction).
+                                • IOU Debt: You now owe {modalData?.fromAccount} {formatAmount(animatingTx?.amount || 0)}.{"\n"}
+                                • Accounts: {formatAmount(0)} (No bank or cash deduction).
+                            </Text>
+                        </View>
+                    )}
+
+                    {modalData?.isIouPaidForThem && (
+                        <View style={{ marginTop: 4, padding: 10, borderRadius: 10, backgroundColor: isDark ? '#1e1b4b' : '#eef2ff', borderWidth: 1, borderColor: isDark ? '#3730a3' : '#c7d2fe' }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                                <MaterialCommunityIcons name="information" size={14} color="#6366f1" />
+                                <Text style={{ fontSize: 11, fontWeight: 'bold', color: isDark ? '#818cf8' : '#4f46e5' }}>
+                                    IOU Loan Breakdown
+                                </Text>
+                            </View>
+                            <Text style={{ fontSize: 11, color: isDark ? '#c7d2fe' : '#3730a3', lineHeight: 16 }}>
+                                • Personal Expense: NOT an expense (Excluded from analytics & category budgets).{"\n"}
+                                • IOU Receivable: {modalData?.toAccount} now owes you {formatAmount(animatingTx?.amount || 0)}.{"\n"}
+                                • Paid From: Deducted from {modalData?.fromAccount}.
                             </Text>
                         </View>
                     )}
@@ -2769,7 +3036,7 @@ export default function DashboardScreen({ navigation }: any) {
                                         <View>
                                             <Text style={{ fontSize: 10, color: colors.textMuted }}>Before</Text>
                                             <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textSecondary }}>
-                                                ₹{txBalanceMap[animatingTx.id].totalBalanceBefore.toFixed(0)}
+                                                {formatAmount(txBalanceMap[animatingTx.id].totalBalanceBefore)}
                                             </Text>
                                         </View>
                                         <View style={{ alignItems: 'center', paddingHorizontal: 6 }}>
@@ -2779,13 +3046,16 @@ export default function DashboardScreen({ navigation }: any) {
                                                 color={animatingTx.type === 'EXPENSE' ? colors.error : colors.success} 
                                             />
                                             <Text style={{ fontSize: 9, fontWeight: 'bold', color: animatingTx.type === 'EXPENSE' ? colors.error : colors.success }}>
-                                                {animatingTx.type === 'EXPENSE' ? '-' : '+'}₹{animatingTx.amount.toFixed(0)}
+                                                {formatAmount(
+                                                    animatingTx.type === 'EXPENSE' ? -animatingTx.amount : animatingTx.amount,
+                                                    { prefixSign: animatingTx.type !== 'EXPENSE' }
+                                                )}
                                             </Text>
                                         </View>
                                         <View style={{ alignItems: 'flex-end' }}>
                                             <Text style={{ fontSize: 10, color: colors.textMuted }}>After</Text>
                                             <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
-                                                ₹{txBalanceMap[animatingTx.id].totalBalance.toFixed(0)}
+                                                {formatAmount(txBalanceMap[animatingTx.id].totalBalance)}
                                             </Text>
                                         </View>
                                     </View>
@@ -2801,7 +3071,7 @@ export default function DashboardScreen({ navigation }: any) {
                                             <View>
                                                 <Text style={{ fontSize: 10, color: colors.textMuted }}>Before</Text>
                                                 <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textSecondary }}>
-                                                    ₹{txBalanceMap[animatingTx.id].accountBalanceBefore.toFixed(0)}
+                                                    {formatAmount(txBalanceMap[animatingTx.id].accountBalanceBefore)}
                                                 </Text>
                                             </View>
                                             <View style={{ alignItems: 'center', paddingHorizontal: 6 }}>
@@ -2811,13 +3081,16 @@ export default function DashboardScreen({ navigation }: any) {
                                                     color={animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER' ? colors.error : colors.success} 
                                                 />
                                                 <Text style={{ fontSize: 9, fontWeight: 'bold', color: animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER' ? colors.error : colors.success }}>
-                                                    {animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER' ? '-' : '+'}₹{animatingTx.amount.toFixed(0)}
+                                                    {formatAmount(
+                                                        animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER' ? -animatingTx.amount : animatingTx.amount,
+                                                        { prefixSign: !(animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER') }
+                                                    )}
                                                 </Text>
                                             </View>
                                             <View style={{ alignItems: 'flex-end' }}>
                                                 <Text style={{ fontSize: 10, color: colors.textMuted }}>After</Text>
                                                 <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
-                                                    ₹{txBalanceMap[animatingTx.id].accountBalance.toFixed(0)}
+                                                    {formatAmount(txBalanceMap[animatingTx.id].accountBalance)}
                                                 </Text>
                                             </View>
                                         </View>
@@ -2833,19 +3106,19 @@ export default function DashboardScreen({ navigation }: any) {
                                                 <View>
                                                     <Text style={{ fontSize: 10, color: colors.textMuted }}>Before</Text>
                                                     <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textSecondary }}>
-                                                        ₹{(txBalanceMap[animatingTx.id].toAccountBalanceBefore ?? 0).toFixed(0)}
+                                                        {formatAmount(txBalanceMap[animatingTx.id].toAccountBalanceBefore ?? 0)}
                                                     </Text>
                                                 </View>
                                                 <View style={{ alignItems: 'center', paddingHorizontal: 6 }}>
                                                     <MaterialCommunityIcons name="arrow-right-thin" size={20} color={colors.success} />
                                                     <Text style={{ fontSize: 9, fontWeight: 'bold', color: colors.success }}>
-                                                        +₹{animatingTx.amount.toFixed(0)}
+                                                        {formatAmount(animatingTx.amount, { prefixSign: true })}
                                                     </Text>
                                                 </View>
                                                 <View style={{ alignItems: 'flex-end' }}>
                                                     <Text style={{ fontSize: 10, color: colors.textMuted }}>After</Text>
                                                     <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
-                                                        ₹{(txBalanceMap[animatingTx.id].toAccountBalance ?? 0).toFixed(0)}
+                                                        {formatAmount(txBalanceMap[animatingTx.id].toAccountBalance ?? 0)}
                                                     </Text>
                                                 </View>
                                             </View>
@@ -2856,7 +3129,7 @@ export default function DashboardScreen({ navigation }: any) {
                                     <View style={{ marginTop: 8, paddingTop: 6, borderTopWidth: 1, borderTopColor: colors.divider, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                                         <Text style={{ fontSize: 10, color: colors.textSecondary, fontWeight: '500' }}>Total (Bank+Cash)</Text>
                                         <Text style={{ fontSize: 11, color: colors.text, fontWeight: '600' }}>
-                                            ₹{txBalanceMap[animatingTx.id].totalBalanceBefore.toFixed(0)} → ₹{txBalanceMap[animatingTx.id].totalBalance.toFixed(0)}
+                                            {formatAmount(txBalanceMap[animatingTx.id].totalBalanceBefore)} → {formatAmount(txBalanceMap[animatingTx.id].totalBalance)}
                                         </Text>
                                     </View>
                                 </>
@@ -2892,7 +3165,10 @@ export default function DashboardScreen({ navigation }: any) {
                         setIsTxDialogVisible(false);
                         const navDelay = setTimeout(() => {
                             if (isMounted.current) {
-                                if (animatingTx?.type === 'TRANSFER' && !modalData?.isIou) {
+                                const isIouTransfer = animatingTx?.type === 'TRANSFER' && modalData?.isIou;
+                                const isIouAddTxLoan = isIouTransfer && modalData?.isIouPaidForThem && (Boolean(animatingTx?.category_id) || Boolean(animatingTx?.image_uri));
+
+                                if (animatingTx?.type === 'TRANSFER' && !isIouAddTxLoan) {
                                     navigation.navigate('AddTransfer', { transferToEdit: animatingTx });
                                 } else {
                                     navigation.navigate('AddTransaction', { 
@@ -2954,7 +3230,7 @@ export default function DashboardScreen({ navigation }: any) {
                     fontWeight: '900', 
                     color: selectedIouAccount.balance > 0 ? colors.success : selectedIouAccount.balance < 0 ? colors.error : colors.textMuted 
                   }}>
-                    {selectedIouAccount.balance > 0 ? '+' : ''}₹{selectedIouAccount.balance.toFixed(0)}
+                    {formatAmount(selectedIouAccount.balance, { prefixSign: true })}
                   </Text>
                   <Text style={{ fontSize: 10, color: colors.textSecondary, fontWeight: 'bold', textTransform: 'uppercase' }}>Current Balance</Text>
                 </View>
@@ -3071,7 +3347,10 @@ export default function DashboardScreen({ navigation }: any) {
                           </View>
                         </View>
                         <Text style={{ fontSize: 14, fontWeight: '900', color: amountColor }}>
-                          {amountPrefix}₹{tx.amount.toFixed(0)}
+                          {formatAmount(
+                            amountPrefix === '-' ? -tx.amount : tx.amount,
+                            { prefixSign: amountPrefix === '+' }
+                          )}
                         </Text>
                       </View>
                     );

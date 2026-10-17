@@ -11,6 +11,7 @@ import {
 } from '../database/services';
 import { Account } from '../types/database';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useCurrency } from '../context/CurrencyContext';
 
 export interface DeleteAccountDataDialogProps {
     visible: boolean;
@@ -26,6 +27,7 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
     initialSelectedAccountId,
 }: DeleteAccountDataDialogProps) {
     const { colors, isDark } = useAppTheme();
+    const { formatAmount } = useCurrency();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const [allAccounts, setAllAccounts] = useState<Account[]>([]);
@@ -238,7 +240,7 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                                                             {account.name}
                                                         </Text>
                                                         <Text style={styles.accountMeta}>
-                                                            {account.type} • ₹{account.balance.toFixed(2)}
+                                                            {account.type} • {formatAmount(account.balance, { forcedDecimals: 2 })}
                                                         </Text>
                                                     </View>
                                                 </TouchableOpacity>
@@ -309,7 +311,7 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                                                 <Text style={styles.optionSubtitle}>
                                                     {deleteAccounts 
                                                         ? 'Permanently deletes the account entries from the app.' 
-                                                        : 'Keeps accounts, sets balance to ₹0, and wipes transactions.'}
+                                                        : `Keeps accounts, sets balance to ${formatAmount(0)}, and wipes transactions.`}
                                                 </Text>
                                             </View>
                                             <Switch 

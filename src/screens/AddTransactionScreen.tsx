@@ -13,11 +13,13 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useCurrency } from '../context/CurrencyContext';
 import CategoryIcon from '../components/CategoryIcon';
 import AppIcon3D from '../components/AppIcon3D';
 
 export default function AddTransactionScreen({ route, navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const { formatAmount, currencySymbol } = useCurrency();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
@@ -150,15 +152,23 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                         if (editingTx) {
                             const toAcc = editingTx.to_account_id ? sortedAccounts.find(a => a.id === editingTx.to_account_id) : null;
                             const fromAcc = sortedAccounts.find(a => a.id === editingTx.account_id);
+
+                            // Guard: If editingTx is a TRANSFER that is NOT an IOU loan with category/image (e.g. an account transfer or settlement),
+                            // redirect immediately to AddTransferScreen so it never gets misclassified or saved as an expense.
+                            if (editingTx.type === 'TRANSFER' && (fromAcc?.type === 'IOU' || (!editingTx.category_id && !editingTx.image_uri))) {
+                                navigation.replace('AddTransfer', { transferToEdit: editingTx });
+                                return;
+                            }
+
                             const isIou = isParamIou || toAcc?.type === 'IOU' || fromAcc?.type === 'IOU';
 
                             if (isIou) {
                                 setIsIouMode(true);
-                                if (toAcc?.type === 'IOU') {
+                                if (toAcc?.type === 'IOU' && editingTx.type === 'TRANSFER') {
                                     setType('EXPENSE');
                                     setSelectedAccountId(toAcc.id);
                                     setIouSourceAccountId(editingTx.account_id);
-                                } else if (fromAcc?.type === 'IOU') {
+                                } else if (fromAcc?.type === 'IOU' && (editingTx.type === 'EXPENSE' || editingTx.type === 'INCOME')) {
                                     setType('INCOME');
                                     setSelectedAccountId(fromAcc.id);
                                     const realAccounts = sortedAccounts.filter(a => a.type !== 'IOU');
@@ -285,7 +295,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                 if (srcAcc && numericAmount > srcAcc.balance) {
                     Alert.alert(
                         'Low Balance',
-                        `This exceeds your recorded balance for ${srcAcc.name} (₹${srcAcc.balance.toFixed(0)}). Proceed anyway?`,
+                        `This exceeds your recorded balance for ${srcAcc.name} (${formatAmount(srcAcc.balance)}). Proceed anyway?`,
                         [
                             { text: 'Cancel', style: 'cancel' },
                             { text: 'Proceed', onPress: () => handleIouSaveFlow(numericAmount) }
@@ -444,8 +454,8 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                         />
                         <Text style={[styles.iouBannerText, { color: isDark ? '#c7d2fe' : '#4338ca' }]}>
                             {type === 'EXPENSE' 
-                                ? 'Your account will be debited. Their IOU balance will increase (they owe you).'
-                                : 'Your accounts are NOT affected. Their IOU balance will decrease (you owe them).'}
+                                ? 'Your account will be debited and their IOU balance will increase (they owe you). Not added to personal expenses or budgets.'
+                                : 'Your accounts are NOT affected. Their IOU balance will decrease (you owe them). Recorded as your expense.'}
                         </Text>
                     </View>
                 </Card>
@@ -472,7 +482,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                         textColor={colors.text}
                         outlineColor={colors.border}
                         activeOutlineColor={isIouMode ? '#6366f1' : (type === 'EXPENSE' ? colors.error : colors.success)}
-                        left={<TextInput.Affix text="₹" />} 
+                        left={<TextInput.Affix text={currencySymbol} />} 
                         style={{ backgroundColor: colors.surfaceVariant }}
                         disabled={isSaving || isLoadingData}
                     />
@@ -531,7 +541,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                             <View style={styles.wrapContainer}>
                                 {iouAccounts.map((acc: Account) => {
                                     const isSelected = selectedAccountId === acc.id;
-                                    const balText = acc.balance > 0 ? `+₹${acc.balance.toFixed(0)}` : acc.balance < 0 ? `-₹${Math.abs(acc.balance).toFixed(0)}` : '₹0';
+                                    const balText = formatAmount(acc.balance, { prefixSign: true });
                                     const balColor = acc.balance > 0 ? colors.success : acc.balance < 0 ? colors.error : colors.textMuted;
                                     return (
                                         <Chip 
@@ -597,10 +607,10 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                             </View>
                                             <Text style={{ fontSize: 12, color: colors.text, marginTop: 2 }}>
                                                 Paid from: <Text style={{ fontWeight: '700' }}>{activeIouSourceAccount?.name || 'Default'}</Text>
-                                                {activeIouSourceAccount && <Text style={{ color: colors.textSecondary }}> (₹{activeIouSourceAccount.balance.toFixed(0)})</Text>}
+                                                {activeIouSourceAccount && <Text style={{ color: colors.textSecondary }}> ({formatAmount(activeIouSourceAccount.balance)})</Text>}
                                             </Text>
                                             <Text style={{ fontSize: 10, color: colors.textMuted, marginTop: 1 }}>
-                                                Total Personal Balance: ₹{totalPersonalBalance.toFixed(0)}
+                                                Total Personal Balance: {formatAmount(totalPersonalBalance)}
                                             </Text>
                                         </View>
                                     </View>
@@ -670,7 +680,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                                                 )}
                                                             </View>
                                                             <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 1 }}>
-                                                                {acc.type} • Balance: ₹{acc.balance.toFixed(0)}
+                                                                {acc.type} • Balance: {formatAmount(acc.balance)}
                                                             </Text>
                                                         </View>
                                                         <MaterialCommunityIcons 
@@ -710,7 +720,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                         textStyle={[styles.chipText, { color: isSelected ? '#fff' : colors.chipText }, isSelected && { fontWeight: 'bold' }]}
                                         disabled={isSaving}
                                     >
-                                        {acc.name} <Text style={{ fontSize: 11, opacity: isSelected ? 0.9 : 0.7 }}>₹{acc.balance.toFixed(0)}</Text>
+                                        {acc.name} <Text style={{ fontSize: 11, opacity: isSelected ? 0.9 : 0.7 }}>{formatAmount(acc.balance)}</Text>
                                     </Chip>
                                 );
                             })}
@@ -770,10 +780,10 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                             </View>
                                             <Text style={{ fontSize: 12, color: colors.text, marginTop: 2 }}>
                                                 {type === 'EXPENSE' ? 'Paying from' : 'Depositing into'}: <Text style={{ fontWeight: '700' }}>{activeAccount?.name || 'Default'}</Text>
-                                                {activeAccount && <Text style={{ color: colors.textSecondary }}> (₹{activeAccount.balance.toFixed(0)})</Text>}
+                                                {activeAccount && <Text style={{ color: colors.textSecondary }}> ({formatAmount(activeAccount.balance)})</Text>}
                                             </Text>
                                             <Text style={{ fontSize: 10, color: colors.textMuted, marginTop: 1 }}>
-                                                Total Personal Balance: ₹{totalPersonalBalance.toFixed(0)}
+                                                Total Personal Balance: {formatAmount(totalPersonalBalance)}
                                             </Text>
                                         </View>
                                     </View>
@@ -843,7 +853,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                                                 )}
                                                             </View>
                                                             <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 1 }}>
-                                                                {acc.type} • Balance: ₹{acc.balance.toFixed(0)}
+                                                                {acc.type} • Balance: {formatAmount(acc.balance)}
                                                             </Text>
                                                         </View>
                                                         <MaterialCommunityIcons 
@@ -884,7 +894,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                             textStyle={[styles.chipText, { color: isSelected ? colors.onPrimary : colors.chipText }, isSelected && { fontWeight: 'bold' }]}
                                             disabled={isSaving}
                                         >
-                                            {acc.name} <Text style={{ fontSize: 11, opacity: isSelected ? 0.9 : 0.7 }}>₹{acc.balance.toFixed(0)}</Text>
+                                            {acc.name} <Text style={{ fontSize: 11, opacity: isSelected ? 0.9 : 0.7 }}>{formatAmount(acc.balance)}</Text>
                                         </Chip>
                                     );
                                 })}
@@ -907,6 +917,8 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                         <Text style={{color: isIouMode && type === 'INCOME' ? '#f59e0b' : colors.textMuted, fontSize: 12}}>
                             {isIouMode && type === 'INCOME' 
                                 ? '(Included in Expense Analysis)' 
+                                : isIouMode && type === 'EXPENSE'
+                                ? '(Optional - Not an expense)'
                                 : '(Optional)'}
                         </Text>
                     </Text>
@@ -915,6 +927,11 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                 {isIouMode && type === 'INCOME' && (
                     <Text style={{ fontSize: 11, color: isDark ? '#fbbf24' : '#b45309', marginBottom: 8, fontStyle: 'italic' }}>
                         Since they paid for you, this will count under your selected category in Expense Analysis while tracking your IOU debt.
+                    </Text>
+                )}
+                {isIouMode && type === 'EXPENSE' && (
+                    <Text style={{ fontSize: 11, color: isDark ? '#818cf8' : '#4f46e5', marginBottom: 8, fontStyle: 'italic' }}>
+                        Optional reference tag. Paying for someone else is recorded as an asset transfer (IOU loan) and is NEVER added to your personal expenses or category budgets.
                     </Text>
                 )}
                     

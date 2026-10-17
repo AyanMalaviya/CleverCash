@@ -260,9 +260,9 @@ function CustomDrawerContent(props: any) {
             ) : (
                 <View style={[styles.drawerHeader, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <View style={[styles.drawerLogoWrapper, { backgroundColor: colors.surface, borderColor: colors.border, marginBottom: 0 }]}>
+                        <View style={[styles.drawerLogoWrapper, { backgroundColor: isDark ? '#000000' : '#ffffff', borderColor: isDark ? colors.border : '#e5e7eb', marginBottom: 0 }]}>
                             <Image
-                                source={require('../assets/images/icon.png')}
+                                source={isDark ? require('../assets/images/icon-dark.png') : require('../assets/images/icon.png')}
                                 style={styles.drawerLogoImage}
                                 resizeMode="cover"
                             />
@@ -546,8 +546,8 @@ function DrawerNavigator() {
                             <TouchableOpacity onPress={() => navigation.toggleDrawer()} style={{ marginRight: 12 }}>
                                 <MaterialCommunityIcons name="menu" size={28} color={colors.headerText} />
                             </TouchableOpacity>
-                            <View style={{ width: 44, height: 44, borderRadius: 14, marginRight: 12, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, elevation: 1 }}>
-                                <Image source={require('../assets/images/icon.png')} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                            <View style={{ width: 44, height: 44, borderRadius: 14, marginRight: 12, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, backgroundColor: isDark ? '#000000' : '#ffffff', elevation: 1 }}>
+                                <Image source={isDark ? require('../assets/images/icon-dark.png') : require('../assets/images/icon.png')} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
                             </View>
                             <View>
                                 <Text style={{ fontSize: 11, color: colors.textMuted, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' }}>CleverCash</Text>
@@ -726,7 +726,6 @@ const styles = StyleSheet.create({
         overflow: 'hidden',
         borderWidth: 1,
         borderColor: '#e5e7eb',
-        backgroundColor: '#ffffff',
         elevation: 2,
         marginBottom: 12,
     },

@@ -21,6 +21,8 @@ import {
     BudgetPeriod, Category, CategoryBudgetProgress, BudgetPeriodSummary 
 } from '../types/database';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useCurrency } from '../context/CurrencyContext';
+import { isBudgetAlertsEnabled, setBudgetAlertsEnabled } from '../services/BudgetAlertService';
 import CategoryIcon from '../components/CategoryIcon';
 
 const PERIOD_LABELS: Record<BudgetPeriod, { label: string; periodName: string; cycleName: string }> = {
@@ -43,6 +45,7 @@ const getStatusColor = (percentage: number, colors: AppColors): { color: string;
 
 export default function ManageBudgetsScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const { formatAmount, formatCompact, currencySymbol } = useCurrency();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
@@ -50,6 +53,7 @@ export default function ManageBudgetsScreen({ navigation }: any) {
     const [selectedPeriod, setSelectedPeriod] = useState<BudgetPeriod>('MONTHLY');
     const [isLoading, setIsLoading] = useState(true);
     const [isProcessing, setIsProcessing] = useState(false);
+    const [budgetAlertsEnabled, setBudgetAlertsEnabledState] = useState(true);
 
     // Budget progress data
     const [summary, setSummary] = useState<BudgetPeriodSummary>({
@@ -93,12 +97,27 @@ export default function ManageBudgetsScreen({ navigation }: any) {
         useCallback(() => {
             let isActive = true;
             setIsLoading(true);
+            isBudgetAlertsEnabled().then(val => {
+                if (isActive) setBudgetAlertsEnabledState(val);
+            });
             loadBudgetData(selectedPeriod).finally(() => {
                 if (isActive) setIsLoading(false);
             });
             return () => { isActive = false; };
         }, [selectedPeriod, loadBudgetData])
     );
+
+    const handleToggleAlerts = async () => {
+        const next = !budgetAlertsEnabled;
+        setBudgetAlertsEnabledState(next);
+        await setBudgetAlertsEnabled(next);
+        Alert.alert(
+            next ? "Budget Alerts Enabled 🔔" : "Budget Alerts Disabled 🔕",
+            next 
+                ? "You will receive real-time notifications when category spending reaches 80% or exceeds 100% of your budget limit."
+                : "Budget crossing notifications have been muted."
+        );
+    };
 
     const handlePeriodChange = (period: BudgetPeriod) => {
         setSelectedPeriod(period);
@@ -237,6 +256,47 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                 })}
             </View>
 
+            {/* ── NOTIFICATION ALERT BANNER / TOGGLE ── */}
+            <View style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginHorizontal: 16,
+                marginBottom: 10,
+                paddingHorizontal: 14,
+                paddingVertical: 9,
+                borderRadius: 14,
+                backgroundColor: isDark ? colors.surfaceVariant : '#f8f9ff',
+                borderWidth: 1,
+                borderColor: isDark ? colors.border : '#e0e7ff',
+            }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                    <MaterialCommunityIcons
+                        name={budgetAlertsEnabled ? "bell-ring-outline" : "bell-off-outline"}
+                        size={18}
+                        color={budgetAlertsEnabled ? colors.primary : colors.textMuted}
+                        style={{ marginRight: 8 }}
+                    />
+                    <Text style={{ fontSize: 12, color: colors.text, fontWeight: '600', flex: 1 }}>
+                        {budgetAlertsEnabled ? "Alerts enabled at 80% & 100% limit" : "Budget crossing alerts muted"}
+                    </Text>
+                </View>
+                <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={handleToggleAlerts}
+                    style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 8,
+                        backgroundColor: budgetAlertsEnabled ? (isDark ? '#312e81' : '#e0e7ff') : (isDark ? colors.surface : '#e2e8f0'),
+                    }}
+                >
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: budgetAlertsEnabled ? colors.primary : colors.textSecondary }}>
+                        {budgetAlertsEnabled ? 'ENABLED' : 'MUTED'}
+                    </Text>
+                </TouchableOpacity>
+            </View>
+
             <ScrollView 
                 contentContainerStyle={[styles.scrollContent, { paddingBottom: 100 + Math.max(insets.bottom, 16) }]} 
                 showsVerticalScrollIndicator={false}
@@ -250,9 +310,9 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                                     {activePeriodMeta.cycleName.toUpperCase()} OVERVIEW
                                 </Text>
                                 <Text style={[styles.summaryBudgetTitle, { color: colors.text }]}>
-                                    ₹{summary.totalSpent.toLocaleString('en-IN')}
+                                    {formatAmount(summary.totalSpent)}
                                     <Text style={{ fontSize: 16, fontWeight: 'normal', color: colors.textSecondary }}>
-                                        {' '}of ₹{summary.totalBudget.toLocaleString('en-IN')}
+                                        {' '}of {formatAmount(summary.totalBudget)}
                                     </Text>
                                 </Text>
                             </View>
@@ -283,8 +343,8 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                                 />
                                 <Text style={{ fontSize: 13, fontWeight: '700', color: summary.isOverBudget ? colors.error : colors.text }}>
                                     {summary.isOverBudget
-                                        ? `Over budget by ₹${Math.abs(summary.totalSpent - summary.totalBudget).toLocaleString('en-IN')}`
-                                        : `₹${summary.remaining.toLocaleString('en-IN')} remaining`}
+                                        ? `Over budget by ${formatAmount(Math.abs(summary.totalSpent - summary.totalBudget))}`
+                                        : `${formatAmount(summary.remaining)} remaining`}
                                 </Text>
                             </View>
                             <Text style={{ fontSize: 12, color: colors.textSecondary }}>
@@ -411,16 +471,16 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                                     {/* Bottom row: Spent vs Budget & Remaining info */}
                                     <View style={styles.itemBottomRow}>
                                         <Text style={[styles.spentAmountText, { color: colors.text }]}>
-                                            ₹{item.spent.toLocaleString('en-IN')}{' '}
+                                            {formatAmount(item.spent)}{' '}
                                             <Text style={{ fontSize: 12, color: colors.textSecondary }}>
-                                                / ₹{item.amount.toLocaleString('en-IN')}
+                                                / {formatAmount(item.amount)}
                                             </Text>
                                         </Text>
 
                                         <Text style={[styles.remainingText, { color: item.isOverBudget ? colors.error : colors.textSecondary }]}>
                                             {item.isOverBudget
-                                                ? `Over by ₹${Math.abs(item.spent - item.amount).toLocaleString('en-IN')} (${item.percentage.toFixed(0)}%)`
-                                                : `₹${item.remaining.toLocaleString('en-IN')} left (${item.percentage.toFixed(0)}%)`}
+                                                ? `Over by ${formatAmount(Math.abs(item.spent - item.amount))} (${item.percentage.toFixed(0)}%)`
+                                                : `${formatAmount(item.remaining)} left (${item.percentage.toFixed(0)}%)`}
                                         </Text>
                                     </View>
                                 </Card.Content>
@@ -578,7 +638,7 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                             </ScrollView>
 
                             {/* Budget Amount Input */}
-                            <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>BUDGET LIMIT (₹)</Text>
+                            <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>BUDGET LIMIT ({currencySymbol})</Text>
                             <PaperInput
                                 value={budgetAmount}
                                 onChangeText={setBudgetAmount}
@@ -587,7 +647,7 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                                 placeholderTextColor={colors.textMuted}
                                 style={[styles.amountInput, { backgroundColor: colors.surfaceVariant }]}
                                 textColor={colors.text}
-                                left={<PaperInput.Affix text="₹ " />}
+                                left={<PaperInput.Affix text={`${currencySymbol} `} />}
                             />
 
                             {/* Quick Preset Buttons */}
@@ -600,7 +660,7 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                                         style={[styles.presetChip, { backgroundColor: colors.surfaceVariant, borderColor: colors.border }]}
                                     >
                                         <Text style={[styles.presetChipText, { color: colors.primary }]}>
-                                            ₹{preset >= 1000 ? `${preset / 1000}k` : preset}
+                                            {formatCompact(preset)}
                                         </Text>
                                     </TouchableOpacity>
                                 ))}

@@ -1,6 +1,7 @@
 // src/services/NotificationService.ts
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import { formatCurrencyAmount } from './CurrencyService';
 
 // 1. REGISTER CHANNELS AND BUTTONS
 export const setupNotificationCategories = async () => {
@@ -10,6 +11,12 @@ export const setupNotificationCategories = async () => {
             importance: Notifications.AndroidImportance.MAX,
             vibrationPattern: [0, 250, 250, 250],
             lightColor: '#6200ee',
+        });
+        await Notifications.setNotificationChannelAsync('budget-alerts', {
+            name: 'Budget Alerts',
+            importance: Notifications.AndroidImportance.HIGH,
+            vibrationPattern: [0, 250, 250, 250],
+            lightColor: '#ef4444',
         });
     }
 
@@ -76,7 +83,7 @@ export const schedulePaymentNotification = async (
     const identifier = await Notifications.scheduleNotificationAsync({
         content: {
             title: "Payment Due! 💸",
-            body: `Do you want to process ${title} for ₹${amount.toFixed(0)}?`,
+            body: `Do you want to process ${title} for ${formatCurrencyAmount(amount)}?`,
             sound: true,
             categoryIdentifier: 'PAYMENT_ACTION', 
             data: { type: 'SCHEDULED_PAYMENT', title, amount },
@@ -98,7 +105,7 @@ export const scheduleDelayNotification = async (title: string, amount: number) =
     await Notifications.scheduleNotificationAsync({
         content: {
             title: "Reminder! 💸",
-            body: `Don't forget to process ${title} for ₹${amount.toFixed(0)}!`,
+            body: `Don't forget to process ${title} for ${formatCurrencyAmount(amount)}!`,
             sound: true,
             categoryIdentifier: 'PAYMENT_ACTION', 
             data: { type: 'SCHEDULED_PAYMENT', title, amount },

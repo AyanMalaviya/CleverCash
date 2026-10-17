@@ -33,6 +33,9 @@ import {
 import { isAppLockEnabled, enableAppLock, disableAppLock, triggerBiometricAuth, verifyPin, hasBiometricsEnrolled } from '../services/SecurityLockService';
 import { TIMEZONE_OPTIONS, loadStoredTimezone, saveAppTimezone, DEFAULT_TIMEZONE } from '../utils/dateUtils';
 import { useAppTheme, AppColors, IconTheme, ThemeMode } from '../context/ThemeContext';
+import { useCurrency } from '../context/CurrencyContext';
+import { isBudgetAlertsEnabled, setBudgetAlertsEnabled } from '../services/BudgetAlertService';
+import { NumberFormatSystem, DecimalFormat, SymbolPlacement } from '../services/CurrencyService';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { 
     isQuickActionsEnabled, setQuickActionsEnabled,
@@ -108,8 +111,27 @@ export default function SettingsScreen({ navigation }: any) {
         });
     }, []);
 
+    const {
+        currency,
+        currencyCode,
+        currencySymbol,
+        numberFormat,
+        decimalFormat,
+        symbolPlacement,
+        supportedCurrencies,
+        formatAmount,
+        formatCompact,
+        setCurrencyCode,
+        setNumberFormat,
+        setDecimalFormat,
+        setSymbolPlacement,
+    } = useCurrency();
+
     const [showThemeDialog, setShowThemeDialog] = useState(false);
     const [showIconThemeDialog, setShowIconThemeDialog] = useState(false);
+    const [showCurrencyDialog, setShowCurrencyDialog] = useState(false);
+    const [currencySearchQuery, setCurrencySearchQuery] = useState('');
+    const [currencyTab, setCurrencyTab] = useState<'CURRENCY' | 'FORMAT'>('CURRENCY');
     const [balanceMode, setBalanceMode] = useState<'ACCOUNT' | 'TOTAL' | 'TYPE_TOTAL'>('ACCOUNT');
     const [showBalanceModeDialog, setShowBalanceModeDialog] = useState(false);
     const [accountSystemMode, setAccountSystemMode] = useState<'SINGLE' | 'MULTIPLE'>('MULTIPLE');
@@ -120,6 +142,7 @@ export default function SettingsScreen({ navigation }: any) {
 
     const [quickActionsActive, setQuickActionsActive] = useState(false);
     const [notificationWarningActive, setNotificationWarningActive] = useState(true);
+    const [budgetAlertsActive, setBudgetAlertsActive] = useState(true);
 
     const handleToggleQuickActions = async (val: boolean) => {
         setQuickActionsActive(val);
@@ -130,6 +153,22 @@ export default function SettingsScreen({ navigation }: any) {
         setNotificationWarningActive(val);
         await setNotificationWarningDisabled(!val);
     };
+
+    const handleToggleBudgetAlerts = async (val: boolean) => {
+        setBudgetAlertsActive(val);
+        await setBudgetAlertsEnabled(val);
+    };
+
+    const filteredCurrencies = useMemo(() => {
+        const q = currencySearchQuery.trim().toLowerCase();
+        if (!q) return supportedCurrencies;
+        return supportedCurrencies.filter(
+            c => c.code.toLowerCase().includes(q) ||
+                 c.name.toLowerCase().includes(q) ||
+                 c.symbol.toLowerCase().includes(q) ||
+                 (c.nativeName && c.nativeName.toLowerCase().includes(q))
+        );
+    }, [supportedCurrencies, currencySearchQuery]);
 
     const handleAccountSystemModeSettingChange = async (option: 'SINGLE' | 'MULTIPLE_COMBINED' | 'MULTIPLE_SEPARATE') => {
         if (option === 'SINGLE') {
@@ -152,13 +191,14 @@ export default function SettingsScreen({ navigation }: any) {
     useEffect(() => {
         const loadPreferences = async () => {
             try {
-                const [savedBalanceMode, savedTz, savedQuick, savedNotifWarn, savedAccMode, savedMultiDisplay] = await Promise.all([
+                const [savedBalanceMode, savedTz, savedQuick, savedNotifWarn, savedAccMode, savedMultiDisplay, savedBudgetAlerts] = await Promise.all([
                     AsyncStorage.getItem('@transaction_balance_mode'),
                     loadStoredTimezone(),
                     isQuickActionsEnabled(),
                     isNotificationWarningDisabled(),
                     AsyncStorage.getItem('@account_system_mode'),
                     AsyncStorage.getItem('@multiple_account_display'),
+                    isBudgetAlertsEnabled(),
                 ]);
                 if (isMounted.current) {
                     if (savedBalanceMode === 'ACCOUNT' || savedBalanceMode === 'TOTAL' || savedBalanceMode === 'TYPE_TOTAL') {
@@ -175,6 +215,7 @@ export default function SettingsScreen({ navigation }: any) {
                     }
                     setQuickActionsActive(savedQuick);
                     setNotificationWarningActive(!savedNotifWarn);
+                    setBudgetAlertsActive(savedBudgetAlerts);
                 }
             } catch (e) {
                 // ignore
@@ -1162,9 +1203,9 @@ export default function SettingsScreen({ navigation }: any) {
                         accountSystemMode === 'SINGLE'
                             ? 'Always Total Balance (Single Account Mode Active)'
                             : balanceMode === 'ACCOUNT' 
-                            ? 'Affected Account (e.g. HDFC: ₹12,500)' 
+                            ? `Affected Account (e.g. HDFC: ${formatAmount(12500)})` 
                             : balanceMode === 'TOTAL' 
-                            ? 'Liquid Net Worth (e.g. Total: ₹45,200)' 
+                            ? `Liquid Net Worth (e.g. Total: ${formatAmount(45200)})` 
                             : 'Type Total (e.g. Bank / Cash)'
                     }
                     titleStyle={styles.listTitle}
@@ -1258,6 +1299,30 @@ export default function SettingsScreen({ navigation }: any) {
                     )}
                     onPress={() => setShowTimezoneDialog(true)}
                 />
+                <Divider style={styles.divider} />
+                <List.Item
+                    title="Currency & Formats"
+                    description={`${currency.name} (${currency.symbol}) • ${numberFormat === 'INDIAN' ? 'Lakhs (1,00,000)' : 'Millions (100,000)'}`}
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#fef3c7' }]}>
+                                <MaterialCommunityIcons name="cash-multiple" size={24} color={isDark ? '#fbbf24' : '#d97706'} />
+                            </View>
+                        </View>
+                    )}
+                    right={props => (
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <View style={[styles.themePill, { backgroundColor: isDark ? colors.surfaceVariant : '#fef3c7' }]}>
+                                <Text style={[styles.themePillText, { color: isDark ? '#fbbf24' : '#b45309' }]}>
+                                    {currency.flag} {currency.code} ({currency.symbol})
+                                </Text>
+                            </View>
+                            <List.Icon {...props} icon="chevron-right" color={colors.textMuted} />
+                        </View>
+                    )}
+                    onPress={() => setShowCurrencyDialog(true)}
+                />
             </Card>
 
             <View style={styles.subHeaderArea}>
@@ -1304,6 +1369,29 @@ export default function SettingsScreen({ navigation }: any) {
                         <Switch
                             value={notificationWarningActive}
                             onValueChange={handleToggleNotificationWarning}
+                            color={colors.primary}
+                            style={{ alignSelf: 'center' }}
+                        />
+                    )}
+                />
+
+                <Divider style={styles.divider} />
+                <List.Item
+                    title="Budget Limit Alert Notifications"
+                    description="Get notified immediately when category spending reaches 80% or exceeds 100% of your budget limit."
+                    descriptionStyle={styles.listDescription}
+                    titleStyle={styles.listTitle}
+                    left={props => (
+                        <View style={props.style}>
+                            <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#ffedd5' }]}>
+                                <MaterialCommunityIcons name="bullseye-arrow" size={24} color={isDark ? '#fb923c' : '#ea580c'} />
+                            </View>
+                        </View>
+                    )}
+                    right={() => (
+                        <Switch
+                            value={budgetAlertsActive}
+                            onValueChange={handleToggleBudgetAlerts}
                             color={colors.primary}
                             style={{ alignSelf: 'center' }}
                         />
@@ -2188,13 +2276,13 @@ export default function SettingsScreen({ navigation }: any) {
                     <Dialog.Content>
                         <RadioButton.Group onValueChange={(val) => handleBalanceModeSettingChange(val as any)} value={balanceMode}>
                             <TouchableOpacity activeOpacity={0.7} onPress={() => handleBalanceModeSettingChange('ACCOUNT')} style={styles.radioRow}>
-                                <RadioButton.Item label="Affected Account (e.g. HDFC: ₹12,500)" value="ACCOUNT" mode="android" position="leading" labelStyle={styles.radioLabel} style={{ paddingVertical: 4 }} color={colors.primary} />
+                                <RadioButton.Item label={`Affected Account (e.g. HDFC: ${formatAmount(12500)})`} value="ACCOUNT" mode="android" position="leading" labelStyle={styles.radioLabel} style={{ paddingVertical: 4 }} color={colors.primary} />
                             </TouchableOpacity>
                             <TouchableOpacity activeOpacity={0.7} onPress={() => handleBalanceModeSettingChange('TOTAL')} style={styles.radioRow}>
-                                <RadioButton.Item label="Liquid Total (e.g. Total: ₹45,200)" value="TOTAL" mode="android" position="leading" labelStyle={styles.radioLabel} style={{ paddingVertical: 4 }} color={colors.primary} />
+                                <RadioButton.Item label={`Liquid Total (e.g. Total: ${formatAmount(45200)})`} value="TOTAL" mode="android" position="leading" labelStyle={styles.radioLabel} style={{ paddingVertical: 4 }} color={colors.primary} />
                             </TouchableOpacity>
                             <TouchableOpacity activeOpacity={0.7} onPress={() => handleBalanceModeSettingChange('TYPE_TOTAL')} style={styles.radioRow}>
-                                <RadioButton.Item label="Bank / Cash Total (e.g. Bank: ₹38,000)" value="TYPE_TOTAL" mode="android" position="leading" labelStyle={styles.radioLabel} style={{ paddingVertical: 4 }} color={colors.primary} />
+                                <RadioButton.Item label={`Bank / Cash Total (e.g. Bank: ${formatAmount(38000)})`} value="TYPE_TOTAL" mode="android" position="leading" labelStyle={styles.radioLabel} style={{ paddingVertical: 4 }} color={colors.primary} />
                             </TouchableOpacity>
                         </RadioButton.Group>
                     </Dialog.Content>
@@ -2289,6 +2377,234 @@ export default function SettingsScreen({ navigation }: any) {
                         <Button onPress={() => setShowTimezoneDialog(false)} textColor={colors.textSecondary}>Cancel</Button>
                     </Dialog.Actions>
                 </Dialog>
+
+                {/* CURRENCY & NUMBER FORMAT DIALOG */}
+                <Dialog
+                    visible={showCurrencyDialog}
+                    onDismiss={() => {
+                        setShowCurrencyDialog(false);
+                        setCurrencySearchQuery('');
+                    }}
+                    style={[styles.inputDialog, { maxHeight: '90%' }]}
+                >
+                    <Dialog.Title style={styles.dialogTitleText}>Currency & Formats</Dialog.Title>
+                    <Dialog.ScrollArea style={{ maxHeight: 460, paddingHorizontal: 0 }}>
+                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 10 }}>
+                            {/* Live Preview Card */}
+                            <View style={{
+                                backgroundColor: isDark ? colors.surfaceVariant : '#f8f9ff',
+                                borderRadius: 16,
+                                padding: 14,
+                                marginBottom: 16,
+                                borderWidth: 1,
+                                borderColor: isDark ? colors.border : '#e0e7ff',
+                            }}>
+                                <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>
+                                    Live Preview
+                                </Text>
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <Text style={{ fontSize: 20, fontWeight: '900', color: colors.primary }}>
+                                        {formatAmount(125450.75)}
+                                    </Text>
+                                    <Text style={{ fontSize: 14, fontWeight: '700', color: colors.error }}>
+                                        {formatAmount(-3420)}
+                                    </Text>
+                                </View>
+                                <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 4 }}>
+                                    Compact: {formatCompact(125450.75)} • {currency.name}
+                                </Text>
+                            </View>
+
+                            {/* Tab Selector */}
+                            <View style={{ flexDirection: 'row', backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9', borderRadius: 12, padding: 3, marginBottom: 16 }}>
+                                <TouchableOpacity
+                                    activeOpacity={0.7}
+                                    onPress={() => setCurrencyTab('CURRENCY')}
+                                    style={{
+                                        flex: 1,
+                                        paddingVertical: 8,
+                                        borderRadius: 10,
+                                        backgroundColor: currencyTab === 'CURRENCY' ? colors.surface : 'transparent',
+                                        alignItems: 'center',
+                                    }}
+                                >
+                                    <Text style={{ fontSize: 13, fontWeight: '700', color: currencyTab === 'CURRENCY' ? colors.primary : colors.textSecondary }}>
+                                        Select Currency
+                                    </Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    activeOpacity={0.7}
+                                    onPress={() => setCurrencyTab('FORMAT')}
+                                    style={{
+                                        flex: 1,
+                                        paddingVertical: 8,
+                                        borderRadius: 10,
+                                        backgroundColor: currencyTab === 'FORMAT' ? colors.surface : 'transparent',
+                                        alignItems: 'center',
+                                    }}
+                                >
+                                    <Text style={{ fontSize: 13, fontWeight: '700', color: currencyTab === 'FORMAT' ? colors.primary : colors.textSecondary }}>
+                                        Number Format
+                                    </Text>
+                                </TouchableOpacity>
+                            </View>
+
+                            {currencyTab === 'CURRENCY' ? (
+                                <View>
+                                    <PaperInput
+                                        placeholder="Search currency (e.g. USD, Rupee, €)..."
+                                        value={currencySearchQuery}
+                                        onChangeText={setCurrencySearchQuery}
+                                        mode="outlined"
+                                        dense
+                                        left={<PaperInput.Icon icon="magnify" />}
+                                        right={currencySearchQuery ? <PaperInput.Icon icon="close" onPress={() => setCurrencySearchQuery('')} /> : undefined}
+                                        style={{ marginBottom: 12, backgroundColor: colors.surface }}
+                                        outlineStyle={{ borderRadius: 12, borderColor: colors.border }}
+                                    />
+                                    {filteredCurrencies.map((c) => {
+                                        const isSelected = currencyCode === c.code;
+                                        return (
+                                            <TouchableOpacity
+                                                key={c.code}
+                                                activeOpacity={0.7}
+                                                onPress={() => setCurrencyCode(c.code)}
+                                                style={[
+                                                    styles.currencyOptionCard,
+                                                    isSelected && { borderColor: colors.primary, backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff' },
+                                                ]}
+                                            >
+                                                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                                                    <Text style={{ fontSize: 22, marginRight: 12 }}>{c.flag}</Text>
+                                                    <View style={{ flex: 1 }}>
+                                                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                                            <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text }}>
+                                                                {c.code}
+                                                            </Text>
+                                                            <Text style={{ fontSize: 14, fontWeight: '700', color: colors.primary, marginLeft: 6 }}>
+                                                                ({c.symbol})
+                                                            </Text>
+                                                        </View>
+                                                        <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 1 }}>
+                                                            {c.name} {c.nativeName ? `• ${c.nativeName}` : ''}
+                                                        </Text>
+                                                    </View>
+                                                    <RadioButton.Android
+                                                        value={c.code}
+                                                        status={isSelected ? 'checked' : 'unchecked'}
+                                                        onPress={() => setCurrencyCode(c.code)}
+                                                        color={colors.primary}
+                                                    />
+                                                </View>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
+                                </View>
+                            ) : (
+                                <View>
+                                    {/* Number Grouping System */}
+                                    <Text style={styles.formatSectionTitle}>NUMBER GROUPING SYSTEM</Text>
+                                    {[
+                                        { key: 'INDIAN' as NumberFormatSystem, label: 'Indian System (Lakhs & Crores)', example: '1,00,000.00' },
+                                        { key: 'INTERNATIONAL' as NumberFormatSystem, label: 'International System (Millions)', example: '100,000.00' },
+                                    ].map((opt) => (
+                                        <TouchableOpacity
+                                            key={opt.key}
+                                            activeOpacity={0.7}
+                                            onPress={() => setNumberFormat(opt.key)}
+                                            style={[
+                                                styles.formatOptionCard,
+                                                numberFormat === opt.key && { borderColor: colors.primary, backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff' },
+                                            ]}
+                                        >
+                                            <View style={{ flex: 1 }}>
+                                                <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>{opt.label}</Text>
+                                                <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>e.g. {opt.example}</Text>
+                                            </View>
+                                            <RadioButton.Android
+                                                value={opt.key}
+                                                status={numberFormat === opt.key ? 'checked' : 'unchecked'}
+                                                onPress={() => setNumberFormat(opt.key)}
+                                                color={colors.primary}
+                                            />
+                                        </TouchableOpacity>
+                                    ))}
+
+                                    {/* Decimal Places */}
+                                    <Text style={[styles.formatSectionTitle, { marginTop: 16 }]}>DECIMAL PLACES</Text>
+                                    {[
+                                        { key: 'AUTO' as DecimalFormat, label: 'Auto (Recommended)', example: '1,250 or 1,250.50' },
+                                        { key: 'TWO_DECIMALS' as DecimalFormat, label: 'Always 2 Decimals', example: '1,250.00' },
+                                        { key: 'NO_DECIMALS' as DecimalFormat, label: 'No Decimals (Whole numbers)', example: '1,250' },
+                                    ].map((opt) => (
+                                        <TouchableOpacity
+                                            key={opt.key}
+                                            activeOpacity={0.7}
+                                            onPress={() => setDecimalFormat(opt.key)}
+                                            style={[
+                                                styles.formatOptionCard,
+                                                decimalFormat === opt.key && { borderColor: colors.primary, backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff' },
+                                            ]}
+                                        >
+                                            <View style={{ flex: 1 }}>
+                                                <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>{opt.label}</Text>
+                                                <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>e.g. {opt.example}</Text>
+                                            </View>
+                                            <RadioButton.Android
+                                                value={opt.key}
+                                                status={decimalFormat === opt.key ? 'checked' : 'unchecked'}
+                                                onPress={() => setDecimalFormat(opt.key)}
+                                                color={colors.primary}
+                                            />
+                                        </TouchableOpacity>
+                                    ))}
+
+                                    {/* Symbol Placement */}
+                                    <Text style={[styles.formatSectionTitle, { marginTop: 16 }]}>SYMBOL PLACEMENT</Text>
+                                    {[
+                                        { key: 'PREFIX' as SymbolPlacement, label: 'Before Amount', example: `${currencySymbol}1,000` },
+                                        { key: 'PREFIX_SPACE' as SymbolPlacement, label: 'Before with Space', example: `${currencySymbol} 1,000` },
+                                        { key: 'SUFFIX' as SymbolPlacement, label: 'After Amount', example: `1,000 ${currencySymbol}` },
+                                    ].map((opt) => (
+                                        <TouchableOpacity
+                                            key={opt.key}
+                                            activeOpacity={0.7}
+                                            onPress={() => setSymbolPlacement(opt.key)}
+                                            style={[
+                                                styles.formatOptionCard,
+                                                symbolPlacement === opt.key && { borderColor: colors.primary, backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff' },
+                                            ]}
+                                        >
+                                            <View style={{ flex: 1 }}>
+                                                <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>{opt.label}</Text>
+                                                <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>e.g. {opt.example}</Text>
+                                            </View>
+                                            <RadioButton.Android
+                                                value={opt.key}
+                                                status={symbolPlacement === opt.key ? 'checked' : 'unchecked'}
+                                                onPress={() => setSymbolPlacement(opt.key)}
+                                                color={colors.primary}
+                                            />
+                                        </TouchableOpacity>
+                                    ))}
+                                </View>
+                            )}
+                        </ScrollView>
+                    </Dialog.ScrollArea>
+                    <Dialog.Actions>
+                        <Button
+                            onPress={() => {
+                                setShowCurrencyDialog(false);
+                                setCurrencySearchQuery('');
+                            }}
+                            textColor={colors.primary}
+                            mode="contained"
+                        >
+                            Done
+                        </Button>
+                    </Dialog.Actions>
+                </Dialog>
+
                 {/* AUTO-BACKUP FREQUENCY DIALOG (0 - 7 Days) */}
                 <Dialog visible={showAutoBackupFreqDialog} onDismiss={() => setShowAutoBackupFreqDialog(false)} style={styles.inputDialog}>
                     <Dialog.Title style={styles.dialogTitleText}>Periodic Backup Frequency</Dialog.Title>
@@ -2761,5 +3077,33 @@ const createSettingsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.
         borderRadius: 14,
         borderWidth: 1.5,
         marginBottom: 10,
+    },
+    currencyOptionCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 12,
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: colors.border,
+        marginBottom: 8,
+        backgroundColor: colors.surfaceVariant,
+    },
+    formatOptionCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 12,
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: colors.border,
+        marginBottom: 8,
+        backgroundColor: colors.surfaceVariant,
+    },
+    formatSectionTitle: {
+        fontSize: 11,
+        fontWeight: 'bold',
+        color: colors.textSecondary,
+        letterSpacing: 0.5,
+        marginBottom: 8,
+        textTransform: 'uppercase',
     },
 });

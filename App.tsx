@@ -29,6 +29,8 @@ import {
 import * as Application from 'expo-application';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider, useAppTheme } from './src/context/ThemeContext';
+import { CurrencyProvider } from './src/context/CurrencyContext';
+import { formatCurrencyAmount } from './src/services/CurrencyService';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { subscribeToMyGroupNotifications } from './src/services/GroupService';
 
@@ -110,16 +112,16 @@ const RootHarness = () => {
 
                 if (notif.type === 'SETTLEMENT_RECORDED') {
                     title = 'Action Required: Confirm Cash Receipt 🤝';
-                    body = `${notif.fromName} recorded paying you ₹${Number(notif.amount).toFixed(2)} in ${notif.groupName}. Tap to verify and confirm receipt.`;
+                    body = `${notif.fromName} recorded paying you ${formatCurrencyAmount(Number(notif.amount))} in ${notif.groupName}. Tap to verify and confirm receipt.`;
                 } else if (notif.type === 'SETTLEMENT_CONFIRMED') {
                     title = 'Payment Confirmed! ✅';
-                    body = `${notif.fromName} confirmed receiving your ₹${Number(notif.amount).toFixed(2)} payment in ${notif.groupName}. Debt cleared!`;
+                    body = `${notif.fromName} confirmed receiving your ${formatCurrencyAmount(Number(notif.amount))} payment in ${notif.groupName}. Debt cleared!`;
                 } else if (notif.type === 'SETTLEMENT_DECLINED') {
                     title = 'Settlement Declined ❌';
-                    body = `${notif.fromName} declined your ₹${Number(notif.amount).toFixed(2)} settlement in ${notif.groupName}. Tap to review details.`;
+                    body = `${notif.fromName} declined your ${formatCurrencyAmount(Number(notif.amount))} settlement in ${notif.groupName}. Tap to review details.`;
                 } else if (notif.type === 'SETTLEMENT_REMINDER') {
                     title = 'Settlement Reminder 🔔';
-                    body = `${notif.fromName} requested settlement of ₹${Number(notif.amount).toFixed(2)} in ${notif.groupName}. Tap to settle.`;
+                    body = `${notif.fromName} requested settlement of ${formatCurrencyAmount(Number(notif.amount))} in ${notif.groupName}. Tap to settle.`;
                 }
 
                 await Notifications.scheduleNotificationAsync({
@@ -306,6 +308,8 @@ const RootHarness = () => {
                             },
                         },
                     });
+                } else if (data?.type === 'BUDGET_ALERT') {
+                    navigate('ManageBudgets');
                 }
             }
         });
@@ -315,6 +319,12 @@ const RootHarness = () => {
             const action = response.actionIdentifier;
             const data = response.notification.request.content.data as any;
             const notificationId = response.notification.request.identifier;
+
+            // Handle Budget Alert notification tap
+            if (data?.type === 'BUDGET_ALERT') {
+                navigate('ManageBudgets');
+                return;
+            }
 
             // Handle Group Settlement Notification tap (navigates straight to settling balances)
             if (data?.type === 'OPEN_GROUP_SETTLEMENT') {
@@ -426,11 +436,13 @@ export default function App() {
         <SafeAreaProvider>
             <PostHogErrorBoundary>
                 <ThemeProvider>
-                    <DatabaseProvider>
-                        <AuthProvider>
-                            <AppRoot />
-                        </AuthProvider>
-                    </DatabaseProvider>
+                    <CurrencyProvider>
+                        <DatabaseProvider>
+                            <AuthProvider>
+                                <AppRoot />
+                            </AuthProvider>
+                        </DatabaseProvider>
+                    </CurrencyProvider>
                 </ThemeProvider>
             </PostHogErrorBoundary>
         </SafeAreaProvider>

@@ -7,9 +7,11 @@ import { getScheduledPayments, deleteScheduledPayment } from '../database/servic
 import { ScheduledPayment } from '../types/database';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useCurrency } from '../context/CurrencyContext';
 
 export default function ManageSchedulesScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const { formatAmount } = useCurrency();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
@@ -104,7 +106,7 @@ export default function ManageSchedulesScreen({ navigation }: any) {
                                     right={() => (
                                         <View style={styles.rightAction}>
                                             <Text style={[styles.amount, { color: item.is_active === 0 ? colors.textMuted : (item.type === 'EXPENSE' ? colors.error : colors.success) }]}>
-                                                ₹{item.amount.toFixed(0)}
+                                                {formatAmount(item.amount)}
                                             </Text>
                                             
                                             <IconButton 

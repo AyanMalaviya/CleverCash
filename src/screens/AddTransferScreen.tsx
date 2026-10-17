@@ -10,9 +10,11 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useCurrency } from '../context/CurrencyContext';
 
 export default function AddTransferScreen({ route, navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const { currencySymbol } = useCurrency();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
@@ -202,7 +204,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
                         label="Transfer Amount" 
                         value={amount} onChangeText={setAmount} 
                         keyboardType="numeric" mode="outlined" 
-                        left={<TextInput.Affix text="₹" />} 
+                        left={<TextInput.Affix text={currencySymbol} />} 
                         textColor={colors.text}
                         outlineColor={colors.border}
                         activeOutlineColor={colors.primary}

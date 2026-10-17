@@ -7,9 +7,11 @@ import { AccountType } from '../types/database';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useCurrency } from '../context/CurrencyContext';
 
 export default function AddAccountScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const { currencySymbol } = useCurrency();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
@@ -112,7 +114,7 @@ export default function AddAccountScreen({ navigation }: any) {
                 onChangeText={setBalance}
                 keyboardType="numeric"
                 mode="outlined"
-                left={<TextInput.Affix text="₹" />}
+                left={<TextInput.Affix text={currencySymbol} />}
                 style={styles.input}
                 disabled={isSaving}
                 textColor={colors.text}

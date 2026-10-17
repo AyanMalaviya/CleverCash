@@ -15,6 +15,7 @@ import { Transaction, Category, Account, BudgetPeriod, CategoryBudgetProgress, B
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { OverlapAvatar } from '../components/OverlapAvatar';
 import CategoryIcon from '../components/CategoryIcon';
 import { AppIcon3D } from '../components/AppIcon3D';
@@ -285,6 +286,7 @@ const AnalyticsTxRow = React.memo(function AnalyticsTxRow({
   isPeakDay = false,
 }: AnalyticsTxRowProps) {
   const { colors, isDark } = useAppTheme();
+  const { formatAmount } = useCurrency();
   const styles = useMemo(() => createAnalyticsStyles(colors, isDark), [colors, isDark]);
 
   const isIou = fromAcc?.type === 'IOU';
@@ -321,17 +323,17 @@ const AnalyticsTxRow = React.memo(function AnalyticsTxRow({
         right={() => (
           <View style={{ alignItems: 'flex-end', justifyContent: 'center', maxWidth: 130, flexShrink: 0 }}>
             <Text style={{ fontWeight: '900', color: colors.error, fontSize: 14 }}>
-              -₹{t.amount.toFixed(0)}
+              {formatAmount(-t.amount)}
             </Text>
             {balInfo !== undefined && (
               <Text style={styles.txBalanceSubtext} numberOfLines={1}>
                 {accountSystemMode === 'SINGLE'
-                  ? `Total: ₹${balInfo.totalBalance.toFixed(0)}`
+                  ? `Total: ${formatAmount(balInfo.totalBalance)}`
                   : balanceDisplayMode === 'ACCOUNT'
-                  ? `${balInfo.shortAccountName}: ₹${balInfo.accountBalance.toFixed(0)}`
+                  ? `${balInfo.shortAccountName}: ${formatAmount(balInfo.accountBalance)}`
                   : balanceDisplayMode === 'TOTAL'
-                  ? `Total: ₹${balInfo.totalBalance.toFixed(0)}`
-                  : `${balInfo.typeLabel}: ₹${balInfo.typeTotalBalance.toFixed(0)}`}
+                  ? `Total: ${formatAmount(balInfo.totalBalance)}`
+                  : `${balInfo.typeLabel}: ${formatAmount(balInfo.typeTotalBalance)}`}
               </Text>
             )}
           </View>
@@ -346,6 +348,7 @@ const AnalyticsTxRow = React.memo(function AnalyticsTxRow({
 
 export default function AnalyticsScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const { formatAmount, formatCompact } = useCurrency();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createAnalyticsStyles(colors, isDark), [colors, isDark]);
     const [isLoading, setIsLoading] = useState(true);
@@ -1135,7 +1138,7 @@ export default function AnalyticsScreen({ navigation }: any) {
             const monthlyData = sortedKeys.map(k => ({
                 label: expensesByMonth[k].label,
                 value: expensesByMonth[k].value,
-                dataPointText: expensesByMonth[k].value > 0 ? `₹${expensesByMonth[k].value >= 1000 ? (expensesByMonth[k].value / 1000).toFixed(1) + 'k' : expensesByMonth[k].value.toFixed(0)}` : '',
+                dataPointText: expensesByMonth[k].value > 0 ? formatCompact(expensesByMonth[k].value) : '',
             }));
             if (monthlyData.length > 12) {
                 monthlyData.forEach((pt, idx) => { if (idx % Math.ceil(monthlyData.length / 6) !== 0 && idx !== monthlyData.length - 1) pt.label = ''; });
@@ -1146,7 +1149,7 @@ export default function AnalyticsScreen({ navigation }: any) {
         if (timeFilter === 'DAY') {
             const hourlyData = Array.from({length: 24}, (_, i) => ({ label: `${i}h`, value: 0, dataPointText: '' }));
             expenseTransactions.forEach(t => { const h = parseTxDate(t.date).getHours(); hourlyData[h].value += t.amount; });
-            hourlyData.forEach(pt => { if (pt.value > 0) pt.dataPointText = `₹${pt.value >= 1000 ? (pt.value/1000).toFixed(1)+'k' : pt.value.toFixed(0)}`; });
+            hourlyData.forEach(pt => { if (pt.value > 0) pt.dataPointText = formatCompact(pt.value); });
             hourlyData.forEach((pt, idx) => { if (idx % 6 !== 0 && idx !== 23) pt.label = ''; });
             return hourlyData;
         }
@@ -1181,7 +1184,7 @@ export default function AnalyticsScreen({ navigation }: any) {
             continuousData.push({
                 label: timeFilter === 'WEEK' ? `${dd}/${mm}` : dd, 
                 value: amount,
-                dataPointText: amount > 0 ? `₹${amount >= 1000 ? (amount/1000).toFixed(1)+'k' : amount.toFixed(0)}` : '',
+                dataPointText: amount > 0 ? formatCompact(amount) : '',
             });
             currentDate.setDate(currentDate.getDate() + 1);
         }
@@ -1190,7 +1193,7 @@ export default function AnalyticsScreen({ navigation }: any) {
             continuousData.forEach((pt, idx) => { if (idx % Math.ceil(continuousData.length / 6) !== 0) pt.label = ''; });
         }
         return continuousData.length > 0 ? continuousData : [{ label: 'N/A', value: 0 }];
-    }, [expenseTransactions, timeFilter, selectedDate, customStart, customEnd, minDate, maxDate]);
+    }, [expenseTransactions, timeFilter, selectedDate, customStart, customEnd, minDate, maxDate, formatCompact]);
 
     const chartMaxValue = useMemo(() => {
         const peak = Math.max(...trendData.map(d => d.value), 100); return peak * 1.3; 
@@ -1251,7 +1254,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                             <Text style={styles.cashFlowPillLabel}>CASH IN</Text>
                         </View>
                         <Text style={[styles.cashFlowPillValue, { color: colors.success }]} numberOfLines={1} adjustsFontSizeToFit>
-                            +₹{incomeTotal.toFixed(0)}
+                            {formatAmount(incomeTotal, { prefixSign: true })}
                         </Text>
                     </View>
 
@@ -1261,7 +1264,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                             <Text style={styles.cashFlowPillLabel}>CASH OUT</Text>
                         </View>
                         <Text style={[styles.cashFlowPillValue, { color: colors.error }]} numberOfLines={1} adjustsFontSizeToFit>
-                            -₹{expenseTotal.toFixed(0)}
+                            {formatAmount(-expenseTotal)}
                         </Text>
                     </View>
 
@@ -1271,7 +1274,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                             <Text style={styles.cashFlowPillLabel}>BALANCE</Text>
                         </View>
                         <Text style={[styles.cashFlowPillValue, { color: netFlow >= 0 ? colors.primary : '#e65100' }]} numberOfLines={1} adjustsFontSizeToFit>
-                            {netFlow >= 0 ? '+' : '-'}₹{Math.abs(netFlow).toFixed(0)}
+                            {formatAmount(netFlow, { prefixSign: true })}
                         </Text>
                     </View>
                 </View>
@@ -1280,17 +1283,17 @@ export default function AnalyticsScreen({ navigation }: any) {
                 <View style={styles.wealthRow}>
                     <View style={styles.wealthCol}>
                         <Text variant="bodySmall" style={styles.wealthLabel}>Total Opening</Text>
-                        <Text variant="titleMedium" style={styles.wealthValue}>₹{openingBalance.toFixed(0)}</Text>
+                        <Text variant="titleMedium" style={styles.wealthValue}>{formatAmount(openingBalance)}</Text>
                     </View>
                     <View style={styles.wealthArrowCol}>
                         <MaterialCommunityIcons name="arrow-right-thin" size={24} color={colors.textMuted} />
                         <Text style={{fontSize: 10, color: netFlow >= 0 ? colors.success : colors.error, fontWeight: 'bold'}}>
-                            {netFlow >= 0 ? '+' : ''}{netFlow.toFixed(0)}
+                            {formatAmount(netFlow, { prefixSign: true, hideSymbol: true })}
                         </Text>
                     </View>
                     <View style={styles.wealthColRight}>
                         <Text variant="bodySmall" style={styles.wealthLabel}>Total Closing</Text>
-                        <Text variant="titleMedium" style={styles.wealthValue}>₹{closingBalance.toFixed(0)}</Text>
+                        <Text variant="titleMedium" style={styles.wealthValue}>{formatAmount(closingBalance)}</Text>
                     </View>
                 </View>
 
@@ -1302,7 +1305,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                         <View style={{ flex: 1 }}>
                             <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Personal Account</Text>
                             <Text style={{ fontSize: 11, color: colors.textSecondary }}>
-                                Single Mode • Total Balance ₹{closingBalance.toFixed(0)}
+                                Single Mode • Total Balance {formatAmount(closingBalance)}
                             </Text>
                         </View>
                         <View style={{ backgroundColor: isDark ? colors.surfaceVariant : '#ecfdf5', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
@@ -1338,13 +1341,13 @@ export default function AnalyticsScreen({ navigation }: any) {
                                             )}
                                         </View>
                                         <Text style={styles.accountTypeSubtext}>
-                                            Open: ₹{bankSummary.opening.toFixed(0)} → Close: ₹{bankSummary.closing.toFixed(0)}
+                                            Open: {formatAmount(bankSummary.opening)} → Close: {formatAmount(bankSummary.closing)}
                                         </Text>
                                     </View>
                                 </View>
                                 <View style={{ alignItems: 'flex-end', marginLeft: 8, flexShrink: 0 }}>
                                     <Text style={[styles.accountTypeNet, { color: bankSummary.net >= 0 ? colors.success : colors.error }]}>
-                                        {bankSummary.net >= 0 ? '+' : ''}₹{bankSummary.net.toFixed(0)}
+                                        {formatAmount(bankSummary.net, { prefixSign: true })}
                                     </Text>
                                     <MaterialCommunityIcons 
                                         name={isBankExpanded ? "chevron-up" : "chevron-down"} 
@@ -1372,15 +1375,15 @@ export default function AnalyticsScreen({ navigation }: any) {
                                                         )}
                                                     </View>
                                                     <Text style={styles.accountDetailBalances}>
-                                                        Opening: ₹{item.opening.toFixed(0)}  →  Closing: ₹{item.closing.toFixed(0)}
+                                                        Opening: {formatAmount(item.opening)}  →  Closing: {formatAmount(item.closing)}
                                                     </Text>
                                                 </View>
                                                 <View style={{ alignItems: 'flex-end', marginLeft: 8, flexShrink: 0 }}>
                                                     <Text style={[styles.accountDetailNet, { color: item.net >= 0 ? colors.success : colors.error }]}>
-                                                        {item.net >= 0 ? '+' : ''}₹{item.net.toFixed(0)}
+                                                        {formatAmount(item.net, { prefixSign: true })}
                                                     </Text>
                                                     <Text style={styles.accountDetailFlow}>
-                                                        +{item.cashIn.toFixed(0)} / -{item.cashOut.toFixed(0)}
+                                                        +{formatAmount(item.cashIn, { hideSymbol: true })} / -{formatAmount(item.cashOut, { hideSymbol: true })}
                                                     </Text>
                                                 </View>
                                             </View>
@@ -1413,13 +1416,13 @@ export default function AnalyticsScreen({ navigation }: any) {
                                             )}
                                         </View>
                                         <Text style={styles.accountTypeSubtext}>
-                                            Open: ₹{cashSummary.opening.toFixed(0)} → Close: ₹{cashSummary.closing.toFixed(0)}
+                                            Open: {formatAmount(cashSummary.opening)} → Close: {formatAmount(cashSummary.closing)}
                                         </Text>
                                     </View>
                                 </View>
                                 <View style={{ alignItems: 'flex-end', marginLeft: 8, flexShrink: 0 }}>
                                     <Text style={[styles.accountTypeNet, { color: cashSummary.net >= 0 ? colors.success : colors.error }]}>
-                                        {cashSummary.net >= 0 ? '+' : ''}₹{cashSummary.net.toFixed(0)}
+                                        {formatAmount(cashSummary.net, { prefixSign: true })}
                                     </Text>
                                     <MaterialCommunityIcons 
                                         name={isCashExpanded ? "chevron-up" : "chevron-down"} 
@@ -1447,15 +1450,15 @@ export default function AnalyticsScreen({ navigation }: any) {
                                                         )}
                                                     </View>
                                                     <Text style={styles.accountDetailBalances}>
-                                                        Opening: ₹{item.opening.toFixed(0)}  →  Closing: ₹{item.closing.toFixed(0)}
+                                                        Opening: {formatAmount(item.opening)}  →  Closing: {formatAmount(item.closing)}
                                                     </Text>
                                                 </View>
                                                 <View style={{ alignItems: 'flex-end', marginLeft: 8, flexShrink: 0 }}>
                                                     <Text style={[styles.accountDetailNet, { color: item.net >= 0 ? colors.success : colors.error }]}>
-                                                        {item.net >= 0 ? '+' : ''}₹{item.net.toFixed(0)}
+                                                        {formatAmount(item.net, { prefixSign: true })}
                                                     </Text>
                                                     <Text style={styles.accountDetailFlow}>
-                                                        +{item.cashIn.toFixed(0)} / -{item.cashOut.toFixed(0)}
+                                                        +{formatAmount(item.cashIn, { hideSymbol: true })} / -{formatAmount(item.cashOut, { hideSymbol: true })}
                                                     </Text>
                                                 </View>
                                             </View>
@@ -1479,12 +1482,19 @@ export default function AnalyticsScreen({ navigation }: any) {
                     <Card.Content style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12 }}>
                         <View style={{ flex: 0.45, alignItems: 'center' }}>
                             <PieChart 
-                                data={categoryData} donut radius={55} innerRadius={35} 
+                                data={categoryData}
+                                donut
+                                radius={55}
+                                innerRadius={35}
+                                innerCircleColor={colors.card}
+                                backgroundColor="transparent"
+                                strokeColor={colors.card}
+                                strokeWidth={1.5}
                                 centerLabelComponent={() => (
                                     <View style={{justifyContent: 'center', alignItems: 'center'}}>
                                         <Text style={{fontSize: 9, color: colors.textSecondary}}>Total</Text>
                                         <Text style={{fontSize: 14, fontWeight: '900', color: colors.text}}>
-                                            {hasExpenses ? `₹${expenseTotal >= 1000 ? (expenseTotal/1000).toFixed(1) + 'k' : expenseTotal.toFixed(0)}` : '₹0'}
+                                            {hasExpenses ? formatCompact(expenseTotal) : formatAmount(0)}
                                         </Text>
                                     </View>
                                 )}
@@ -1506,7 +1516,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                             <View style={{ flex: 1 }}>
                                                 <Text variant="labelSmall" numberOfLines={1} style={{ color: colors.textSecondary }}>{item.text}</Text>
                                             </View>
-                                            <Text variant="labelMedium" style={{ fontWeight: 'bold', color: colors.text }}>₹{item.value.toFixed(0)}</Text>
+                                            <Text variant="labelMedium" style={{ fontWeight: 'bold', color: colors.text }}>{formatAmount(item.value)}</Text>
                                         </View>
                                     ))}
                                     {categoryData.length > 5 && (
@@ -1550,7 +1560,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                     <View style={{ backgroundColor: isDark ? '#450a0a' : '#ffebee', padding: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                         <View>
                             <Text style={{ color: colors.error, fontWeight: 'bold', fontSize: 12, textTransform: 'uppercase' }}>{formatDateStr(peakDayInfo.dateStr)}</Text>
-                            <Text style={{ color: colors.error, fontWeight: '900', fontSize: 24 }}>₹{peakDayInfo.total.toFixed(0)}</Text>
+                            <Text style={{ color: colors.error, fontWeight: '900', fontSize: 24 }}>{formatAmount(peakDayInfo.total)}</Text>
                         </View>
                         <MaterialCommunityIcons name="alert-decagram-outline" size={36} color={colors.error} style={{ opacity: 0.5 }} />
                     </View>
@@ -1719,13 +1729,13 @@ export default function AnalyticsScreen({ navigation }: any) {
                                     <View style={{ flex: 1, marginLeft: 10 }}>
                                         <Text style={styles.budgetSavingsTitle}>
                                             {lastMonthSavingsInfo.savings >= 0 
-                                                ? `Saved ₹${lastMonthSavingsInfo.savings.toLocaleString('en-IN')} in ${lastMonthSavingsInfo.monthName}` 
-                                                : `Over budget by ₹${Math.abs(lastMonthSavingsInfo.savings).toLocaleString('en-IN')} in ${lastMonthSavingsInfo.monthName}`}
+                                                ? `Saved ${formatAmount(lastMonthSavingsInfo.savings)} in ${lastMonthSavingsInfo.monthName}` 
+                                                : `Over budget by ${formatAmount(Math.abs(lastMonthSavingsInfo.savings))} in ${lastMonthSavingsInfo.monthName}`}
                                         </Text>
                                         <Text style={styles.budgetSavingsSubtitle}>
                                             {lastMonthSavingsInfo.savings >= 0
-                                                ? `Spent ₹${lastMonthSavingsInfo.spent.toLocaleString('en-IN')} of ₹${lastMonthSavingsInfo.budget.toLocaleString('en-IN')} budget`
-                                                : `Spent ₹${lastMonthSavingsInfo.spent.toLocaleString('en-IN')} against ₹${lastMonthSavingsInfo.budget.toLocaleString('en-IN')} budget`}
+                                                ? `Spent ${formatAmount(lastMonthSavingsInfo.spent)} of ${formatAmount(lastMonthSavingsInfo.budget)} budget`
+                                                : `Spent ${formatAmount(lastMonthSavingsInfo.spent)} against ${formatAmount(lastMonthSavingsInfo.budget)} budget`}
                                         </Text>
                                     </View>
                                 </View>
@@ -1771,9 +1781,9 @@ export default function AnalyticsScreen({ navigation }: any) {
                         {/* Total Summary Row */}
                         <View style={styles.budgetMainProgressRow}>
                             <Text style={styles.budgetMainSpent}>
-                                Spent ₹{totalSpent.toLocaleString('en-IN')}{' '}
+                                Spent {formatAmount(totalSpent)}{' '}
                                 <Text style={{ color: colors.textSecondary, fontSize: 11, fontWeight: 'normal' }}>
-                                    of ₹{totalBudget.toLocaleString('en-IN')}
+                                    of {formatAmount(totalBudget)}
                                 </Text>
                             </Text>
                             <Text
@@ -1783,8 +1793,8 @@ export default function AnalyticsScreen({ navigation }: any) {
                                 ]}
                             >
                                 {isOver
-                                    ? `Over by ₹${Math.abs(totalSpent - totalBudget).toLocaleString('en-IN')} (${percentage.toFixed(0)}%)`
-                                    : `₹${remaining.toLocaleString('en-IN')} left (${percentage.toFixed(0)}%)`}
+                                    ? `Over by ${formatAmount(Math.abs(totalSpent - totalBudget))} (${percentage.toFixed(0)}%)`
+                                    : `${formatAmount(remaining)} left (${percentage.toFixed(0)}%)`}
                             </Text>
                         </View>
 
@@ -1817,7 +1827,7 @@ export default function AnalyticsScreen({ navigation }: any) {
 
                                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                             <Text style={styles.budgetCategorySpent}>
-                                                ₹{item.spent.toLocaleString('en-IN')} / ₹{item.amount.toLocaleString('en-IN')}
+                                                {formatAmount(item.spent)} / {formatAmount(item.amount)}
                                             </Text>
                                             <View
                                                 style={[
@@ -1831,7 +1841,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                                         { color: item.isOverBudget ? colors.error : colors.success },
                                                     ]}
                                                 >
-                                                    {item.isOverBudget ? `+₹${Math.abs(item.spent - item.amount).toLocaleString('en-IN')}` : `₹${item.remaining.toLocaleString('en-IN')}`}
+                                                    {item.isOverBudget ? `+${formatAmount(Math.abs(item.spent - item.amount))}` : formatAmount(item.remaining)}
                                                 </Text>
                                             </View>
                                         </View>
@@ -2059,10 +2069,10 @@ export default function AnalyticsScreen({ navigation }: any) {
                                     </View>
                                     <Text style={styles.balanceModeHint}>
                                         {balanceDisplayMode === 'ACCOUNT' 
-                                            ? "Shows affected account & balance (e.g. HDFC: ₹12,500)" 
+                                            ? `Shows affected account & balance (e.g. HDFC: ${formatAmount(12500)})` 
                                             : balanceDisplayMode === 'TOTAL' 
-                                            ? "Shows total liquid balance (e.g. Total: ₹45,200)" 
-                                            : "Shows total for Bank or Cash (e.g. Bank: ₹38,000 / Cash: ₹7,200)"}
+                                            ? `Shows total liquid balance (e.g. Total: ${formatAmount(45200)})` 
+                                            : `Shows total for Bank or Cash (e.g. Bank: ${formatAmount(38000)} / Cash: ${formatAmount(7200)})`}
                                     </Text>
                                 </View>
                             )}

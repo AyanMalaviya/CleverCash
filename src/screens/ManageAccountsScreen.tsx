@@ -17,6 +17,7 @@ import {
 import { DeleteAccountDataDialog } from '../components/DeleteAccountDataDialog';
 import { Account, AccountType } from '../types/database';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useCurrency } from '../context/CurrencyContext';
 
 const EditAccountDialog = React.memo(function EditAccountDialog({ 
     visible, account, onDismiss, onSave, onDeleteRequest 
@@ -28,6 +29,7 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
     onDeleteRequest?: (account: Account) => void
 }) {
     const { colors, isDark } = useAppTheme();
+    const { currencySymbol } = useCurrency();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
     const [name, setName] = useState(account?.name ?? '');
     const [type, setType] = useState<AccountType>(account?.type ?? 'CASH');
@@ -83,7 +85,7 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
                             activeOutlineColor={colors.primary}
                         />
                         <PaperInput 
-                            label="Current Balance (₹)" 
+                            label={`Current Balance (${currencySymbol})`} 
                             value={balance} 
                             onChangeText={setBalance} 
                             keyboardType="numeric" 
@@ -134,6 +136,7 @@ const DeleteAccountDialog = React.memo(function DeleteAccountDialog({
     onClearTransactions,
 }: DeleteAccountDialogProps) {
     const { colors, isDark } = useAppTheme();
+    const { formatAmount } = useCurrency();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
     const [info, setInfo] = useState<AccountDeletionInfo | null>(null);
     const [isLoadingInfo, setIsLoadingInfo] = useState(true);
@@ -180,7 +183,7 @@ const DeleteAccountDialog = React.memo(function DeleteAccountDialog({
                         </View>
                         <View style={{ flex: 1 }}>
                             <Text style={styles.delAccountName} numberOfLines={1}>{account.name}</Text>
-                            <Text style={styles.delAccountMeta}>{account.type} • ₹{account.balance.toFixed(2)}</Text>
+                            <Text style={styles.delAccountMeta}>{account.type} • {formatAmount(account.balance, { forcedDecimals: 2 })}</Text>
                         </View>
                     </View>
 
@@ -230,7 +233,7 @@ const DeleteAccountDialog = React.memo(function DeleteAccountDialog({
                             )}
 
                             <Text style={styles.deleteExplanationText}>
-                                • <Text style={{ fontWeight: 'bold' }}>Clear Data Only</Text>: Erases all transactions & schedules, resets balance to ₹0, but keeps the account.{'\n'}
+                                • <Text style={{ fontWeight: 'bold' }}>Clear Data Only</Text>: Erases all transactions & schedules, resets balance to {formatAmount(0)}, but keeps the account.{'\n'}
                                 • <Text style={{ fontWeight: 'bold' }}>Delete Account</Text>: Permanently deletes the account and all associated data.
                             </Text>
                         </View>
@@ -293,6 +296,7 @@ const DeleteAccountDialog = React.memo(function DeleteAccountDialog({
 
 export default function ManageAccountsScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const { formatAmount } = useCurrency();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
     const [accounts, setAccounts] = useState<Account[]>([]);
@@ -419,7 +423,7 @@ export default function ManageAccountsScreen({ navigation }: any) {
                 setIsDeleteDialogOpen(false);
                 setAccountToDelete(null);
                 await loadData();
-                Alert.alert("Success", "All transactions cleared and balance reset to ₹0.");
+                Alert.alert("Success", `All transactions cleared and balance reset to ${formatAmount(0)}.`);
             }
         } catch (e: any) {
             if (isMounted.current) Alert.alert("Error", e.message || "Failed to clear transactions.");
@@ -492,7 +496,7 @@ export default function ManageAccountsScreen({ navigation }: any) {
                                                         </View>
                                                     )}
                                                 </View>
-                                                <Text style={styles.accountDesc}>{item.type} • ₹{item.balance.toFixed(2)}</Text>
+                                                <Text style={styles.accountDesc}>{item.type} • {formatAmount(item.balance, { forcedDecimals: 2 })}</Text>
                                             </View>
 
                                             <View style={styles.actionRow}>

@@ -13,12 +13,14 @@ import { Account, Category } from '../types/database';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useCurrency } from '../context/CurrencyContext';
 import CategoryIcon from '../components/CategoryIcon';
 
 type FrequencyType = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'ONCE';
 
 export default function AddScheduleScreen({ route, navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const { currencySymbol } = useCurrency();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
@@ -192,11 +194,12 @@ export default function AddScheduleScreen({ route, navigation }: any) {
             />
 
             <PaperInput
-                label="Amount per cycle (₹)"
+                label={`Amount per cycle (${currencySymbol})`}
                 value={amount}
                 onChangeText={setAmount}
                 keyboardType="numeric"
                 mode="outlined"
+                left={<PaperInput.Affix text={currencySymbol} />}
                 style={styles.input}
                 disabled={isSaving}
                 textColor={colors.text}
