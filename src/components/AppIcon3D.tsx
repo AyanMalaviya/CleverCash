@@ -30,7 +30,9 @@ export type Icon3DName =
   | 'budget'
   | 'security'
   | 'help'
-  | 'update';
+  | 'update'
+  | 'settings'
+  | 'backup';
 
 export type Icon3DSize = 'xsmall' | 'small' | 'medium' | 'large' | 'xlarge' | number;
 export type Icon3DShape = 'squircle' | 'circle' | 'pill';
@@ -43,9 +45,28 @@ interface Icon3DProps {
   showModalIndicator?: boolean;
   style?: StyleProp<ViewStyle>;
   customGradient?: readonly [string, string, ...string[]];
+  customColor?: string;
   customIcon?: string;
   customGlyphColor?: string;
   overrideTheme?: IconTheme;
+}
+
+export function adjustHex(hex: string, amount: number): string {
+  if (!hex || typeof hex !== 'string') return '#6366f1';
+  let clean = hex.replace('#', '');
+  if (clean.length === 3) {
+    clean = clean.split('').map(c => c + c).join('');
+  }
+  if (clean.length !== 6) return hex;
+  const num = parseInt(clean, 16);
+  if (isNaN(num)) return hex;
+  let r = (num >> 16) + amount;
+  let g = ((num >> 8) & 0x00ff) + amount;
+  let b = (num & 0x0000ff) + amount;
+  r = Math.min(255, Math.max(0, r));
+  g = Math.min(255, Math.max(0, g));
+  b = Math.min(255, Math.max(0, b));
+  return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
 }
 
 interface IconConfigBase {
@@ -78,6 +99,8 @@ const BASE_ICONS: Record<Icon3DName, string> = {
   security: 'shield-check',
   help: 'help-circle',
   update: 'cloud-download',
+  settings: 'cog',
+  backup: 'cloud-sync',
 };
 
 // ─── 1. VIBRANT 3D (CLASSIC RICH 3D WITH SPECULAR GLOSS) ─────────────
@@ -107,6 +130,8 @@ const CONFIGS_3D: Record<Icon3DName, { gradient: readonly [string, string, strin
   security: { gradient: ['#94a3b8', '#64748b', '#334155'] as const, shadowColor: '#64748b' },
   help: { gradient: ['#f472b6', '#ec4899', '#be185d'] as const, shadowColor: '#ec4899' },
   update: { gradient: ['#38bdf8', '#0284c7', '#0369a1'] as const, shadowColor: '#0284c7' },
+  settings: { gradient: ['#818cf8', '#6366f1', '#4338ca'] as const, shadowColor: '#6366f1' },
+  backup: { gradient: ['#0ea5e9', '#0284c7', '#0369a1'] as const, shadowColor: '#0284c7' },
 };
 
 // ─── 2. MODERN CLEAN (THEME ANCHORED) ────────────────────────────────
@@ -136,6 +161,8 @@ const CONFIGS_MODERN: Record<Icon3DName, { gradient: readonly [string, string]; 
   security: { gradient: ['#64748b', '#475569'] as const, darkGradient: ['#475569', '#1e293b'] as const, shadowColor: '#64748b' },
   help: { gradient: ['#db2777', '#9d174d'] as const, darkGradient: ['#9d174d', '#700c31'] as const, shadowColor: '#db2777' },
   update: { gradient: ['#0284c7', '#0369a1'] as const, darkGradient: ['#0369a1', '#082f49'] as const, shadowColor: '#0284c7' },
+  settings: { gradient: ['#6366f1', '#4f46e5'] as const, darkGradient: ['#4f46e5', '#312e81'] as const, shadowColor: '#4f46e5' },
+  backup: { gradient: ['#0284c7', '#0369a1'] as const, darkGradient: ['#0369a1', '#082f49'] as const, shadowColor: '#0284c7' },
 };
 
 // ─── 3. MONOCHROME (BLACK & WHITE / NOIR) ───────────────────────────
@@ -178,6 +205,8 @@ const CONFIGS_NEON: Record<Icon3DName, { gradient: readonly [string, string]; sh
   security: { gradient: ['#4895ef', '#3f37c9'] as const, shadowColor: '#4895ef' },
   help: { gradient: ['#ff007f', '#7209b7'] as const, shadowColor: '#ff007f' },
   update: { gradient: ['#00f2fe', '#0077b6'] as const, shadowColor: '#00f2fe' },
+  settings: { gradient: ['#4cc9f0', '#4361ee'] as const, shadowColor: '#4cc9f0' },
+  backup: { gradient: ['#00f2fe', '#0077b6'] as const, shadowColor: '#00f2fe' },
 };
 
 // ─── 5. PASTEL SOFT (CALMING AESTHETIC) ──────────────────────────────
@@ -207,6 +236,8 @@ const CONFIGS_PASTEL: Record<Icon3DName, { gradient: readonly [string, string]; 
   security: { gradient: ['#e2e8f0', '#cbd5e1'] as const, glyphColor: '#334155', shadowColor: '#cbd5e1' },
   help: { gradient: ['#fbcfe8', '#f472b6'] as const, glyphColor: '#831843', shadowColor: '#f472b6' },
   update: { gradient: ['#bae6fd', '#7dd3fc'] as const, glyphColor: '#075985', shadowColor: '#7dd3fc' },
+  settings: { gradient: ['#ddd6fe', '#c4b5fd'] as const, glyphColor: '#4c1d95', shadowColor: '#c4b5fd' },
+  backup: { gradient: ['#bae6fd', '#7dd3fc'] as const, glyphColor: '#075985', shadowColor: '#7dd3fc' },
 };
 
 const getSizeDimension = (size: Icon3DSize): { dim: number; iconSize: number; radius: number } => {
@@ -237,6 +268,7 @@ export const AppIcon3D: React.FC<Icon3DProps> = ({
   showModalIndicator = false,
   style,
   customGradient,
+  customColor,
   customIcon,
   customGlyphColor,
   overrideTheme,
@@ -244,7 +276,7 @@ export const AppIcon3D: React.FC<Icon3DProps> = ({
   const { isDark, iconTheme: globalIconTheme } = useAppTheme();
   const activeTheme: IconTheme = overrideTheme || globalIconTheme || 'MODERN_CLEAN';
 
-  const iconName = (customIcon || BASE_ICONS[name as Icon3DName] || 'star') as any;
+  const iconName = (customIcon || BASE_ICONS[name as Icon3DName] || name || 'star') as any;
   const { dim, iconSize, radius } = useMemo(() => getSizeDimension(size), [size]);
   const borderRadius = shape === 'circle' ? dim / 2 : radius;
 
@@ -256,6 +288,50 @@ export const AppIcon3D: React.FC<Icon3DProps> = ({
         shadowColor: isDark ? '#000000' : '#4f46e5',
         glyphColor: customGlyphColor || '#ffffff',
         is3DGlossy: activeTheme === 'VIBRANT_3D',
+      };
+    }
+
+    if (customColor) {
+      if (activeTheme === 'MONOCHROME') {
+        return {
+          gradientColors: isDark ? CONFIGS_MONOCHROME.darkGradient : CONFIGS_MONOCHROME.lightGradient,
+          shadowColor: '#000000',
+          glyphColor: customGlyphColor || (isDark ? CONFIGS_MONOCHROME.glyphColorDark : CONFIGS_MONOCHROME.glyphColorLight),
+          is3DGlossy: false,
+        };
+      }
+      if (activeTheme === 'VIBRANT_3D') {
+        return {
+          gradientColors: [adjustHex(customColor, 40), customColor, adjustHex(customColor, -40)] as const,
+          shadowColor: customColor,
+          glyphColor: customGlyphColor || '#ffffff',
+          is3DGlossy: true,
+        };
+      }
+      if (activeTheme === 'NEON_CYBER') {
+        return {
+          gradientColors: [adjustHex(customColor, 45), customColor] as const,
+          shadowColor: customColor,
+          glyphColor: customGlyphColor || '#ffffff',
+          is3DGlossy: false,
+        };
+      }
+      if (activeTheme === 'PASTEL_SOFT') {
+        return {
+          gradientColors: [adjustHex(customColor, 120), adjustHex(customColor, 90)] as const,
+          shadowColor: adjustHex(customColor, 80),
+          glyphColor: customGlyphColor || adjustHex(customColor, -65),
+          is3DGlossy: false,
+        };
+      }
+      // MODERN_CLEAN with customColor
+      return {
+        gradientColors: isDark
+          ? [customColor, adjustHex(customColor, -50)] as const
+          : [adjustHex(customColor, 15), adjustHex(customColor, -25)] as const,
+        shadowColor: isDark ? '#000000' : customColor,
+        glyphColor: customGlyphColor || '#ffffff',
+        is3DGlossy: false,
       };
     }
 
@@ -320,7 +396,7 @@ export const AppIcon3D: React.FC<Icon3DProps> = ({
       glyphColor: customGlyphColor || '#ffffff',
       is3DGlossy: false,
     };
-  }, [activeTheme, name, customGradient, customGlyphColor, isDark]);
+  }, [activeTheme, name, customGradient, customColor, customGlyphColor, isDark]);
 
   return (
     <View

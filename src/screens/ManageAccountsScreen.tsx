@@ -18,6 +18,7 @@ import { DeleteAccountDataDialog } from '../components/DeleteAccountDataDialog';
 import { Account, AccountType } from '../types/database';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { AppIcon3D } from '../components/AppIcon3D';
 
 const EditAccountDialog = React.memo(function EditAccountDialog({ 
     visible, account, onDismiss, onSave, onDeleteRequest 
@@ -174,11 +175,10 @@ const DeleteAccountDialog = React.memo(function DeleteAccountDialog({
                 </Dialog.Title>
                 <Dialog.Content>
                     <View style={styles.delAccountHeader}>
-                        <View style={styles.iconBox}>
-                            <MaterialCommunityIcons
-                                name={account.type === 'BANK' ? 'bank' : account.type === 'CREDIT' ? 'credit-card' : account.type === 'IOU' ? 'account' : 'cash'}
-                                size={24}
-                                color={colors.primary}
+                        <View style={{ marginRight: 12 }}>
+                            <AppIcon3D
+                                name={account.type === 'BANK' ? 'bank' : account.type === 'CREDIT' ? 'credit' : account.type === 'IOU' ? 'iou' : 'cash'}
+                                size="small"
                             />
                         </View>
                         <View style={{ flex: 1 }}>
@@ -478,11 +478,10 @@ export default function ManageAccountsScreen({ navigation }: any) {
                                                 <MaterialCommunityIcons name="drag-horizontal" size={24} color={colors.textMuted} />
                                             </TouchableOpacity>
                                             
-                                            <View style={styles.iconBox}>
-                                                <MaterialCommunityIcons 
-                                                    name={item.type === 'BANK' ? 'bank' : item.type === 'CREDIT' ? 'credit-card' : item.type === 'IOU' ? 'account' : 'cash'} 
-                                                    size={24} 
-                                                    color={colors.primary} 
+                                            <View style={{ marginRight: 12 }}>
+                                                <AppIcon3D 
+                                                    name={item.type === 'BANK' ? 'bank' : item.type === 'CREDIT' ? 'credit' : item.type === 'IOU' ? 'iou' : 'cash'} 
+                                                    size="small" 
                                                 />
                                             </View>
 

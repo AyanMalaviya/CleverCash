@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { collection, getDocs } from '@react-native-firebase/firestore';
 import { getDb } from '../config/firebase';
 import CategoryIcon from '../components/CategoryIcon';
+import { AppIcon3D } from '../components/AppIcon3D';
 
 import {
     Group, GroupExpense, GroupMember, GroupSettings, BannedMember,
@@ -2934,8 +2935,8 @@ export default function GroupsScreen() {
                 {groups.length === 0 ? (
                     <Card style={styles.emptyCard}>
                         <View style={{ padding: 24, alignItems: 'center' }}>
-                            <MaterialCommunityIcons name="account-group-outline" size={48} color={colors.textMuted} style={{ marginBottom: 12 }} />
-                            <Text variant="titleMedium" style={{ fontWeight: 'bold', color: colors.text, marginBottom: 6 }}>
+                            <AppIcon3D name="group" size="large" />
+                            <Text variant="titleMedium" style={{ fontWeight: 'bold', color: colors.text, marginTop: 12, marginBottom: 6 }}>
                                 No Groups Yet
                             </Text>
                             <Text variant="bodySmall" style={{ textAlign: 'center', color: colors.textSecondary, marginBottom: 16, lineHeight: 18 }}>

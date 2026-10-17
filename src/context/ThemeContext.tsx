@@ -78,27 +78,27 @@ export const lightColors: AppColors = {
     surfaceElevated: '#ffffff',
     
     border: '#e5e7eb',
-    borderSubtle: '#f0f0f0',
-    divider: '#f0f0f0',
+    borderSubtle: '#e2e8f0',
+    divider: '#e5e7eb',
     
     text: '#111827',
     textSecondary: '#4b5563',
-    textMuted: '#9ca3af',
+    textMuted: '#64748b',
     
     primary: '#6200ee',
     primaryLight: '#f0e6ff',
     primaryDark: '#3700b3',
     onPrimary: '#ffffff',
     
-    success: '#10b981',
+    success: '#059669',
     successLight: '#e8f5e9',
     successDark: '#047857',
     
-    error: '#ef4444',
+    error: '#dc2626',
     errorLight: '#ffebee',
     errorDark: '#b91c1c',
     
-    warning: '#f59e0b',
+    warning: '#d97706',
     warningLight: '#fff3e0',
     warningDark: '#b45309',
     
@@ -107,7 +107,7 @@ export const lightColors: AppColors = {
     infoDark: '#0369a1',
     
     card: '#ffffff',
-    cardBorder: '#eeeeee',
+    cardBorder: '#e5e7eb',
     inputBg: '#ffffff',
     chipBg: '#f0f0f0',
     chipText: '#374151',
@@ -115,12 +115,12 @@ export const lightColors: AppColors = {
     modalBg: '#ffffff',
     
     tabBarBg: '#ffffff',
-    tabBarBorder: '#eeeeee',
+    tabBarBorder: '#e5e7eb',
     tabBarActive: '#6200ee',
-    tabBarInactive: '#888888',
+    tabBarInactive: '#64748b',
     headerBg: '#f8f9fa',
-    headerText: '#111111',
-    headerBorder: '#eeeeee',
+    headerText: '#111827',
+    headerBorder: '#e5e7eb',
     drawerBg: '#ffffff',
     drawerItemBg: '#f9fafb',
 };
@@ -138,7 +138,7 @@ export const darkColors: AppColors = {
     
     text: '#f9fafb',
     textSecondary: '#9ca3af',
-    textMuted: '#6b7280',
+    textMuted: '#94a3b8',
     
     primary: '#bb86fc',
     primaryLight: '#2e1c4a',
@@ -146,11 +146,11 @@ export const darkColors: AppColors = {
     onPrimary: '#000000',
     
     success: '#34d399',
-    successLight: '#143825',
+    successLight: '#052e16',
     successDark: '#10b981',
     
     error: '#f87171',
-    errorLight: '#3f191b',
+    errorLight: '#450a0a',
     errorDark: '#ef4444',
     
     warning: '#fbbf24',
@@ -172,7 +172,7 @@ export const darkColors: AppColors = {
     tabBarBg: '#181818',
     tabBarBorder: '#262626',
     tabBarActive: '#bb86fc',
-    tabBarInactive: '#777777',
+    tabBarInactive: '#94a3b8',
     headerBg: '#121212',
     headerText: '#f9fafb',
     headerBorder: '#262626',
@@ -193,7 +193,7 @@ export const midnightColors: AppColors = {
     
     text: '#ffffff',
     textSecondary: '#a1a1aa',
-    textMuted: '#71717a',
+    textMuted: '#a1a1aa',
     
     primary: '#e4e4e7',
     primaryLight: '#27272a',
@@ -227,7 +227,7 @@ export const midnightColors: AppColors = {
     tabBarBg: '#000000',
     tabBarBorder: '#1c1c1e',
     tabBarActive: '#ffffff',
-    tabBarInactive: '#666666',
+    tabBarInactive: '#a1a1aa',
     headerBg: '#000000',
     headerText: '#ffffff',
     headerBorder: '#1c1c1e',

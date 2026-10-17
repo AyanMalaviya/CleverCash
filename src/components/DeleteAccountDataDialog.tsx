@@ -215,7 +215,7 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                                     {allAccounts.map((account, index) => {
                                         const isSelected = selectedIds.has(account.id);
                                         return (
-                                            <React.Fragment key={account.id}>
+                                            <View key={account.id}>
                                                 <TouchableOpacity
                                                     style={[styles.accountRow, isSelected && styles.accountRowSelected]}
                                                     onPress={() => !isExecuting && toggleSelectAccount(account.id)}
@@ -245,7 +245,7 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                                                     </View>
                                                 </TouchableOpacity>
                                                 {index !== allAccounts.length - 1 && <Divider style={{ backgroundColor: colors.divider }} />}
-                                            </React.Fragment>
+                                            </View>
                                         );
                                     })}
                                 </View>

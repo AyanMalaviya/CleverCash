@@ -46,10 +46,32 @@ const { width } = Dimensions.get('window');
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
 const VIBRANT_PALETTE = [
-    '#6200ee', '#ff3b30', '#ff9500', '#34c759', '#007aff', 
-    '#af52de', '#ff2d55', '#5ac8fa', '#ffcc00', '#5856d6',
-    '#00c7be', '#e91e63', '#795548', '#607d8b'
+    '#6200ee', '#dc2626', '#d97706', '#059669', '#0284c7', 
+    '#7c3aed', '#db2777', '#0891b2', '#ca8a04', '#4f46e5',
+    '#0d9488', '#e11d48', '#854d0e', '#475569'
 ];
+
+const DARK_VIBRANT_PALETTE = [
+    '#a78bfa', '#f87171', '#fbbf24', '#34d399', '#38bdf8', 
+    '#c084fc', '#fb7185', '#22d3ee', '#facc15', '#818cf8',
+    '#2dd4bf', '#f472b6', '#fb923c', '#94a3b8'
+];
+
+const getSafeCategoryColor = (color: string | undefined | null, isDark: boolean, fallback: string): string => {
+    if (!color) return fallback;
+    if (!isDark) return color;
+    const clean = color.replace('#', '');
+    if (clean.length === 6) {
+        const r = parseInt(clean.substring(0, 2), 16);
+        const g = parseInt(clean.substring(2, 4), 16);
+        const b = parseInt(clean.substring(4, 6), 16);
+        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        if (lum < 0.28) {
+            return fallback;
+        }
+    }
+    return color;
+};
 
 const createAnalyticsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
@@ -1109,19 +1131,21 @@ export default function AnalyticsScreen({ navigation }: any) {
                 totals[catId] = (totals[catId] || 0) + safeAmount;
             }
         });
+        const palette = isDark ? DARK_VIBRANT_PALETTE : VIBRANT_PALETTE;
         const data = Object.keys(totals).map((key, idx) => {
             const catId = Number(key);
             const cat = categoriesMap.get(catId);
-            const fallbackColor = VIBRANT_PALETTE[idx % VIBRANT_PALETTE.length];
+            const fallbackColor = palette[idx % palette.length];
+            const safeColor = getSafeCategoryColor(cat?.color, isDark, fallbackColor);
             return { 
                 value: totals[catId], 
-                color: cat?.color || fallbackColor, 
+                color: safeColor, 
                 text: cat?.name || (catId === 0 ? 'Uncategorized' : `Category ${catId}`), 
                 icon: cat?.icon || 'folder-outline' 
             };
         }).filter(d => d.value > 0).sort((a, b) => b.value - a.value);
 
-        return data.length > 0 ? data : [{ value: 1, color: isDark ? colors.surfaceVariant : '#f0f0f0', text: 'No Data' }];
+        return data.length > 0 ? data : [{ value: 1, color: isDark ? colors.surfaceVariant : '#e5e7eb', text: 'No Data' }];
     }, [expenseTransactions, categoriesMap, isDark, colors]);
 
     const trendData = useMemo(() => {
@@ -1270,10 +1294,10 @@ export default function AnalyticsScreen({ navigation }: any) {
 
                     <View style={[styles.cashFlowPill, { backgroundColor: netFlow >= 0 ? (isDark ? colors.surfaceVariant : '#f0f4ff') : (isDark ? '#451a03' : '#fff3e0') }]}>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                            <MaterialCommunityIcons name="scale-balance" size={14} color={netFlow >= 0 ? colors.primary : '#e65100'} style={{ marginRight: 2 }} />
+                            <MaterialCommunityIcons name="scale-balance" size={14} color={netFlow >= 0 ? colors.primary : (isDark ? '#fb923c' : '#c2410c')} style={{ marginRight: 2 }} />
                             <Text style={styles.cashFlowPillLabel}>BALANCE</Text>
                         </View>
-                        <Text style={[styles.cashFlowPillValue, { color: netFlow >= 0 ? colors.primary : '#e65100' }]} numberOfLines={1} adjustsFontSizeToFit>
+                        <Text style={[styles.cashFlowPillValue, { color: netFlow >= 0 ? colors.primary : (isDark ? '#fb923c' : '#c2410c') }]} numberOfLines={1} adjustsFontSizeToFit>
                             {formatAmount(netFlow, { prefixSign: true })}
                         </Text>
                     </View>
@@ -1299,9 +1323,7 @@ export default function AnalyticsScreen({ navigation }: any) {
 
                 {accountSystemMode === 'SINGLE' ? (
                     <View style={{ marginTop: 14, backgroundColor: colors.surfaceVariant, padding: 12, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: colors.border }}>
-                        <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.primary + (isDark ? '25' : '15'), alignItems: 'center', justifyContent: 'center' }}>
-                            <MaterialCommunityIcons name="wallet" size={18} color={colors.primary} />
-                        </View>
+                        <AppIcon3D name="wallet" size="small" />
                         <View style={{ flex: 1 }}>
                             <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Personal Account</Text>
                             <Text style={{ fontSize: 11, color: colors.textSecondary }}>
@@ -1326,9 +1348,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                 onPress={() => setIsBankExpanded(prev => !prev)}
                             >
                                 <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                                    <View style={[styles.typeIconCircle, { backgroundColor: isDark ? colors.card : '#ede7f6' }]}>
-                                        <MaterialCommunityIcons name="bank" size={18} color={colors.primary} />
-                                    </View>
+                                    <AppIcon3D name="bank" size="small" />
                                     <View style={{ marginLeft: 10, flex: 1 }}>
                                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                             <Text style={styles.accountTypeName}>Bank Balance</Text>
@@ -1401,9 +1421,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                 onPress={() => setIsCashExpanded(prev => !prev)}
                             >
                                 <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                                    <View style={[styles.typeIconCircle, { backgroundColor: isDark ? colors.card : '#e8f5e9' }]}>
-                                        <MaterialCommunityIcons name="cash-multiple" size={18} color={colors.success} />
-                                    </View>
+                                    <AppIcon3D name="cash" size="small" />
                                     <View style={{ marginLeft: 10, flex: 1 }}>
                                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                             <Text style={styles.accountTypeName}>Cash Balance</Text>
@@ -1503,7 +1521,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                         <View style={{ flex: 0.55, paddingLeft: 8 }}>
                             {!hasExpenses ? (
                                 <View style={{ alignItems: 'center', paddingVertical: 12 }}>
-                                    <MaterialCommunityIcons name="information-outline" size={20} color={colors.textMuted} />
+                                    <AppIcon3D name="help" size="small" style={{ marginBottom: 4 }} />
                                     <Text variant="labelSmall" style={{ color: colors.textSecondary, marginTop: 4, textAlign: 'center' }}>
                                         No expenses in this period
                                     </Text>
@@ -1562,7 +1580,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                             <Text style={{ color: colors.error, fontWeight: 'bold', fontSize: 12, textTransform: 'uppercase' }}>{formatDateStr(peakDayInfo.dateStr)}</Text>
                             <Text style={{ color: colors.error, fontWeight: '900', fontSize: 24 }}>{formatAmount(peakDayInfo.total)}</Text>
                         </View>
-                        <MaterialCommunityIcons name="alert-decagram-outline" size={36} color={colors.error} style={{ opacity: 0.5 }} />
+                        <AppIcon3D name="chart" size="large" />
                     </View>
                     <Card.Content style={{ padding: 0 }}>
                         {peakDayInfo.transactions.map((t, idx) => (
@@ -1671,9 +1689,7 @@ export default function AnalyticsScreen({ navigation }: any) {
             <View key="BUDGET" style={{ marginBottom: 16 }}>
                 {!hasConfiguredBudgets ? (
                     <Card style={styles.budgetEmptyCard}>
-                        <View style={[styles.budgetHeaderIcon, { backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff', width: 44, height: 44, borderRadius: 22, marginRight: 0 }]}>
-                            <MaterialCommunityIcons name="wallet-plus-outline" size={24} color={colors.primary} />
-                        </View>
+                        <AppIcon3D name="budget" size="large" style={{ marginBottom: 8 }} />
                         <Text style={styles.budgetEmptyTitle}>Category Budgets</Text>
                         <Text style={styles.budgetEmptyText}>
                             Set weekly or monthly spending limits for your categories to track your financial goals.
@@ -1694,9 +1710,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                         {/* Header */}
                         <View style={styles.budgetHeader}>
                             <View style={styles.budgetHeaderLeft}>
-                                <View style={[styles.budgetHeaderIcon, { backgroundColor: isDark ? colors.primaryLight : '#f0e6ff' }]}>
-                                    <MaterialCommunityIcons name="chart-arc" size={18} color={colors.primary} />
-                                </View>
+                                <AppIcon3D name="budget" size="small" style={{ marginRight: 10 }} />
                                 <View>
                                     <Text style={styles.budgetTitle}>Budget Progress</Text>
                                     <Text style={styles.budgetSubtitle}>
@@ -1719,14 +1733,8 @@ export default function AnalyticsScreen({ navigation }: any) {
                         {lastMonthSavingsInfo?.hasData && (
                             <View style={styles.budgetSavingsBanner}>
                                 <View style={styles.budgetSavingsLeft}>
-                                    <View style={[styles.budgetSavingsIcon, { backgroundColor: lastMonthSavingsInfo.savings >= 0 ? (isDark ? '#064e3b' : '#ecfdf5') : (isDark ? '#450a0a' : '#fef2f2') }]}>
-                                        <MaterialCommunityIcons 
-                                            name={lastMonthSavingsInfo.savings >= 0 ? "piggy-bank-outline" : "alert-circle-outline"} 
-                                            size={18} 
-                                            color={lastMonthSavingsInfo.savings >= 0 ? colors.success : colors.error} 
-                                        />
-                                    </View>
-                                    <View style={{ flex: 1, marginLeft: 10 }}>
+                                    <AppIcon3D name={lastMonthSavingsInfo.savings >= 0 ? "budget" : "bell"} size="small" style={{ marginRight: 10 }} />
+                                    <View style={{ flex: 1 }}>
                                         <Text style={styles.budgetSavingsTitle}>
                                             {lastMonthSavingsInfo.savings >= 0 
                                                 ? `Saved ${formatAmount(lastMonthSavingsInfo.savings)} in ${lastMonthSavingsInfo.monthName}` 
@@ -1739,8 +1747,8 @@ export default function AnalyticsScreen({ navigation }: any) {
                                         </Text>
                                     </View>
                                 </View>
-                                <View style={[styles.budgetSavingsBadge, { backgroundColor: lastMonthSavingsInfo.savings >= 0 ? (isDark ? '#065f46' : '#d1fae5') : (isDark ? '#991b1b' : '#fee2e2') }]}>
-                                    <Text style={[styles.budgetSavingsBadgeText, { color: lastMonthSavingsInfo.savings >= 0 ? colors.success : colors.error }]}>
+                                <View style={[styles.budgetSavingsBadge, { backgroundColor: lastMonthSavingsInfo.savings >= 0 ? (isDark ? '#065f46' : '#d1fae5') : (isDark ? '#450a0a' : '#fee2e2') }]}>
+                                    <Text style={[styles.budgetSavingsBadgeText, { color: lastMonthSavingsInfo.savings >= 0 ? colors.success : (isDark ? '#fca5a5' : '#b91c1c') }]}>
                                         {lastMonthSavingsInfo.savings >= 0
                                             ? `+${Math.round((lastMonthSavingsInfo.savings / lastMonthSavingsInfo.budget) * 100)}% Saved`
                                             : `Over`}
@@ -1813,13 +1821,12 @@ export default function AnalyticsScreen({ navigation }: any) {
                                 <View key={item.id} style={styles.budgetCategoryBarItem}>
                                     <View style={styles.budgetCategoryHeaderRow}>
                                         <View style={styles.budgetCategoryNameRow}>
-                                            <View style={[styles.budgetCategoryIconCircle, { backgroundColor: catColor + '20' }]}>
-                                                <CategoryIcon
-                                                    icon={item.category_icon || 'folder'}
-                                                    size={12}
-                                                    color={catColor}
-                                                />
-                                            </View>
+                                            <AppIcon3D
+                                                name={item.category_icon || 'folder'}
+                                                customColor={catColor}
+                                                size="xsmall"
+                                                style={{ marginRight: 6 }}
+                                            />
                                             <Text style={styles.budgetCategoryName} numberOfLines={1}>
                                                 {item.category_name}
                                             </Text>
@@ -1978,9 +1985,7 @@ export default function AnalyticsScreen({ navigation }: any) {
 
                     {filteredTransactions.length === 0 && (
                         <View style={styles.emptyStateContainer}>
-                            <View style={styles.emptyIconCircle}>
-                                <MaterialCommunityIcons name="chart-pie-outline" size={48} color={colors.textMuted} />
-                            </View>
+                            <AppIcon3D name="analytics" size="xlarge" style={{ marginBottom: 16 }} />
                             <Text variant="titleMedium" style={styles.emptyStateTitle}>No Data Found</Text>
                             <Text variant="bodyMedium" style={styles.emptyStateText}>
                                 {transactions.length > 0 && timeFilter !== 'ALL'

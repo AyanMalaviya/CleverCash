@@ -31,8 +31,8 @@
       "favicon": "./assets/favicon.png",
       "name": "CleverCash",
       "shortName": "CleverCash",
-      "themeColor": "#07080d",
-      "backgroundColor": "#07080d",
+      "themeColor": "#4306cd",
+      "backgroundColor": "#ffffff",
       "display": "standalone",
       "orientation": "portrait",
       "lang": "en"

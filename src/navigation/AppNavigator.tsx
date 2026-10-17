@@ -21,6 +21,11 @@ import AnalyticsScreen from '../screens/AnalyticsScreen';
 import GroupsScreen from '../screens/GroupsScreen';
 import AddTransactionScreen from '../screens/AddTransactionScreen';
 import SettingsScreen from '../screens/SettingsScreen';
+import SecuritySettingsScreen from '../screens/SecuritySettingsScreen';
+import BackupSettingsScreen from '../screens/BackupSettingsScreen';
+import AppearanceSettingsScreen from '../screens/AppearanceSettingsScreen';
+import CurrencySettingsScreen from '../screens/CurrencySettingsScreen';
+import NotificationSettingsScreen from '../screens/NotificationSettingsScreen';
 import AddAccountScreen from '../screens/AddAccountScreen';
 import AddCategoryScreen from '../screens/AddCategoryScreen';
 import AddScheduleScreen from '../screens/AddScheduleScreen';
@@ -29,6 +34,7 @@ import ManageCategoriesScreen from '../screens/ManageCategoriesScreen';
 import ManageAccountsScreen from '../screens/ManageAccountsScreen';
 import AddTransferScreen from '../screens/AddTransferScreen';
 import HelpScreen from '../screens/HelpScreen';
+import PrivacyTermsScreen from '../screens/PrivacyTermsScreen';
 import ManageBudgetsScreen from '../screens/ManageBudgetsScreen';
 
 const Stack = createNativeStackNavigator();
@@ -260,7 +266,7 @@ function CustomDrawerContent(props: any) {
             ) : (
                 <View style={[styles.drawerHeader, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <View style={[styles.drawerLogoWrapper, { backgroundColor: isDark ? '#000000' : '#ffffff', borderColor: isDark ? colors.border : '#e5e7eb', marginBottom: 0 }]}>
+                        <View style={[styles.drawerLogoWrapper, { backgroundColor: isDark ? '#000000' : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0', marginBottom: 0 }]}>
                             <Image
                                 source={isDark ? require('../assets/images/icon-dark.png') : require('../assets/images/icon.png')}
                                 style={styles.drawerLogoImage}
@@ -366,15 +372,27 @@ function CustomDrawerContent(props: any) {
             {/* ── Section 3: System & Settings ── */}
             <View style={styles.drawerSectionContainer}>
                 <View style={styles.drawerSectionHeaderRow}>
-                    <MaterialCommunityIcons name="shield-outline" size={13} color={colors.textSecondary} />
+                    <MaterialCommunityIcons name="cog-outline" size={13} color={colors.textSecondary} />
                     <Text style={[styles.drawerSectionHeader, { color: colors.textSecondary }]}>PREFERENCES & SUPPORT</Text>
                 </View>
                 <View style={[styles.drawerSectionCard, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
                     <DrawerItemRow
-                        icon3d="security"
-                        title="Security & Backups"
-                        subtitle="App lock, Drive sync & CSV"
+                        icon3d="settings"
+                        title="Settings"
+                        subtitle="Theme, currency & preferences"
                         onPress={() => navigation.navigate('Settings')}
+                    />
+                    <DrawerItemRow
+                        icon3d="security"
+                        title="Security & Privacy"
+                        subtitle="PIN lock, biometrics & privacy"
+                        onPress={() => navigation.navigate('SecuritySettings')}
+                    />
+                    <DrawerItemRow
+                        icon3d="backup"
+                        title="Backup & Sync"
+                        subtitle="Google Drive, export & restore"
+                        onPress={() => navigation.navigate('BackupSettings')}
                     />
                     <DrawerItemRow
                         icon3d="help"
@@ -546,7 +564,7 @@ function DrawerNavigator() {
                             <TouchableOpacity onPress={() => navigation.toggleDrawer()} style={{ marginRight: 12 }}>
                                 <MaterialCommunityIcons name="menu" size={28} color={colors.headerText} />
                             </TouchableOpacity>
-                            <View style={{ width: 44, height: 44, borderRadius: 14, marginRight: 12, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, backgroundColor: isDark ? '#000000' : '#ffffff', elevation: 1 }}>
+                            <View style={{ width: 44, height: 44, borderRadius: 14, marginRight: 12, overflow: 'hidden', borderWidth: 1, borderColor: isDark ? colors.border : '#e2e8f0', backgroundColor: isDark ? '#000000' : '#ffffff', elevation: 1 }}>
                                 <Image source={isDark ? require('../assets/images/icon-dark.png') : require('../assets/images/icon.png')} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
                             </View>
                             <View>
@@ -573,7 +591,7 @@ function DrawerNavigator() {
                 name="Settings"
                 component={SettingsScreen}
                 options={({ navigation }) => ({
-                    headerTitle: 'Security & Backups',
+                    headerTitle: 'Settings',
                     headerTitleStyle: { fontWeight: '800', fontSize: 18, color: colors.headerText },
                     headerLeft: () => (
                         <TouchableOpacity style={{ paddingHorizontal: 16 }} onPress={() => navigation.goBack()}>
@@ -689,6 +707,14 @@ export default function AppNavigator() {
             <Stack.Screen name="AddSchedule" component={AddScheduleScreen} options={{ title: 'Schedule Payment', presentation: 'modal' }} />
             <Stack.Screen name="AddTransfer" component={AddTransferScreen} options={{ title: 'Transfer Funds' }} />
             <Stack.Screen name="ManageBudgets" component={ManageBudgetsScreen} options={{ title: 'Category Budgets' }} />
+
+            {/* Modular Settings screens */}
+            <Stack.Screen name="AppearanceSettings" component={AppearanceSettingsScreen} options={{ title: 'Appearance & Display' }} />
+            <Stack.Screen name="CurrencySettings" component={CurrencySettingsScreen} options={{ title: 'Currency & Formats' }} />
+            <Stack.Screen name="SecuritySettings" component={SecuritySettingsScreen} options={{ title: 'Security & Privacy' }} />
+            <Stack.Screen name="BackupSettings" component={BackupSettingsScreen} options={{ title: 'Backup & Restore' }} />
+            <Stack.Screen name="NotificationSettings" component={NotificationSettingsScreen} options={{ title: 'Notifications & Alerts' }} />
+            <Stack.Screen name="PrivacyTerms" component={PrivacyTermsScreen} options={{ title: 'Privacy & Terms' }} />
         </Stack.Navigator>
     );
 

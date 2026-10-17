@@ -23,6 +23,9 @@ import { OverlapAvatar } from '../components/OverlapAvatar';
 import CategoryIcon from '../components/CategoryIcon';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as Notifications from 'expo-notifications';
+import { isNotificationWarningDisabled, setNotificationWarningDisabled, setQuickActionsEnabled } from '../services/QuickActionService';
+import { setBudgetAlertsEnabled } from '../services/BudgetAlertService';
 
 type TimeFilter = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 type AccountFilter = "ALL" | "CASH" | "BANK" | string;
@@ -90,6 +93,80 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
   pendingItemAmount: { fontSize: 16, fontWeight: '900' },
   pendingActionRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
 
+  // Startup Notification Reminder Prompt
+  notifReminderCard: {
+    borderRadius: 16,
+    borderWidth: 1.5,
+    padding: 14,
+    position: 'relative',
+    elevation: 2,
+    shadowColor: '#ef4444',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+  },
+  notifReminderCloseBtn: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    zIndex: 10,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  notifReminderIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  notifReminderTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+    marginBottom: 3,
+  },
+  notifReminderDesc: {
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  notifReminderActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    marginTop: 12,
+    paddingLeft: 52,
+    gap: 12,
+  },
+  notifTurnOnBtn: {
+    backgroundColor: '#10b981',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: 10,
+    elevation: 1,
+  },
+  notifTurnOnBtnText: {
+    color: '#ffffff',
+    fontSize: 12.5,
+    fontWeight: '800',
+    letterSpacing: 0.2,
+  },
+  notifDontAskBtn: {
+    paddingVertical: 7,
+    paddingHorizontal: 8,
+  },
+  notifDontAskText: {
+    fontSize: 12,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
+  },
+
   // Modern Accounts Toolbar & Transfer Bridge
   accountsToolbar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 14, paddingTop: 6, paddingBottom: 6 },
   toolbarTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -102,10 +179,6 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
   toolbarIconBtn: { width: 28, height: 28, borderRadius: 9, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
 
   balanceRow: { flexDirection: "row", paddingHorizontal: 12, marginBottom: 16, gap: 10 },
-  balanceRowWithTransfer: { flexDirection: 'row', paddingHorizontal: 12, alignItems: 'center', marginBottom: 8, gap: 6 },
-  transferBridgeBtn: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 1, zIndex: 2 },
-  transferBridgeCircle: { width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', elevation: 3, shadowOffset: { width: 0, height: 2 }, shadowOpacity: isDark ? 0.35 : 0.12, shadowRadius: 4 },
-  transferBridgeText: { fontSize: 8.5, fontWeight: '900', marginTop: 2, letterSpacing: 0.3, textTransform: 'uppercase' },
 
   accountViewOptionItem: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 14, borderWidth: 1.5, gap: 12 },
   accountViewOptionActive: { borderColor: colors.primary, backgroundColor: isDark ? colors.surfaceVariant : '#f5f3ff' },
@@ -536,6 +609,7 @@ export default function DashboardScreen({ navigation }: any) {
   const [selectedDetailAccount, setSelectedDetailAccount] = useState<Account | null>(null);
   const [isSingleAccountModalVisible, setIsSingleAccountModalVisible] = useState(false);
   const [isAccountsViewMenuVisible, setIsAccountsViewMenuVisible] = useState(false);
+  const [showNotificationPrompt, setShowNotificationPrompt] = useState(false);
 
   // Setup Onboarding State
   const [setupSelectedMode, setSetupSelectedMode] = useState<AccountSystemMode>('SINGLE');
@@ -765,11 +839,58 @@ export default function DashboardScreen({ navigation }: any) {
     return getTxDateSeparatorLabel(dateString);
   }, []);
 
+  const checkNotificationPrompt = useCallback(async () => {
+    try {
+      const isSuppressed = await isNotificationWarningDisabled();
+      if (isSuppressed) {
+        if (isMounted.current) setShowNotificationPrompt(false);
+        return;
+      }
+      const { status } = await Notifications.getPermissionsAsync();
+      if (status !== 'granted') {
+        if (isMounted.current) setShowNotificationPrompt(true);
+      } else {
+        if (isMounted.current) setShowNotificationPrompt(false);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const handleEnableNotifications = useCallback(async () => {
+    try {
+      const { status } = await Notifications.requestPermissionsAsync();
+      if (status === 'granted') {
+        await setBudgetAlertsEnabled(true);
+        await setQuickActionsEnabled(true);
+        if (isMounted.current) setShowNotificationPrompt(false);
+        Alert.alert("Notifications Turned On", "You'll now receive timely budget limit alerts and payment reminders.");
+      } else {
+        Alert.alert(
+          "Permission Denied",
+          "Notifications are disabled in system settings. You can enable them anytime in Device Settings > Apps > CleverCash."
+        );
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const handleDismissPromptForever = useCallback(async () => {
+    await setNotificationWarningDisabled(true);
+    if (isMounted.current) setShowNotificationPrompt(false);
+  }, []);
+
+  const handleClosePrompt = useCallback(() => {
+    setShowNotificationPrompt(false);
+  }, []);
+
   const loadDashboardData = useCallback(async () => {
     try {
         await Promise.all([
             processScheduledPayments(),
             loadStoredTimezone(),
+            checkNotificationPrompt(),
         ]);
         if (!isMounted.current) return;
         
@@ -1334,6 +1455,76 @@ export default function DashboardScreen({ navigation }: any) {
     );
   }
 
+  const renderNotificationReminder = () => {
+    if (!showNotificationPrompt) return null;
+
+    const bannerBg = isDark ? '#271114' : '#fef2f2';
+    const bannerBorder = isDark ? '#7f1d1d' : '#fecaca';
+    const iconBg = isDark ? 'rgba(239, 68, 68, 0.2)' : '#fee2e2';
+    const titleColor = isDark ? '#fca5a5' : '#991b1b';
+    const descColor = isDark ? '#fecaca' : '#7f1d1d';
+
+    return (
+      <View style={{ paddingHorizontal: 12, marginTop: 4, marginBottom: 12 }} key="NOTIF_REMINDER">
+        <View
+          style={[
+            styles.notifReminderCard,
+            {
+              backgroundColor: bannerBg,
+              borderColor: bannerBorder,
+            }
+          ]}
+        >
+          {/* Top-Right Close Button ('X') */}
+          <TouchableOpacity
+            activeOpacity={0.7}
+            style={styles.notifReminderCloseBtn}
+            onPress={handleClosePrompt}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          >
+            <MaterialCommunityIcons name="close" size={18} color={isDark ? '#fca5a5' : '#991b1b'} />
+          </TouchableOpacity>
+
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', paddingRight: 24 }}>
+            <View style={[styles.notifReminderIconBox, { backgroundColor: iconBg }]}>
+              <MaterialCommunityIcons name="bell-ring-outline" size={22} color="#ef4444" />
+            </View>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={[styles.notifReminderTitle, { color: titleColor }]}>
+                Enable Notifications & Alerts
+              </Text>
+              <Text style={[styles.notifReminderDesc, { color: descColor }]}>
+                Turn on alerts so you never miss budget limits, bill due dates, and quick logging shortcuts.
+              </Text>
+            </View>
+          </View>
+
+          {/* Actions Row */}
+          <View style={styles.notifReminderActionsRow}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              style={styles.notifTurnOnBtn}
+              onPress={handleEnableNotifications}
+            >
+              <MaterialCommunityIcons name="check-circle" size={16} color="#ffffff" style={{ marginRight: 6 }} />
+              <Text style={styles.notifTurnOnBtnText}>Turn On</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.7}
+              style={styles.notifDontAskBtn}
+              onPress={handleDismissPromptForever}
+            >
+              <Text style={[styles.notifDontAskText, { color: isDark ? '#fca5a5' : '#b91c1c' }]}>
+                {"Don't ask me again"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    );
+  };
+
   const renderPending = () => {
       if (pendingApprovals.length === 0) return null;
       return (
@@ -1458,9 +1649,9 @@ export default function DashboardScreen({ navigation }: any) {
                   </TouchableOpacity>
               )}
 
-              {/* Right: Actions (Transfer for separate 3+ accounts, Add Account, Customize) */}
+              {/* Right: Actions (Transfer if 2+ accounts, Add Account, Customize) */}
               <View style={styles.toolbarActionsGroup}>
-                  {accountSystemMode === 'MULTIPLE' && multipleAccountDisplay === 'SEPARATE' && realAccounts.length > 2 && (
+                  {accountSystemMode === 'MULTIPLE' && realAccounts.length >= 2 && (
                       <TouchableOpacity
                           activeOpacity={0.75}
                           onPress={() => navigation.navigate('AddTransfer')}
@@ -1509,31 +1700,6 @@ export default function DashboardScreen({ navigation }: any) {
               </View>
           </View>
       );
-
-      // Dedicated Transfer Bridge button between accounts
-      const renderTransferBridge = () => {
-          if (realAccounts.length < 2) return null;
-          return (
-              <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => navigation.navigate('AddTransfer')}
-                  style={styles.transferBridgeBtn}
-                  accessibilityRole="button"
-                  accessibilityLabel="Transfer between accounts"
-              >
-                  <View style={[
-                      styles.transferBridgeCircle,
-                      {
-                          backgroundColor: isDark ? colors.surface : '#ffffff',
-                          borderColor: isDark ? colors.border : '#e2e8f0',
-                      }
-                  ]}>
-                      <MaterialCommunityIcons name="swap-horizontal" size={18} color={colors.primary} />
-                  </View>
-                  <Text style={[styles.transferBridgeText, { color: colors.primary }]}>TRANSFER</Text>
-              </TouchableOpacity>
-          );
-      };
 
       if (accountSystemMode === 'SINGLE') {
           return (
@@ -1598,7 +1764,7 @@ export default function DashboardScreen({ navigation }: any) {
               <View style={{ marginBottom: 8 }} key="BALANCES">
                   {renderAccountsToolbar()}
 
-                  <View style={[styles.balanceRowWithTransfer, { marginBottom: creditAccounts.length > 0 ? 8 : 0 }]}>
+                  <View style={[styles.balanceRow, { marginBottom: creditAccounts.length > 0 ? 8 : 0 }]}>
                       {/* BANK CARD */}
                       <TouchableOpacity 
                           activeOpacity={0.8} 
@@ -1628,9 +1794,6 @@ export default function DashboardScreen({ navigation }: any) {
                               </Text>
                           </LinearGradient>
                       </TouchableOpacity>
-
-                      {/* TRANSFER BRIDGE BUTTON BETWEEN BANK AND CASH */}
-                      {renderTransferBridge()}
 
                       {/* CASH CARD */}
                       <TouchableOpacity 
@@ -1754,7 +1917,7 @@ export default function DashboardScreen({ navigation }: any) {
           return (
               <View style={{ marginBottom: 8 }} key="BALANCES">
                   {renderAccountsToolbar()}
-                  <View style={[styles.balanceRowWithTransfer, { marginBottom: 0 }]}>
+                  <View style={[styles.balanceRow, { marginBottom: 0 }]}>
                       <TouchableOpacity activeOpacity={0.8} style={styles.balanceCardWrapper} onPress={() => setSelectedDetailAccount(acc1)}>
                           <LinearGradient
                               colors={theme1.grad}
@@ -1772,9 +1935,6 @@ export default function DashboardScreen({ navigation }: any) {
                               <Text variant="titleLarge" style={styles.balanceAmountDark} numberOfLines={1} adjustsFontSizeToFit>{formatAmount(acc1.balance)}</Text>
                           </LinearGradient>
                       </TouchableOpacity>
-
-                      {/* TRANSFER BUTTON BETWEEN 2 ACCOUNTS */}
-                      {renderTransferBridge()}
 
                       <TouchableOpacity activeOpacity={0.8} style={styles.balanceCardWrapper} onPress={() => setSelectedDetailAccount(acc2)}>
                           <LinearGradient
@@ -2019,6 +2179,7 @@ export default function DashboardScreen({ navigation }: any) {
         refreshControl={ <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} /> }
       >
         
+        {renderNotificationReminder()}
         {renderPending()}
 
         {layout.filter(w => w.visible).map(widget => {

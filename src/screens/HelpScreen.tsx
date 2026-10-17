@@ -14,6 +14,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { HELP_FAQ_SECTIONS, FaqSection, FaqQuestion, DetailedStep } from '../data/helpFaqData';
+import { AppIcon3D } from '../components/AppIcon3D';
 
 // ─── Sub-component: Step Item with Collapsible Details ─────────────
 interface StepItemProps {
@@ -222,18 +223,42 @@ const QuestionItem = React.memo(function QuestionItem({
     );
 });
 
+// ─── Helper: Human-Friendly Section Short Titles ─────────────────
+const getSectionShortTitle = (sectionId: string, fullTitle: string) => {
+    switch (sectionId) {
+        case 'iou': return 'IOU & Debts';
+        case 'accounts': return 'Accounts';
+        case 'transactions': return 'Transactions';
+        case 'analytics': return 'Analytics';
+        case 'backup': return 'Backup & Cloud';
+        case 'security': return 'Security & PIN';
+        case 'split-groups': return 'CleverSplit';
+        case 'budgets': return 'Budgets';
+        case 'schedules': return 'Schedules';
+        case 'notifications': return 'Alerts';
+        case 'currency': return 'Currency';
+        case 'receipts': return 'Receipts';
+        case 'privacy-terms': return 'Privacy & Terms';
+        default: return fullTitle.split(' ')[0];
+    }
+};
+
 // ─── Main HelpScreen Component ─────────────────────────────────────
-export default function HelpScreen() {
+export default function HelpScreen({ navigation, route }: any) {
     const { colors, isDark } = useAppTheme();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
+    const initialSection = route?.params?.initialSection || 'ALL';
+
     // Search and filter states
     const [searchQuery, setSearchQuery] = useState('');
-    const [selectedSectionFilter, setSelectedSectionFilter] = useState<string>('ALL');
+    const [selectedSectionFilter, setSelectedSectionFilter] = useState<string>(initialSection);
 
-    // Section and question expanded state — NO dropdown open by default
-    const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
+    // Section and question expanded state — initialSection expanded if specified
+    const [expandedSections, setExpandedSections] = useState<Set<string>>(
+        initialSection !== 'ALL' ? new Set([initialSection]) : new Set()
+    );
     const [expandedQuestions, setExpandedQuestions] = useState<Set<string>>(new Set());
 
     const toggleSection = useCallback((sectionId: string) => {
@@ -260,18 +285,18 @@ export default function HelpScreen() {
         });
     }, []);
 
-    const handleContactDeveloper = useCallback(() => {
+    const handleContactSupport = useCallback(() => {
         const email = 'ayanmalaviya111@gmail.com';
-        const subject = encodeURIComponent('CleverCash Bug Report / Suggestion');
+        const subject = encodeURIComponent('CleverCash Support & Feedback');
         const body = encodeURIComponent(
-            'Hi Ayan,\n\nI would like to share the following feedback / bug regarding CleverCash:\n\n- Type: [Bug / Feature Request / Suggestion]\n- Details: \n- Steps to reproduce (if bug): \n\nThanks!'
+            'Hi CleverCash Support,\n\nI would like assistance / share feedback regarding CleverCash:\n\n- Message:\n\n\nThanks!'
         );
         const mailUrl = `mailto:${email}?subject=${subject}&body=${body}`;
 
         Linking.openURL(mailUrl).catch(() => {
             Alert.alert(
-                'Contact Developer',
-                'Could not open your email client automatically. Please email us directly at:\n\nayanmalaviya111@gmail.com',
+                'Contact Support',
+                'Could not open your email client automatically. Please email our support team directly at:\n\nayanmalaviya111@gmail.com',
                 [{ text: 'OK' }]
             );
         });
@@ -450,7 +475,7 @@ export default function HelpScreen() {
                                     styles.filterPillText, 
                                     isSelected && styles.filterPillTextActive
                                 ]}>
-                                    {sec.title.split(' ')[0]}
+                                    {getSectionShortTitle(sec.id, sec.title)}
                                 </Text>
                             </TouchableOpacity>
                         );
@@ -475,14 +500,8 @@ export default function HelpScreen() {
                 {/* ── Sections & FAQ Accordions ── */}
                 {filteredSections.length === 0 ? (
                     <View style={styles.noResultsBox}>
-                        <View style={styles.noResultsIconBg}>
-                            <MaterialCommunityIcons 
-                                name="text-search" 
-                                size={32} 
-                                color={colors.textMuted} 
-                            />
-                        </View>
-                        <Text style={styles.noResultsTitle}>No help topics found</Text>
+                        <AppIcon3D name="help" size="large" />
+                        <Text style={[styles.noResultsTitle, { marginTop: 12 }]}>No help topics found</Text>
                         <Text style={styles.noResultsDesc}>
                             {"Try searching with different keywords like 'IOU', 'lend', 'borrow', 'backup', 'split' or 'transfer'."}
                         </Text>
@@ -508,14 +527,11 @@ export default function HelpScreen() {
                                         isSectionExpanded && styles.sectionCardHeaderExpanded
                                     ]}
                                 >
-                                    <View style={[
-                                        styles.sectionIconBox, 
-                                        { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : `${section.color}15` }
-                                    ]}>
-                                        <MaterialCommunityIcons 
+                                    <View style={{ marginRight: 12 }}>
+                                        <AppIcon3D 
                                             name={section.icon as any} 
-                                            size={22} 
-                                            color={section.color} 
+                                            size="small" 
+                                            customColor={section.color} 
                                         />
                                     </View>
                                     <View style={styles.sectionCardTextWrapper}>
@@ -546,6 +562,24 @@ export default function HelpScreen() {
                                 {isSectionExpanded && (
                                     <View style={styles.sectionCardBody}>
                                         <Divider style={styles.sectionDivider} />
+                                        {section.id === 'privacy-terms' && (
+                                            <TouchableOpacity
+                                                activeOpacity={0.8}
+                                                onPress={() => navigation?.navigate('PrivacyTerms')}
+                                                style={[styles.fullDocumentBanner, { backgroundColor: isDark ? 'rgba(20, 184, 166, 0.15)' : '#ccfbf1', borderColor: isDark ? '#14b8a6' : '#99f6e4' }]}
+                                            >
+                                                <MaterialCommunityIcons name="shield-check" size={20} color="#0d9488" style={{ marginRight: 10 }} />
+                                                <View style={{ flex: 1 }}>
+                                                    <Text style={[styles.fullDocumentBannerTitle, { color: isDark ? '#2dd4bf' : '#0f766e' }]}>
+                                                        Open Official Privacy Policy & Terms
+                                                    </Text>
+                                                    <Text style={[styles.fullDocumentBannerSub, { color: isDark ? '#99f6e4' : '#115e59' }]}>
+                                                        View dedicated multi-tab document with legal clauses
+                                                    </Text>
+                                                </View>
+                                                <MaterialCommunityIcons name="arrow-right" size={18} color="#0d9488" />
+                                            </TouchableOpacity>
+                                        )}
                                         {section.questions.map((question) => (
                                             <QuestionItem
                                                 key={question.id}
@@ -564,48 +598,61 @@ export default function HelpScreen() {
                     })
                 )}
 
-                {/* ── Contact Developer / Bug Report Card ── */}
+                {/* ── Contact Support / Help Card ── */}
                 <View style={styles.contactSupportCard}>
                     <View style={styles.contactHeaderRow}>
                         <View style={[styles.contactIconBg, { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.15)' : '#eef2ff' }]}>
                             <MaterialCommunityIcons 
-                                name="bug-outline" 
+                                name="lifebuoy" 
                                 size={22} 
                                 color={colors.primary} 
                             />
                         </View>
                         <View style={{ flex: 1 }}>
-                            <Text style={styles.contactCardTitle}>Found a Bug or Have a Suggestion?</Text>
+                            <Text style={styles.contactCardTitle}>Have a Question or Need Help?</Text>
                             <Text style={styles.contactCardDesc}>
-                                Help us make CleverCash even better. If you found a bug or have an idea for a feature, email the developer directly.
+                                We are here to help. Reach out to our customer support team for any questions, assistance, or feature suggestions.
                             </Text>
                         </View>
                     </View>
                     <TouchableOpacity
                         activeOpacity={0.8}
-                        onPress={handleContactDeveloper}
+                        onPress={handleContactSupport}
                         style={[styles.contactEmailBtn, { backgroundColor: colors.primary }]}
                     >
                         <MaterialCommunityIcons name="email-fast-outline" size={18} color="#ffffff" style={{ marginRight: 8 }} />
-                        <Text style={styles.contactEmailBtnText}>Email ayanmalaviya111@gmail.com</Text>
+                        <Text style={styles.contactEmailBtnText}>Contact Support Team</Text>
                     </TouchableOpacity>
                 </View>
 
                 {/* ── Help / Privacy Footer Card ── */}
                 <View style={styles.supportFooterCard}>
-                    <View style={styles.supportFooterIconBg}>
-                        <MaterialCommunityIcons 
-                            name="shield-check-outline" 
-                            size={22} 
-                            color={colors.success} 
-                        />
+                    <View style={styles.supportFooterRow}>
+                        <View style={styles.supportFooterIconBg}>
+                            <MaterialCommunityIcons 
+                                name="shield-check-outline" 
+                                size={22} 
+                                color={colors.success} 
+                            />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                            <Text style={styles.supportFooterTitle}>Offline & Private by Design</Text>
+                            <Text style={styles.supportFooterDesc}>
+                                CleverCash stores your personal transactions locally on your phone with zero trackers and zero telemetry.
+                            </Text>
+                        </View>
                     </View>
-                    <View style={{ flex: 1 }}>
-                        <Text style={styles.supportFooterTitle}>Offline & Private by Design</Text>
-                        <Text style={styles.supportFooterDesc}>
-                            CleverCash stores your personal transactions locally on your phone. Need extra guidance? Reach out through Security & Backups.
+                    <TouchableOpacity
+                        activeOpacity={0.8}
+                        onPress={() => navigation?.navigate('PrivacyTerms')}
+                        style={[styles.privacyTermsLinkBtn, { borderColor: colors.border, backgroundColor: isDark ? colors.surface : '#ffffff' }]}
+                    >
+                        <MaterialCommunityIcons name="file-document-outline" size={16} color={colors.primary} style={{ marginRight: 6 }} />
+                        <Text style={[styles.privacyTermsLinkBtnText, { color: colors.primary }]}>
+                            View Privacy Policy & Terms of Service
                         </Text>
-                    </View>
+                        <MaterialCommunityIcons name="chevron-right" size={16} color={colors.primary} style={{ marginLeft: 'auto' }} />
+                    </TouchableOpacity>
                 </View>
 
                 <View style={{ height: 40 }} />
@@ -1081,10 +1128,26 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         fontWeight: '800',
     },
 
-    // Support Footer Card
-    supportFooterCard: {
+    // Full Document Banner
+    fullDocumentBanner: {
         flexDirection: 'row',
         alignItems: 'center',
+        padding: 12,
+        borderRadius: 12,
+        borderWidth: 1,
+        marginBottom: 12,
+    },
+    fullDocumentBannerTitle: {
+        fontSize: 13,
+        fontWeight: '800',
+    },
+    fullDocumentBannerSub: {
+        fontSize: 11,
+        marginTop: 2,
+    },
+
+    // Support Footer Card
+    supportFooterCard: {
         marginHorizontal: 16,
         marginTop: 10,
         padding: 14,
@@ -1092,6 +1155,10 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         backgroundColor: colors.surfaceVariant,
         borderWidth: 1,
         borderColor: colors.border,
+    },
+    supportFooterRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
         gap: 12,
     },
     supportFooterIconBg: {
@@ -1112,5 +1179,18 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         fontSize: 11,
         color: colors.textSecondary,
         lineHeight: 15,
+    },
+    privacyTermsLinkBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginTop: 12,
+        paddingVertical: 10,
+        paddingHorizontal: 12,
+        borderRadius: 10,
+        borderWidth: 1,
+    },
+    privacyTermsLinkBtnText: {
+        fontSize: 12,
+        fontWeight: '700',
     },
 });

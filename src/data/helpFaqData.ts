@@ -873,5 +873,620 @@ export const HELP_FAQ_SECTIONS: FaqSection[] = [
             }
         ]
     }
+,
+    {
+        "id": "schedules",
+        "title": "Recurring & Scheduled Payments",
+        "icon": "calendar-clock",
+        "color": "#10b981",
+        "description": "Automate recurring rent, salary, SIP investments, and utility bills with smart due-date reminders.",
+        "questions": [
+            {
+                "id": "schedules-create",
+                "question": "How to create an automated recurring payment or bill?",
+                "summary": "Schedule future expenses, income, or transfers to repeat daily, weekly, monthly, or yearly.",
+                "badge": "Automation",
+                "steps": [
+                    {
+                        "id": "schedules-create-1",
+                        "stepNumber": 1,
+                        "title": "Open Scheduled Payments Screen",
+                        "summary": "Navigate via the navigation drawer or the floating \"+\" action button.",
+                        "detailedWalkthrough": [
+                            "Open the left Drawer and tap \"Scheduled Payments\" under FINANCIAL DATA.",
+                            "Alternatively, tap the floating \"+\" button on the Dashboard and choose \"Schedule Payment\"."
+                        ]
+                    },
+                    {
+                        "id": "schedules-create-2",
+                        "stepNumber": 2,
+                        "title": "Select Transaction Type & Details",
+                        "summary": "Fill in title, amount, category, and paying account.",
+                        "detailedWalkthrough": [
+                            "Choose Expense (e.g. Rent, Subscriptions), Income (e.g. Salary, Freelance retainer), or Transfer (e.g. Monthly Savings).",
+                            "Enter a descriptive title, amount, category, and source/destination account."
+                        ]
+                    },
+                    {
+                        "id": "schedules-create-3",
+                        "stepNumber": 3,
+                        "title": "Set Frequency & Schedule Date",
+                        "summary": "Choose how often the transaction repeats and the start date.",
+                        "detailedWalkthrough": [
+                            "Daily: Repeats every single day.",
+                            "Weekly: Repeats every 7 days on the selected weekday.",
+                            "Monthly: Repeats on the same calendar day every month (default).",
+                            "Yearly: Repeats once per year on the anniversary date."
+                        ]
+                    },
+                    {
+                        "id": "schedules-create-4",
+                        "stepNumber": 4,
+                        "title": "Auto-Execute vs Reminder Only",
+                        "summary": "Decide whether CleverCash should record the transaction automatically or prompt you first.",
+                        "detailedWalkthrough": [
+                            "Toggle \"Auto-Execute\" ON: The transaction is automatically posted to your ledger when the due date arrives.",
+                            "Leave \"Auto-Execute\" OFF: CleverCash sends you a notification reminder, letting you manually confirm or skip."
+                        ],
+                        "tip": "Scheduled transfers work great for automated monthly savings from Bank to Cash or Investment accounts."
+                    }
+                ]
+            },
+            {
+                "id": "schedules-execution",
+                "question": "How do scheduled transactions execute and send alerts?",
+                "summary": "CleverCash runs automated on-device checks and notifies you on the due date.",
+                "badge": "Execution",
+                "steps": [
+                    {
+                        "id": "schedules-execution-1",
+                        "stepNumber": 1,
+                        "title": "Due Date Notification",
+                        "summary": "You receive an on-device alert when a recurring bill is due.",
+                        "detailedWalkthrough": [
+                            "A notification appears on your phone alerting you of the scheduled transaction amount and details.",
+                            "If auto-execution is disabled, tapping the notification opens the schedule to confirm."
+                        ]
+                    },
+                    {
+                        "id": "schedules-execution-2",
+                        "stepNumber": 2,
+                        "title": "Automatic Ledger Recording",
+                        "summary": "Auto-executed items update balances seamlessly.",
+                        "detailedWalkthrough": [
+                            "The transaction is inserted into your active transaction history.",
+                            "Account balances and category budget limits are recalculated automatically."
+                        ]
+                    },
+                    {
+                        "id": "schedules-execution-3",
+                        "stepNumber": 3,
+                        "title": "Managing Active Schedules",
+                        "summary": "Edit, pause, or delete any schedule from the Scheduled Payments list.",
+                        "detailedWalkthrough": [
+                            "Tap any active schedule in \"Scheduled Payments\".",
+                            "You can change the amount, adjust the next due date, or delete the recurring schedule entirely."
+                        ]
+                    }
+                ]
+            },
+            {
+                id: 'accounts-modes',
+                question: 'What is Single Account Mode vs Multi Account Mode?',
+                summary: 'Single Account Mode shows a unified total balance, while Multi Account Mode breaks down Bank, Cash, and Credit accounts.',
+                badge: 'Overview Modes',
+                steps: [
+                    {
+                        id: 'accounts-modes-1',
+                        stepNumber: 1,
+                        title: 'Single Account Mode (Simplified Net View)',
+                        summary: 'Ideal for users who want to log transactions without worrying about which bank or wallet was used.',
+                        detailedWalkthrough: [
+                            'The Dashboard displays your unified Net Balance prominently at the top.',
+                            'All transactions directly impact this single balance.',
+                            'Account dropdown selectors in transaction forms are streamlined for maximum speed.'
+                        ],
+                        tip: 'Best for students or anyone who manages one primary balance and wants rapid logging.'
+                    },
+                    {
+                        id: 'accounts-modes-2',
+                        stepNumber: 2,
+                        title: 'Multi Account Mode (Full Fintech Ledger)',
+                        summary: 'Separates Bank balances, physical Cash in wallet, and revolving Credit Cards.',
+                        detailedWalkthrough: [
+                            'Gives you individual account cards with custom icons and balance totals.',
+                            'Enables Fund Transfers between accounts (e.g. Bank to Cash ATM withdrawal, or paying Credit Card bill from Bank).',
+                            'Dashboard allows switching between All Accounts, Bank, or Cash views with custom drag-and-drop reordering.'
+                        ]
+                    },
+                    {
+                        id: 'accounts-modes-3',
+                        stepNumber: 3,
+                        title: 'How to Switch Modes',
+                        summary: 'Toggle between Single and Multi Account modes anytime without losing data.',
+                        detailedWalkthrough: [
+                            'Go to Settings > Appearance & Display, or tap the balance view toggle directly on the Dashboard header.',
+                            'Switching modes does NOT delete or alter any existing transactions or account records.'
+                        ]
+                    }
+                ]
+            },
+            {
+                id: 'backup-custom-freq',
+                question: 'How to set custom backup frequency in days and cloud retention policy?',
+                summary: 'Set custom intervals in days for automatic backups and configure automatic cleanup of old cloud copies.',
+                badge: 'Cloud Sync',
+                steps: [
+                    {
+                        id: 'backup-custom-freq-1',
+                        stepNumber: 1,
+                        title: 'Open Backup Frequency Dialog',
+                        summary: 'Go to Settings > Backup & Cloud Sync > "Backup Frequency".',
+                        detailedWalkthrough: [
+                            'Tap on the "Backup Frequency" row under GOOGLE DRIVE AUTO-BACKUP.',
+                            'Choose quick presets (Every Day, Every Week, Every Month) or enter a custom day interval in the text input (e.g. 3, 5, 14 days).',
+                            'Tap "Save" to apply your custom schedule immediately.'
+                        ]
+                    },
+                    {
+                        id: 'backup-custom-freq-2',
+                        stepNumber: 2,
+                        title: 'Set Cloud Retention Policy',
+                        summary: 'Automatically delete older backups to save Google Drive storage.',
+                        detailedWalkthrough: [
+                            'Tap "Cloud Retention Policy" under GOOGLE DRIVE AUTO-BACKUP.',
+                            'Enter the retention days (e.g. 7 days, 30 days).',
+                            'CleverCash automatically purges older backups while always preserving at least the 2 newest versions for safety.'
+                        ]
+                    },
+                    {
+                        id: 'backup-custom-freq-3',
+                        stepNumber: 3,
+                        title: 'Backup After Transactions Toggle',
+                        summary: 'Silently sync to Google Drive after each new transaction.',
+                        detailedWalkthrough: [
+                            'Turn on "Backup After Transactions" in Backup Settings.',
+                            'Every time you log a transaction or transfer, CleverCash silently triggers a cloud backup in the background.'
+                        ]
+                    }
+                ]
+            },
+            {
+                id: 'split-upi-settle',
+                question: 'How to settle group balances with 1-tap UPI payments in CleverSplit?',
+                summary: 'Pay friends directly via GPay, PhonePe, or Paytm using integrated UPI links and QR codes.',
+                badge: 'UPI Settlement',
+                steps: [
+                    {
+                        id: 'split-upi-settle-1',
+                        stepNumber: 1,
+                        title: 'Set Up Your Primary UPI ID',
+                        summary: 'Link your UPI ID in your personal profile so friends can pay you.',
+                        detailedWalkthrough: [
+                            'Open Settings and tap "+ Add UPI" on your user profile card.',
+                            'Enter your UPI VPA (e.g., yourname@okhdfcbank or phone@paytm).',
+                            'Your UPI ID automatically syncs to your group memberships so friends see a "Pay via UPI" button next to your name.'
+                        ]
+                    },
+                    {
+                        id: 'split-upi-settle-2',
+                        stepNumber: 2,
+                        title: 'Pay Debts via 1-Tap UPI',
+                        summary: 'Directly launch your payment apps with amount and receiver prefilled.',
+                        detailedWalkthrough: [
+                            'Open the group settlement breakdown or tap "Settle Balance".',
+                            'Tap the purple "Pay via UPI" button next to any member you owe.',
+                            'CleverCash invokes standard UPI payment intents—choose Google Pay, PhonePe, Paytm, or BHIM to complete the transfer.'
+                        ]
+                    },
+                    {
+                        id: 'split-upi-settle-3',
+                        stepNumber: 3,
+                        title: 'Record Settlement & Send Reminders',
+                        summary: 'Mark balances as settled or remind friends to pay their share.',
+                        detailedWalkthrough: [
+                            'Once paid, tap "Settle (Cash)" or "Record Received" to balance the ledger.',
+                            'For friends who owe you, tap "Remind to Settle" to send a polite reminder message with payment details via WhatsApp or SMS.'
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "id": "notifications",
+        "title": "Notifications & Smart Alerts",
+        "icon": "bell-ring-outline",
+        "color": "#f59e0b",
+        "description": "Configure daily evening spending reminders, 80% & 100% budget alerts, and device previews.",
+        "questions": [
+            {
+                "id": "notifications-types",
+                "question": "What notification alerts does CleverCash provide?",
+                "summary": "Stay mindful of daily spending and avoid budget overruns with intelligent on-device notifications.",
+                "badge": "Alerts",
+                "steps": [
+                    {
+                        "id": "notifications-types-1",
+                        "stepNumber": 1,
+                        "title": "Daily Evening Expense Reminder",
+                        "summary": "Prompts you every evening to log any unrecorded cash or card purchases.",
+                        "detailedWalkthrough": [
+                            "Sends a gentle notification at your configured time (default 8:00 PM).",
+                            "Tapping the notification opens CleverCash directly to the Quick Log screen.",
+                            "Helps you never forget small daily cash payments."
+                        ]
+                    },
+                    {
+                        "id": "notifications-types-2",
+                        "stepNumber": 2,
+                        "title": "80% Budget Caution Alert",
+                        "summary": "Warns you when spending in any category hits 80% of your allocated budget.",
+                        "detailedWalkthrough": [
+                            "Monitors your weekly, monthly, and yearly budgets in real time.",
+                            "Sends an alert so you can pace your discretionary spending before reaching your limit."
+                        ]
+                    },
+                    {
+                        "id": "notifications-types-3",
+                        "stepNumber": 3,
+                        "title": "100% Budget Exceeded Alert",
+                        "summary": "Urgent alert when a transaction causes you to breach 100% of your category limit.",
+                        "detailedWalkthrough": [
+                            "Highlights the exact amount over budget.",
+                            "Helps prevent runaway expenses across Food, Shopping, or Entertainment."
+                        ]
+                    },
+                    {
+                        "id": "notifications-types-4",
+                        "stepNumber": 4,
+                        "title": "Scheduled Payment Due Alerts",
+                        "summary": "Alerts you before or when recurring bills and subscriptions execute.",
+                        "detailedWalkthrough": [
+                            "Ensures you are aware of upcoming debits and maintain sufficient bank balances."
+                        ]
+                    }
+                ]
+            },
+            {
+                "id": "notifications-settings",
+                "question": "How to configure reminder times or silence notifications?",
+                "summary": "Customize your alert schedule, change sound/vibration, or test notifications.",
+                "badge": "Preferences",
+                "steps": [
+                    {
+                        "id": "notifications-settings-1",
+                        "stepNumber": 1,
+                        "title": "Open Notification Settings",
+                        "summary": "Navigate to Settings > Notifications & Alerts.",
+                        "detailedWalkthrough": [
+                            "From the Dashboard, open the Drawer and tap Settings.",
+                            "Select \"Notifications & Alerts\"."
+                        ]
+                    },
+                    {
+                        "id": "notifications-settings-2",
+                        "stepNumber": 2,
+                        "title": "Set Daily Reminder Time",
+                        "summary": "Tap \"Daily Reminder Time\" to pick your preferred hour and minute.",
+                        "detailedWalkthrough": [
+                            "Select between 12-hour or 24-hour formats.",
+                            "The new schedule takes effect immediately without needing an app restart."
+                        ]
+                    },
+                    {
+                        "id": "notifications-settings-3",
+                        "stepNumber": 3,
+                        "title": "Notification Preview / Test",
+                        "summary": "Send an immediate test alert to verify permissions and device sound.",
+                        "detailedWalkthrough": [
+                            "Scroll to the \"NOTIFICATION PREVIEW\" section.",
+                            "Tap \"Send Sample Notification\" to trigger an instant test alert on your device."
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "id": "currency",
+        "title": "Currencies & Number Formats",
+        "icon": "cash-multiple",
+        "color": "#6366f1",
+        "description": "Customize currency symbols, switch between Indian (Lakhs/Crores) and International systems, and set decimals.",
+        "questions": [
+            {
+                "id": "currency-symbol",
+                "question": "How to change your primary currency symbol?",
+                "summary": "Set your primary currency symbol to INR ₹, USD $, EUR €, GBP £, JPY ¥, or any custom currency.",
+                "badge": "Currency",
+                "steps": [
+                    {
+                        "id": "currency-symbol-1",
+                        "stepNumber": 1,
+                        "title": "Open Currency Settings",
+                        "summary": "Go to Settings > Currency & Formats.",
+                        "detailedWalkthrough": [
+                            "Tap \"Currency & Formats\" from the Settings menu.",
+                            "Browse the list of global currencies (INR, USD, EUR, GBP, JPY, CAD, AUD, and more)."
+                        ]
+                    },
+                    {
+                        "id": "currency-symbol-2",
+                        "stepNumber": 2,
+                        "title": "Select or Enter Custom Currency",
+                        "summary": "Pick a preset or type your custom currency code/symbol.",
+                        "detailedWalkthrough": [
+                            "Tap any preset currency to select it.",
+                            "Or use the \"Custom Symbol\" field to enter your own local currency symbol."
+                        ]
+                    },
+                    {
+                        "id": "currency-symbol-3",
+                        "stepNumber": 3,
+                        "title": "Instant System-Wide Update",
+                        "summary": "All balances, transaction sheets, charts, and budget widgets update immediately.",
+                        "detailedWalkthrough": [
+                            "Existing numbers are preserved; only the displayed currency symbol changes."
+                        ]
+                    }
+                ]
+            },
+            {
+                "id": "currency-number-system",
+                "question": "How to switch between Indian (Lakhs/Crores) and Western numeral formatting?",
+                "summary": "Choose how large numbers are grouped and formatted across the entire application.",
+                "badge": "Formatting",
+                "steps": [
+                    {
+                        "id": "currency-number-system-1",
+                        "stepNumber": 1,
+                        "title": "Indian Numeral System (Lakhs & Crores)",
+                        "summary": "Groups numbers as 1,00,000 (1 Lakh) and 1,00,00,000 (1 Crore).",
+                        "detailedWalkthrough": [
+                            "Ideal for Indian financial tracking and tax filing.",
+                            "Applies the traditional two-digit grouping format after thousands."
+                        ]
+                    },
+                    {
+                        "id": "currency-number-system-2",
+                        "stepNumber": 2,
+                        "title": "Western Numeral System (Millions & Billions)",
+                        "summary": "Groups numbers in standard three-digit thousands: 100,000 and 1,000,000.",
+                        "detailedWalkthrough": [
+                            "Standard international standard for US Dollar, Euro, British Pound, and global currencies."
+                        ]
+                    },
+                    {
+                        "id": "currency-number-system-3",
+                        "stepNumber": 3,
+                        "title": "Decimal Precision (0 vs 2 Decimals)",
+                        "summary": "Toggle between standard financial decimals (₹1,500.50) or rounded whole numbers (₹1,500).",
+                        "detailedWalkthrough": [
+                            "2 Decimals: Shows exact paise or cents for bank precision.",
+                            "0 Decimals: Rounds displayed amounts for a cleaner, compact interface."
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "id": "receipts",
+        "title": "Receipts & Bill Attachments",
+        "icon": "receipt-text-outline",
+        "color": "#ec4899",
+        "description": "Attach physical bills, invoices, and photo receipts to transactions with 100% private on-device storage.",
+        "questions": [
+            {
+                "id": "receipts-attach",
+                "question": "How to attach a receipt photo to an expense?",
+                "summary": "Capture paper bills or pick invoice images from your photo gallery when logging transactions.",
+                "badge": "Receipts",
+                "steps": [
+                    {
+                        "id": "receipts-attach-1",
+                        "stepNumber": 1,
+                        "title": "Tap Receipt Button in Transaction Form",
+                        "summary": "When logging or editing any expense, tap the \"Attach Receipt\" or camera icon.",
+                        "detailedWalkthrough": [
+                            "Open the Log Transaction sheet.",
+                            "Scroll to the bottom and tap \"Attach Receipt\" or the camera icon."
+                        ]
+                    },
+                    {
+                        "id": "receipts-attach-2",
+                        "stepNumber": 2,
+                        "title": "Snap Photo or Pick from Gallery",
+                        "summary": "Take a clear photo of the paper bill or choose a screenshot invoice.",
+                        "detailedWalkthrough": [
+                            "Choose \"Take Photo\" to capture a receipt at a restaurant, grocery store, or fuel station.",
+                            "Or choose \"Choose from Gallery\" to upload a PDF screenshot or digital invoice."
+                        ]
+                    },
+                    {
+                        "id": "receipts-attach-3",
+                        "stepNumber": 3,
+                        "title": "Save Transaction",
+                        "summary": "The thumbnail attaches immediately; tap \"Save\" to link it permanently.",
+                        "detailedWalkthrough": [
+                            "A thumbnail preview of the receipt appears on the transaction form.",
+                            "Tap \"Save Transaction\" to store both the expense and the image locally."
+                        ],
+                        "tip": "Attaching receipts is invaluable for tax deductions, business expense claims, and warranty tracking."
+                    }
+                ]
+            },
+            {
+                "id": "receipts-storage-privacy",
+                "question": "Where are receipt images stored and are they private?",
+                "summary": "Receipt photos are kept strictly in your device private application storage.",
+                "badge": "Privacy",
+                "steps": [
+                    {
+                        "id": "receipts-storage-privacy-1",
+                        "stepNumber": 1,
+                        "title": "Isolated Local Sandbox",
+                        "summary": "Receipt images are stored within CleverCash's private sandbox on your phone.",
+                        "detailedWalkthrough": [
+                            "They are never uploaded to public photo streams, ad networks, or external AI servers.",
+                            "Other apps on your phone cannot access these receipt images without system permission."
+                        ]
+                    },
+                    {
+                        "id": "receipts-storage-privacy-2",
+                        "stepNumber": 2,
+                        "title": "Full-Screen Pinch-to-Zoom Viewer",
+                        "summary": "Inspect attached bills in high definition anytime.",
+                        "detailedWalkthrough": [
+                            "Tap any transaction in your dashboard history to open the detail sheet.",
+                            "Tap the receipt thumbnail to open the full-screen viewer with zoom and pan."
+                        ]
+                    },
+                    {
+                        "id": "receipts-storage-privacy-3",
+                        "stepNumber": 3,
+                        "title": "Automatic Deletion Cleanup",
+                        "summary": "Deleting a transaction cleans up its attached receipt file automatically.",
+                        "detailedWalkthrough": [
+                            "When you delete a transaction, its receipt image file is deleted from your phone storage to save disk space."
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "id": "privacy-terms",
+        "title": "Privacy Policy & Terms of Service",
+        "icon": "shield-account-outline",
+        "color": "#14b8a6",
+        "description": "Official Privacy Policy, zero-telemetry commitments, data ownership rights, and terms of service.",
+        "questions": [
+            {
+                "id": "privacy-policy-faq",
+                "question": "What is CleverCash's Privacy Policy?",
+                "summary": "CleverCash is built on a 100% on-device, zero-telemetry philosophy. Your financial data is solely yours.",
+                "badge": "Privacy Policy",
+                "steps": [
+                    {
+                        "id": "privacy-policy-faq-1",
+                        "stepNumber": 1,
+                        "title": "100% Local-First Data Storage",
+                        "summary": "All records live in a private SQLite database on your device.",
+                        "detailedWalkthrough": [
+                            "Your accounts, transactions, receipts, categories, notes, and budgets are kept exclusively on your phone.",
+                            "We do not operate central servers that read, store, or profile your personal financial records."
+                        ]
+                    },
+                    {
+                        "id": "privacy-policy-faq-2",
+                        "stepNumber": 2,
+                        "title": "Zero Ad Tracking & Zero Data Selling",
+                        "summary": "We never sell, rent, monetize, or inspect your financial behavior.",
+                        "detailedWalkthrough": [
+                            "There are no advertising SDKs, behavioral profiling trackers, or ad-targeting pixels embedded in CleverCash.",
+                            "We never share or license your financial history with third-party data brokers."
+                        ]
+                    },
+                    {
+                        "id": "privacy-policy-faq-3",
+                        "stepNumber": 3,
+                        "title": "Google Drive Encryption",
+                        "summary": "Private app storage with client-side master password encryption.",
+                        "detailedWalkthrough": [
+                            "Cloud backups use restricted Google AppData storage (drive.appdata).",
+                            "When you set a backup password, your database is encrypted with AES-256 before leaving your phone."
+                        ]
+                    },
+                    {
+                        "id": "privacy-policy-faq-4",
+                        "stepNumber": 4,
+                        "title": "Hardware Enclave Security",
+                        "summary": "Biometric authentication runs strictly on your device.",
+                        "detailedWalkthrough": [
+                            "Fingerprints and Face ID are processed directly by your phone's hardware Secure Enclave.",
+                            "The app never sees or stores your biometric templates."
+                        ]
+                    }
+                ]
+            },
+            {
+                "id": "terms-service-faq",
+                "question": "What are CleverCash's Terms of Service & Financial Disclaimer?",
+                "summary": "CleverCash is an offline personal budgeting tool and debt calculator, not an accredited financial advisor.",
+                "badge": "Terms of Service",
+                "steps": [
+                    {
+                        "id": "terms-service-faq-1",
+                        "stepNumber": 1,
+                        "title": "Personal Finance Tool Disclaimer",
+                        "summary": "CleverCash is an organizational productivity tool for personal expense tracking.",
+                        "detailedWalkthrough": [
+                            "It does not provide certified banking, tax, investment, or legal advisory services.",
+                            "All budget targets and analytics are computed strictly from user-entered figures."
+                        ]
+                    },
+                    {
+                        "id": "terms-service-faq-2",
+                        "stepNumber": 2,
+                        "title": "UPI Settlements & Third-Party Apps",
+                        "summary": "CleverCash generates standard UPI payment links to launch your external payment apps.",
+                        "detailedWalkthrough": [
+                            "When you tap \"Pay via UPI\", CleverCash opens your installed payment apps (Google Pay, PhonePe, Paytm, BHIM).",
+                            "CleverCash does not process payments, handle credit card numbers, or hold custody of funds."
+                        ]
+                    },
+                    {
+                        "id": "terms-service-faq-3",
+                        "stepNumber": 3,
+                        "title": "User Data Ownership & Responsibility",
+                        "summary": "You are responsible for securing your device and maintaining backups.",
+                        "detailedWalkthrough": [
+                            "Because data is local-first, if your phone is lost or reset without an active backup, CleverCash cannot recover records.",
+                            "Always keep Google Drive auto-backup enabled or export periodic local JSON backups."
+                        ]
+                    }
+                ]
+            },
+            {
+                "id": "data-rights-faq",
+                "question": "How to export your data or perform a full factory wipe?",
+                "summary": "Export your data anytime or perform a complete, irreversible wipe of all records.",
+                "badge": "Data Rights",
+                "steps": [
+                    {
+                        "id": "data-rights-faq-1",
+                        "stepNumber": 1,
+                        "title": "Export JSON Data",
+                        "summary": "Export complete, unencrypted or encrypted JSON backups anytime.",
+                        "detailedWalkthrough": [
+                            "Go to Settings > Backup & Cloud Sync > \"Export Backup (JSON)\".",
+                            "Save the file to your device storage, email it to yourself, or keep it in a safe folder."
+                        ]
+                    },
+                    {
+                        "id": "data-rights-faq-2",
+                        "stepNumber": 2,
+                        "title": "Delete Individual Accounts with Rollback",
+                        "summary": "Purge transactions for specific accounts with balance recalculation.",
+                        "detailedWalkthrough": [
+                            "Go to Manage Accounts > Delete Account Data.",
+                            "Pick specific accounts and choose whether to rollback connected transfers."
+                        ]
+                    },
+                    {
+                        "id": "data-rights-faq-3",
+                        "stepNumber": 3,
+                        "title": "Full Factory Wipe",
+                        "summary": "Erase all app data and reset the SQLite database in 1 step.",
+                        "detailedWalkthrough": [
+                            "Go to Settings > Backup & Cloud Sync > \"Erase All App Data\".",
+                            "Type \"RESET\" to confirm. All transactions, accounts, and budgets are permanently erased."
+                        ]
+                    }
+                ]
+            }
+        ]
+    }
 ];
-

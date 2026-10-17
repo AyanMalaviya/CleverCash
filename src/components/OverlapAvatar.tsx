@@ -26,10 +26,54 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
   fallbackBgColor,
   style,
 }) => {
-  const { colors, isDark } = useAppTheme();
+  const { colors, isDark, iconTheme } = useAppTheme();
 
   const isLarge = size === 'large';
   const showDualOverlap = isIou && !!category;
+
+  // Thematic color calculations
+  const isMono = iconTheme === 'MONOCHROME';
+  const isNeon = iconTheme === 'NEON_CYBER';
+  const isPastel = iconTheme === 'PASTEL_SOFT';
+
+  const handshakeBg = isMono
+    ? (isDark ? '#18181b' : '#f4f4f5')
+    : (isDark ? '#1e1b4b' : '#eef2ff');
+  const handshakeColor = isMono
+    ? (isDark ? '#ffffff' : '#18181b')
+    : (isDark ? '#818cf8' : '#6366f1');
+
+  const getCategoryBadgeStyle = () => {
+    if (isMono) {
+      return {
+        bg: isDark ? '#27272a' : '#e4e4e7',
+        border: isDark ? 'rgba(255, 255, 255, 0.25)' : 'rgba(0, 0, 0, 0.18)',
+        iconColor: isDark ? '#ffffff' : '#18181b',
+      };
+    }
+    if (isNeon) {
+      return {
+        bg: category?.color ? (isDark ? category.color + '40' : category.color + '25') : (isDark ? '#1e1b4b' : '#ede9fe'),
+        border: category?.color || colors.primary,
+        iconColor: category?.color || colors.primary,
+      };
+    }
+    if (isPastel) {
+      return {
+        bg: category?.color ? (isDark ? category.color + '30' : category.color + '15') : (isDark ? '#1e293b' : '#f8fafc'),
+        border: isDark ? (category?.color || colors.border) : (category?.color ? category.color + '40' : '#e2e8f0'),
+        iconColor: category?.color || (isDark ? '#f8fafc' : colors.text),
+      };
+    }
+    // Default: MODERN_CLEAN and VIBRANT_3D
+    return {
+      bg: category?.color ? (isDark ? category.color + '35' : category.color + '22') : (isDark ? colors.surfaceVariant : '#f3f4f6'),
+      border: category?.color || (isDark ? colors.border : '#e2e8f0'),
+      iconColor: category?.color || (isDark ? '#ffffff' : colors.text),
+    };
+  };
+
+  const badgeStyle = getCategoryBadgeStyle();
 
   if (showDualOverlap) {
     if (isLarge) {
@@ -40,7 +84,7 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
             style={[
               styles.largeHandshakeBadge,
               {
-                backgroundColor: isDark ? '#1e1b4b' : '#eef2ff',
+                backgroundColor: handshakeBg,
                 borderColor: colors.surface,
               },
             ]}
@@ -48,7 +92,7 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
             <MaterialCommunityIcons
               name="handshake"
               size={16}
-              color={isDark ? '#818cf8' : '#6366f1'}
+              color={handshakeColor}
             />
           </View>
 
@@ -57,10 +101,8 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
             style={[
               styles.largeCategoryBadge,
               {
-                backgroundColor: category.color
-                  ? category.color + (isDark ? '35' : '22')
-                  : colors.surfaceVariant,
-                borderColor: category.color || colors.border,
+                backgroundColor: badgeStyle.bg,
+                borderColor: badgeStyle.border,
               },
             ]}
           >
@@ -74,7 +116,7 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
               <MaterialCommunityIcons
                 name={(category.icon || 'receipt') as any}
                 size={20}
-                color={category.color || colors.primary}
+                color={badgeStyle.iconColor}
               />
             )}
           </View>
@@ -90,7 +132,7 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
           style={[
             styles.smallHandshakeBadge,
             {
-              backgroundColor: isDark ? '#1e1b4b' : '#eef2ff',
+              backgroundColor: handshakeBg,
               borderColor: isDark ? colors.card : '#ffffff',
             },
           ]}
@@ -98,7 +140,7 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
           <MaterialCommunityIcons
             name="handshake"
             size={10.5}
-            color={isDark ? '#818cf8' : '#6366f1'}
+            color={handshakeColor}
           />
         </View>
 
@@ -107,12 +149,8 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
           style={[
             styles.smallCategoryBadge,
             {
-              backgroundColor: category.color
-                ? category.color + (isDark ? '35' : '22')
-                : isDark
-                ? colors.surfaceVariant
-                : '#f3f4f6',
-              borderColor: category.color || (isDark ? colors.border : '#e2e8f0'),
+              backgroundColor: badgeStyle.bg,
+              borderColor: badgeStyle.border,
             },
           ]}
         >
@@ -126,7 +164,7 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
             <MaterialCommunityIcons
               name={(category.icon || 'receipt') as any}
               size={13}
-              color={category.color || (isDark ? '#fff' : colors.text)}
+              color={badgeStyle.iconColor}
             />
           )}
         </View>
@@ -136,10 +174,14 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
 
   // Single Badge fallback (Pure IOU, pure category, or transfer)
   const iconName = fallbackIcon || (isIou ? 'handshake-outline' : category?.icon || 'help-circle-outline');
-  const iconColor = fallbackColor || (isIou ? (isDark ? '#818cf8' : '#6366f1') : category?.color || colors.textMuted);
+  const iconColor = isMono
+    ? (isDark ? '#ffffff' : '#18181b')
+    : (fallbackColor || (isIou ? handshakeColor : category?.color || colors.textMuted));
   const bgColor = fallbackBgColor || (
-    isIou
-      ? (isDark ? '#1e1b4b' : '#eef2ff')
+    isMono
+      ? (isDark ? '#27272a' : '#e4e4e7')
+      : isIou
+      ? handshakeBg
       : category?.color
       ? category.color + (isDark ? '25' : '15')
       : isDark

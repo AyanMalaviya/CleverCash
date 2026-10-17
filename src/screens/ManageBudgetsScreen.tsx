@@ -23,7 +23,7 @@ import {
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { isBudgetAlertsEnabled, setBudgetAlertsEnabled } from '../services/BudgetAlertService';
-import CategoryIcon from '../components/CategoryIcon';
+import { AppIcon3D } from '../components/AppIcon3D';
 
 const PERIOD_LABELS: Record<BudgetPeriod, { label: string; periodName: string; cycleName: string }> = {
     WEEKLY: { label: 'Weekly', periodName: 'Week', cycleName: 'This Week' },
@@ -271,13 +271,12 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                 borderColor: isDark ? colors.border : '#e0e7ff',
             }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
-                    <MaterialCommunityIcons
-                        name={budgetAlertsEnabled ? "bell-ring-outline" : "bell-off-outline"}
-                        size={18}
-                        color={budgetAlertsEnabled ? colors.primary : colors.textMuted}
-                        style={{ marginRight: 8 }}
+                    <AppIcon3D
+                        name="bell"
+                        size="xsmall"
+                        customColor={budgetAlertsEnabled ? colors.primary : colors.textMuted}
                     />
-                    <Text style={{ fontSize: 12, color: colors.text, fontWeight: '600', flex: 1 }}>
+                    <Text style={{ fontSize: 12, color: colors.text, fontWeight: '600', flex: 1, marginLeft: 8 }}>
                         {budgetAlertsEnabled ? "Alerts enabled at 80% & 100% limit" : "Budget crossing alerts muted"}
                     </Text>
                 </View>
@@ -384,10 +383,8 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                 {budgetItems.length === 0 ? (
                     <Card style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                         <Card.Content style={{ alignItems: 'center', paddingVertical: 32 }}>
-                            <View style={[styles.emptyIconCircle, { backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff' }]}>
-                                <MaterialCommunityIcons name="wallet-plus-outline" size={36} color={colors.primary} />
-                            </View>
-                            <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                            <AppIcon3D name="budget" size="large" />
+                            <Text style={[styles.emptyTitle, { color: colors.text, marginTop: 12 }]}>
                                 No {activePeriodMeta.label} Budgets
                             </Text>
                             <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
@@ -418,14 +415,14 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                                     {/* Top row: Category icon, name, status pill, actions */}
                                     <View style={styles.itemTopRow}>
                                         <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                                            <View style={[styles.categoryIconCircle, { backgroundColor: catColor + '20' }]}>
-                                                <CategoryIcon 
-                                                    icon={item.category_icon || 'folder'} 
-                                                    size={20} 
-                                                    color={catColor} 
+                                            <View style={{ marginRight: 10 }}>
+                                                <AppIcon3D 
+                                                    name={item.category_icon || 'folder'} 
+                                                    size="small" 
+                                                    customColor={catColor} 
                                                 />
                                             </View>
-                                            <View style={{ marginLeft: 10, flex: 1 }}>
+                                            <View style={{ flex: 1 }}>
                                                 <Text style={[styles.categoryName, { color: colors.text }]} numberOfLines={1}>
                                                     {item.category_name}
                                                 </Text>
@@ -504,10 +501,10 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                                     style={[styles.suggestionChip, { backgroundColor: colors.surface, borderColor: colors.border }]}
                                 >
                                     <View style={{ marginRight: 6 }}>
-                                        <CategoryIcon
-                                            icon={cat.icon || 'folder'}
-                                            size={16}
-                                            color={cat.color || colors.primary}
+                                        <AppIcon3D
+                                            name={cat.icon || 'folder'}
+                                            size="xsmall"
+                                            customColor={cat.color || colors.primary}
                                         />
                                     </View>
                                     <Text style={[styles.suggestionChipText, { color: colors.text }]} numberOfLines={1}>
@@ -617,11 +614,11 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                                                 isSelected && { backgroundColor: isDark ? colors.surfaceVariant : '#f3f4f6' },
                                             ]}
                                         >
-                                            <View style={[styles.pickerIconCircle, { backgroundColor: catColor + '20' }]}>
-                                                <CategoryIcon 
-                                                    icon={cat.icon || 'folder'} 
-                                                    size={16} 
-                                                    color={catColor} 
+                                            <View style={{ marginRight: 6 }}>
+                                                <AppIcon3D 
+                                                    name={cat.icon || 'folder'} 
+                                                    size="xsmall" 
+                                                    customColor={catColor} 
                                                 />
                                             </View>
                                             <Text
