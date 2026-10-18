@@ -370,83 +370,352 @@
     html.light .bg-\[\#0d0f17\] {
       background-color: #f1f5f9 !important;
     }
+
+    /* Subtle Faint Backgrounds converted for Light Mode */
+    html.light .bg-white\/5,
+    html.light .bg-white\/\[0\.05\],
+    html.light .bg-white\/\[0\.03\],
+    html.light .bg-white\/\[0\.02\] {
+      background-color: #f1f5f9 !important;
+      border-color: rgba(15, 23, 42, 0.08) !important;
+    }
+    html.light .bg-white\/10 {
+      background-color: #e2e8f0 !important;
+      border-color: rgba(15, 23, 42, 0.1) !important;
+    }
+    html.light .hover\:bg-white\/10:hover,
+    html.light .hover\:bg-white\/\[0\.1\]:hover,
+    html.light .hover\:bg-white\/\[0\.06\]:hover,
+    html.light .hover\:bg-white\/15:hover {
+      background-color: #e2e8f0 !important;
+    }
+
+    /* Borders */
     html.light .border-white\/5,
     html.light .border-white\/10,
     html.light .border-white\/20,
     html.light .border-white\/\[0\.08\],
-    html.light .border-white\/\[0\.06\] {
+    html.light .border-white\/\[0\.06\],
+    html.light .border-white\/\[0\.05\],
+    html.light .divide-white\/5,
+    html.light .divide-white\/10 {
       border-color: rgba(15, 23, 42, 0.08) !important;
     }
 
-    /* Light Theme Nav & Drawer */
+    /* Light Theme Typography Rules */
+    html.light h1:not(.btn-white-text),
+    html.light h2:not(.btn-white-text),
+    html.light h3:not(.btn-white-text),
+    html.light h4:not(.btn-white-text),
+    html.light h5:not(.btn-white-text),
+    html.light .font-display:not(.btn-white-text) {
+      color: #0f172a !important;
+    }
+
+    /* Standalone text-white elements inside cards, lists, tables, strong tags */
+    html.light .text-white:not(.btn-white-text):not(.text-gradient) {
+      color: #0f172a !important;
+    }
+    html.light strong.text-white {
+      color: #0f172a !important;
+    }
+    html.light .text-gray-100:not(.btn-white-text),
+    html.light .text-gray-200:not(.btn-white-text) {
+      color: #1e293b !important;
+    }
+    html.light .text-gray-300:not(.btn-white-text) {
+      color: #334155 !important;
+    }
+    html.light .text-gray-400:not(.btn-white-text) {
+      color: #475569 !important;
+    }
+    html.light .text-gray-500:not(.btn-white-text) {
+      color: #64748b !important;
+    }
+
+    /* Preserved Crisp White Text for Gradient and Vibrant Buttons */
+    .btn-white-text,
+    .btn-white-text *,
+    a.bg-gradient-to-r,
+    a.bg-gradient-to-r *,
+    button.bg-gradient-to-r,
+    button.bg-gradient-to-r *,
+    .active-filter-btn,
+    .active-filter-btn *,
+    .active-screen-btn,
+    .active-screen-btn * {
+      color: #ffffff !important;
+    }
+
+    /* Category Badges & Accent Colors in Light Mode (High Contrast & WCAG Compliant) */
+    html.light .text-indigo-300,
+    html.light .text-brand-300,
+    html.light .text-brand-400 {
+      color: #4338ca !important;
+    }
+    html.light .text-emerald-300,
+    html.light .text-emerald-400 {
+      color: #047857 !important;
+    }
+    html.light .text-amber-300,
+    html.light .text-amber-400 {
+      color: #92400e !important;
+    }
+    html.light .text-pink-300,
+    html.light .text-pink-400 {
+      color: #be185d !important;
+    }
+    html.light .text-cyan-300,
+    html.light .text-cyan-400 {
+      color: #0e7490 !important;
+    }
+    html.light .text-rose-300,
+    html.light .text-rose-400 {
+      color: #be123c !important;
+    }
+    html.light .text-purple-300,
+    html.light .text-purple-400 {
+      color: #7e22ce !important;
+    }
+    html.light .text-teal-300,
+    html.light .text-teal-400 {
+      color: #0f766e !important;
+    }
+    html.light .text-blue-300,
+    html.light .text-blue-400 {
+      color: #1d4ed8 !important;
+    }
+
+    /* Badge Backgrounds in Light Mode */
+    html.light .bg-indigo-500\/10,
+    html.light .bg-indigo-500\/15,
+    html.light .bg-brand-500\/10,
+    html.light .bg-brand-500\/15,
+    html.light .bg-brand-500\/20 {
+      background-color: #eef2ff !important;
+      border-color: #c7d2fe !important;
+    }
+    html.light .bg-emerald-500\/10,
+    html.light .bg-emerald-500\/15,
+    html.light .bg-emerald-500\/20 {
+      background-color: #ecfdf5 !important;
+      border-color: #a7f3d0 !important;
+    }
+    html.light .bg-amber-500\/10,
+    html.light .bg-amber-500\/15,
+    html.light .bg-amber-500\/20 {
+      background-color: #fffbeb !important;
+      border-color: #fde68a !important;
+    }
+    html.light .bg-pink-500\/10,
+    html.light .bg-pink-500\/20 {
+      background-color: #fdf2f8 !important;
+      border-color: #fbcfe8 !important;
+    }
+    html.light .bg-cyan-500\/10,
+    html.light .bg-cyan-500\/20 {
+      background-color: #ecfeff !important;
+      border-color: #a5f3fc !important;
+    }
+    html.light .bg-rose-500\/10,
+    html.light .bg-rose-500\/20 {
+      background-color: #fff1f2 !important;
+      border-color: #fecdd3 !important;
+    }
+    html.light .bg-purple-500\/10,
+    html.light .bg-purple-500\/20 {
+      background-color: #faf5ff !important;
+      border-color: #e9d5ff !important;
+    }
+    html.light .bg-teal-500\/10,
+    html.light .bg-teal-500\/20 {
+      background-color: #f0fdfa !important;
+      border-color: #99f6e4 !important;
+    }
+    html.light .bg-blue-500\/10,
+    html.light .bg-blue-500\/20 {
+      background-color: #eff6ff !important;
+      border-color: #bfdbfe !important;
+    }
+
+    /* Redesigned Navbar in Light Mode */
     html.light header {
-      background-color: rgba(255, 255, 255, 0.92) !important;
-      border-bottom-color: rgba(15, 23, 42, 0.08) !important;
+      background-color: rgba(255, 255, 255, 0.94) !important;
+      border-bottom: 1px solid rgba(15, 23, 42, 0.08) !important;
+      box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.04) !important;
+    }
+    html.light .nav-brand-title {
+      color: #0f172a !important;
+    }
+    html.light .nav-brand-sub {
+      color: #64748b !important;
+    }
+    html.light .nav-version-badge {
+      background-color: #eef2ff !important;
+      border-color: #c7d2fe !important;
+      color: #4338ca !important;
+    }
+    html.light .nav-capsule {
+      background-color: rgba(241, 245, 249, 0.9) !important;
+      border: 1px solid rgba(203, 213, 225, 0.8) !important;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+    }
+    html.light .nav-capsule a:not(.nav-item-active) {
+      color: #475569 !important;
+    }
+    html.light .nav-capsule a:not(.nav-item-active):hover {
+      color: #0f172a !important;
+      background-color: #ffffff !important;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) !important;
+    }
+    html.light .nav-item-active {
+      background-color: #ffffff !important;
+      color: #4338ca !important;
+      border: 1px solid #cbd5e1 !important;
+      box-shadow: 0 2px 4px rgba(15, 23, 42, 0.06) !important;
+    }
+    html.light #theme-toggle-btn {
+      background-color: #f1f5f9 !important;
+      border-color: #cbd5e1 !important;
+      color: #4338ca !important;
+    }
+    html.light #theme-toggle-btn:hover {
+      background-color: #e2e8f0 !important;
+    }
+    html.light .nav-cleversplit-pwa {
+      background-color: #eef2ff !important;
+      border-color: #c7d2fe !important;
+      color: #4338ca !important;
+    }
+    html.light .nav-cleversplit-pwa:hover {
+      background-color: #e0e7ff !important;
+      color: #3730a3 !important;
+    }
+    html.light #mobile-menu-btn {
+      background-color: #f1f5f9 !important;
+      border-color: #cbd5e1 !important;
+      color: #1e293b !important;
     }
     html.light #mobile-menu {
       background-color: rgba(255, 255, 255, 0.98) !important;
       border-top-color: rgba(15, 23, 42, 0.08) !important;
-      color: #0f172a !important;
+      box-shadow: 0 20px 40px rgba(15, 23, 42, 0.12) !important;
     }
-
-    /* Light Theme Typography */
-    html.light h1:not(.keep-white),
-    html.light h2:not(.keep-white),
-    html.light h3:not(.keep-white),
-    html.light h4:not(.keep-white),
-    html.light .font-display:not(.keep-white) {
-      color: #0f172a !important;
-    }
-    html.light .text-gray-300:not(.keep-gray):not(.keep-white) {
+    html.light #mobile-menu a:not(.mobile-item-active) {
       color: #334155 !important;
     }
-    html.light .text-gray-400:not(.keep-gray):not(.keep-white) {
+    html.light #mobile-menu a:not(.mobile-item-active):hover {
+      background-color: #f1f5f9 !important;
+      color: #0f172a !important;
+    }
+    html.light .mobile-item-active {
+      background-color: #eef2ff !important;
+      border-color: #c7d2fe !important;
+      color: #3730a3 !important;
+    }
+    html.light #mobile-theme-btn {
+      background-color: #f1f5f9 !important;
+      border-color: #cbd5e1 !important;
+      color: #1e293b !important;
+    }
+
+    /* Hero Secondary Button in Light Mode */
+    html.light .hero-secondary-btn {
+      background-color: #ffffff !important;
+      border-color: #cbd5e1 !important;
+      color: #0f172a !important;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06) !important;
+    }
+    html.light .hero-secondary-btn:hover {
+      background-color: #f8fafc !important;
+      border-color: #818cf8 !important;
+      box-shadow: 0 6px 20px rgba(99, 102, 241, 0.12) !important;
+    }
+    html.light .hero-secondary-btn .hero-subtext {
+      color: #4338ca !important;
+    }
+    html.light .hero-secondary-btn .hero-icon-box {
+      color: #334155 !important;
+    }
+
+    /* Filter & Tab Buttons in Light Mode */
+    html.light .feature-filter-btn:not(.active-filter-btn) {
+      background-color: #ffffff !important;
+      border-color: #cbd5e1 !important;
+      color: #475569 !important;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+    }
+    html.light .feature-filter-btn:not(.active-filter-btn):hover {
+      background-color: #f8fafc !important;
+      color: #0f172a !important;
+      border-color: #94a3b8 !important;
+    }
+    html.light .screen-tab-btn:not(.active-screen-btn) {
+      background-color: #ffffff !important;
+      border-color: #cbd5e1 !important;
+      color: #475569 !important;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+    }
+    html.light .screen-tab-btn:not(.active-screen-btn):hover {
+      background-color: #f8fafc !important;
+      color: #0f172a !important;
+      border-color: #94a3b8 !important;
+    }
+
+    /* In-page Modal in Light Mode */
+    html.light #download-modal .card-glass {
+      background-color: #ffffff !important;
+      border: 1px solid rgba(15, 23, 42, 0.1) !important;
+      box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25) !important;
+    }
+    html.light #download-modal .modal-close-btn {
+      background-color: #f1f5f9 !important;
+      border-color: #cbd5e1 !important;
       color: #475569 !important;
     }
-    html.light .text-gray-500:not(.keep-gray):not(.keep-white) {
-      color: #64748b !important;
+    html.light #download-modal .modal-close-btn:hover {
+      background-color: #e2e8f0 !important;
+      color: #0f172a !important;
+    }
+    html.light #modal-github-release-btn {
+      background-color: #f1f5f9 !important;
+      border-color: #cbd5e1 !important;
+      color: #1e293b !important;
+    }
+    html.light #modal-github-release-btn:hover {
+      background-color: #e2e8f0 !important;
+      color: #0f172a !important;
+    }
+    html.light .modal-guide-step {
+      background-color: #f8fafc !important;
+      border-color: #e2e8f0 !important;
+      color: #334155 !important;
     }
 
-    /* Light Theme Interactive & Pills */
-    html.light .bg-white\/5,
-    html.light .bg-white\/\[0\.05\],
-    html.light .bg-white\/\[0\.02\] {
-      background-color: rgba(15, 23, 42, 0.04) !important;
-    }
-    html.light .bg-white\/10 {
-      background-color: rgba(15, 23, 42, 0.06) !important;
-    }
-    html.light .hover\:bg-white\/10:hover,
-    html.light .hover\:bg-white\/\[0\.1\]:hover {
-      background-color: rgba(15, 23, 42, 0.08) !important;
-    }
-    html.light .hover\:bg-white\/15:hover {
-      background-color: rgba(15, 23, 42, 0.1) !important;
+    /* Codes */
+    html.light code {
+      background-color: #f1f5f9 !important;
+      border: 1px solid #e2e8f0 !important;
+      color: #4338ca !important;
     }
 
-    /* Preserve Smartphone inner display OLED black */
-    html.light #gallery-phone-display,
-    html.light .aspect-\[9\/19\.5\] {
+    /* Smartphone display inner screen stay OLED black */
+    #gallery-phone-display,
+    .aspect-\[9\/19\.5\] {
       background-color: #07080d !important;
-    }
-
-    /* Preserve White text on gradient/vibrant elements */
-    .bg-gradient-to-r,
-    .bg-gradient-to-r *,
-    .bg-brand-600,
-    .bg-brand-600 *,
-    .bg-indigo-600,
-    .bg-indigo-600 *,
-    .keep-white,
-    .keep-white * {
-      color: #ffffff !important;
     }
 
     /* Light Theme Footer */
     html.light footer {
-      background-color: #ffffff !important;
+      background-color: #f8fafc !important;
       border-top-color: rgba(15, 23, 42, 0.08) !important;
       color: #64748b !important;
+    }
+    html.light footer a {
+      color: #64748b !important;
+    }
+    html.light footer a:hover {
+      color: #0f172a !important;
     }
 
     /* Smooth transitions for theme toggle */
@@ -496,8 +765,8 @@
         <img src="./assets/logo.png" alt="CleverCash Logo" class="w-9 h-9 sm:w-11 sm:h-11 object-contain drop-shadow-md group-hover:scale-105 transition-transform duration-300 shrink-0" />
         <div class="flex flex-col justify-center">
           <div class="flex items-center gap-1.5 sm:gap-2">
-            <span class="font-display font-extrabold text-base sm:text-xl tracking-tight text-white group-hover:text-indigo-200 transition shrink-0 whitespace-nowrap">CleverCash</span>
-            <span class="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 shrink-0">
+            <span class="nav-brand-title font-display font-extrabold text-base sm:text-xl tracking-tight text-white group-hover:text-indigo-200 transition shrink-0 whitespace-nowrap">CleverCash</span>
+            <span class="nav-version-badge hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 shrink-0">
               <span class="relative flex h-1.5 w-1.5">
                 <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                 <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
@@ -505,47 +774,44 @@
               <span id="nav-version-badge">v1.1.2</span>
             </span>
           </div>
-          <span class="text-[10px] sm:text-[11px] text-gray-400 hidden sm:block -mt-0.5 font-medium truncate">Personal Finance &amp; Expense Tracker</span>
+          <span class="nav-brand-sub text-[10px] sm:text-[11px] text-gray-400 hidden sm:block -mt-0.5 font-medium truncate">Personal Finance &amp; Expense Tracker</span>
         </div>
       </a>
 
-      <!-- Desktop Links -->
-      <nav class="hidden lg:flex items-center gap-1 text-sm font-medium text-gray-300 bg-white/[0.02] border border-white/[0.06] px-3 py-1.5 rounded-full backdrop-blur-md">
-        <a href="#features" class="text-white bg-indigo-600/30 border border-indigo-500/40 px-3.5 py-1.5 rounded-full font-bold shadow-sm hover:bg-indigo-600/50 hover:border-indigo-400 transition-all duration-150 flex items-center gap-1.5">
+      <!-- Desktop Links (Streamlined High-Intent Destinations) -->
+      <nav class="nav-capsule hidden lg:flex items-center gap-1.5 text-sm font-medium text-gray-300 bg-white/[0.03] border border-white/[0.08] px-3.5 py-1.5 rounded-full backdrop-blur-md shadow-sm">
+        <a href="#features" class="nav-item-active text-white bg-indigo-600/30 border border-indigo-500/40 px-3.5 py-1.5 rounded-full font-bold shadow-sm hover:bg-indigo-600/50 hover:border-indigo-400 transition-all duration-150 flex items-center gap-1.5">
           <i class="fa-solid fa-sparkles text-amber-400 text-xs"></i>
           <span>Features</span>
           <span class="px-1.5 py-0.2 rounded-full bg-indigo-500/30 text-[10px] text-indigo-200 font-extrabold">24+</span>
         </a>
-        <a href="#cleversplit" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">CleverSplit™ (Free Bill Split)</a>
-        <a href="#ios-pwa" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">iOS &amp; Windows PWA</a>
-        <a href="#screens" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150 flex items-center gap-1.5">
+        <a href="#cleversplit" class="hover:text-white hover:bg-white/[0.06] px-3.5 py-1.5 rounded-full transition-all duration-150 font-medium">CleverSplit™</a>
+        <a href="#screens" class="hover:text-white hover:bg-white/[0.06] px-3.5 py-1.5 rounded-full transition-all duration-150 flex items-center gap-1.5 font-medium">
           <i class="fa-solid fa-mobile-screen text-indigo-400 text-xs"></i>
           <span>Screenshots</span>
         </a>
-        <a href="#security" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">Security &amp; Privacy</a>
-        <a href="#faq" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">FAQ</a>
-        <a href="#install" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">Install</a>
-        <a href="#contact" class="hover:text-white hover:bg-white/[0.06] px-3 py-1.5 rounded-full transition-all duration-150">Contact</a>
+        <a href="#security" class="hover:text-white hover:bg-white/[0.06] px-3.5 py-1.5 rounded-full transition-all duration-150 font-medium">Security</a>
+        <a href="#faq" class="hover:text-white hover:bg-white/[0.06] px-3.5 py-1.5 rounded-full transition-all duration-150 font-medium">FAQ</a>
       </nav>
 
-      <!-- Nav CTA & Mobile Menu Button -->
-      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <!-- Theme Toggle Button (Desktop & Tablet) -->
+      <!-- Nav Controls -->
+      <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <!-- Theme Toggle Button -->
         <button id="theme-toggle-btn" onclick="toggleTheme()" aria-label="Toggle light/dark theme" title="Toggle theme" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 flex items-center justify-center text-amber-300 transition shadow-sm cursor-pointer">
           <i id="theme-toggle-icon" class="fa-solid fa-sun text-sm"></i>
         </button>
 
         <!-- CleverSplit CTA -->
-        <a href="/split" class="nav-cleversplit-pwa inline-flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs font-semibold text-gray-200 hover:text-white bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 rounded-xl transition duration-200 shadow-sm shrink-0">
+        <a href="/split" class="nav-cleversplit-pwa inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs font-bold text-gray-200 hover:text-white bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 rounded-xl transition duration-200 shadow-sm shrink-0">
           <i class="fa-brands fa-apple text-xs text-indigo-400"></i>
           <i class="fa-brands fa-windows text-[11px] text-indigo-400"></i>
-          <span class="font-bold">CleverSplit</span>
+          <span>CleverSplit</span>
         </a>
 
         <!-- Download APK Button -->
-        <a href="/download" onclick="openDownloadModal(event)" class="nav-download-apk hidden sm:inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-white bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 rounded-xl shadow-lg shadow-indigo-600/25 hover:shadow-indigo-500/40 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 cursor-pointer">
-          <i class="fa-solid fa-download text-xs"></i>
-          <span>Download APK</span>
+        <a href="/download" onclick="openDownloadModal(event)" class="nav-download-apk btn-white-text hidden sm:inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 rounded-xl shadow-lg shadow-indigo-600/25 hover:shadow-indigo-500/40 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 cursor-pointer">
+          <i class="fa-solid fa-download text-xs text-white"></i>
+          <span class="text-white">Download APK</span>
         </a>
 
         <!-- Mobile Hamburger Button -->
@@ -556,16 +822,16 @@
     </div>
 
     <!-- Mobile Navigation Drawer -->
-    <div id="mobile-menu" class="hidden lg:hidden border-t border-white/[0.08] bg-[#07080d]/95 backdrop-blur-2xl px-5 py-5 space-y-4 shadow-2xl">
+    <div id="mobile-menu" class="hidden lg:hidden border-t border-white/[0.08] bg-[#07080d]/95 backdrop-blur-2xl px-5 py-5 space-y-4 shadow-2xl transition-all">
       <div class="flex items-center justify-between pb-3 border-b border-white/[0.08]">
         <div class="flex items-center gap-2.5">
           <img src="./assets/logo.png" alt="CleverCash Logo" class="w-8 h-8 object-contain drop-shadow-sm shrink-0" />
           <div>
-            <span class="font-display font-extrabold text-base text-white block leading-tight">CleverCash</span>
-            <span class="text-[10px] text-gray-400 block leading-tight font-medium">Personal Finance &amp; Expense Tracker</span>
+            <span class="nav-brand-title font-display font-extrabold text-base text-white block leading-tight">CleverCash</span>
+            <span class="nav-brand-sub text-[10px] text-gray-400 block leading-tight font-medium">Personal Finance &amp; Expense Tracker</span>
           </div>
         </div>
-        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 shrink-0">
+        <span class="nav-version-badge inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 shrink-0">
           <span class="relative flex h-1.5 w-1.5">
             <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
@@ -574,7 +840,7 @@
         </span>
       </div>
       <nav class="flex flex-col space-y-1">
-        <a href="#features" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-bold text-white bg-indigo-600/20 border border-indigo-500/30 transition flex items-center justify-between">
+        <a href="#features" onclick="toggleMobileMenu()" class="mobile-item-active px-3.5 py-2.5 rounded-xl text-sm font-bold text-white bg-indigo-600/20 border border-indigo-500/30 transition flex items-center justify-between">
           <div class="flex items-center gap-2">
             <i class="fa-solid fa-sparkles text-amber-400 text-xs"></i>
             <span>All App Features</span>
@@ -621,7 +887,7 @@
 
       <div class="pt-3 border-t border-white/[0.08] flex flex-col gap-2.5">
         <!-- Theme Toggle in Mobile Drawer -->
-        <button onclick="toggleTheme()" class="w-full py-2.5 px-3.5 rounded-xl text-xs font-bold flex items-center justify-between transition bg-white/5 border border-white/10 text-gray-300 hover:text-white cursor-pointer">
+        <button id="mobile-theme-btn" onclick="toggleTheme()" class="w-full py-2.5 px-3.5 rounded-xl text-xs font-bold flex items-center justify-between transition bg-white/5 border border-white/10 text-gray-300 hover:text-white cursor-pointer">
           <div class="flex items-center gap-2">
             <i id="mobile-theme-icon" class="fa-solid fa-sun text-amber-400"></i>
             <span id="mobile-theme-text">Switch to Light Theme</span>
@@ -629,14 +895,14 @@
           <span id="mobile-theme-badge" class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-gray-300">Dark</span>
         </button>
 
-        <a href="/split" class="w-full py-3 px-4 rounded-xl text-center text-xs font-bold text-indigo-300 bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center gap-2 transition hover:bg-indigo-500/25">
+        <a href="/split" class="nav-cleversplit-pwa w-full py-3 px-4 rounded-xl text-center text-xs font-bold text-indigo-300 bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center gap-2 transition hover:bg-indigo-500/25">
           <i class="fa-brands fa-apple text-sm"></i>
           <i class="fa-brands fa-windows text-xs"></i>
           <span>Open CleverSplit PWA (iOS, Windows &amp; Web)</span>
         </a>
-        <a href="/download" onclick="openDownloadModal(event); toggleMobileMenu();" class="w-full py-3 px-4 rounded-xl text-center text-xs font-bold text-white bg-gradient-to-r from-indigo-600 to-purple-600 flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 transition hover:from-indigo-500 hover:to-purple-500 cursor-pointer">
-          <i class="fa-solid fa-download text-xs"></i>
-          <span>Download Android APK</span>
+        <a href="/download" onclick="openDownloadModal(event); toggleMobileMenu();" class="btn-white-text w-full py-3 px-4 rounded-xl text-center text-xs font-bold text-white bg-gradient-to-r from-indigo-600 to-purple-600 flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 transition hover:from-indigo-500 hover:to-purple-500 cursor-pointer">
+          <i class="fa-solid fa-download text-xs text-white"></i>
+          <span class="text-white">Download Android APK</span>
         </a>
       </div>
     </div>
@@ -664,7 +930,7 @@
 
           <!-- Action Buttons -->
           <div class="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4 pt-2">
-            <a id="hero-download-btn" href="/download" onclick="openDownloadModal(event)" class="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-base shadow-xl hover:shadow-brand-500/30 transition-all transform hover:-translate-y-0.5 cursor-pointer">
+            <a id="hero-download-btn" href="/download" onclick="openDownloadModal(event)" class="btn-white-text w-full sm:w-auto inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-base shadow-xl hover:shadow-brand-500/30 transition-all transform hover:-translate-y-0.5 cursor-pointer">
               <i class="fa-brands fa-android text-2xl text-white"></i>
               <div class="text-left">
                 <div class="text-xs font-medium text-indigo-200">Download Free for Android</div>
@@ -672,13 +938,13 @@
               </div>
             </a>
 
-            <a href="/split" class="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-6 py-4 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-bold text-base border border-white/20 shadow-lg transition-all transform hover:-translate-y-0.5">
-              <div class="flex items-center gap-2 text-2xl text-gray-200">
+            <a href="/split" class="hero-secondary-btn w-full sm:w-auto inline-flex items-center justify-center gap-3 px-6 py-4 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-bold text-base border border-white/20 shadow-lg transition-all transform hover:-translate-y-0.5">
+              <div class="hero-icon-box flex items-center gap-2 text-2xl text-gray-200">
                 <i class="fa-brands fa-apple"></i>
                 <i class="fa-brands fa-windows text-xl"></i>
               </div>
               <div class="text-left">
-                <div class="text-xs font-medium text-indigo-300">iOS • Windows • Web</div>
+                <div class="hero-subtext text-xs font-medium text-indigo-300">iOS • Windows • Web</div>
                 <div class="text-base font-extrabold leading-tight">Launch CleverSplit Free</div>
               </div>
             </a>
@@ -784,9 +1050,9 @@
 
     <!-- Category Filter Tabs -->
     <div class="flex items-center justify-center flex-wrap gap-2 mb-12">
-      <button onclick="filterFeatures('all', this)" class="feature-filter-btn px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 bg-indigo-600 text-white shadow-lg shadow-indigo-600/30 flex items-center gap-1.5">
-        <i class="fa-solid fa-layer-group text-xs"></i>
-        <span>All Features (24)</span>
+      <button onclick="filterFeatures('all', this)" class="feature-filter-btn active-filter-btn btn-white-text px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 bg-indigo-600 text-white shadow-lg shadow-indigo-600/30 flex items-center gap-1.5">
+        <i class="fa-solid fa-layer-group text-xs text-white"></i>
+        <span class="text-white">All Features (24)</span>
       </button>
       <button onclick="filterFeatures('custom', this)" class="feature-filter-btn px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-1.5">
         <i class="fa-solid fa-palette text-xs text-pink-400"></i>
@@ -1431,9 +1697,9 @@
 
       <!-- Gallery Tabs -->
       <div class="flex items-center justify-center flex-wrap gap-2 sm:gap-2.5 mb-12 max-w-5xl mx-auto">
-        <button onclick="switchScreenTab(0)" class="screen-tab-btn px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-brand-600 text-white shadow-lg shadow-brand-600/30 flex items-center gap-2" data-index="0">
-          <i class="fa-solid fa-house text-xs"></i>
-          <span>1. Dashboard</span>
+        <button onclick="switchScreenTab(0)" class="screen-tab-btn active-screen-btn btn-white-text px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-brand-600 text-white shadow-lg shadow-brand-600/30 flex items-center gap-2" data-index="0">
+          <i class="fa-solid fa-house text-xs text-white"></i>
+          <span class="text-white">1. Dashboard</span>
         </button>
         <button onclick="switchScreenTab(1)" class="screen-tab-btn px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="1">
           <i class="fa-solid fa-chart-pie text-xs"></i>
@@ -2039,12 +2305,12 @@
       const buttons = document.querySelectorAll('.feature-filter-btn');
 
       buttons.forEach(b => {
-        b.classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-600/30');
+        b.classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-600/30', 'active-filter-btn', 'btn-white-text');
         b.classList.add('bg-white/[0.05]', 'text-gray-400', 'hover:text-white', 'hover:bg-white/[0.1]', 'border', 'border-white/[0.08]');
       });
 
       if (btn) {
-        btn.classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-600/30');
+        btn.classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-600/30', 'active-filter-btn', 'btn-white-text');
         btn.classList.remove('bg-white/[0.05]', 'text-gray-400', 'hover:text-white', 'hover:bg-white/[0.1]', 'border-white/[0.08]');
       }
 
@@ -2188,7 +2454,7 @@
       // Update Tab button states
       document.querySelectorAll('.screen-tab-btn').forEach((btn, i) => {
         if (i === idx) {
-          btn.className = 'screen-tab-btn px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-brand-600 text-white shadow-lg shadow-brand-600/30 flex items-center gap-2';
+          btn.className = 'screen-tab-btn active-screen-btn btn-white-text px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-brand-600 text-white shadow-lg shadow-brand-600/30 flex items-center gap-2';
         } else {
           btn.className = 'screen-tab-btn px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2';
         }
@@ -2454,7 +2720,7 @@
     <!-- Modal Content Card -->
     <div class="relative w-full max-w-lg card-glass rounded-3xl p-6 sm:p-8 text-center shadow-2xl z-10 max-h-[92vh] overflow-y-auto no-scrollbar">
       <!-- Close button -->
-      <button onclick="closeDownloadModal()" aria-label="Close modal" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 flex items-center justify-center text-gray-400 hover:text-white transition cursor-pointer">
+      <button onclick="closeDownloadModal()" aria-label="Close modal" class="modal-close-btn absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 flex items-center justify-center text-gray-400 hover:text-white transition cursor-pointer">
         <i class="fa-solid fa-xmark text-sm"></i>
       </button>
 
@@ -2482,7 +2748,7 @@
 
       <!-- Action Buttons -->
       <div class="space-y-2.5 pt-1">
-        <a id="modal-direct-apk-btn" href="https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.2/CleverCash.v1.1.2.apk" class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-brand-700 via-brand-600 to-indigo-600 hover:from-brand-600 hover:to-indigo-500 text-white font-extrabold text-sm transition shadow-lg shadow-brand-700/30 flex items-center justify-center gap-2.5">
+        <a id="modal-direct-apk-btn" href="https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.2/CleverCash.v1.1.2.apk" class="btn-white-text w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-brand-700 via-brand-600 to-indigo-600 hover:from-brand-600 hover:to-indigo-500 text-white font-extrabold text-sm transition shadow-lg shadow-brand-700/30 flex items-center justify-center gap-2.5">
           <i class="fa-brands fa-android text-lg text-white"></i>
           <span class="text-white">Download CleverCash APK (Direct)</span>
           <span class="text-[11px] font-medium text-indigo-100 bg-white/20 px-2 py-0.5 rounded-full">~110 MB</span>
@@ -2507,19 +2773,19 @@
           <span>How to install APK on Android</span>
         </h4>
         <div class="space-y-2 text-xs text-gray-300">
-          <div class="flex items-start gap-2.5 bg-white/[0.03] p-2.5 rounded-xl border border-white/5">
+          <div class="modal-guide-step flex items-start gap-2.5 bg-white/[0.03] p-2.5 rounded-xl border border-white/5">
             <span class="w-4 h-4 rounded-full bg-indigo-600/30 text-indigo-400 font-bold flex items-center justify-center shrink-0 text-[10px] mt-0.5">1</span>
             <div class="text-[11px]">
               <strong class="text-white font-semibold">Tap "Download Anyway":</strong> Android warns about downloaded APK files by default.
             </div>
           </div>
-          <div class="flex items-start gap-2.5 bg-white/[0.03] p-2.5 rounded-xl border border-white/5">
+          <div class="modal-guide-step flex items-start gap-2.5 bg-white/[0.03] p-2.5 rounded-xl border border-white/5">
             <span class="w-4 h-4 rounded-full bg-indigo-600/30 text-indigo-400 font-bold flex items-center justify-center shrink-0 text-[10px] mt-0.5">2</span>
             <div class="text-[11px]">
               <strong class="text-white font-semibold">Open File:</strong> Tap the download notification or find CleverCash.apk in Downloads.
             </div>
           </div>
-          <div class="flex items-start gap-2.5 bg-white/[0.03] p-2.5 rounded-xl border border-white/5">
+          <div class="modal-guide-step flex items-start gap-2.5 bg-white/[0.03] p-2.5 rounded-xl border border-white/5">
             <span class="w-4 h-4 rounded-full bg-indigo-600/30 text-indigo-400 font-bold flex items-center justify-center shrink-0 text-[10px] mt-0.5">3</span>
             <div class="text-[11px]">
               <strong class="text-white font-semibold">Install:</strong> Allow "Install unknown apps" if prompted, then tap Install. 100% ad-free & offline!
