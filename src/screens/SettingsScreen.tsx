@@ -94,7 +94,7 @@ export default function SettingsScreen({ navigation }: any) {
                     ]
                 );
             } else {
-                Alert.alert("Up to Date", `You are running the latest version (v${Application.nativeApplicationVersion || '1.1.2'}).`);
+                Alert.alert("Up to Date", `You are running the latest version (v${Application.nativeApplicationVersion || '1.0.2'}).`);
             }
         } catch {
             Alert.alert("Update Check Failed", "Unable to connect to GitHub releases. Please check your internet connection.");
@@ -292,7 +292,7 @@ export default function SettingsScreen({ navigation }: any) {
                     <View>
                         <Text style={[styles.infoAppName, { color: colors.text }]}>CleverCash</Text>
                         <Text style={[styles.infoVersion, { color: colors.textSecondary }]}>
-                            Version {Application.nativeApplicationVersion || '1.1.2'} • Build {Application.nativeBuildVersion || '1'}
+                            Version {Application.nativeApplicationVersion || '1.0.2'} • Build {Application.nativeBuildVersion || '1'}
                         </Text>
                     </View>
                     <Button

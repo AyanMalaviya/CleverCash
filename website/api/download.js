@@ -14,7 +14,7 @@ module.exports = (req, res) => {
   }
 
   // Graceful standalone download standby page
-  const version = versionData.latestVersion || '1.1.1';
+  const version = versionData.latestVersion || '1.0.2';
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   return res.status(200).send(`
 <!DOCTYPE html>

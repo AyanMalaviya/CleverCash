@@ -11,6 +11,8 @@
     { "source": "/sw.js", "destination": "/sw.js" },
     { "source": "/split", "destination": "/split/index.html" },
     { "source": "/cleversplit", "destination": "/split/index.html" },
+    { "source": "/splitwise-alternative", "destination": "/split/index.html" },
+    { "source": "/free-splitwise-alternative", "destination": "/split/index.html" },
     { "source": "/privacy", "destination": "/privacy.html" },
     { "source": "/privacy-policy", "destination": "/privacy.html" },
     { "source": "/terms", "destination": "/terms.html" },

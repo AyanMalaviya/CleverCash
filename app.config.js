@@ -20,7 +20,7 @@ module.exports = ({ config }) => {
 
   return {
     ...config,
-    version: config.version || '1.1.2',
+    version: config.version || '1.0.2',
     android: {
       ...config.android,
       package: packageName,

@@ -5,6 +5,8 @@ User-agent: *
 Allow: /
 Allow: /split
 Allow: /cleversplit
+Allow: /splitwise-alternative
+Allow: /free-splitwise-alternative
 Allow: /download
 Allow: /privacy
 Allow: /terms
