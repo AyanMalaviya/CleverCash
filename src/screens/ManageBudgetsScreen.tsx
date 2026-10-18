@@ -523,7 +523,7 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                 icon="plus"
                 label="New Budget"
                 style={[styles.fab, { backgroundColor: colors.primary, bottom: Math.max(insets.bottom, 16) + 8 }]}
-                color="#ffffff"
+                color={colors.onPrimary}
                 onPress={() => handleOpenAdd()}
             />
 

@@ -260,7 +260,7 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
     gap: 6,
   },
   emptyAccountPrimaryBtnText: {
-    color: '#ffffff',
+    color: colors.onPrimary,
     fontSize: 12,
     fontWeight: '700',
   },
@@ -336,7 +336,19 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
   showMoreText: { fontSize: 13, fontWeight: '600', color: colors.primary, marginRight: 4 },
   
   bottomPadding: { height: 90 },
-  fab: { position: "absolute", margin: 16, right: 0, bottom: 0, backgroundColor: colors.primary, borderRadius: 12 },
+  fab: { 
+    position: "absolute", 
+    margin: 16, 
+    right: 0, 
+    bottom: 0, 
+    backgroundColor: colors.primary, 
+    borderRadius: 16,
+    elevation: 5,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: isDark ? 0.45 : 0.25,
+    shadowRadius: 5,
+  },
 
   // --- NATIVE MODAL STYLES ---
   modalBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' },
@@ -1549,7 +1561,7 @@ export default function DashboardScreen({ navigation }: any) {
                               style={[styles.emptyAccountPrimaryBtn, { backgroundColor: colors.primary }]}
                               onPress={() => navigation.navigate('AddAccount')}
                           >
-                              <MaterialCommunityIcons name="plus-circle-outline" size={16} color="#ffffff" />
+                              <MaterialCommunityIcons name="plus-circle-outline" size={16} color={colors.onPrimary} />
                               <Text style={styles.emptyAccountPrimaryBtnText}>+ Add First Account</Text>
                           </TouchableOpacity>
 
@@ -2130,7 +2142,13 @@ export default function DashboardScreen({ navigation }: any) {
         <View style={[styles.bottomPadding, { height: Math.max(insets.bottom, 16) + 80 }]} />
       </ScrollView>
       
-      <FAB icon="plus" color="#ffffff" style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} onPress={() => navigation.navigate("AddTransaction")} />    
+      <FAB 
+        icon="plus" 
+        color={colors.onPrimary} 
+        style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} 
+        onPress={() => navigation.navigate("AddTransaction")} 
+        accessibilityLabel="Add Transaction"
+      />    
       
       {/* EDIT LAYOUT MODAL */}
       <Modal visible={isEditingLayout} animationType="fade" transparent={true} onRequestClose={() => setIsEditingLayout(false)}>

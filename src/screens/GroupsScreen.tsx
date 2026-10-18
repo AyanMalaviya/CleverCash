@@ -2985,7 +2985,7 @@ export default function GroupsScreen() {
             {groups.length > 0 && (
                 <FAB 
                     icon="plus" 
-                    color="#ffffff" 
+                    color={colors.onPrimary} 
                     style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} 
                     onPress={() => setShowCreateModal(true)}
                 />
@@ -3807,7 +3807,7 @@ export default function GroupsScreen() {
                         {/* Add Expense FAB */}
                         <FAB 
                             icon="plus" 
-                            color="#fff" 
+                            color={colors.onPrimary} 
                             style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} 
                             onPress={openAddExpense} 
                         />

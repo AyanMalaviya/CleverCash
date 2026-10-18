@@ -1,23 +1,48 @@
-const versionData = require('../version.json');
+// website/api/download.js
+// Universal Vercel Serverless Function for APK Downloads & Standby Page
+
+let versionData = {
+  latestVersion: "1.0.2",
+  downloadUrl: "https://clevercash.online/download",
+  directApkUrl: "https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.0.2/CleverCash.v1.0.2.apk",
+  releaseNotes: "• UI/UX Updates\n• Added multiple themes\n• More customizability\n• Settings overhaul\n• Bug fixes and performance improvements",
+  publishedAt: "2026-10-18",
+  minAppVersion: "1.0.0"
+};
+
+try {
+  versionData = require('./version.json');
+} catch (e1) {
+  try {
+    versionData = require('../version.json');
+  } catch (e2) {}
+}
 
 module.exports = (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  try {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
 
-  const rawUrl = (versionData.directApkUrl || versionData.downloadUrl || '').trim();
-  const isCircular = rawUrl.includes('/download') && (rawUrl.includes('clevercash.online') || rawUrl.includes('clevercash.vercel.app') || rawUrl.startsWith('/'));
-  const isPrivateGitHub = rawUrl.includes('github.com/AyanMalaviya/CleverCash');
+    const rawUrl = (versionData.directApkUrl || versionData.downloadUrl || '').trim();
+    const isCircular = rawUrl.includes('/download') && (rawUrl.includes('clevercash.online') || rawUrl.includes('clevercash.vercel.app') || rawUrl.startsWith('/'));
+    const isPrivateGitHub = rawUrl.includes('github.com/AyanMalaviya/CleverCash');
 
-  // If a valid external URL (not circular and not private github release) is configured:
-  if (rawUrl && !isCircular && !isPrivateGitHub && (rawUrl.startsWith('http://') || rawUrl.startsWith('https://'))) {
-    return res.redirect(302, rawUrl);
-  }
+    // If a valid external URL is configured, perform standard HTTP 302 redirect
+    if (rawUrl && !isCircular && !isPrivateGitHub && (rawUrl.startsWith('http://') || rawUrl.startsWith('https://'))) {
+      if (typeof res.redirect === 'function') {
+        return res.redirect(302, rawUrl);
+      }
+      res.writeHead(302, {
+        'Location': rawUrl,
+        'Access-Control-Allow-Origin': '*',
+        'Cache-Control': 'no-cache, no-store, must-revalidate'
+      });
+      return res.end();
+    }
 
-  // Graceful standalone download standby page
-  const version = versionData.latestVersion || '1.0.2';
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  return res.status(200).send(`
-<!DOCTYPE html>
+    // Graceful standalone download standby page
+    const version = versionData.latestVersion || '1.0.2';
+    const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -36,15 +61,15 @@ module.exports = (req, res) => {
     </div>
     <h1 class="text-2xl font-extrabold text-white mb-3">CleverCash APK</h1>
     <p class="text-sm text-gray-400 leading-relaxed mb-6">
-      The standalone Android APK for v${version} is currently being synchronized. Set your direct download link in <code class="bg-black/40 px-1.5 py-0.5 rounded text-indigo-300">version.json</code> or get in touch for early builds.
+      Download the latest release directly from GitHub or launch the instant PWA without installation.
     </p>
 
     <div class="space-y-3">
-      <a href="/split" class="block w-full py-3.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition shadow-lg shadow-indigo-600/30">
-        Open CleverSplit™ PWA (iOS & Web)
+      <a href="https://github.com/AyanMalaviya/clevercash.prod/releases/latest" class="block w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-semibold text-sm transition shadow-lg shadow-indigo-600/30">
+        Download Latest APK on GitHub
       </a>
-      <a href="mailto:ayanmalaviya111@gmail.com?subject=CleverCash%20APK%20Request%20v${version}" class="block w-full py-3 px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 font-semibold text-sm transition">
-        Request APK via Email
+      <a href="/split" class="block w-full py-3 px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 font-semibold text-sm transition">
+        Launch CleverSplit™ Web App (iOS & Web)
       </a>
       <a href="/" class="block text-xs text-gray-500 hover:text-gray-400 pt-3 transition">
         ← Back to CleverCash Homepage
@@ -52,6 +77,24 @@ module.exports = (req, res) => {
     </div>
   </div>
 </body>
-</html>
-  `);
+</html>`;
+
+    if (typeof res.status === 'function' && typeof res.send === 'function') {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.status(200).send(html);
+    }
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Length': Buffer.byteLength(html)
+    });
+    return res.end(html);
+  } catch (err) {
+    // Ultimate fallback if anything unexpected fails: redirect to latest GitHub release
+    try {
+      res.writeHead(302, { 'Location': 'https://github.com/AyanMalaviya/clevercash.prod/releases/latest' });
+      return res.end();
+    } catch (e) {
+      return res.end();
+    }
+  }
 };
