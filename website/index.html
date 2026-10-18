@@ -282,13 +282,26 @@
     *, *::before, *::after {
       box-sizing: border-box;
     }
-    html, body {
-      overflow-x: hidden !important;
+    /* Fix position: sticky by preventing overflow-x on html/body from breaking scroll context */
+    html {
+      overflow-x: clip !important;
+      scroll-behavior: smooth;
+    }
+    body {
+      overflow-x: clip !important;
       max-width: 100vw;
       width: 100%;
       position: relative;
       margin: 0;
       padding: 0;
+    }
+
+    /* Header Sticky Guarantee */
+    header {
+      position: -webkit-sticky !important;
+      position: sticky !important;
+      top: 0 !important;
+      z-index: 100 !important;
     }
 
     /* ─── DARK THEME (DEFAULT) ─── */
@@ -361,14 +374,83 @@
     }
 
     /* ─── LIGHT THEME COMPREHENSIVE OVERRIDES ─── */
-    html.light .bg-\[\#07080d\] {
+    html.light .bg-\[\#07080d\],
+    html.light section#screens {
       background-color: #f8fafc !important;
     }
-    html.light .bg-\[\#0a0c14\] {
+    html.light .bg-\[\#0a0c14\],
+    html.light section#security,
+    html.light section#contact {
       background-color: #ffffff !important;
     }
-    html.light .bg-\[\#0d0f17\] {
+    html.light .bg-\[\#0d0f17\],
+    html.light section#ios-pwa {
+      background-color: #f8fafc !important;
+    }
+
+    /* CleverSplit Section in Light Mode */
+    html.light #cleversplit {
+      background-color: #ffffff !important;
+      background-image: none !important;
+      border-top-color: rgba(15, 23, 42, 0.08) !important;
+    }
+    html.light #cleversplit h3,
+    html.light #cleversplit h4,
+    html.light #cleversplit h5 {
+      color: #0f172a !important;
+    }
+    html.light #cleversplit p {
+      color: #334155 !important;
+    }
+    html.light #cleversplit .card-glass {
+      background-color: #ffffff !important;
+      border: 1px solid #e2e8f0 !important;
+      box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.06) !important;
+    }
+    html.light .table-header-row {
+      border-bottom: 2px solid #e2e8f0 !important;
+    }
+    html.light .table-header-title {
+      color: #0f172a !important;
+      font-weight: 800 !important;
+    }
+    html.light .table-feat-name {
+      color: #0f172a !important;
+      font-weight: 600 !important;
+    }
+    html.light .table-trad-col {
+      color: #be123c !important;
+      font-weight: 700 !important;
+    }
+    html.light .table-trad-sub {
+      color: #475569 !important;
+      font-weight: 600 !important;
+    }
+    html.light .table-clever-col {
+      color: #047857 !important;
+      font-weight: 800 !important;
+    }
+    html.light .cleversplit-step-card {
+      background-color: #f8fafc !important;
+      border: 1px solid #e2e8f0 !important;
+    }
+    html.light .cleversplit-step-title {
+      color: #0f172a !important;
+      font-weight: 700 !important;
+    }
+    html.light .cleversplit-step-desc {
+      color: #475569 !important;
+      font-weight: 500 !important;
+    }
+    html.light .cleversplit-secondary-btn {
+      background-color: #ffffff !important;
+      border: 1px solid #cbd5e1 !important;
+      color: #0f172a !important;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06) !important;
+    }
+    html.light .cleversplit-secondary-btn:hover {
       background-color: #f1f5f9 !important;
+      border-color: #94a3b8 !important;
     }
 
     /* Subtle Faint Backgrounds converted for Light Mode */
@@ -390,7 +472,7 @@
       background-color: #e2e8f0 !important;
     }
 
-    /* Borders */
+    /* Borders & Dividers */
     html.light .border-white\/5,
     html.light .border-white\/10,
     html.light .border-white\/20,
@@ -398,8 +480,25 @@
     html.light .border-white\/\[0\.06\],
     html.light .border-white\/\[0\.05\],
     html.light .divide-white\/5,
-    html.light .divide-white\/10 {
+    html.light .divide-white\/10,
+    html.light .divide-white\/5 > :not([hidden]) ~ :not([hidden]),
+    html.light .divide-white\/10 > :not([hidden]) ~ :not([hidden]),
+    html.light .divide-white\/5 > *,
+    html.light .divide-white\/10 > * {
       border-color: rgba(15, 23, 42, 0.08) !important;
+    }
+
+    html.light .gallery-nav-btn {
+      background-color: #ffffff !important;
+      border: 1px solid #cbd5e1 !important;
+      color: #0f172a !important;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+    }
+    html.light .gallery-nav-btn:hover {
+      background-color: #f1f5f9 !important;
+    }
+    html.light #gallery-counter {
+      color: #475569 !important;
     }
 
     /* Light Theme Typography Rules */
@@ -408,6 +507,7 @@
     html.light h3:not(.btn-white-text),
     html.light h4:not(.btn-white-text),
     html.light h5:not(.btn-white-text),
+    html.light h6:not(.btn-white-text),
     html.light .font-display:not(.btn-white-text) {
       color: #0f172a !important;
     }
@@ -416,7 +516,7 @@
     html.light .text-white:not(.btn-white-text):not(.text-gradient) {
       color: #0f172a !important;
     }
-    html.light strong.text-white {
+    html.light strong:not(.btn-white-text) {
       color: #0f172a !important;
     }
     html.light .text-gray-100:not(.btn-white-text),
@@ -448,41 +548,47 @@
     }
 
     /* Category Badges & Accent Colors in Light Mode (High Contrast & WCAG Compliant) */
-    html.light .text-indigo-300,
-    html.light .text-brand-300,
-    html.light .text-brand-400 {
+    html.light .text-indigo-200:not(.btn-white-text),
+    html.light .text-indigo-300:not(.btn-white-text),
+    html.light .text-indigo-400:not(.btn-white-text),
+    html.light .text-brand-300:not(.btn-white-text),
+    html.light .text-brand-400:not(.btn-white-text) {
       color: #4338ca !important;
     }
-    html.light .text-emerald-300,
-    html.light .text-emerald-400 {
+    html.light .text-indigo-300\/80 {
+      color: #4338ca !important;
+      font-weight: 600 !important;
+    }
+    html.light .text-emerald-300:not(.btn-white-text),
+    html.light .text-emerald-400:not(.btn-white-text) {
       color: #047857 !important;
     }
-    html.light .text-amber-300,
-    html.light .text-amber-400 {
+    html.light .text-amber-300:not(.btn-white-text),
+    html.light .text-amber-400:not(.btn-white-text) {
       color: #92400e !important;
     }
-    html.light .text-pink-300,
-    html.light .text-pink-400 {
+    html.light .text-pink-300:not(.btn-white-text),
+    html.light .text-pink-400:not(.btn-white-text) {
       color: #be185d !important;
     }
-    html.light .text-cyan-300,
-    html.light .text-cyan-400 {
+    html.light .text-cyan-300:not(.btn-white-text),
+    html.light .text-cyan-400:not(.btn-white-text) {
       color: #0e7490 !important;
     }
-    html.light .text-rose-300,
-    html.light .text-rose-400 {
+    html.light .text-rose-300:not(.btn-white-text),
+    html.light .text-rose-400:not(.btn-white-text) {
       color: #be123c !important;
     }
-    html.light .text-purple-300,
-    html.light .text-purple-400 {
+    html.light .text-purple-300:not(.btn-white-text),
+    html.light .text-purple-400:not(.btn-white-text) {
       color: #7e22ce !important;
     }
-    html.light .text-teal-300,
-    html.light .text-teal-400 {
+    html.light .text-teal-300:not(.btn-white-text),
+    html.light .text-teal-400:not(.btn-white-text) {
       color: #0f766e !important;
     }
-    html.light .text-blue-300,
-    html.light .text-blue-400 {
+    html.light .text-blue-300:not(.btn-white-text),
+    html.light .text-blue-400:not(.btn-white-text) {
       color: #1d4ed8 !important;
     }
 
@@ -574,6 +680,13 @@
       border: 1px solid #cbd5e1 !important;
       box-shadow: 0 2px 4px rgba(15, 23, 42, 0.06) !important;
     }
+    /* Feature Number in Navbar & Drawer */
+    html.light .nav-feature-badge {
+      background-color: #e0e7ff !important;
+      color: #312e81 !important;
+      border: 1px solid #c7d2fe !important;
+    }
+
     html.light #theme-toggle-btn {
       background-color: #f1f5f9 !important;
       border-color: #cbd5e1 !important;
@@ -662,6 +775,35 @@
       border-color: #94a3b8 !important;
     }
 
+    /* Policy Compliance Card */
+    html.light .policy-compliance-box {
+      background: #f8fafc !important;
+      background-image: none !important;
+      border: 1px solid #c7d2fe !important;
+    }
+    html.light .btn-secondary-light {
+      background-color: #ffffff !important;
+      border: 1px solid #cbd5e1 !important;
+      color: #0f172a !important;
+    }
+    html.light .btn-secondary-light:hover {
+      background-color: #f1f5f9 !important;
+    }
+
+    /* Contact box */
+    html.light #copy-email-btn {
+      background-color: #ffffff !important;
+      border: 1px solid #cbd5e1 !important;
+      color: #0f172a !important;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) !important;
+    }
+    html.light #copy-email-btn:hover {
+      background-color: #f1f5f9 !important;
+    }
+    html.light #contact-email {
+      color: #0f172a !important;
+    }
+
     /* In-page Modal in Light Mode */
     html.light #download-modal .card-glass {
       background-color: #ffffff !important;
@@ -695,8 +837,8 @@
     /* Codes */
     html.light code {
       background-color: #f1f5f9 !important;
-      border: 1px solid #e2e8f0 !important;
-      color: #4338ca !important;
+      border: 1px solid #cbd5e1 !important;
+      color: #3730a3 !important;
     }
 
     /* Smartphone display inner screen stay OLED black */
@@ -743,7 +885,7 @@
     }
   </style>
 </head>
-<body class="min-h-screen selection:bg-brand-600 selection:text-white overflow-x-hidden">
+<body class="min-h-screen selection:bg-brand-600 selection:text-white">
 
   <!-- Top Announcement Bar -->
   <div class="bg-gradient-to-r from-brand-900 via-brand-700 to-indigo-900 text-xs py-2 px-4 text-center text-indigo-100 font-medium border-b border-indigo-500/20">
@@ -783,7 +925,7 @@
         <a href="#features" class="nav-item-active text-white bg-indigo-600/30 border border-indigo-500/40 px-3.5 py-1.5 rounded-full font-bold shadow-sm hover:bg-indigo-600/50 hover:border-indigo-400 transition-all duration-150 flex items-center gap-1.5">
           <i class="fa-solid fa-sparkles text-amber-400 text-xs"></i>
           <span>Features</span>
-          <span class="px-1.5 py-0.2 rounded-full bg-indigo-500/30 text-[10px] text-indigo-200 font-extrabold">24+</span>
+          <span class="nav-feature-badge px-1.5 py-0.2 rounded-full bg-indigo-500/30 text-[10px] text-indigo-200 font-extrabold">24+</span>
         </a>
         <a href="#cleversplit" class="hover:text-white hover:bg-white/[0.06] px-3.5 py-1.5 rounded-full transition-all duration-150 font-medium">CleverSplit™</a>
         <a href="#screens" class="hover:text-white hover:bg-white/[0.06] px-3.5 py-1.5 rounded-full transition-all duration-150 flex items-center gap-1.5 font-medium">
@@ -844,7 +986,7 @@
           <div class="flex items-center gap-2">
             <i class="fa-solid fa-sparkles text-amber-400 text-xs"></i>
             <span>All App Features</span>
-            <span class="px-1.5 py-0.5 rounded-full bg-indigo-500/30 text-[10px] text-indigo-300 font-extrabold">24+</span>
+            <span class="nav-feature-badge px-1.5 py-0.5 rounded-full bg-indigo-500/30 text-[10px] text-indigo-300 font-extrabold">24+</span>
           </div>
           <i class="fa-solid fa-chevron-right text-[10px] text-indigo-400"></i>
         </a>
@@ -1433,8 +1575,8 @@
       <!-- Comparison Matrix Table -->
       <div class="card-glass p-6 sm:p-8 rounded-[36px] border border-white/10 mb-16 overflow-x-auto shadow-2xl">
         <div class="min-w-[580px]">
-          <div class="grid grid-cols-12 gap-4 pb-4 border-b border-white/10 text-xs font-bold uppercase tracking-wider text-gray-400 items-center">
-            <div class="col-span-6">Features &amp; Capabilities</div>
+          <div class="table-header-row grid grid-cols-12 gap-4 pb-4 border-b border-white/10 text-xs font-bold uppercase tracking-wider text-gray-400 items-center">
+            <div class="table-header-title col-span-6">Features &amp; Capabilities</div>
             <div class="col-span-3 text-center text-rose-400">Traditional Split Apps</div>
             <div class="col-span-3 text-center text-emerald-400 flex items-center justify-center gap-1.5 font-extrabold text-sm">
               <i class="fa-solid fa-crown text-amber-400 text-xs"></i> CleverSplit™
@@ -1444,63 +1586,63 @@
           <div class="divide-y divide-white/5 text-sm">
             <!-- Row 1 -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
-              <div class="col-span-6 font-medium text-white">Daily Expense Limit</div>
-              <div class="col-span-3 text-center text-rose-400 text-xs font-semibold">Strict 3–4 expenses / day</div>
-              <div class="col-span-3 text-center text-emerald-400 font-bold text-xs">Unlimited Forever</div>
+              <div class="table-feat-name col-span-6 font-medium text-white">Daily Expense Limit</div>
+              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold">Strict 3–4 expenses / day</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">Unlimited Forever</div>
             </div>
             <!-- Row 2 -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
-              <div class="col-span-6 font-medium text-white">Smart Debt Simplification</div>
-              <div class="col-span-3 text-center text-rose-400 text-xs font-semibold">Locked (Paid Pro Only)</div>
-              <div class="col-span-3 text-center text-emerald-400 font-bold text-xs">100% Free Included</div>
+              <div class="table-feat-name col-span-6 font-medium text-white">Smart Debt Simplification</div>
+              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold">Locked (Paid Pro Only)</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">100% Free Included</div>
             </div>
             <!-- Row 3 -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
-              <div class="col-span-6 font-medium text-white">Mutual Settlement Handshake</div>
-              <div class="col-span-3 text-center text-rose-400 text-xs font-semibold">No (Anyone can clear accidentally)</div>
-              <div class="col-span-3 text-center text-emerald-400 font-bold text-xs">Verified 2-Way Handshake</div>
+              <div class="table-feat-name col-span-6 font-medium text-white">Mutual Settlement Handshake</div>
+              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold">No (Anyone can clear accidentally)</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">Verified 2-Way Handshake</div>
             </div>
             <!-- Row 4 -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
-              <div class="col-span-6 font-medium text-white">Transparent Debt Breakdown</div>
-              <div class="col-span-3 text-center text-gray-400 text-xs">Basic Summary</div>
-              <div class="col-span-3 text-center text-emerald-400 font-bold text-xs">One-Tap Who-Owes-Whom</div>
+              <div class="table-feat-name col-span-6 font-medium text-white">Transparent Debt Breakdown</div>
+              <div class="table-trad-sub col-span-3 text-center text-gray-400 text-xs">Basic Summary</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">One-Tap Who-Owes-Whom</div>
             </div>
             <!-- Row 5 -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
-              <div class="col-span-6 font-medium text-white">Receipt &amp; Bill Photo Uploads</div>
-              <div class="col-span-3 text-center text-rose-400 text-xs font-semibold">Compressed / Pro Upsell</div>
-              <div class="col-span-3 text-center text-emerald-400 font-bold text-xs">Free Receipt Photos</div>
+              <div class="table-feat-name col-span-6 font-medium text-white">Receipt &amp; Bill Photo Uploads</div>
+              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold">Compressed / Pro Upsell</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">Free Receipt Photos</div>
             </div>
             <!-- Row 6 -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
-              <div class="col-span-6 font-medium text-white">Direct 1-Tap UPI Settlement</div>
-              <div class="col-span-3 text-center text-gray-400 text-xs">Manual Copy-Paste</div>
-              <div class="col-span-3 text-center text-emerald-400 font-bold text-xs">Direct UPI App Launch</div>
+              <div class="table-feat-name col-span-6 font-medium text-white">Direct 1-Tap UPI Settlement</div>
+              <div class="table-trad-sub col-span-3 text-center text-gray-400 text-xs">Manual Copy-Paste</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">Direct UPI App Launch</div>
             </div>
             <!-- Row 7 -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
-              <div class="col-span-6 font-medium text-white">Ads &amp; Countdown Timers</div>
-              <div class="col-span-3 text-center text-rose-400 text-xs font-semibold">Intrusive Ads &amp; Popups</div>
-              <div class="col-span-3 text-center text-emerald-400 font-bold text-xs">Zero Ads, Zero Spam</div>
+              <div class="table-feat-name col-span-6 font-medium text-white">Ads &amp; Countdown Timers</div>
+              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold">Intrusive Ads &amp; Popups</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">Zero Ads, Zero Spam</div>
             </div>
             <!-- Row 8 -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
-              <div class="col-span-6 font-medium text-white">iPhone, Windows &amp; Web Access</div>
-              <div class="col-span-3 text-center text-gray-400 text-xs">Forces App Download</div>
-              <div class="col-span-3 text-center text-emerald-400 font-bold text-xs">Instant PWA (No Install Needed)</div>
+              <div class="table-feat-name col-span-6 font-medium text-white">iPhone, Windows &amp; Web Access</div>
+              <div class="table-trad-sub col-span-3 text-center text-gray-400 text-xs">Forces App Download</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">Instant PWA (No Install Needed)</div>
             </div>
             <!-- Row 9 (All-in-One Advantage) -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
-              <div class="col-span-6 font-medium text-white">Personal Expense &amp; Account Ledger</div>
-              <div class="col-span-3 text-center text-rose-400 text-xs font-semibold">❌ None (Need 2nd App)</div>
-              <div class="col-span-3 text-center text-emerald-400 font-bold text-xs">Full Offline Ledger Included</div>
+              <div class="table-feat-name col-span-6 font-medium text-white">Personal Expense &amp; Account Ledger</div>
+              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold">❌ None (Need 2nd App)</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">Full Offline Ledger Included</div>
             </div>
             <!-- Row 10 (All-in-One Advantage) -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
-              <div class="col-span-6 font-medium text-white">Monthly Budgets &amp; 80%/100% Alerts</div>
-              <div class="col-span-3 text-center text-rose-400 text-xs font-semibold">❌ None</div>
-              <div class="col-span-3 text-center text-emerald-400 font-bold text-xs">Smart Category Budgets</div>
+              <div class="table-feat-name col-span-6 font-medium text-white">Monthly Budgets &amp; 80%/100% Alerts</div>
+              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold">❌ None</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">Smart Category Budgets</div>
             </div>
           </div>
         </div>
@@ -1517,35 +1659,35 @@
           </p>
 
           <div class="space-y-4 pt-2">
-            <div class="flex items-start gap-4 p-4 rounded-2xl card-glass">
+            <div class="cleversplit-step-card flex items-start gap-4 p-4 rounded-2xl card-glass">
               <div class="w-8 h-8 rounded-full bg-brand-500/20 text-brand-400 flex items-center justify-center font-bold text-sm shrink-0">1</div>
               <div>
-                <h5 class="text-sm font-bold text-white">Create Group &amp; Add Bills</h5>
-                <p class="text-xs text-gray-400 mt-1">Split costs equally or by exact customized amounts. Attach photo receipts so everyone knows what was paid.</p>
+                <h5 class="cleversplit-step-title text-sm font-bold text-white">Create Group &amp; Add Bills</h5>
+                <p class="cleversplit-step-desc text-xs text-gray-400 mt-1">Split costs equally or by exact customized amounts. Attach photo receipts so everyone knows what was paid.</p>
               </div>
             </div>
 
-            <div class="flex items-start gap-4 p-4 rounded-2xl card-glass">
+            <div class="cleversplit-step-card flex items-start gap-4 p-4 rounded-2xl card-glass">
               <div class="w-8 h-8 rounded-full bg-indigo-500/20 text-indigo-400 flex items-center justify-center font-bold text-sm shrink-0">2</div>
               <div>
-                <h5 class="text-sm font-bold text-white">Smart Debt Simplification</h5>
-                <p class="text-xs text-gray-400 mt-1">CleverSplit automatically calculates the easiest way to settle balances with the fewest payments between members.</p>
+                <h5 class="cleversplit-step-title text-sm font-bold text-white">Smart Debt Simplification</h5>
+                <p class="cleversplit-step-desc text-xs text-gray-400 mt-1">CleverSplit automatically calculates the easiest way to settle balances with the fewest payments between members.</p>
               </div>
             </div>
 
-            <div class="flex items-start gap-4 p-4 rounded-2xl card-glass">
+            <div class="cleversplit-step-card flex items-start gap-4 p-4 rounded-2xl card-glass">
               <div class="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-sm shrink-0">3</div>
               <div>
-                <h5 class="text-sm font-bold text-white">Direct 1-Tap UPI Settlement</h5>
-                <p class="text-xs text-gray-400 mt-1">Tap "Pay via UPI". It opens Google Pay, PhonePe, or Paytm with your friend's UPI ID and the exact amount prefilled.</p>
+                <h5 class="cleversplit-step-title text-sm font-bold text-white">Direct 1-Tap UPI Settlement</h5>
+                <p class="cleversplit-step-desc text-xs text-gray-400 mt-1">Tap "Pay via UPI". It opens Google Pay, PhonePe, or Paytm with your friend's UPI ID and the exact amount prefilled.</p>
               </div>
             </div>
 
-            <div class="flex items-start gap-4 p-4 rounded-2xl card-glass">
+            <div class="cleversplit-step-card flex items-start gap-4 p-4 rounded-2xl card-glass">
               <div class="w-8 h-8 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-sm shrink-0">4</div>
               <div>
-                <h5 class="text-sm font-bold text-white">Mutual Confirmation Handshake</h5>
-                <p class="text-xs text-gray-400 mt-1">When paid, the recipient gets a notification and confirms with one tap. Balances zero out cleanly with mutual agreement.</p>
+                <h5 class="cleversplit-step-title text-sm font-bold text-white">Mutual Confirmation Handshake</h5>
+                <p class="cleversplit-step-desc text-xs text-gray-400 mt-1">When paid, the recipient gets a notification and confirms with one tap. Balances zero out cleanly with mutual agreement.</p>
               </div>
             </div>
           </div>
@@ -1580,7 +1722,7 @@
               <i class="fa-brands fa-windows text-xs"></i>
               <span>Launch CleverSplit</span>
             </a>
-            <a href="/download" onclick="openDownloadModal(event)" class="flex items-center justify-center gap-2 py-3 bg-white/10 hover:bg-white/15 text-gray-200 rounded-xl text-xs font-bold border border-white/10 transition cursor-pointer">
+            <a href="/download" onclick="openDownloadModal(event)" class="cleversplit-secondary-btn flex items-center justify-center gap-2 py-3 bg-white/10 hover:bg-white/15 text-gray-200 rounded-xl text-xs font-bold border border-white/10 transition cursor-pointer">
               <i class="fa-brands fa-android text-sm"></i>
               <span>Download APK</span>
             </a>
@@ -1825,10 +1967,10 @@
             <!-- Gallery Controls & Call to Action -->
             <div class="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-white/10">
               <div class="flex items-center gap-2">
-                <button onclick="prevGalleryScreen()" aria-label="Previous screen" class="w-10 h-10 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white flex items-center justify-center transition">
+                <button onclick="prevGalleryScreen()" aria-label="Previous screen" class="gallery-nav-btn w-10 h-10 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white flex items-center justify-center transition">
                   <i class="fa-solid fa-chevron-left text-xs"></i>
                 </button>
-                <button onclick="nextGalleryScreen()" aria-label="Next screen" class="w-10 h-10 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white flex items-center justify-center transition">
+                <button onclick="nextGalleryScreen()" aria-label="Next screen" class="gallery-nav-btn w-10 h-10 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white flex items-center justify-center transition">
                   <i class="fa-solid fa-chevron-right text-xs"></i>
                 </button>
                 <span id="gallery-counter" class="text-xs font-mono text-gray-400 ml-2">1 / 8</span>
@@ -1915,7 +2057,7 @@
       </div>
 
       <!-- Limited Use & Policy Compliance Box -->
-      <div class="card-glass p-6 sm:p-8 rounded-3xl border border-indigo-500/30 bg-gradient-to-r from-indigo-950/40 via-surface-card to-purple-950/30 space-y-4">
+      <div class="policy-compliance-box card-glass p-6 sm:p-8 rounded-3xl border border-indigo-500/30 bg-gradient-to-r from-indigo-950/40 via-surface-card to-purple-950/30 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/10">
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-lg shrink-0">
@@ -1937,11 +2079,11 @@
         </p>
 
         <div class="pt-2 flex flex-wrap items-center gap-4 text-xs">
-          <a href="/privacy" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold transition">
+          <a href="/privacy" class="btn-secondary-light inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold transition">
             <i class="fa-solid fa-shield-halved text-indigo-400"></i>
             <span>Read Full Privacy Policy</span>
           </a>
-          <a href="/terms" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white font-semibold transition">
+          <a href="/terms" class="btn-secondary-light inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white font-semibold transition">
             <i class="fa-solid fa-scale-balanced text-indigo-400"></i>
             <span>Terms of Service</span>
           </a>
