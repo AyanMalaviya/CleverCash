@@ -24,12 +24,12 @@ import CategoryIcon from '../components/CategoryIcon';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Notifications from 'expo-notifications';
-import { isNotificationWarningDisabled, setNotificationWarningDisabled, setQuickActionsEnabled } from '../services/QuickActionService';
+import { isNotificationWarningDisabled, setNotificationWarningDisabled } from '../services/QuickActionService';
 import { setBudgetAlertsEnabled } from '../services/BudgetAlertService';
 
 type TimeFilter = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 type AccountFilter = "ALL" | "CASH" | "BANK" | string;
-type WidgetId = 'BALANCES' | 'ACTIONS' | 'IOUS' | 'LEDGER';
+type WidgetId = 'BALANCES' | 'IOUS' | 'LEDGER';
 export type BalanceDisplayMode = 'ACCOUNT' | 'TOTAL' | 'TYPE_TOTAL';
 export type AccountSystemMode = 'SINGLE' | 'MULTIPLE';
 export type MultipleAccountDisplay = 'COMBINED_TYPE' | 'SEPARATE';
@@ -42,7 +42,6 @@ interface WidgetConfig {
 
 const DEFAULT_LAYOUT: WidgetConfig[] = [
     { id: 'BALANCES', title: 'Account Balances', visible: true },
-    { id: 'ACTIONS', title: 'Quick Actions', visible: false },
     { id: 'IOUS', title: 'Active IOUs', visible: true },
     { id: 'LEDGER', title: 'Recent Transactions', visible: true },
 ];
@@ -215,31 +214,6 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
 
   setupOptionCard: { borderWidth: 1.5, borderColor: colors.border, borderRadius: 16, padding: 16, marginBottom: 12, backgroundColor: colors.surface },
   setupOptionCardActive: { borderColor: colors.primary, backgroundColor: isDark ? colors.surfaceVariant : '#f5f3ff' },
-  
-  // Redesigned Quick Actions
-  actionButtonsRow: { flexDirection: 'row', paddingHorizontal: 12, marginBottom: 16, gap: 10 },
-  actionBtnLine: { flex: 1, borderRadius: 12, borderColor: colors.border, backgroundColor: colors.surface },
-  actionBtnContent: { height: 38 },
-  quickActionsContainer: { flexDirection: 'row', paddingHorizontal: 12, marginBottom: 10, gap: 8 },
-  quickActionPill: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: isDark ? colors.border : '#e2e8f0',
-    backgroundColor: isDark ? colors.surface : '#ffffff',
-    elevation: 1,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: isDark ? 0.2 : 0.04,
-    shadowRadius: 2,
-    gap: 6,
-  },
-  quickActionText: { fontSize: 12, fontWeight: '700', color: colors.text, letterSpacing: -0.1 },
 
   iouPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: colors.border, gap: 4, overflow: 'hidden' },
   iouPillText: { fontSize: 12, fontWeight: '700', color: colors.text, maxWidth: 110, flexShrink: 1 },
@@ -725,18 +699,7 @@ export default function DashboardScreen({ navigation }: any) {
                   if (isMounted.current) setMultipleAccountDisplay(savedMultiDisplay as MultipleAccountDisplay);
               }
               if (savedLayout && isMounted.current) {
-                  const filtered = JSON.parse(savedLayout).filter((w: any) => w.id !== 'CHART' && w.id !== 'PENDING');
-                  const actionsItem = filtered.find((w: any) => w.id === 'ACTIONS');
-                  if (!actionsItem) {
-                      filtered.splice(1, 0, { id: 'ACTIONS', title: 'Quick Actions', visible: false });
-                  }
-                  const actionsMigrated = await AsyncStorage.getItem('@actions_header_migrated_v1');
-                  if (!actionsMigrated) {
-                      filtered.forEach((w: any) => {
-                          if (w.id === 'ACTIONS') w.visible = false;
-                      });
-                      await AsyncStorage.setItem('@actions_header_migrated_v1', 'true');
-                  }
+                  const filtered = JSON.parse(savedLayout).filter((w: any) => w.id !== 'CHART' && w.id !== 'PENDING' && w.id !== 'ACTIONS');
                   setLayout(filtered);
               }
           } catch (e) {
@@ -862,7 +825,6 @@ export default function DashboardScreen({ navigation }: any) {
       const { status } = await Notifications.requestPermissionsAsync();
       if (status === 'granted') {
         await setBudgetAlertsEnabled(true);
-        await setQuickActionsEnabled(true);
         if (isMounted.current) setShowNotificationPrompt(false);
         Alert.alert("Notifications Turned On", "You'll now receive timely budget limit alerts and payment reminders.");
       } else {
@@ -1998,32 +1960,6 @@ export default function DashboardScreen({ navigation }: any) {
       );
   };
 
-  const renderActions = () => {
-      if (realAccounts.length === 0) return null;
-
-      return (
-          <View style={styles.quickActionsContainer} key="ACTIONS">
-            <TouchableOpacity 
-                activeOpacity={0.75} 
-                style={styles.quickActionPill} 
-                onPress={() => navigation.navigate('AddTransfer')}
-            >
-                <AppIcon3D name="transfer" size="xsmall" />
-                <Text style={styles.quickActionText}>Transfer</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity 
-                activeOpacity={0.75} 
-                style={styles.quickActionPill} 
-                onPress={() => navigation.navigate('AddAccount')}
-            >
-                <AppIcon3D name="add-account" size="xsmall" />
-                <Text style={styles.quickActionText}>Add Account</Text>
-            </TouchableOpacity>
-          </View>
-      );
-  };
-
   const renderIOUs = () => {
       if (iouAccounts.length === 0) return null;
       return (
@@ -2185,7 +2121,6 @@ export default function DashboardScreen({ navigation }: any) {
         {layout.filter(w => w.visible).map(widget => {
             switch(widget.id) {
                 case 'BALANCES': return renderBalances();
-                case 'ACTIONS': return renderActions();
                 case 'IOUS': return renderIOUs();                
                 case 'LEDGER': return renderLedger();
                 default: return null;

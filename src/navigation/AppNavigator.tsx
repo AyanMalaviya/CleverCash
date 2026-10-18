@@ -266,11 +266,11 @@ function CustomDrawerContent(props: any) {
             ) : (
                 <View style={[styles.drawerHeader, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <View style={[styles.drawerLogoWrapper, { backgroundColor: isDark ? '#000000' : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0', marginBottom: 0 }]}>
+                        <View style={[styles.drawerLogoWrapper, { backgroundColor: isDark ? '#000000' : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0', marginBottom: 0, justifyContent: 'center', alignItems: 'center' }]}>
                             <Image
-                                source={isDark ? require('../assets/images/icon-dark.png') : require('../assets/images/icon.png')}
-                                style={styles.drawerLogoImage}
-                                resizeMode="cover"
+                                source={require('../assets/images/logo-navbar.png')}
+                                style={{ width: '92%', height: '92%' }}
+                                resizeMode="contain"
                             />
                         </View>
                         <View style={[styles.drawerHeaderText, { marginLeft: 12, marginBottom: 0, flex: 1 }]}>
@@ -564,8 +564,8 @@ function DrawerNavigator() {
                             <TouchableOpacity onPress={() => navigation.toggleDrawer()} style={{ marginRight: 12 }}>
                                 <MaterialCommunityIcons name="menu" size={28} color={colors.headerText} />
                             </TouchableOpacity>
-                            <View style={{ width: 44, height: 44, borderRadius: 14, marginRight: 12, overflow: 'hidden', borderWidth: 1, borderColor: isDark ? colors.border : '#e2e8f0', backgroundColor: isDark ? '#000000' : '#ffffff', elevation: 1 }}>
-                                <Image source={isDark ? require('../assets/images/icon-dark.png') : require('../assets/images/icon.png')} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                            <View style={{ width: 44, height: 44, borderRadius: 14, marginRight: 12, overflow: 'hidden', borderWidth: 1, borderColor: isDark ? colors.border : '#e2e8f0', backgroundColor: isDark ? '#000000' : '#ffffff', elevation: 1, justifyContent: 'center', alignItems: 'center' }}>
+                                <Image source={require('../assets/images/logo-navbar.png')} style={{ width: '92%', height: '92%' }} resizeMode="contain" />
                             </View>
                             <View>
                                 <Text style={{ fontSize: 11, color: colors.textMuted, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' }}>CleverCash</Text>

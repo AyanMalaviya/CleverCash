@@ -30,6 +30,21 @@ export interface BackupPackage {
  * 2. User settings & preferences from AsyncStorage (@account_order, @user_upi_id, layouts, theme, timezone, etc.)
  * 3. All custom category icon assets (1:1 ratio images)
  */
+const sanitizeDashboardLayoutJson = (jsonStr: string): string => {
+    try {
+        const parsed = JSON.parse(jsonStr);
+        if (Array.isArray(parsed)) {
+            const sanitized = parsed.filter(
+                (w: any) => w && w.id !== 'CHART' && w.id !== 'PENDING' && w.id !== 'ACTIONS'
+            );
+            return JSON.stringify(sanitized);
+        }
+    } catch {
+        // Fallback to original
+    }
+    return jsonStr;
+};
+
 export const createBackupPayload = async (): Promise<string> => {
     // 0. Force SQLite WAL checkpoint so that all uncommitted/in-memory writes are synced to disk
     try {
@@ -60,7 +75,7 @@ export const createBackupPayload = async (): Promise<string> => {
             try {
                 const val = await AsyncStorage.getItem(key);
                 if (val !== null) {
-                    settingsToSave[key] = val;
+                    settingsToSave[key] = key === '@dashboard_layout' ? sanitizeDashboardLayoutJson(val) : val;
                 }
             } catch (kErr) {
                 console.warn(`Failed reading setting key ${key}:`, kErr);
@@ -156,7 +171,8 @@ export const restoreBackupPayload = async (
         for (const [key, value] of Object.entries(settingsToRestore)) {
             if (!EXCLUDED_STORAGE_KEYS.has(key)) {
                 try {
-                    await AsyncStorage.setItem(key, value);
+                    const finalVal = key === '@dashboard_layout' ? sanitizeDashboardLayoutJson(value) : value;
+                    await AsyncStorage.setItem(key, finalVal);
                     settingsCount++;
                 } catch (sErr) {
                     console.warn(`Failed restoring setting ${key}:`, sErr);

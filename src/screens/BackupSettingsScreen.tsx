@@ -1,7 +1,7 @@
 // src/screens/BackupSettingsScreen.tsx
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { StyleSheet, View, ScrollView, TouchableOpacity, Alert, Linking, ActivityIndicator } from 'react-native';
-import { Card, Text, Switch, Dialog, Portal, Button, TextInput as PaperInput, Divider, Checkbox, RadioButton } from 'react-native-paper';
+import { Card, Text, Switch, Dialog, Portal, Button, TextInput as PaperInput, Divider, Checkbox, RadioButton, IconButton } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -113,10 +113,6 @@ export default function BackupSettingsScreen({ navigation }: any) {
     const [availableCloudBackups, setAvailableCloudBackups] = useState<DriveBackupFile[]>([]);
     const [showSelectCloudBackupDialog, setShowSelectCloudBackupDialog] = useState(false);
     const [selectedCloudBackupFileId, setSelectedCloudBackupFileId] = useState<string | null>(null);
-
-    const [availableDeleteCloudBackups, setAvailableDeleteCloudBackups] = useState<DriveBackupFile[]>([]);
-    const [showDeleteCloudBackupDialog, setShowDeleteCloudBackupDialog] = useState(false);
-    const [selectedDeleteBackupIds, setSelectedDeleteBackupIds] = useState<string[]>([]);
 
     useEffect(() => {
         isMounted.current = true;
@@ -355,14 +351,8 @@ export default function BackupSettingsScreen({ navigation }: any) {
                 return;
             }
 
-            if (backups.length === 1) {
-                setSelectedCloudBackupFileId(backups[0].id);
-                setRestorePassword('');
-                setShowCloudRestoreDialog(true);
-            } else {
-                setAvailableCloudBackups(backups);
-                setShowSelectCloudBackupDialog(true);
-            }
+            setAvailableCloudBackups(backups);
+            setShowSelectCloudBackupDialog(true);
         } catch (e: any) {
             setLoadingMessage(null);
             showProperErrorModal({
@@ -371,6 +361,50 @@ export default function BackupSettingsScreen({ navigation }: any) {
                 customTitle: "Error Loading Backups",
             });
         }
+    };
+
+    const handleDeleteCloudBackup = (fileId: string, fileName: string) => {
+        Alert.alert(
+            "Delete Cloud Backup",
+            `Permanently delete "${fileName}" from Google Drive? This action cannot be undone.`,
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Delete",
+                    style: "destructive",
+                    onPress: async () => {
+                        setLoadingMessage("Deleting cloud backup...");
+                        try {
+                            const validToken = (await getValidGoogleAccessToken()) || accessToken;
+                            if (!validToken) {
+                                showFeedback("Session Expired", "Please re-connect your Google Drive account.", "ERROR");
+                                return;
+                            }
+                            const success = await deleteBackupFromDrive(validToken, fileId);
+                            if (!isMounted.current) return;
+                            if (success) {
+                                const remaining = availableCloudBackups.filter(b => b.id !== fileId);
+                                setAvailableCloudBackups(remaining);
+                                if (remaining.length === 0) {
+                                    setShowSelectCloudBackupDialog(false);
+                                }
+                                showFeedback("Backup Deleted", "The backup file was deleted from your Google Drive.", "SUCCESS");
+                            } else {
+                                showFeedback("Delete Failed", "Could not delete the backup file from Google Drive.", "ERROR");
+                            }
+                        } catch (e: any) {
+                            showProperErrorModal({
+                                error: e,
+                                context: "Google Drive Backup Delete",
+                                customTitle: "Delete Failed",
+                            });
+                        } finally {
+                            if (isMounted.current) setLoadingMessage(null);
+                        }
+                    },
+                },
+            ]
+        );
     };
 
     const performActualCloudRestore = async () => {
@@ -531,9 +565,9 @@ export default function BackupSettingsScreen({ navigation }: any) {
             <Card style={[styles.card, styles.heroCard, { backgroundColor: accessToken ? (isDark ? '#064e3b' : '#ecfdf5') : (isDark ? colors.surface : '#ffffff') }]}>
                 <View style={styles.heroRow}>
                     <AppIcon3D 
-                        name="cloud" 
+                        name="google-drive" 
                         size="large" 
-                        customColor={accessToken ? colors.success : undefined} 
+                        customColor={accessToken ? '#0F9D58' : '#4285F4'} 
                     />
                     <View style={{ flex: 1, marginLeft: 14 }}>
                         <Text style={[styles.heroTitle, { color: colors.text }]}>
@@ -657,7 +691,7 @@ export default function BackupSettingsScreen({ navigation }: any) {
                                 setShowAutoBackupRetentionDialog(true);
                             }}
                         >
-                            <AppIcon3D name="folder" size="small" customColor="#d97706" />
+                            <AppIcon3D name="history" size="small" customColor="#d97706" />
                             <View style={{ flex: 1, marginHorizontal: 12 }}>
                                 <Text style={styles.settingTitle}>Cloud Retention Policy</Text>
                                 <Text style={styles.settingSubtitle}>
@@ -675,7 +709,7 @@ export default function BackupSettingsScreen({ navigation }: any) {
                     style={styles.settingItemRow}
                     onPress={handleOpenCloudRestore}
                 >
-                    <AppIcon3D name="cloud" size="small" customColor="#0284c7" />
+                    <AppIcon3D name="cloud-download" size="small" customColor="#0284c7" />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
                         <Text style={styles.settingTitle}>Restore from Google Drive</Text>
                         <Text style={styles.settingSubtitle}>Download and load a cloud backup</Text>
@@ -849,28 +883,39 @@ export default function BackupSettingsScreen({ navigation }: any) {
                 {/* Multi-backup selection dialog for Cloud Restore */}
                 <Dialog visible={showSelectCloudBackupDialog} onDismiss={() => setShowSelectCloudBackupDialog(false)} style={styles.dialog}>
                     <Dialog.Title style={styles.dialogTitle}>Select Cloud Backup</Dialog.Title>
-                    <Dialog.ScrollArea style={{ maxHeight: 280, paddingHorizontal: 0 }}>
-                        <ScrollView>
+                    <Dialog.ScrollArea style={{ maxHeight: 320, paddingHorizontal: 0 }}>
+                        <ScrollView showsVerticalScrollIndicator={false}>
                             {availableCloudBackups.map(b => (
-                                <TouchableOpacity
+                                <View
                                     key={b.id}
                                     style={styles.backupPickItem}
-                                    onPress={() => {
-                                        setSelectedCloudBackupFileId(b.id);
-                                        setShowSelectCloudBackupDialog(false);
-                                        setRestorePassword('');
-                                        setShowCloudRestoreDialog(true);
-                                    }}
                                 >
-                                    <MaterialCommunityIcons name="cloud-check" size={24} color={colors.primary} />
-                                    <View style={{ flex: 1, marginLeft: 12 }}>
-                                        <Text style={[styles.backupPickName, { color: colors.text }]}>{b.name}</Text>
-                                        <Text style={[styles.backupPickMeta, { color: colors.textSecondary }]}>
-                                            {formatLastBackup(new Date(b.createdTime).getTime())} {b.size ? `• ${formatBytes(b.size)}` : ''}
-                                        </Text>
-                                    </View>
-                                    <MaterialCommunityIcons name="chevron-right" size={18} color={colors.textMuted} />
-                                </TouchableOpacity>
+                                    <TouchableOpacity
+                                        activeOpacity={0.7}
+                                        style={{ flexDirection: 'row', alignItems: 'center', flex: 1, paddingVertical: 4 }}
+                                        onPress={() => {
+                                            setSelectedCloudBackupFileId(b.id);
+                                            setShowSelectCloudBackupDialog(false);
+                                            setRestorePassword('');
+                                            setShowCloudRestoreDialog(true);
+                                        }}
+                                    >
+                                        <AppIcon3D name="google-drive" size="small" />
+                                        <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
+                                            <Text style={[styles.backupPickName, { color: colors.text }]} numberOfLines={1}>{b.name}</Text>
+                                            <Text style={[styles.backupPickMeta, { color: colors.textSecondary }]}>
+                                                {formatLastBackup(new Date(b.createdTime).getTime())} {b.size ? `• ${formatBytes(b.size)}` : ''}
+                                            </Text>
+                                        </View>
+                                    </TouchableOpacity>
+                                    <IconButton
+                                        icon="trash-can-outline"
+                                        iconColor={colors.error}
+                                        size={20}
+                                        onPress={() => handleDeleteCloudBackup(b.id, b.name)}
+                                        style={{ margin: 0 }}
+                                    />
+                                </View>
                             ))}
                         </ScrollView>
                     </Dialog.ScrollArea>

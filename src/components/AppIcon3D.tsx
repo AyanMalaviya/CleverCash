@@ -32,7 +32,23 @@ export type Icon3DName =
   | 'help'
   | 'update'
   | 'settings'
-  | 'backup';
+  | 'backup'
+  | 'trash'
+  | 'delete'
+  | 'google-drive'
+  | 'google'
+  | 'cloud-upload'
+  | 'cloud-download'
+  | 'cloud-sync'
+  | 'sync'
+  | 'folder'
+  | 'export'
+  | 'import'
+  | 'history'
+  | 'cloud'
+  | 'lock'
+  | 'shield'
+  | 'alert';
 
 export type Icon3DSize = 'xsmall' | 'small' | 'medium' | 'large' | 'xlarge' | number;
 export type Icon3DShape = 'squircle' | 'circle' | 'pill';
@@ -101,6 +117,22 @@ const BASE_ICONS: Record<Icon3DName, string> = {
   update: 'cloud-download',
   settings: 'cog',
   backup: 'cloud-sync',
+  trash: 'trash-can-outline',
+  delete: 'trash-can-outline',
+  'google-drive': 'google-drive',
+  google: 'google',
+  'cloud-upload': 'cloud-upload',
+  'cloud-download': 'cloud-download',
+  'cloud-sync': 'cloud-sync',
+  sync: 'sync',
+  folder: 'folder',
+  export: 'database-export',
+  import: 'database-import',
+  history: 'history',
+  cloud: 'cloud',
+  lock: 'lock',
+  shield: 'shield-check',
+  alert: 'alert',
 };
 
 // ─── 1. VIBRANT 3D (CLASSIC RICH 3D WITH SPECULAR GLOSS) ─────────────
@@ -132,6 +164,22 @@ const CONFIGS_3D: Record<Icon3DName, { gradient: readonly [string, string, strin
   update: { gradient: ['#38bdf8', '#0284c7', '#0369a1'] as const, shadowColor: '#0284c7' },
   settings: { gradient: ['#818cf8', '#6366f1', '#4338ca'] as const, shadowColor: '#6366f1' },
   backup: { gradient: ['#0ea5e9', '#0284c7', '#0369a1'] as const, shadowColor: '#0284c7' },
+  trash: { gradient: ['#f87171', '#ef4444', '#b91c1c'] as const, shadowColor: '#ef4444' },
+  delete: { gradient: ['#f87171', '#ef4444', '#b91c1c'] as const, shadowColor: '#ef4444' },
+  'google-drive': { gradient: ['#34a853', '#0f9d58', '#0b8043'] as const, shadowColor: '#0f9d58' },
+  google: { gradient: ['#4285f4', '#1a73e8', '#174ea6'] as const, shadowColor: '#4285f4' },
+  'cloud-upload': { gradient: ['#60a5fa', '#3b82f6', '#1d4ed8'] as const, shadowColor: '#2563eb' },
+  'cloud-download': { gradient: ['#fbbf24', '#f59e0b', '#d97706'] as const, shadowColor: '#f59e0b' },
+  'cloud-sync': { gradient: ['#38bdf8', '#0284c7', '#0369a1'] as const, shadowColor: '#0284c7' },
+  sync: { gradient: ['#2dd4bf', '#0d9488', '#0f766e'] as const, shadowColor: '#0d9488' },
+  folder: { gradient: ['#34d399', '#10b981', '#047857'] as const, shadowColor: '#10b981' },
+  export: { gradient: ['#818cf8', '#6366f1', '#4338ca'] as const, shadowColor: '#6366f1' },
+  import: { gradient: ['#34d399', '#10b981', '#059669'] as const, shadowColor: '#10b981' },
+  history: { gradient: ['#fb923c', '#f97316', '#c2410c'] as const, shadowColor: '#f97316' },
+  cloud: { gradient: ['#38bdf8', '#0284c7', '#0369a1'] as const, shadowColor: '#0284c7' },
+  lock: { gradient: ['#a78bfa', '#7c3aed', '#5b21b6'] as const, shadowColor: '#7c3aed' },
+  shield: { gradient: ['#34d399', '#059669', '#047857'] as const, shadowColor: '#059669' },
+  alert: { gradient: ['#fbbf24', '#f59e0b', '#d97706'] as const, shadowColor: '#f59e0b' },
 };
 
 // ─── 2. MODERN CLEAN (THEME ANCHORED) ────────────────────────────────
@@ -163,6 +211,22 @@ const CONFIGS_MODERN: Record<Icon3DName, { gradient: readonly [string, string]; 
   update: { gradient: ['#0284c7', '#0369a1'] as const, darkGradient: ['#0369a1', '#082f49'] as const, shadowColor: '#0284c7' },
   settings: { gradient: ['#6366f1', '#4f46e5'] as const, darkGradient: ['#4f46e5', '#312e81'] as const, shadowColor: '#4f46e5' },
   backup: { gradient: ['#0284c7', '#0369a1'] as const, darkGradient: ['#0369a1', '#082f49'] as const, shadowColor: '#0284c7' },
+  trash: { gradient: ['#ef4444', '#dc2626'] as const, darkGradient: ['#dc2626', '#7f1d1d'] as const, shadowColor: '#dc2626' },
+  delete: { gradient: ['#ef4444', '#dc2626'] as const, darkGradient: ['#dc2626', '#7f1d1d'] as const, shadowColor: '#dc2626' },
+  'google-drive': { gradient: ['#0f9d58', '#0b8043'] as const, darkGradient: ['#0b8043', '#064e3b'] as const, shadowColor: '#0f9d58' },
+  google: { gradient: ['#4285f4', '#1a73e8'] as const, darkGradient: ['#1a73e8', '#174ea6'] as const, shadowColor: '#4285f4' },
+  'cloud-upload': { gradient: ['#3b82f6', '#2563eb'] as const, darkGradient: ['#2563eb', '#1e3a8a'] as const, shadowColor: '#2563eb' },
+  'cloud-download': { gradient: ['#f59e0b', '#d97706'] as const, darkGradient: ['#d97706', '#92400e'] as const, shadowColor: '#d97706' },
+  'cloud-sync': { gradient: ['#0284c7', '#0369a1'] as const, darkGradient: ['#0369a1', '#082f49'] as const, shadowColor: '#0369a1' },
+  sync: { gradient: ['#0d9488', '#0f766e'] as const, darkGradient: ['#0f766e', '#134e4a'] as const, shadowColor: '#0d9488' },
+  folder: { gradient: ['#10b981', '#059669'] as const, darkGradient: ['#059669', '#064e3b'] as const, shadowColor: '#059669' },
+  export: { gradient: ['#6366f1', '#4f46e5'] as const, darkGradient: ['#4f46e5', '#312e81'] as const, shadowColor: '#4f46e5' },
+  import: { gradient: ['#10b981', '#059669'] as const, darkGradient: ['#059669', '#064e3b'] as const, shadowColor: '#059669' },
+  history: { gradient: ['#f97316', '#ea580c'] as const, darkGradient: ['#ea580c', '#9a3412'] as const, shadowColor: '#ea580c' },
+  cloud: { gradient: ['#0284c7', '#0369a1'] as const, darkGradient: ['#0369a1', '#082f49'] as const, shadowColor: '#0369a1' },
+  lock: { gradient: ['#7c3aed', '#6d28d9'] as const, darkGradient: ['#6d28d9', '#4c1d95'] as const, shadowColor: '#6d28d9' },
+  shield: { gradient: ['#10b981', '#059669'] as const, darkGradient: ['#059669', '#064e3b'] as const, shadowColor: '#059669' },
+  alert: { gradient: ['#f59e0b', '#d97706'] as const, darkGradient: ['#d97706', '#78350f'] as const, shadowColor: '#d97706' },
 };
 
 // ─── 3. MONOCHROME (BLACK & WHITE / NOIR) ───────────────────────────
@@ -207,6 +271,22 @@ const CONFIGS_NEON: Record<Icon3DName, { gradient: readonly [string, string]; sh
   update: { gradient: ['#00f2fe', '#0077b6'] as const, shadowColor: '#00f2fe' },
   settings: { gradient: ['#4cc9f0', '#4361ee'] as const, shadowColor: '#4cc9f0' },
   backup: { gradient: ['#00f2fe', '#0077b6'] as const, shadowColor: '#00f2fe' },
+  trash: { gradient: ['#ff0844', '#ffb199'] as const, shadowColor: '#ff0844' },
+  delete: { gradient: ['#ff0844', '#ffb199'] as const, shadowColor: '#ff0844' },
+  'google-drive': { gradient: ['#00f5a0', '#00d9f5'] as const, shadowColor: '#00f5a0' },
+  google: { gradient: ['#00f2fe', '#4facfe'] as const, shadowColor: '#00f2fe' },
+  'cloud-upload': { gradient: ['#00f2fe', '#4facfe'] as const, shadowColor: '#00f2fe' },
+  'cloud-download': { gradient: ['#ffd166', '#ff9e00'] as const, shadowColor: '#ffd166' },
+  'cloud-sync': { gradient: ['#00f2fe', '#0077b6'] as const, shadowColor: '#00f2fe' },
+  sync: { gradient: ['#06d6a0', '#118ab2'] as const, shadowColor: '#06d6a0' },
+  folder: { gradient: ['#00f5a0', '#00d9f5'] as const, shadowColor: '#00f5a0' },
+  export: { gradient: ['#4361ee', '#3f37c9'] as const, shadowColor: '#4361ee' },
+  import: { gradient: ['#00f5a0', '#00d9f5'] as const, shadowColor: '#00f5a0' },
+  history: { gradient: ['#ff9e00', '#ff5400'] as const, shadowColor: '#ff9e00' },
+  cloud: { gradient: ['#00f2fe', '#0077b6'] as const, shadowColor: '#00f2fe' },
+  lock: { gradient: ['#b5179e', '#7209b7'] as const, shadowColor: '#b5179e' },
+  shield: { gradient: ['#00e676', '#00b0ff'] as const, shadowColor: '#00e676' },
+  alert: { gradient: ['#ffd166', '#ff9e00'] as const, shadowColor: '#ffd166' },
 };
 
 // ─── 5. PASTEL SOFT (CALMING AESTHETIC) ──────────────────────────────
@@ -238,6 +318,22 @@ const CONFIGS_PASTEL: Record<Icon3DName, { gradient: readonly [string, string]; 
   update: { gradient: ['#bae6fd', '#7dd3fc'] as const, glyphColor: '#075985', shadowColor: '#7dd3fc' },
   settings: { gradient: ['#ddd6fe', '#c4b5fd'] as const, glyphColor: '#4c1d95', shadowColor: '#c4b5fd' },
   backup: { gradient: ['#bae6fd', '#7dd3fc'] as const, glyphColor: '#075985', shadowColor: '#7dd3fc' },
+  trash: { gradient: ['#fecaca', '#fca5a5'] as const, glyphColor: '#991b1b', shadowColor: '#fca5a5' },
+  delete: { gradient: ['#fecaca', '#fca5a5'] as const, glyphColor: '#991b1b', shadowColor: '#fca5a5' },
+  'google-drive': { gradient: ['#bbf7d0', '#86efac'] as const, glyphColor: '#14532d', shadowColor: '#86efac' },
+  google: { gradient: ['#bfdbfe', '#93c5fd'] as const, glyphColor: '#1e3a8a', shadowColor: '#93c5fd' },
+  'cloud-upload': { gradient: ['#bfdbfe', '#93c5fd'] as const, glyphColor: '#1e3a8a', shadowColor: '#93c5fd' },
+  'cloud-download': { gradient: ['#fed7aa', '#fdba74'] as const, glyphColor: '#7c2d12', shadowColor: '#fdba74' },
+  'cloud-sync': { gradient: ['#bae6fd', '#7dd3fc'] as const, glyphColor: '#075985', shadowColor: '#7dd3fc' },
+  sync: { gradient: ['#99f6e4', '#5eead4'] as const, glyphColor: '#134e4a', shadowColor: '#5eead4' },
+  folder: { gradient: ['#bbf7d0', '#86efac'] as const, glyphColor: '#14532d', shadowColor: '#86efac' },
+  export: { gradient: ['#c7d2fe', '#a5b4fc'] as const, glyphColor: '#312e81', shadowColor: '#a5b4fc' },
+  import: { gradient: ['#bbf7d0', '#86efac'] as const, glyphColor: '#14532d', shadowColor: '#86efac' },
+  history: { gradient: ['#fed7aa', '#fdba74'] as const, glyphColor: '#7c2d12', shadowColor: '#fdba74' },
+  cloud: { gradient: ['#bae6fd', '#7dd3fc'] as const, glyphColor: '#075985', shadowColor: '#7dd3fc' },
+  lock: { gradient: ['#ddd6fe', '#c4b5fd'] as const, glyphColor: '#4c1d95', shadowColor: '#c4b5fd' },
+  shield: { gradient: ['#bbf7d0', '#86efac'] as const, glyphColor: '#14532d', shadowColor: '#86efac' },
+  alert: { gradient: ['#fef08a', '#fde047'] as const, glyphColor: '#713f12', shadowColor: '#fde047' },
 };
 
 const getSizeDimension = (size: Icon3DSize): { dim: number; iconSize: number; radius: number } => {
@@ -276,7 +372,8 @@ export const AppIcon3D: React.FC<Icon3DProps> = ({
   const { isDark, iconTheme: globalIconTheme } = useAppTheme();
   const activeTheme: IconTheme = overrideTheme || globalIconTheme || 'MODERN_CLEAN';
 
-  const iconName = (customIcon || BASE_ICONS[name as Icon3DName] || name || 'star') as any;
+  const resolved = customIcon || BASE_ICONS[name as Icon3DName] || name;
+  const iconName = ((resolved === 'trash' || resolved === 'delete') ? 'trash-can-outline' : (resolved || 'star')) as any;
   const { dim, iconSize, radius } = useMemo(() => getSizeDimension(size), [size]);
   const borderRadius = shape === 'circle' ? dim / 2 : radius;
 

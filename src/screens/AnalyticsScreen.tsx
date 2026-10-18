@@ -528,34 +528,65 @@ export default function AnalyticsScreen({ navigation }: any) {
             // Calculate last month savings according to budget
             if (setPeriods.includes('MONTHLY') && periodToUse === 'MONTHLY') {
                 const prevMonthDate = new Date(dateToUse.getFullYear(), dateToUse.getMonth() - 1, 1);
+                const prevMonthEnd = new Date(dateToUse.getFullYear(), dateToUse.getMonth(), 0, 23, 59, 59, 999);
                 const prevMonthData = await getBudgetProgress('MONTHLY', prevMonthDate);
-                if (prevMonthData.summary.totalBudget > 0) {
+
+                // Check if any budget existed during that previous month (created on or before end of that month)
+                const monthlyBudgets = await getCategoryBudgets('MONTHLY');
+                const budgetExistedInPrevPeriod = monthlyBudgets.length > 0 && monthlyBudgets.some(b => {
+                    if (!b.created_at) return true;
+                    const createdDate = parseTxDate(b.created_at);
+                    return !isNaN(createdDate.getTime()) && createdDate <= prevMonthEnd;
+                });
+
+                if (prevMonthData.summary.totalBudget > 0 && budgetExistedInPrevPeriod && prevMonthData.summary.totalSpent > 0) {
                     const savings = prevMonthData.summary.totalBudget - prevMonthData.summary.totalSpent;
-                    if (isMounted.current) {
-                        setLastMonthSavingsInfo({
-                            hasData: true,
-                            monthName: MONTH_NAMES[prevMonthDate.getMonth()],
-                            budget: prevMonthData.summary.totalBudget,
-                            spent: prevMonthData.summary.totalSpent,
-                            savings,
-                        });
+                    if (savings > 0) {
+                        if (isMounted.current) {
+                            setLastMonthSavingsInfo({
+                                hasData: true,
+                                monthName: MONTH_NAMES[prevMonthDate.getMonth()],
+                                budget: prevMonthData.summary.totalBudget,
+                                spent: prevMonthData.summary.totalSpent,
+                                savings,
+                            });
+                        }
+                    } else {
+                        if (isMounted.current) setLastMonthSavingsInfo(null);
                     }
                 } else {
                     if (isMounted.current) setLastMonthSavingsInfo(null);
                 }
             } else if (setPeriods.includes('WEEKLY') && periodToUse === 'WEEKLY') {
                 const prevWeekDate = new Date(dateToUse.getTime() - 7 * 24 * 60 * 60 * 1000);
+                const dayOfWeek = prevWeekDate.getDay();
+                const distToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+                const prevWeekStart = new Date(prevWeekDate.getFullYear(), prevWeekDate.getMonth(), prevWeekDate.getDate() + distToMonday, 0, 0, 0, 0);
+                const prevWeekEnd = new Date(prevWeekStart.getFullYear(), prevWeekStart.getMonth(), prevWeekStart.getDate() + 6, 23, 59, 59, 999);
+
                 const prevWeekData = await getBudgetProgress('WEEKLY', prevWeekDate);
-                if (prevWeekData.summary.totalBudget > 0) {
+
+                const weeklyBudgets = await getCategoryBudgets('WEEKLY');
+                const budgetExistedInPrevPeriod = weeklyBudgets.length > 0 && weeklyBudgets.some(b => {
+                    if (!b.created_at) return true;
+                    const createdDate = parseTxDate(b.created_at);
+                    return !isNaN(createdDate.getTime()) && createdDate <= prevWeekEnd;
+                });
+
+                if (prevWeekData.summary.totalBudget > 0 && budgetExistedInPrevPeriod && prevWeekData.summary.totalSpent > 0) {
                     const savings = prevWeekData.summary.totalBudget - prevWeekData.summary.totalSpent;
-                    if (isMounted.current) {
-                        setLastMonthSavingsInfo({
-                            hasData: true,
-                            monthName: 'Last Week',
-                            budget: prevWeekData.summary.totalBudget,
-                            spent: prevWeekData.summary.totalSpent,
-                            savings,
-                        });
+                    if (savings > 0) {
+                        if (isMounted.current) {
+                            setLastMonthSavingsInfo({
+                                hasData: true,
+                                monthName: 'Last Week',
+                                budget: prevWeekData.summary.totalBudget,
+                                spent: prevWeekData.summary.totalSpent,
+                                savings,
+                            });
+                        }
+                    } else {
+                        if (isMounted.current) setLastMonthSavingsInfo(null);
                     }
                 } else {
                     if (isMounted.current) setLastMonthSavingsInfo(null);
@@ -1730,28 +1761,22 @@ export default function AnalyticsScreen({ navigation }: any) {
                         </View>
 
                         {/* Last Month Savings Mention according to budget */}
-                        {lastMonthSavingsInfo?.hasData && (
+                        {lastMonthSavingsInfo?.hasData && lastMonthSavingsInfo.savings > 0 && (
                             <View style={styles.budgetSavingsBanner}>
                                 <View style={styles.budgetSavingsLeft}>
-                                    <AppIcon3D name={lastMonthSavingsInfo.savings >= 0 ? "budget" : "bell"} size="small" style={{ marginRight: 10 }} />
+                                    <AppIcon3D name="budget" size="small" style={{ marginRight: 10 }} />
                                     <View style={{ flex: 1 }}>
                                         <Text style={styles.budgetSavingsTitle}>
-                                            {lastMonthSavingsInfo.savings >= 0 
-                                                ? `Saved ${formatAmount(lastMonthSavingsInfo.savings)} in ${lastMonthSavingsInfo.monthName}` 
-                                                : `Over budget by ${formatAmount(Math.abs(lastMonthSavingsInfo.savings))} in ${lastMonthSavingsInfo.monthName}`}
+                                            {`Saved ${formatAmount(lastMonthSavingsInfo.savings)} in ${lastMonthSavingsInfo.monthName}`}
                                         </Text>
                                         <Text style={styles.budgetSavingsSubtitle}>
-                                            {lastMonthSavingsInfo.savings >= 0
-                                                ? `Spent ${formatAmount(lastMonthSavingsInfo.spent)} of ${formatAmount(lastMonthSavingsInfo.budget)} budget`
-                                                : `Spent ${formatAmount(lastMonthSavingsInfo.spent)} against ${formatAmount(lastMonthSavingsInfo.budget)} budget`}
+                                            {`Spent ${formatAmount(lastMonthSavingsInfo.spent)} of ${formatAmount(lastMonthSavingsInfo.budget)} budget`}
                                         </Text>
                                     </View>
                                 </View>
-                                <View style={[styles.budgetSavingsBadge, { backgroundColor: lastMonthSavingsInfo.savings >= 0 ? (isDark ? '#065f46' : '#d1fae5') : (isDark ? '#450a0a' : '#fee2e2') }]}>
-                                    <Text style={[styles.budgetSavingsBadgeText, { color: lastMonthSavingsInfo.savings >= 0 ? colors.success : (isDark ? '#fca5a5' : '#b91c1c') }]}>
-                                        {lastMonthSavingsInfo.savings >= 0
-                                            ? `+${Math.round((lastMonthSavingsInfo.savings / lastMonthSavingsInfo.budget) * 100)}% Saved`
-                                            : `Over`}
+                                <View style={[styles.budgetSavingsBadge, { backgroundColor: isDark ? '#065f46' : '#d1fae5' }]}>
+                                    <Text style={[styles.budgetSavingsBadgeText, { color: colors.success }]}>
+                                        {`+${Math.round((lastMonthSavingsInfo.savings / lastMonthSavingsInfo.budget) * 100)}% Saved`}
                                     </Text>
                                 </View>
                             </View>

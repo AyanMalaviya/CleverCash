@@ -138,7 +138,7 @@ export const HELP_FAQ_SECTIONS: FaqSection[] = [
                         summary: 'Lending money is recorded as a Transfer from your asset account to their IOU account.',
                         detailedWalkthrough: [
                             'Open Dashboard.',
-                            'Tap the "Transfer" quick action button in the action bar, or tap "+" and choose Transfer.'
+                            'Tap "Transfer" in the account header bar, or tap "+" and choose Transfer.'
                         ]
                     },
                     {
@@ -180,7 +180,7 @@ export const HELP_FAQ_SECTIONS: FaqSection[] = [
                         summary: 'Borrowing money is recorded as a Transfer from their IOU account into your Bank or Cash.',
                         detailedWalkthrough: [
                             'Open Dashboard.',
-                            'Tap the "Transfer" quick action button.'
+                            'Tap "Transfer" in the account header bar, or tap "+" and choose Transfer.'
                         ]
                     },
                     {
