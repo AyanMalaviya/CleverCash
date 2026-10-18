@@ -1913,9 +1913,9 @@
       <div class="card-glass p-6 sm:p-10 md:p-12 rounded-[40px] border border-white/10 shadow-2xl">
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           
-          <!-- Left: Phone Device Mockup -->
-          <div class="lg:col-span-5 flex flex-col items-center justify-center order-2 lg:order-1">
-            <div class="relative w-full max-w-[280px] sm:max-w-[310px] group">
+          <!-- Left: Phone Device Mockup (order-1 so on mobile it appears directly under tabs) -->
+          <div class="lg:col-span-5 flex flex-col items-center justify-center order-1 lg:order-1">
+            <div class="relative w-full max-w-[270px] sm:max-w-[310px] group">
               <!-- Glow -->
               <div id="gallery-phone-glow" class="absolute -inset-2 bg-gradient-to-tr from-brand-600/30 via-indigo-600/20 to-purple-600/30 rounded-[48px] filter blur-2xl opacity-75 group-hover:opacity-100 transition duration-500 pointer-events-none"></div>
 
@@ -1928,15 +1928,15 @@
                 </div>
 
                 <!-- Screen Display Frame -->
-                <div id="gallery-phone-display" class="relative w-full aspect-[9/19.5] bg-[#07080d] rounded-[34px] overflow-hidden border border-white/10 shadow-inner flex flex-col justify-start items-center select-none">
-                  <!-- Scrollable Container with Grab-to-Scroll & Overscroll Containment -->
-                  <div id="gallery-scroll-container" class="w-full h-full overflow-y-hidden overflow-x-hidden no-scrollbar overscroll-contain select-none">
+                <div id="gallery-phone-display" class="relative w-full aspect-[9/19.5] bg-[#07080d] rounded-[34px] overflow-hidden border border-white/10 shadow-inner select-none">
+                  <!-- Scrollable Container with Absolute Inset (strictly constrained pixel bounds for true overflow scrolling) -->
+                  <div id="gallery-scroll-container" class="absolute inset-0 overflow-y-hidden overflow-x-hidden no-scrollbar overscroll-contain select-none" style="-webkit-overflow-scrolling: touch; touch-action: pan-y;">
                     <img 
                       id="gallery-screen-img"
                       src="./assets/screenshots/screenshot-dashboard.png" 
                       alt="CleverCash Screenshot" 
                       draggable="false"
-                      class="w-full h-full object-cover object-top select-none pointer-events-none transition-opacity duration-200"
+                      class="w-full h-full object-cover object-top select-none pointer-events-none transition-opacity duration-150"
                     />
                   </div>
 
@@ -1960,15 +1960,34 @@
               </div>
             </div>
 
+            <!-- Dedicated Mobile Navigation Bar directly under phone mockup -->
+            <div class="flex items-center justify-between w-full max-w-[270px] sm:max-w-[310px] mt-4 px-1 lg:hidden">
+              <button onclick="prevGalleryScreen()" aria-label="Previous screenshot" class="gallery-nav-btn px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-bold flex items-center gap-1.5 transition active:scale-95 cursor-pointer">
+                <i class="fa-solid fa-chevron-left text-[10px]"></i>
+                <span>Prev</span>
+              </button>
+              <div class="text-center">
+                <span id="gallery-counter-mobile" class="text-xs font-mono font-bold text-indigo-300 bg-white/5 px-2.5 py-1 rounded-lg border border-white/10">1 / 8</span>
+              </div>
+              <button onclick="nextGalleryScreen()" aria-label="Next screenshot" class="gallery-nav-btn px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-brand-600/30 transition active:scale-95 cursor-pointer">
+                <span>Next</span>
+                <i class="fa-solid fa-chevron-right text-[10px]"></i>
+              </button>
+            </div>
+
             <!-- Helper badge below phone mockup -->
             <div id="gallery-scroll-hint" class="hidden text-center text-xs font-medium text-indigo-300 mt-2.5 flex items-center justify-center gap-1.5">
-              <i class="fa-solid fa-hand-pointer text-amber-400 text-xs"></i>
-              <span>Drag or click 'Scroll Down' to inspect full screen</span>
+              <i class="fa-solid fa-arrows-up-down text-amber-400 text-xs"></i>
+              <span>Drag screen or tap 'Scroll Down'</span>
+            </div>
+            <div class="text-center text-[11px] text-gray-400 mt-1 flex items-center justify-center gap-1 lg:hidden">
+              <i class="fa-solid fa-arrows-left-right text-indigo-400 text-[10px]"></i>
+              <span>Swipe left or right to change screens</span>
             </div>
           </div>
 
           <!-- Right: Screen Detail & Key Feature Highlights -->
-          <div class="lg:col-span-7 space-y-6 order-1 lg:order-2">
+          <div class="lg:col-span-7 space-y-6 order-2 lg:order-2">
             <div class="space-y-3">
               <div class="flex items-center gap-3">
                 <span id="gallery-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-brand-500/20 text-indigo-300 border border-brand-500/30">
@@ -2018,19 +2037,19 @@
               </div>
             </div>
 
-            <!-- Gallery Controls & Call to Action -->
+            <!-- Gallery Controls & Call to Action (Desktop) -->
             <div class="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-white/10">
-              <div class="flex items-center gap-2">
-                <button onclick="prevGalleryScreen()" aria-label="Previous screen" class="gallery-nav-btn w-10 h-10 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white flex items-center justify-center transition">
+              <div class="hidden lg:flex items-center gap-2">
+                <button onclick="prevGalleryScreen()" aria-label="Previous screen" class="gallery-nav-btn w-10 h-10 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white flex items-center justify-center transition cursor-pointer">
                   <i class="fa-solid fa-chevron-left text-xs"></i>
                 </button>
-                <button onclick="nextGalleryScreen()" aria-label="Next screen" class="gallery-nav-btn w-10 h-10 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white flex items-center justify-center transition">
+                <button onclick="nextGalleryScreen()" aria-label="Next screen" class="gallery-nav-btn w-10 h-10 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white flex items-center justify-center transition cursor-pointer">
                   <i class="fa-solid fa-chevron-right text-xs"></i>
                 </button>
                 <span id="gallery-counter" class="text-xs font-mono text-gray-400 ml-2">1 / 8</span>
               </div>
 
-              <div class="flex items-center gap-3">
+              <div class="flex items-center gap-3 w-full lg:w-auto justify-between lg:justify-start">
                 <a href="/split" class="px-4 py-2.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 text-xs font-bold transition flex items-center gap-1.5">
                   <i class="fa-brands fa-apple text-xs"></i>
                   <i class="fa-brands fa-windows text-[11px]"></i>
@@ -2647,11 +2666,18 @@
       currentGalleryIndex = idx;
       const data = galleryScreens[idx];
 
-      // Update Tab button states & auto-scroll track to keep active tab centered
-      document.querySelectorAll('.screen-tab-btn').forEach((btn, i) => {
+      // Update Tab button states & auto-scroll horizontal track ONLY (NEVER touch vertical page scroll)
+      const tabsTrack = document.getElementById('gallery-tabs-track');
+      const allTabs = document.querySelectorAll('.screen-tab-btn');
+      allTabs.forEach((btn, i) => {
         if (i === idx) {
           btn.className = 'screen-tab-btn active-screen-btn btn-white-text shrink-0 whitespace-nowrap px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-brand-600 text-white shadow-lg shadow-brand-600/30 flex items-center gap-2';
-          btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+          if (tabsTrack) {
+            const trackWidth = tabsTrack.clientWidth;
+            const btnLeft = btn.offsetLeft;
+            const btnWidth = btn.clientWidth;
+            tabsTrack.scrollTo({ left: btnLeft - (trackWidth / 2) + (btnWidth / 2), behavior: 'smooth' });
+          }
         } else {
           btn.className = 'screen-tab-btn shrink-0 whitespace-nowrap px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2';
         }
@@ -2669,8 +2695,8 @@
       if (scrollContainer) {
         scrollContainer.scrollTop = 0;
         if (data.isScrollable && data.fullImg) {
-          scrollContainer.classList.remove('overflow-y-hidden');
-          scrollContainer.classList.add('overflow-y-auto');
+          scrollContainer.style.overflowY = 'auto';
+          scrollContainer.style.touchAction = 'pan-y';
           scrollContainer.style.cursor = 'grab';
           if (scrollIndicator) scrollIndicator.classList.remove('hidden');
           if (scrollController) scrollController.classList.remove('hidden');
@@ -2682,8 +2708,8 @@
             scrollThumb.style.transform = 'translateY(0%)';
           }
         } else {
-          scrollContainer.classList.remove('overflow-y-auto');
-          scrollContainer.classList.add('overflow-y-hidden');
+          scrollContainer.style.overflowY = 'hidden';
+          scrollContainer.style.touchAction = 'auto';
           scrollContainer.style.cursor = 'default';
           if (scrollIndicator) scrollIndicator.classList.add('hidden');
           if (scrollController) scrollController.classList.add('hidden');
@@ -2694,33 +2720,36 @@
       // Update Screen Image with smooth transition
       const img = document.getElementById('gallery-screen-img');
       if (img) {
-        img.style.opacity = '0.2';
+        img.style.opacity = '0.3';
         const targetSrc = (data.isScrollable && data.fullImg) ? data.fullImg : data.img;
         img.src = targetSrc;
 
         if (data.isScrollable && data.fullImg) {
-          img.className = 'w-full h-auto block select-none pointer-events-none transition-opacity duration-200';
+          img.className = 'w-full h-auto block select-none pointer-events-none transition-opacity duration-150';
         } else {
-          img.className = 'w-full h-full object-cover object-top select-none pointer-events-none transition-opacity duration-200';
+          img.className = 'w-full h-full object-cover object-top select-none pointer-events-none transition-opacity duration-150';
         }
 
         setTimeout(() => {
           img.style.opacity = '1';
-        }, 100);
+        }, 80);
       }
 
-      // Update Texts
+      // Update Texts & Counters (both desktop and mobile)
       const badge = document.getElementById('gallery-badge');
       const pill = document.getElementById('gallery-pill');
       const title = document.getElementById('gallery-title');
       const desc = document.getElementById('gallery-desc');
       const counter = document.getElementById('gallery-counter');
+      const counterMobile = document.getElementById('gallery-counter-mobile');
+      const counterStr = `${idx + 1} / ${galleryScreens.length}`;
 
       if (badge) badge.textContent = data.badge;
       if (pill) pill.innerHTML = data.pill;
       if (title) title.textContent = data.title;
       if (desc) desc.textContent = data.desc;
-      if (counter) counter.textContent = `${idx + 1} / ${galleryScreens.length}`;
+      if (counter) counter.textContent = counterStr;
+      if (counterMobile) counterMobile.textContent = counterStr;
 
       // Update Bullets
       const bulletsContainer = document.getElementById('gallery-bullets');
@@ -2796,15 +2825,22 @@
       }
     }
 
-    // Wire up Mouse Drag-to-Scroll & Scroll Listeners
+    // Wire up Mouse Drag-to-Scroll & Mobile Touch Gestures
     let isGalleryDragging = false;
     let galleryStartY = 0;
     let galleryStartScrollTop = 0;
+
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchStartScrollTop = 0;
+    let isTouchVertical = false;
+    let isTouchHorizontal = false;
 
     const galleryScrollContainer = document.getElementById('gallery-scroll-container');
     if (galleryScrollContainer) {
       galleryScrollContainer.addEventListener('scroll', updateGalleryScrollUI, { passive: true });
 
+      // Mouse Drag (Desktop)
       galleryScrollContainer.addEventListener('mousedown', (e) => {
         const data = galleryScreens[currentGalleryIndex];
         if (!data || !data.isScrollable) return;
@@ -2829,6 +2865,54 @@
           galleryScrollContainer.style.cursor = (data && data.isScrollable) ? 'grab' : 'default';
         }
       });
+
+      // Mobile Touch Handling: Smooth vertical drag on scrollable screens + swipe left/right to change screens
+      galleryScrollContainer.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+        touchStartScrollTop = galleryScrollContainer.scrollTop;
+        isTouchVertical = false;
+        isTouchHorizontal = false;
+      }, { passive: true });
+
+      galleryScrollContainer.addEventListener('touchmove', (e) => {
+        if (e.touches.length !== 1) return;
+        const currentX = e.touches[0].clientX;
+        const currentY = e.touches[0].clientY;
+        const diffX = currentX - touchStartX;
+        const diffY = currentY - touchStartY;
+        const data = galleryScreens[currentGalleryIndex];
+
+        // Horizontal swipe intent detected
+        if (!isTouchVertical && Math.abs(diffX) > Math.abs(diffY) && Math.abs(diffX) > 10) {
+          isTouchHorizontal = true;
+          return;
+        }
+
+        // Vertical scroll intent detected on scrollable screenshot
+        if (!isTouchHorizontal && data && data.isScrollable && Math.abs(diffY) > 5) {
+          isTouchVertical = true;
+          galleryScrollContainer.scrollTop = touchStartScrollTop - diffY;
+          if (e.cancelable) {
+            e.preventDefault(); // Prevent whole webpage from scrolling/jittering while dragging inside phone
+          }
+        }
+      }, { passive: false });
+
+      galleryScrollContainer.addEventListener('touchend', (e) => {
+        if (isTouchHorizontal && e.changedTouches && e.changedTouches.length > 0) {
+          const endX = e.changedTouches[0].clientX;
+          const diffX = endX - touchStartX;
+          if (diffX < -40) {
+            nextGalleryScreen();
+          } else if (diffX > 40) {
+            prevGalleryScreen();
+          }
+        }
+        isTouchVertical = false;
+        isTouchHorizontal = false;
+      }, { passive: true });
     }
 
     function prevGalleryScreen() {
