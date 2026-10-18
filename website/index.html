@@ -533,7 +533,52 @@
       color: #64748b !important;
     }
 
-    /* Preserved Crisp White Text for Gradient and Vibrant Buttons */
+    /* Category Badges & Accent Colors in Light Mode (High Contrast & WCAG Compliant) */
+    html.light .text-indigo-200:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *),
+    html.light .text-indigo-300:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *),
+    html.light .text-indigo-400:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *),
+    html.light .text-brand-300:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *),
+    html.light .text-brand-400:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *) {
+      color: #4338ca !important;
+    }
+    html.light .text-indigo-300\/80 {
+      color: #4338ca !important;
+      font-weight: 600 !important;
+    }
+    html.light .text-emerald-300:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *),
+    html.light .text-emerald-400:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *) {
+      color: #047857 !important;
+    }
+    html.light .text-amber-300:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *),
+    html.light .text-amber-400:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *) {
+      color: #92400e !important;
+    }
+    html.light .text-pink-300:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *),
+    html.light .text-pink-400:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *) {
+      color: #be185d !important;
+    }
+    html.light .text-cyan-300:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *),
+    html.light .text-cyan-400:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *) {
+      color: #0e7490 !important;
+    }
+    html.light .text-rose-300:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *),
+    html.light .text-rose-400:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *) {
+      color: #be123c !important;
+    }
+    html.light .text-purple-300:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *),
+    html.light .text-purple-400:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *) {
+      color: #7e22ce !important;
+    }
+    html.light .text-teal-300:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *),
+    html.light .text-teal-400:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *) {
+      color: #0f766e !important;
+    }
+    html.light .text-blue-300:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *),
+    html.light .text-blue-400:not(.btn-white-text):not(.btn-white-text *):not(a.bg-gradient-to-r *):not(button.bg-gradient-to-r *) {
+      color: #1d4ed8 !important;
+    }
+
+    /* Preserved Crisp White Text for Gradient and Vibrant Buttons (Highest Priority) */
     .btn-white-text,
     .btn-white-text *,
     a.bg-gradient-to-r,
@@ -543,53 +588,44 @@
     .active-filter-btn,
     .active-filter-btn *,
     .active-screen-btn,
-    .active-screen-btn * {
+    .active-screen-btn *,
+    #hero-download-btn,
+    #hero-download-btn *,
+    #modal-direct-apk-btn,
+    #modal-direct-apk-btn *,
+    html.light .btn-white-text,
+    html.light .btn-white-text *,
+    html.light a.bg-gradient-to-r,
+    html.light a.bg-gradient-to-r *,
+    html.light button.bg-gradient-to-r,
+    html.light button.bg-gradient-to-r *,
+    html.light .active-filter-btn,
+    html.light .active-filter-btn *,
+    html.light .active-screen-btn,
+    html.light .active-screen-btn *,
+    html.light #hero-download-btn,
+    html.light #hero-download-btn *,
+    html.light #modal-direct-apk-btn,
+    html.light #modal-direct-apk-btn * {
       color: #ffffff !important;
     }
 
-    /* Category Badges & Accent Colors in Light Mode (High Contrast & WCAG Compliant) */
-    html.light .text-indigo-200:not(.btn-white-text),
-    html.light .text-indigo-300:not(.btn-white-text),
-    html.light .text-indigo-400:not(.btn-white-text),
-    html.light .text-brand-300:not(.btn-white-text),
-    html.light .text-brand-400:not(.btn-white-text) {
-      color: #4338ca !important;
-    }
-    html.light .text-indigo-300\/80 {
-      color: #4338ca !important;
-      font-weight: 600 !important;
-    }
-    html.light .text-emerald-300:not(.btn-white-text),
-    html.light .text-emerald-400:not(.btn-white-text) {
-      color: #047857 !important;
-    }
-    html.light .text-amber-300:not(.btn-white-text),
-    html.light .text-amber-400:not(.btn-white-text) {
-      color: #92400e !important;
-    }
-    html.light .text-pink-300:not(.btn-white-text),
-    html.light .text-pink-400:not(.btn-white-text) {
-      color: #be185d !important;
-    }
-    html.light .text-cyan-300:not(.btn-white-text),
-    html.light .text-cyan-400:not(.btn-white-text) {
-      color: #0e7490 !important;
-    }
-    html.light .text-rose-300:not(.btn-white-text),
-    html.light .text-rose-400:not(.btn-white-text) {
-      color: #be123c !important;
-    }
-    html.light .text-purple-300:not(.btn-white-text),
-    html.light .text-purple-400:not(.btn-white-text) {
-      color: #7e22ce !important;
-    }
-    html.light .text-teal-300:not(.btn-white-text),
-    html.light .text-teal-400:not(.btn-white-text) {
-      color: #0f766e !important;
-    }
-    html.light .text-blue-300:not(.btn-white-text),
-    html.light .text-blue-400:not(.btn-white-text) {
-      color: #1d4ed8 !important;
+    /* Subtitles inside gradient buttons: always crisp light indigo / white */
+    .hero-apk-sub,
+    #hero-download-btn .hero-apk-sub,
+    html.light .hero-apk-sub,
+    html.dark .hero-apk-sub,
+    html.light #hero-download-btn .hero-apk-sub,
+    html.dark #hero-download-btn .hero-apk-sub,
+    .btn-white-text .text-indigo-100,
+    .btn-white-text .text-indigo-200,
+    a.bg-gradient-to-r .text-indigo-100,
+    a.bg-gradient-to-r .text-indigo-200,
+    html.light .btn-white-text .text-indigo-100,
+    html.light .btn-white-text .text-indigo-200,
+    html.light a.bg-gradient-to-r .text-indigo-100,
+    html.light a.bg-gradient-to-r .text-indigo-200 {
+      color: #e0e7ff !important;
     }
 
     /* Badge Backgrounds in Light Mode */
@@ -1073,10 +1109,10 @@
           <!-- Action Buttons -->
           <div class="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4 pt-2">
             <a id="hero-download-btn" href="/download" onclick="openDownloadModal(event)" class="btn-white-text w-full sm:w-auto inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-base shadow-xl hover:shadow-brand-500/30 transition-all transform hover:-translate-y-0.5 cursor-pointer">
-              <i class="fa-brands fa-android text-2xl text-white"></i>
+              <i class="fa-brands fa-android text-2xl text-white" style="color: #ffffff !important;"></i>
               <div class="text-left">
-                <div class="text-xs font-medium text-indigo-200">Download Free for Android</div>
-                <div class="text-base font-extrabold leading-tight text-white">CleverCash APK <span id="hero-apk-version">v1.1.2</span></div>
+                <div class="hero-apk-sub text-xs font-semibold text-indigo-100" style="color: #e0e7ff !important;">Download Free for Android</div>
+                <div class="text-base font-extrabold leading-tight text-white" style="color: #ffffff !important;">CleverCash APK <span id="hero-apk-version" style="color: #ffffff !important;">v1.1.2</span></div>
               </div>
             </a>
 
@@ -1837,37 +1873,37 @@
         </p>
       </div>
 
-      <!-- Gallery Tabs -->
-      <div class="flex items-center justify-center flex-wrap gap-2 sm:gap-2.5 mb-12 max-w-5xl mx-auto">
-        <button onclick="switchScreenTab(0)" class="screen-tab-btn active-screen-btn btn-white-text px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-brand-600 text-white shadow-lg shadow-brand-600/30 flex items-center gap-2" data-index="0">
+      <!-- Gallery Tabs (Smooth Horizontal Swipe on Mobile, Centered on Desktop) -->
+      <div id="gallery-tabs-track" class="flex items-center sm:justify-center overflow-x-auto no-scrollbar gap-2 sm:gap-2.5 mb-10 max-w-5xl mx-auto px-2 py-1 scroll-smooth">
+        <button onclick="switchScreenTab(0)" class="screen-tab-btn active-screen-btn btn-white-text shrink-0 whitespace-nowrap px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-brand-600 text-white shadow-lg shadow-brand-600/30 flex items-center gap-2" data-index="0">
           <i class="fa-solid fa-house text-xs text-white"></i>
           <span class="text-white">1. Dashboard</span>
         </button>
-        <button onclick="switchScreenTab(1)" class="screen-tab-btn px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="1">
+        <button onclick="switchScreenTab(1)" class="screen-tab-btn shrink-0 whitespace-nowrap px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="1">
           <i class="fa-solid fa-chart-pie text-xs"></i>
           <span>2. Analytics</span>
         </button>
-        <button onclick="switchScreenTab(2)" class="screen-tab-btn px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="2">
+        <button onclick="switchScreenTab(2)" class="screen-tab-btn shrink-0 whitespace-nowrap px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="2">
           <i class="fa-solid fa-users text-xs"></i>
           <span>3. CleverSplit Debts</span>
         </button>
-        <button onclick="switchScreenTab(3)" class="screen-tab-btn px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="3">
+        <button onclick="switchScreenTab(3)" class="screen-tab-btn shrink-0 whitespace-nowrap px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="3">
           <i class="fa-solid fa-handshake text-xs"></i>
           <span>4. 2-Way Settlement</span>
         </button>
-        <button onclick="switchScreenTab(4)" class="screen-tab-btn px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="4">
+        <button onclick="switchScreenTab(4)" class="screen-tab-btn shrink-0 whitespace-nowrap px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="4">
           <i class="fa-solid fa-palette text-xs"></i>
           <span>5. Themes &amp; Icons</span>
         </button>
-        <button onclick="switchScreenTab(5)" class="screen-tab-btn px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="5">
+        <button onclick="switchScreenTab(5)" class="screen-tab-btn shrink-0 whitespace-nowrap px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="5">
           <i class="fa-solid fa-bullseye text-xs"></i>
           <span>6. Budgets</span>
         </button>
-        <button onclick="switchScreenTab(6)" class="screen-tab-btn px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="6">
+        <button onclick="switchScreenTab(6)" class="screen-tab-btn shrink-0 whitespace-nowrap px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="6">
           <i class="fa-solid fa-bars-staggered text-xs"></i>
           <span>7. App Drawer</span>
         </button>
-        <button onclick="switchScreenTab(7)" class="screen-tab-btn px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="7">
+        <button onclick="switchScreenTab(7)" class="screen-tab-btn shrink-0 whitespace-nowrap px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="7">
           <i class="fa-solid fa-shield-halved text-xs"></i>
           <span>8. Security &amp; Backup</span>
         </button>
@@ -1878,7 +1914,7 @@
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           
           <!-- Left: Phone Device Mockup -->
-          <div class="lg:col-span-5 flex justify-center order-2 lg:order-1">
+          <div class="lg:col-span-5 flex flex-col items-center justify-center order-2 lg:order-1">
             <div class="relative w-full max-w-[280px] sm:max-w-[310px] group">
               <!-- Glow -->
               <div id="gallery-phone-glow" class="absolute -inset-2 bg-gradient-to-tr from-brand-600/30 via-indigo-600/20 to-purple-600/30 rounded-[48px] filter blur-2xl opacity-75 group-hover:opacity-100 transition duration-500 pointer-events-none"></div>
@@ -1892,24 +1928,42 @@
                 </div>
 
                 <!-- Screen Display Frame -->
-                <div id="gallery-phone-display" class="relative w-full aspect-[9/19.5] bg-[#07080d] rounded-[34px] overflow-hidden border border-white/10 shadow-inner flex flex-col justify-start items-center">
-                  <!-- Scrollable Container -->
-                  <div id="gallery-scroll-container" class="w-full h-full overflow-y-auto overflow-x-hidden no-scrollbar scroll-smooth">
+                <div id="gallery-phone-display" class="relative w-full aspect-[9/19.5] bg-[#07080d] rounded-[34px] overflow-hidden border border-white/10 shadow-inner flex flex-col justify-start items-center select-none">
+                  <!-- Scrollable Container with Grab-to-Scroll & Overscroll Containment -->
+                  <div id="gallery-scroll-container" class="w-full h-full overflow-y-hidden overflow-x-hidden no-scrollbar overscroll-contain select-none">
                     <img 
                       id="gallery-screen-img"
                       src="./assets/screenshots/screenshot-dashboard.png" 
                       alt="CleverCash Screenshot" 
-                      class="w-full h-full object-cover object-top select-none transition-opacity duration-300"
+                      draggable="false"
+                      class="w-full h-full object-cover object-top select-none pointer-events-none transition-opacity duration-200"
                     />
                   </div>
 
-                  <!-- Scroll indicator hint for tall screens -->
-                  <div id="gallery-scroll-pill" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-black/85 backdrop-blur-md border border-white/20 text-[10px] text-gray-200 flex items-center gap-1.5 shadow-xl pointer-events-none transition-all duration-300 z-10">
-                    <i class="fa-solid fa-arrows-up-down text-brand-400 animate-bounce"></i>
-                    <span class="font-medium">Scroll inside phone to view all</span>
+                  <!-- Visual Mini Scrollbar (Indicates scroll progress) -->
+                  <div id="gallery-scroll-indicator" class="hidden absolute top-8 right-1.5 bottom-8 w-1 bg-white/10 rounded-full z-20 pointer-events-none">
+                    <div id="gallery-scroll-thumb" class="w-full bg-brand-400 rounded-full transition-all duration-75" style="height: 25%; transform: translateY(0);"></div>
+                  </div>
+
+                  <!-- Interactive Floating Scroll Controller (Clickable, Tap-to-Scroll) -->
+                  <div id="gallery-scroll-controller" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/90 backdrop-blur-xl border border-white/25 shadow-2xl transition-all duration-300">
+                    <button id="gallery-scroll-btn" onclick="togglePhoneScroll(event)" aria-label="Scroll screenshot" class="text-[11px] font-bold text-white hover:text-brand-300 transition flex items-center gap-1.5 cursor-pointer">
+                      <i id="gallery-scroll-icon" class="fa-solid fa-arrow-down text-brand-400 text-xs"></i>
+                      <span id="gallery-scroll-text">Scroll Down</span>
+                    </button>
+                    <span class="text-white/30 text-xs">•</span>
+                    <button onclick="resetPhoneScroll(event)" aria-label="Reset to top" class="text-[10px] font-semibold text-gray-300 hover:text-white transition cursor-pointer">
+                      Top
+                    </button>
                   </div>
                 </div>
               </div>
+            </div>
+
+            <!-- Helper badge below phone mockup -->
+            <div id="gallery-scroll-hint" class="hidden text-center text-xs font-medium text-indigo-300 mt-2.5 flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-hand-pointer text-amber-400 text-xs"></i>
+              <span>Drag or click 'Scroll Down' to inspect full screen</span>
             </div>
           </div>
 
@@ -2593,46 +2647,66 @@
       currentGalleryIndex = idx;
       const data = galleryScreens[idx];
 
-      // Update Tab button states
+      // Update Tab button states & auto-scroll track to keep active tab centered
       document.querySelectorAll('.screen-tab-btn').forEach((btn, i) => {
         if (i === idx) {
-          btn.className = 'screen-tab-btn active-screen-btn btn-white-text px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-brand-600 text-white shadow-lg shadow-brand-600/30 flex items-center gap-2';
+          btn.className = 'screen-tab-btn active-screen-btn btn-white-text shrink-0 whitespace-nowrap px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-brand-600 text-white shadow-lg shadow-brand-600/30 flex items-center gap-2';
+          btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
         } else {
-          btn.className = 'screen-tab-btn px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2';
+          btn.className = 'screen-tab-btn shrink-0 whitespace-nowrap px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2';
         }
       });
 
-      // Handle Scroll Container and Pill
+      // Handle Scroll Container and Scroll Elements
       const scrollContainer = document.getElementById('gallery-scroll-container');
-      const scrollPill = document.getElementById('gallery-scroll-pill');
+      const scrollIndicator = document.getElementById('gallery-scroll-indicator');
+      const scrollController = document.getElementById('gallery-scroll-controller');
+      const scrollHint = document.getElementById('gallery-scroll-hint');
+      const scrollThumb = document.getElementById('gallery-scroll-thumb');
+      const scrollBtnText = document.getElementById('gallery-scroll-text');
+      const scrollBtnIcon = document.getElementById('gallery-scroll-icon');
+
       if (scrollContainer) {
         scrollContainer.scrollTop = 0;
+        if (data.isScrollable && data.fullImg) {
+          scrollContainer.classList.remove('overflow-y-hidden');
+          scrollContainer.classList.add('overflow-y-auto');
+          scrollContainer.style.cursor = 'grab';
+          if (scrollIndicator) scrollIndicator.classList.remove('hidden');
+          if (scrollController) scrollController.classList.remove('hidden');
+          if (scrollHint) scrollHint.classList.remove('hidden');
+          if (scrollBtnText) scrollBtnText.textContent = 'Scroll Down';
+          if (scrollBtnIcon) scrollBtnIcon.className = 'fa-solid fa-arrow-down text-brand-400 text-xs';
+          if (scrollThumb) {
+            scrollThumb.style.height = '25%';
+            scrollThumb.style.transform = 'translateY(0%)';
+          }
+        } else {
+          scrollContainer.classList.remove('overflow-y-auto');
+          scrollContainer.classList.add('overflow-y-hidden');
+          scrollContainer.style.cursor = 'default';
+          if (scrollIndicator) scrollIndicator.classList.add('hidden');
+          if (scrollController) scrollController.classList.add('hidden');
+          if (scrollHint) scrollHint.classList.add('hidden');
+        }
       }
 
       // Update Screen Image with smooth transition
       const img = document.getElementById('gallery-screen-img');
       if (img) {
         img.style.opacity = '0.2';
-        
         const targetSrc = (data.isScrollable && data.fullImg) ? data.fullImg : data.img;
         img.src = targetSrc;
 
         if (data.isScrollable && data.fullImg) {
-          img.className = 'w-full h-auto block select-none transition-opacity duration-300';
-          if (scrollPill) {
-            scrollPill.classList.remove('hidden');
-            scrollPill.style.opacity = '1';
-          }
+          img.className = 'w-full h-auto block select-none pointer-events-none transition-opacity duration-200';
         } else {
-          img.className = 'w-full h-full object-cover object-top select-none transition-opacity duration-300';
-          if (scrollPill) {
-            scrollPill.classList.add('hidden');
-          }
+          img.className = 'w-full h-full object-cover object-top select-none pointer-events-none transition-opacity duration-200';
         }
 
         setTimeout(() => {
           img.style.opacity = '1';
-        }, 120);
+        }, 100);
       }
 
       // Update Texts
@@ -2663,17 +2737,96 @@
       }
     }
 
-    // Scroll listener on phone mockup container to hide pill once scrolled
+    // Dynamic Visual Scroll Progress & Button Label Updater
+    function updateGalleryScrollUI() {
+      const container = document.getElementById('gallery-scroll-container');
+      if (!container) return;
+      const maxScroll = container.scrollHeight - container.clientHeight;
+      const thumb = document.getElementById('gallery-scroll-thumb');
+      const btnText = document.getElementById('gallery-scroll-text');
+      const btnIcon = document.getElementById('gallery-scroll-icon');
+
+      if (maxScroll > 0) {
+        const ratio = Math.min(1, Math.max(0, container.scrollTop / maxScroll));
+        const thumbHeightPercent = Math.max(18, Math.min(40, (container.clientHeight / container.scrollHeight) * 100));
+        const travelTrack = 100 - thumbHeightPercent;
+        if (thumb) {
+          thumb.style.height = `${thumbHeightPercent}%`;
+          thumb.style.transform = `translateY(${ratio * (travelTrack / thumbHeightPercent * 100)}%)`;
+        }
+        if (btnText && btnIcon) {
+          if (container.scrollTop >= maxScroll - 35) {
+            btnText.textContent = 'Back to Top';
+            btnIcon.className = 'fa-solid fa-arrow-up text-brand-400 text-xs';
+          } else {
+            btnText.textContent = 'Scroll Down';
+            btnIcon.className = 'fa-solid fa-arrow-down text-brand-400 text-xs';
+          }
+        }
+      }
+    }
+
+    // Interactive Button Scroll Actions
+    function togglePhoneScroll(e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      const container = document.getElementById('gallery-scroll-container');
+      if (!container) return;
+      const maxScroll = container.scrollHeight - container.clientHeight;
+      if (maxScroll <= 0) return;
+
+      if (container.scrollTop >= maxScroll - 35) {
+        container.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        const step = Math.min(container.scrollTop + container.clientHeight * 0.75, maxScroll);
+        container.scrollTo({ top: step, behavior: 'smooth' });
+      }
+    }
+
+    function resetPhoneScroll(e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      const container = document.getElementById('gallery-scroll-container');
+      if (container) {
+        container.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+
+    // Wire up Mouse Drag-to-Scroll & Scroll Listeners
+    let isGalleryDragging = false;
+    let galleryStartY = 0;
+    let galleryStartScrollTop = 0;
+
     const galleryScrollContainer = document.getElementById('gallery-scroll-container');
     if (galleryScrollContainer) {
-      galleryScrollContainer.addEventListener('scroll', () => {
-        const scrollPill = document.getElementById('gallery-scroll-pill');
-        if (scrollPill) {
-          if (galleryScrollContainer.scrollTop > 50) {
-            scrollPill.style.opacity = '0';
-          } else {
-            scrollPill.style.opacity = '1';
-          }
+      galleryScrollContainer.addEventListener('scroll', updateGalleryScrollUI, { passive: true });
+
+      galleryScrollContainer.addEventListener('mousedown', (e) => {
+        const data = galleryScreens[currentGalleryIndex];
+        if (!data || !data.isScrollable) return;
+        isGalleryDragging = true;
+        galleryStartY = e.pageY - galleryScrollContainer.offsetTop;
+        galleryStartScrollTop = galleryScrollContainer.scrollTop;
+        galleryScrollContainer.style.cursor = 'grabbing';
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isGalleryDragging || !galleryScrollContainer) return;
+        e.preventDefault();
+        const y = e.pageY - galleryScrollContainer.offsetTop;
+        const walk = (y - galleryStartY) * 1.4;
+        galleryScrollContainer.scrollTop = galleryStartScrollTop - walk;
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (isGalleryDragging && galleryScrollContainer) {
+          isGalleryDragging = false;
+          const data = galleryScreens[currentGalleryIndex];
+          galleryScrollContainer.style.cursor = (data && data.isScrollable) ? 'grab' : 'default';
         }
       });
     }

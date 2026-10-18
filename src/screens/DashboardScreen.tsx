@@ -1654,7 +1654,7 @@ export default function DashboardScreen({ navigation }: any) {
                       ]}
                       accessibilityLabel="Add Account"
                   >
-                      <MaterialCommunityIcons name="plus" size={17} color={colors.textSecondary} />
+                      <MaterialCommunityIcons name="plus" size={17} color={colors.text} />
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -2144,8 +2144,16 @@ export default function DashboardScreen({ navigation }: any) {
       
       <FAB 
         icon="plus" 
-        color={colors.onPrimary} 
-        style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} 
+        color="#ffffff" 
+        style={[
+          styles.fab, 
+          { 
+            bottom: Math.max(insets.bottom, 16),
+            backgroundColor: isDark ? '#6366f1' : colors.primary,
+            borderWidth: isDark ? 1 : 0,
+            borderColor: isDark ? 'rgba(255, 255, 255, 0.25)' : 'transparent',
+          }
+        ]} 
         onPress={() => navigation.navigate("AddTransaction")} 
         accessibilityLabel="Add Transaction"
       />    
