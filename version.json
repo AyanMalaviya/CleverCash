@@ -2,8 +2,7 @@
   "latestVersion": "1.1.2",
   "downloadUrl": "https://clevercash.online/download",
   "directApkUrl": "https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.2/CleverCash.v1.1.2.apk",
-  "releaseNotes": "• UI/UX Updates\n•  Added multiple themes\n• More customizability\n• Settings overhaul\n• Bug fixes and performance improvements",
-  "publishedAt": "2026-10-14",
+  "releaseNotes": "• UI/UX Updates\n• Added multiple themes\n• More customizability\n• Settings overhaul\n• Bug fixes and performance improvements",
+  "publishedAt": "2026-10-18",
   "minAppVersion": "1.0.0"
 }
-
