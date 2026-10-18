@@ -1,15 +1,34 @@
 <!DOCTYPE html>
-<html lang="en" class="scroll-smooth">
+<html lang="en" class="scroll-smooth dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CleverCash — All-in-One Personal Finance &amp; Offline Expense Tracker | Free Splitwise Alternative</title>
   
+  <!-- Immediate Theme Initialization (Zero Flash, Dark by Default) -->
+  <script>
+    (function() {
+      try {
+        const saved = localStorage.getItem('clevercash_theme');
+        if (saved === 'light') {
+          document.documentElement.classList.remove('dark');
+          document.documentElement.classList.add('light');
+        } else {
+          document.documentElement.classList.add('dark');
+          document.documentElement.classList.remove('light');
+        }
+      } catch (e) {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+
   <!-- SEO & High-Intent Search Meta Tags -->
   <meta name="description" content="CleverCash is the all-in-one private personal finance manager, offline expense tracker, and free group bill splitter. Track money 100% offline with zero ads, split bills without daily limits, simplify debts, and enjoy 1-tap UPI payments." />
   <meta name="keywords" content="all in one expense tracker, personal finance manager, free splitwise alternative, bill splitting app, budget planner, offline expense tracker, split bills with roommates, group expense manager, daily money tracker, debt simplification, IOU tracker, spending analytics, upi bill split, bill reminder, receipt tracking, money manager, private budgeting app, no ads finance app" />
   <meta name="author" content="CleverCash" />
   <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+  <meta name="color-scheme" content="dark light" />
   <link rel="canonical" href="https://clevercash.online/" />
   
   <!-- Open Graph / Facebook Meta Tags -->
@@ -29,7 +48,7 @@
 
   <!-- PWA & Mobile Meta Tags -->
   <link rel="manifest" href="/manifest.json" />
-  <meta name="theme-color" content="#07080d" />
+  <meta name="theme-color" content="#07080d" id="meta-theme-color" />
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="./assets/favicon-32.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="./assets/favicon.png" />
@@ -268,14 +287,37 @@
       max-width: 100vw;
       width: 100%;
       position: relative;
+      margin: 0;
+      padding: 0;
     }
-    body {
-      background-color: #07080d;
+
+    /* ─── DARK THEME (DEFAULT) ─── */
+    html.dark, html:not(.light) {
+      color-scheme: dark;
+      background-color: #07080d !important;
+    }
+    html.dark body, html:not(.light) body {
+      background-color: #07080d !important;
       color: #f3f4f6;
     }
+
+    /* ─── LIGHT THEME (WHITE) ─── */
+    html.light {
+      color-scheme: light;
+      background-color: #f8fafc !important;
+    }
+    html.light body {
+      background-color: #f8fafc !important;
+      color: #0f172a !important;
+    }
+
     .gradient-mesh {
       background: radial-gradient(circle at 50% -20%, rgba(79, 70, 229, 0.25) 0%, rgba(67, 6, 205, 0.15) 30%, transparent 70%);
     }
+    html.light .gradient-mesh {
+      background: radial-gradient(circle at 50% -20%, rgba(99, 102, 241, 0.12) 0%, rgba(67, 6, 205, 0.05) 30%, transparent 70%) !important;
+    }
+
     .card-glass {
       background: rgba(18, 20, 30, 0.75);
       backdrop-filter: blur(16px);
@@ -285,11 +327,28 @@
     .card-glass:hover {
       border-color: rgba(99, 102, 241, 0.35);
     }
+
+    html.light .card-glass {
+      background: #ffffff !important;
+      border: 1px solid rgba(15, 23, 42, 0.08) !important;
+      box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05), 0 2px 6px -1px rgba(15, 23, 42, 0.03) !important;
+    }
+    html.light .card-glass:hover {
+      border-color: rgba(79, 70, 229, 0.35) !important;
+      box-shadow: 0 12px 30px -4px rgba(79, 70, 229, 0.12) !important;
+    }
+
     .text-gradient {
       background: linear-gradient(135deg, #ffffff 20%, #a5b4fc 70%, #818cf8 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
+    html.light .text-gradient {
+      background: linear-gradient(135deg, #0f172a 20%, #4306cd 80%, #6366f1 100%) !important;
+      -webkit-background-clip: text !important;
+      -webkit-text-fill-color: transparent !important;
+    }
+
     .glow-effect {
       box-shadow: 0 0 45px -10px rgba(99, 102, 241, 0.4);
     }
@@ -300,6 +359,104 @@
       -ms-overflow-style: none;
       scrollbar-width: none;
     }
+
+    /* ─── LIGHT THEME COMPREHENSIVE OVERRIDES ─── */
+    html.light .bg-\[\#07080d\] {
+      background-color: #f8fafc !important;
+    }
+    html.light .bg-\[\#0a0c14\] {
+      background-color: #ffffff !important;
+    }
+    html.light .bg-\[\#0d0f17\] {
+      background-color: #f1f5f9 !important;
+    }
+    html.light .border-white\/5,
+    html.light .border-white\/10,
+    html.light .border-white\/20,
+    html.light .border-white\/\[0\.08\],
+    html.light .border-white\/\[0\.06\] {
+      border-color: rgba(15, 23, 42, 0.08) !important;
+    }
+
+    /* Light Theme Nav & Drawer */
+    html.light header {
+      background-color: rgba(255, 255, 255, 0.92) !important;
+      border-bottom-color: rgba(15, 23, 42, 0.08) !important;
+    }
+    html.light #mobile-menu {
+      background-color: rgba(255, 255, 255, 0.98) !important;
+      border-top-color: rgba(15, 23, 42, 0.08) !important;
+      color: #0f172a !important;
+    }
+
+    /* Light Theme Typography */
+    html.light h1:not(.keep-white),
+    html.light h2:not(.keep-white),
+    html.light h3:not(.keep-white),
+    html.light h4:not(.keep-white),
+    html.light .font-display:not(.keep-white) {
+      color: #0f172a !important;
+    }
+    html.light .text-gray-300:not(.keep-gray):not(.keep-white) {
+      color: #334155 !important;
+    }
+    html.light .text-gray-400:not(.keep-gray):not(.keep-white) {
+      color: #475569 !important;
+    }
+    html.light .text-gray-500:not(.keep-gray):not(.keep-white) {
+      color: #64748b !important;
+    }
+
+    /* Light Theme Interactive & Pills */
+    html.light .bg-white\/5,
+    html.light .bg-white\/\[0\.05\],
+    html.light .bg-white\/\[0\.02\] {
+      background-color: rgba(15, 23, 42, 0.04) !important;
+    }
+    html.light .bg-white\/10 {
+      background-color: rgba(15, 23, 42, 0.06) !important;
+    }
+    html.light .hover\:bg-white\/10:hover,
+    html.light .hover\:bg-white\/\[0\.1\]:hover {
+      background-color: rgba(15, 23, 42, 0.08) !important;
+    }
+    html.light .hover\:bg-white\/15:hover {
+      background-color: rgba(15, 23, 42, 0.1) !important;
+    }
+
+    /* Preserve Smartphone inner display OLED black */
+    html.light #gallery-phone-display,
+    html.light .aspect-\[9\/19\.5\] {
+      background-color: #07080d !important;
+    }
+
+    /* Preserve White text on gradient/vibrant elements */
+    .bg-gradient-to-r,
+    .bg-gradient-to-r *,
+    .bg-brand-600,
+    .bg-brand-600 *,
+    .bg-indigo-600,
+    .bg-indigo-600 *,
+    .keep-white,
+    .keep-white * {
+      color: #ffffff !important;
+    }
+
+    /* Light Theme Footer */
+    html.light footer {
+      background-color: #ffffff !important;
+      border-top-color: rgba(15, 23, 42, 0.08) !important;
+      color: #64748b !important;
+    }
+
+    /* Smooth transitions for theme toggle */
+    html.theme-transition,
+    html.theme-transition *,
+    html.theme-transition *:before,
+    html.theme-transition *:after {
+      transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease !important;
+    }
+
     /* Standalone PWA Navbar behavior: Hide download APK and keep CleverSplit only */
     @media (display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui) {
       .nav-download-apk {
@@ -328,7 +485,7 @@
       <span>Launch CleverSplit Free &rarr;</span>
     </a>
     <span class="mx-2 text-indigo-400">•</span>
-    <a href="/download" class="underline font-bold hover:text-white transition">Download Android APK &rarr;</a>
+    <a href="/download" onclick="openDownloadModal(event)" class="underline font-bold hover:text-white transition cursor-pointer">Download Android APK &rarr;</a>
   </div>
 
   <!-- Navigation Bar -->
@@ -345,7 +502,7 @@
                 <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                 <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
               </span>
-              <span id="nav-version-badge">v1.0.2</span>
+              <span id="nav-version-badge">v1.1.2</span>
             </span>
           </div>
           <span class="text-[10px] sm:text-[11px] text-gray-400 hidden sm:block -mt-0.5 font-medium truncate">Personal Finance &amp; Expense Tracker</span>
@@ -373,6 +530,11 @@
 
       <!-- Nav CTA & Mobile Menu Button -->
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <!-- Theme Toggle Button (Desktop & Tablet) -->
+        <button id="theme-toggle-btn" onclick="toggleTheme()" aria-label="Toggle light/dark theme" title="Toggle theme" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 flex items-center justify-center text-amber-300 transition shadow-sm cursor-pointer">
+          <i id="theme-toggle-icon" class="fa-solid fa-sun text-sm"></i>
+        </button>
+
         <!-- CleverSplit CTA -->
         <a href="/split" class="nav-cleversplit-pwa inline-flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs font-semibold text-gray-200 hover:text-white bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 rounded-xl transition duration-200 shadow-sm shrink-0">
           <i class="fa-brands fa-apple text-xs text-indigo-400"></i>
@@ -381,7 +543,7 @@
         </a>
 
         <!-- Download APK Button -->
-        <a href="/download" class="nav-download-apk hidden sm:inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-white bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 rounded-xl shadow-lg shadow-indigo-600/25 hover:shadow-indigo-500/40 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200">
+        <a href="/download" onclick="openDownloadModal(event)" class="nav-download-apk hidden sm:inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-white bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 rounded-xl shadow-lg shadow-indigo-600/25 hover:shadow-indigo-500/40 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 cursor-pointer">
           <i class="fa-solid fa-download text-xs"></i>
           <span>Download APK</span>
         </a>
@@ -408,7 +570,7 @@
             <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
           </span>
-          <span class="mobile-drawer-version">v1.0.2</span>
+          <span class="mobile-drawer-version">v1.1.2</span>
         </span>
       </div>
       <nav class="flex flex-col space-y-1">
@@ -458,12 +620,21 @@
       </nav>
 
       <div class="pt-3 border-t border-white/[0.08] flex flex-col gap-2.5">
+        <!-- Theme Toggle in Mobile Drawer -->
+        <button onclick="toggleTheme()" class="w-full py-2.5 px-3.5 rounded-xl text-xs font-bold flex items-center justify-between transition bg-white/5 border border-white/10 text-gray-300 hover:text-white cursor-pointer">
+          <div class="flex items-center gap-2">
+            <i id="mobile-theme-icon" class="fa-solid fa-sun text-amber-400"></i>
+            <span id="mobile-theme-text">Switch to Light Theme</span>
+          </div>
+          <span id="mobile-theme-badge" class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-gray-300">Dark</span>
+        </button>
+
         <a href="/split" class="w-full py-3 px-4 rounded-xl text-center text-xs font-bold text-indigo-300 bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center gap-2 transition hover:bg-indigo-500/25">
           <i class="fa-brands fa-apple text-sm"></i>
           <i class="fa-brands fa-windows text-xs"></i>
           <span>Open CleverSplit PWA (iOS, Windows &amp; Web)</span>
         </a>
-        <a href="/download" class="w-full py-3 px-4 rounded-xl text-center text-xs font-bold text-white bg-gradient-to-r from-indigo-600 to-purple-600 flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 transition hover:from-indigo-500 hover:to-purple-500">
+        <a href="/download" onclick="openDownloadModal(event); toggleMobileMenu();" class="w-full py-3 px-4 rounded-xl text-center text-xs font-bold text-white bg-gradient-to-r from-indigo-600 to-purple-600 flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 transition hover:from-indigo-500 hover:to-purple-500 cursor-pointer">
           <i class="fa-solid fa-download text-xs"></i>
           <span>Download Android APK</span>
         </a>
@@ -493,11 +664,11 @@
 
           <!-- Action Buttons -->
           <div class="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4 pt-2">
-            <a id="hero-download-btn" href="/download" class="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-base shadow-xl hover:shadow-brand-500/30 transition-all transform hover:-translate-y-0.5">
-              <i class="fa-brands fa-android text-2xl"></i>
+            <a id="hero-download-btn" href="/download" onclick="openDownloadModal(event)" class="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-base shadow-xl hover:shadow-brand-500/30 transition-all transform hover:-translate-y-0.5 cursor-pointer">
+              <i class="fa-brands fa-android text-2xl text-white"></i>
               <div class="text-left">
                 <div class="text-xs font-medium text-indigo-200">Download Free for Android</div>
-                <div class="text-base font-extrabold leading-tight">CleverCash APK <span id="hero-apk-version">v1.0.2</span></div>
+                <div class="text-base font-extrabold leading-tight text-white">CleverCash APK <span id="hero-apk-version">v1.1.2</span></div>
               </div>
             </a>
 
@@ -1143,7 +1314,7 @@
               <i class="fa-brands fa-windows text-xs"></i>
               <span>Launch CleverSplit</span>
             </a>
-            <a href="/download" class="flex items-center justify-center gap-2 py-3 bg-white/10 hover:bg-white/15 text-gray-200 rounded-xl text-xs font-bold border border-white/10 transition">
+            <a href="/download" onclick="openDownloadModal(event)" class="flex items-center justify-center gap-2 py-3 bg-white/10 hover:bg-white/15 text-gray-200 rounded-xl text-xs font-bold border border-white/10 transition cursor-pointer">
               <i class="fa-brands fa-android text-sm"></i>
               <span>Download APK</span>
             </a>
@@ -1403,7 +1574,7 @@
                   <i class="fa-brands fa-windows text-[11px]"></i>
                   <span>CleverSplit Free</span>
                 </a>
-                <a href="/download" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white text-xs font-bold shadow-md transition flex items-center gap-1.5">
+                <a href="/download" onclick="openDownloadModal(event)" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white text-xs font-bold shadow-md transition flex items-center gap-1.5 cursor-pointer">
                   <i class="fa-solid fa-download text-xs"></i>
                   <span>Download APK</span>
                 </a>
@@ -1668,7 +1839,7 @@
         </div>
         <h4 class="text-lg font-bold text-white">Download APK</h4>
         <p class="text-xs text-gray-400 leading-relaxed">
-          Tap the <a href="/download" class="text-brand-400 underline font-semibold">Download APK</a> button or scan the QR code below from your Android phone to save the latest APK.
+          Tap the <a href="/download" onclick="openDownloadModal(event)" class="text-brand-400 underline font-semibold cursor-pointer">Download APK</a> button or scan the QR code below from your Android phone to save the latest APK.
         </p>
       </div>
 
@@ -1698,14 +1869,14 @@
     <div class="mt-12 card-glass p-5 sm:p-8 md:p-10 rounded-3xl border border-brand-500/30 flex flex-col md:flex-row items-center justify-between gap-8 overflow-hidden">
       <div class="space-y-3 text-center md:text-left">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-500/20 text-brand-300 text-xs font-semibold">
-          <i class="fa-solid fa-tag"></i> Latest Release: <span id="banner-version">v1.0.2</span>
+          <i class="fa-solid fa-tag"></i> Latest Release: <span id="banner-version">v1.1.2</span>
         </div>
         <h4 class="text-2xl sm:text-3xl font-display font-extrabold text-white">Ready to experience truly private finance?</h4>
         <p class="text-gray-300 text-sm max-w-xl">
           Clean URL: <code class="bg-black/50 px-2 py-1 rounded text-indigo-300 font-mono text-xs break-all">clevercash.online/download</code>
         </p>
         <div class="pt-2">
-          <a href="/download" class="inline-flex items-center gap-3 px-8 py-3.5 bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-sm rounded-xl shadow-lg transition">
+          <a href="/download" onclick="openDownloadModal(event)" class="inline-flex items-center gap-3 px-8 py-3.5 bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-sm rounded-xl shadow-lg transition cursor-pointer">
             <i class="fa-solid fa-download"></i>
             <span>Download Latest APK Now</span>
           </a>
@@ -1783,7 +1954,7 @@
           <i class="fa-brands fa-windows text-[11px] text-indigo-400"></i>
           <span>CleverSplit Free</span>
         </a>
-        <a href="/download" class="hover:text-gray-300 transition flex items-center gap-1.5">
+        <a href="/download" onclick="openDownloadModal(event)" class="hover:text-gray-300 transition flex items-center gap-1.5 cursor-pointer">
           <i class="fa-solid fa-download text-emerald-400"></i>
           <span>Direct APK</span>
         </a>
@@ -2120,6 +2291,12 @@
             document.querySelectorAll('#nav-version-badge, #announcement-version, #hero-apk-version, #banner-version, .mobile-drawer-version').forEach(el => {
               el.textContent = v;
             });
+            const modalBadge = document.getElementById('modal-version-badge');
+            if (modalBadge) modalBadge.textContent = `CleverCash ${v} Android APK`;
+          }
+          if (data && data.directApkUrl) {
+            const modalApkBtn = document.getElementById('modal-direct-apk-btn');
+            if (modalApkBtn) modalApkBtn.href = data.directApkUrl;
           }
         }
       } catch (e) {
@@ -2138,7 +2315,127 @@
       } catch (e) {}
     }
 
+    // ─── THEME TOGGLE SYSTEM (DARK BY DEFAULT) ───
+    function updateThemeUI() {
+      const isLight = document.documentElement.classList.contains('light');
+      
+      // Desktop Icon
+      const icon = document.getElementById('theme-toggle-icon');
+      if (icon) {
+        icon.className = isLight ? 'fa-solid fa-moon text-sm text-indigo-600' : 'fa-solid fa-sun text-sm text-amber-300';
+      }
+
+      // Mobile Drawer Toggle
+      const mobileIcon = document.getElementById('mobile-theme-icon');
+      if (mobileIcon) {
+        mobileIcon.className = isLight ? 'fa-solid fa-moon text-indigo-600' : 'fa-solid fa-sun text-amber-400';
+      }
+      const mobileText = document.getElementById('mobile-theme-text');
+      if (mobileText) {
+        mobileText.textContent = isLight ? 'Switch to Dark Theme' : 'Switch to Light Theme';
+      }
+      const mobileBadge = document.getElementById('mobile-theme-badge');
+      if (mobileBadge) {
+        mobileBadge.textContent = isLight ? 'Light' : 'Dark';
+        mobileBadge.className = isLight 
+          ? 'text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700' 
+          : 'text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-gray-300';
+      }
+
+      // Meta Theme Color
+      const metaTheme = document.getElementById('meta-theme-color');
+      if (metaTheme) {
+        metaTheme.setAttribute('content', isLight ? '#f8fafc' : '#07080d');
+      }
+    }
+
+    function toggleTheme() {
+      const isLight = document.documentElement.classList.contains('light');
+      document.documentElement.classList.add('theme-transition');
+
+      if (isLight) {
+        document.documentElement.classList.remove('light');
+        document.documentElement.classList.add('dark');
+        localStorage.setItem('clevercash_theme', 'dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+        document.documentElement.classList.add('light');
+        localStorage.setItem('clevercash_theme', 'light');
+      }
+
+      updateThemeUI();
+      setTimeout(() => {
+        document.documentElement.classList.remove('theme-transition');
+      }, 300);
+    }
+
+    // ─── IN-PAGE DOWNLOAD MODAL HANDLER ───
+    let modalDownloadTimeout = null;
+
+    function openDownloadModal(e) {
+      if (e && e.preventDefault) {
+        e.preventDefault();
+      }
+      const modal = document.getElementById('download-modal');
+      if (modal) {
+        modal.classList.remove('hidden');
+        document.body.classList.add('overflow-hidden');
+
+        const defaultApk = "https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.2/CleverCash.v1.1.2.apk";
+        const apkBtn = document.getElementById('modal-direct-apk-btn');
+        const targetUrl = (apkBtn && apkBtn.href) ? apkBtn.href : defaultApk;
+
+        // Reset status
+        const status = document.getElementById('modal-status-text');
+        if (status) {
+          status.innerHTML = 'The APK download has been initiated automatically. If it doesn\'t begin in a few seconds, tap below:';
+        }
+        const icon = document.getElementById('modal-download-icon');
+        if (icon) {
+          icon.className = 'fa-solid fa-cloud-arrow-down animate-bounce text-white';
+        }
+
+        // Trigger automatic download
+        if (modalDownloadTimeout) clearTimeout(modalDownloadTimeout);
+        modalDownloadTimeout = setTimeout(() => {
+          try {
+            const link = document.createElement('a');
+            link.href = targetUrl;
+            link.download = '';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            if (status) {
+              status.innerHTML = 'Download initiated! If your download didn\'t begin automatically, click the direct button below.';
+            }
+            if (icon) {
+              icon.className = 'fa-solid fa-circle-check text-emerald-400';
+            }
+          } catch (err) {
+            console.error(err);
+          }
+        }, 450);
+      }
+    }
+
+    function closeDownloadModal() {
+      const modal = document.getElementById('download-modal');
+      if (modal) {
+        modal.classList.add('hidden');
+        document.body.classList.remove('overflow-hidden');
+        if (modalDownloadTimeout) clearTimeout(modalDownloadTimeout);
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeDownloadModal();
+      }
+    });
+
     window.addEventListener('DOMContentLoaded', () => {
+      updateThemeUI();
       fetchLatestVersion();
       updateQrCode();
       if ('serviceWorker' in navigator) {
@@ -2146,6 +2443,92 @@
       }
     });
   </script>
+
+  <!-- ─────────────────────────────────────────────────────────────
+       IN-PAGE DOWNLOAD APK MODAL (Zero-white backdrop, dark by default)
+       ───────────────────────────────────────────────────────────── -->
+  <div id="download-modal" class="hidden fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md transition-opacity duration-200">
+    <!-- Click backdrop to close -->
+    <div class="fixed inset-0 cursor-pointer" onclick="closeDownloadModal()"></div>
+
+    <!-- Modal Content Card -->
+    <div class="relative w-full max-w-lg card-glass rounded-3xl p-6 sm:p-8 text-center shadow-2xl z-10 max-h-[92vh] overflow-y-auto no-scrollbar">
+      <!-- Close button -->
+      <button onclick="closeDownloadModal()" aria-label="Close modal" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 flex items-center justify-center text-gray-400 hover:text-white transition cursor-pointer">
+        <i class="fa-solid fa-xmark text-sm"></i>
+      </button>
+
+      <!-- Animated Icon & Status -->
+      <div class="mb-4 flex flex-col items-center">
+        <div class="w-16 h-16 bg-gradient-to-tr from-brand-700 to-indigo-600 rounded-2xl flex items-center justify-center text-white text-2xl shadow-xl shadow-brand-700/40 mb-3 border border-white/20">
+          <i id="modal-download-icon" class="fa-solid fa-cloud-arrow-down animate-bounce text-white"></i>
+        </div>
+
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 text-xs font-bold mb-2">
+          <span class="relative flex h-2 w-2">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+          </span>
+          <span id="modal-version-badge">CleverCash v1.1.2 Android APK</span>
+        </div>
+
+        <h3 class="text-xl sm:text-2xl font-display font-extrabold text-white">
+          Your download is starting...
+        </h3>
+        <p id="modal-status-text" class="text-xs text-gray-400 mt-1.5 max-w-sm mx-auto leading-relaxed">
+          The APK download has been initiated automatically. If it doesn't begin in a few seconds, tap below:
+        </p>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="space-y-2.5 pt-1">
+        <a id="modal-direct-apk-btn" href="https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.2/CleverCash.v1.1.2.apk" class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-brand-700 via-brand-600 to-indigo-600 hover:from-brand-600 hover:to-indigo-500 text-white font-extrabold text-sm transition shadow-lg shadow-brand-700/30 flex items-center justify-center gap-2.5">
+          <i class="fa-brands fa-android text-lg text-white"></i>
+          <span class="text-white">Download CleverCash APK (Direct)</span>
+          <span class="text-[11px] font-medium text-indigo-100 bg-white/20 px-2 py-0.5 rounded-full">~110 MB</span>
+        </a>
+
+        <a id="modal-github-release-btn" href="https://github.com/AyanMalaviya/clevercash.prod/releases/latest" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 px-4 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-gray-200 font-semibold text-xs transition flex items-center justify-center gap-2">
+          <i class="fa-brands fa-github text-sm"></i>
+          <span>View on GitHub Releases (Latest)</span>
+        </a>
+
+        <a href="/split" class="w-full py-2.5 px-4 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/20 text-indigo-400 hover:text-indigo-300 font-semibold text-xs transition flex items-center justify-center gap-2">
+          <i class="fa-brands fa-apple text-xs"></i>
+          <i class="fa-brands fa-windows text-xs"></i>
+          <span>Prefer Web App? Launch CleverSplit™ PWA</span>
+        </a>
+      </div>
+
+      <!-- Install Guide Steps -->
+      <div class="mt-6 pt-5 border-t border-white/[0.08] text-left">
+        <h4 class="text-[11px] uppercase font-extrabold tracking-wider text-gray-400 mb-3 flex items-center gap-1.5">
+          <i class="fa-solid fa-circle-info text-indigo-400"></i>
+          <span>How to install APK on Android</span>
+        </h4>
+        <div class="space-y-2 text-xs text-gray-300">
+          <div class="flex items-start gap-2.5 bg-white/[0.03] p-2.5 rounded-xl border border-white/5">
+            <span class="w-4 h-4 rounded-full bg-indigo-600/30 text-indigo-400 font-bold flex items-center justify-center shrink-0 text-[10px] mt-0.5">1</span>
+            <div class="text-[11px]">
+              <strong class="text-white font-semibold">Tap "Download Anyway":</strong> Android warns about downloaded APK files by default.
+            </div>
+          </div>
+          <div class="flex items-start gap-2.5 bg-white/[0.03] p-2.5 rounded-xl border border-white/5">
+            <span class="w-4 h-4 rounded-full bg-indigo-600/30 text-indigo-400 font-bold flex items-center justify-center shrink-0 text-[10px] mt-0.5">2</span>
+            <div class="text-[11px]">
+              <strong class="text-white font-semibold">Open File:</strong> Tap the download notification or find CleverCash.apk in Downloads.
+            </div>
+          </div>
+          <div class="flex items-start gap-2.5 bg-white/[0.03] p-2.5 rounded-xl border border-white/5">
+            <span class="w-4 h-4 rounded-full bg-indigo-600/30 text-indigo-400 font-bold flex items-center justify-center shrink-0 text-[10px] mt-0.5">3</span>
+            <div class="text-[11px]">
+              <strong class="text-white font-semibold">Install:</strong> Allow "Install unknown apps" if prompted, then tap Install. 100% ad-free & offline!
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 
 </body>
 </html>

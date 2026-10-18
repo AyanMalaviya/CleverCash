@@ -1,13 +1,33 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Download CleverCash APK (v1.1.2) — All-in-One Personal Finance &amp; Expense Tracker</title>
   
+  <!-- Immediate Theme Initialization (Zero Flash, Dark by Default) -->
+  <script>
+    (function() {
+      try {
+        const saved = localStorage.getItem('clevercash_theme');
+        if (saved === 'light') {
+          document.documentElement.classList.remove('dark');
+          document.documentElement.classList.add('light');
+        } else {
+          document.documentElement.classList.add('dark');
+          document.documentElement.classList.remove('light');
+        }
+      } catch (e) {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+
   <!-- SEO & Social Meta Tags -->
   <meta name="description" content="Download the latest CleverCash Android APK (v1.1.2). 100% private offline expense tracker, monthly budget planner, and free group bill splitter with zero ads." />
   <meta name="robots" content="index, follow" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#07080d" id="meta-theme-color" />
   <link rel="canonical" href="https://clevercash.online/download" />
 
   <!-- Open Graph -->
@@ -34,6 +54,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
+      darkMode: 'class',
       theme: {
         extend: {
           fontFamily: {
@@ -58,40 +79,111 @@
   <meta http-equiv="refresh" content="2; url=https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.2/CleverCash.v1.1.2.apk" />
 
   <style>
-    body {
-      background-color: #07080d;
+    /* Absolute background guarantee to prevent any white behind the page or card */
+    html, body {
+      background-color: #07080d !important;
       color: #f3f4f6;
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      width: 100%;
+      overflow-x: hidden;
     }
-    .gradient-mesh {
-      background: radial-gradient(circle at 50% 0%, rgba(79, 70, 229, 0.22) 0%, rgba(67, 6, 205, 0.12) 35%, transparent 70%);
+    html.light, html.light body {
+      background-color: #f8fafc !important;
+      color: #0f172a !important;
     }
-    .card-glass {
-      background: rgba(18, 20, 30, 0.85);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+
+    /* Ambient gradient backdrop */
+    .download-gradient-mesh {
+      background: radial-gradient(circle at 50% 0%, rgba(79, 70, 229, 0.28) 0%, rgba(67, 6, 205, 0.15) 35%, transparent 70%);
+    }
+    html.light .download-gradient-mesh {
+      background: radial-gradient(circle at 50% 0%, rgba(99, 102, 241, 0.14) 0%, rgba(67, 6, 205, 0.06) 35%, transparent 70%);
+    }
+
+    /* Opaque Solid Card - Eliminates transparency wash or white bleeding */
+    .download-card {
+      background-color: #0d0f18 !important;
+      border: 1px solid rgba(255, 255, 255, 0.12) !important;
+      box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.85);
+    }
+    html.light .download-card {
+      background-color: #ffffff !important;
+      border: 1px solid rgba(15, 23, 42, 0.1) !important;
+      box-shadow: 0 25px 60px -15px rgba(15, 23, 42, 0.12);
+    }
+
+    /* Light Theme Typography & Element Overrides */
+    html.light .dl-heading {
+      color: #0f172a !important;
+    }
+    html.light .dl-subtext {
+      color: #475569 !important;
+    }
+    html.light .dl-step-box {
+      background-color: rgba(15, 23, 42, 0.03) !important;
+      border-color: rgba(15, 23, 42, 0.08) !important;
+    }
+    html.light .dl-step-title {
+      color: #0f172a !important;
+    }
+    html.light .dl-step-desc {
+      color: #475569 !important;
+    }
+    html.light .dl-secondary-btn {
+      background-color: rgba(15, 23, 42, 0.05) !important;
+      border-color: rgba(15, 23, 42, 0.12) !important;
+      color: #1e293b !important;
+    }
+    html.light .dl-secondary-btn:hover {
+      background-color: rgba(15, 23, 42, 0.08) !important;
+    }
+    html.light .dl-footer-link {
+      color: #64748b !important;
+    }
+    html.light .dl-footer-link:hover {
+      color: #0f172a !important;
+    }
+    html.light .dl-nav-btn {
+      background-color: rgba(15, 23, 42, 0.05) !important;
+      border-color: rgba(15, 23, 42, 0.1) !important;
+      color: #334155 !important;
+    }
+    html.light .dl-nav-btn:hover {
+      color: #0f172a !important;
+      background-color: rgba(15, 23, 42, 0.08) !important;
     }
   </style>
 </head>
-<body class="min-h-screen flex flex-col justify-between selection:bg-brand-600 selection:text-white gradient-mesh font-sans antialiased p-4 sm:p-6">
+<body class="min-h-screen flex flex-col justify-between selection:bg-brand-600 selection:text-white download-gradient-mesh font-sans antialiased p-4 sm:p-6">
 
   <!-- Header -->
   <header class="max-w-2xl w-full mx-auto flex items-center justify-between py-4">
     <a href="/" class="flex items-center gap-2.5 group">
       <img src="/assets/logo.png" alt="CleverCash Logo" class="w-9 h-9 object-contain drop-shadow-md group-hover:scale-105 transition" />
-      <span class="font-display font-extrabold text-xl text-white tracking-tight">CleverCash</span>
+      <span class="font-display font-extrabold text-xl dl-heading text-white tracking-tight">CleverCash</span>
     </a>
-    <a href="/" class="text-xs font-semibold text-gray-400 hover:text-white transition flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/5 border border-white/10">
-      <i class="fa-solid fa-arrow-left text-[10px]"></i>
-      <span>Back to Home</span>
-    </a>
+    
+    <div class="flex items-center gap-2">
+      <!-- Theme Toggle Button -->
+      <button id="theme-toggle-btn" onclick="toggleTheme()" aria-label="Toggle light/dark theme" class="w-9 h-9 rounded-xl dl-nav-btn bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-amber-300 transition shadow-sm cursor-pointer">
+        <i id="theme-toggle-icon" class="fa-solid fa-sun text-sm"></i>
+      </button>
+
+      <!-- Back to Home -->
+      <a href="/" class="text-xs font-semibold dl-nav-btn text-gray-400 hover:text-white transition flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 border border-white/10 shadow-sm">
+        <i class="fa-solid fa-arrow-left text-[10px]"></i>
+        <span>Back to Home</span>
+      </a>
+    </div>
   </header>
 
   <!-- Main Download Card -->
   <main class="max-w-xl w-full mx-auto my-auto py-6">
-    <div class="card-glass rounded-3xl p-6 sm:p-8 text-center shadow-2xl relative overflow-hidden">
-      <!-- Glow Accent -->
-      <div class="absolute -top-24 left-1/2 -translate-x-1/2 w-48 h-48 bg-indigo-600/30 rounded-full blur-3xl pointer-events-none"></div>
+    <div class="download-card rounded-3xl p-6 sm:p-8 text-center relative overflow-hidden">
+      <!-- Subtle Ambient Glow -->
+      <div class="absolute -top-24 left-1/2 -translate-x-1/2 w-48 h-48 bg-indigo-600/25 rounded-full blur-3xl pointer-events-none"></div>
 
       <!-- Icon & Status -->
       <div class="relative mb-5 flex flex-col items-center">
@@ -107,10 +199,10 @@
           <span id="version-label">CleverCash v1.1.2 Android APK</span>
         </div>
 
-        <h1 class="text-2xl sm:text-3xl font-display font-extrabold text-white tracking-tight">
+        <h1 class="text-2xl sm:text-3xl font-display font-extrabold dl-heading text-white tracking-tight">
           Your download is starting...
         </h1>
-        <p id="status-message" class="text-xs sm:text-sm text-gray-400 mt-2 max-w-md mx-auto leading-relaxed">
+        <p id="status-message" class="text-xs sm:text-sm dl-subtext text-gray-400 mt-2 max-w-md mx-auto leading-relaxed">
           The APK download should begin automatically. If it doesn't start in a few seconds, tap the button below:
         </p>
       </div>
@@ -119,19 +211,19 @@
       <div class="space-y-3 pt-2">
         <!-- Direct Download Button -->
         <a id="direct-download-btn" href="https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.2/CleverCash.v1.1.2.apk" class="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-brand-700 via-brand-600 to-indigo-600 hover:from-brand-600 hover:to-indigo-500 text-white font-extrabold text-sm sm:text-base transition shadow-xl shadow-brand-700/30 hover:shadow-brand-600/50 flex items-center justify-center gap-3">
-          <i class="fa-brands fa-android text-xl"></i>
-          <span>Download CleverCash APK (Direct)</span>
-          <span class="text-xs font-medium text-indigo-200 bg-white/10 px-2 py-0.5 rounded-full">~110 MB</span>
+          <i class="fa-brands fa-android text-xl text-white"></i>
+          <span class="text-white">Download CleverCash APK (Direct)</span>
+          <span class="text-xs font-medium text-indigo-100 bg-white/20 px-2 py-0.5 rounded-full">~110 MB</span>
         </a>
 
         <!-- Fallback to Latest GitHub Release -->
-        <a id="github-release-btn" href="https://github.com/AyanMalaviya/clevercash.prod/releases/latest" class="w-full py-3 px-5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-gray-200 font-semibold text-xs sm:text-sm transition flex items-center justify-center gap-2">
+        <a id="github-release-btn" href="https://github.com/AyanMalaviya/clevercash.prod/releases/latest" target="_blank" rel="noopener noreferrer" class="w-full py-3 px-5 rounded-xl dl-secondary-btn bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-gray-200 font-semibold text-xs sm:text-sm transition flex items-center justify-center gap-2">
           <i class="fa-brands fa-github text-base"></i>
           <span>Download from GitHub Releases (Latest)</span>
         </a>
 
         <!-- Launch PWA Alternative -->
-        <a href="/split" class="w-full py-3 px-5 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/20 text-indigo-300 font-semibold text-xs sm:text-sm transition flex items-center justify-center gap-2">
+        <a href="/split" class="w-full py-3 px-5 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/20 text-indigo-400 hover:text-indigo-300 font-semibold text-xs sm:text-sm transition flex items-center justify-center gap-2">
           <i class="fa-brands fa-apple text-xs"></i>
           <i class="fa-brands fa-windows text-xs"></i>
           <span>Prefer Web App? Launch CleverSplit™ PWA</span>
@@ -140,40 +232,40 @@
 
       <!-- Installation Guide Accordion / Steps -->
       <div class="mt-8 pt-6 border-t border-white/[0.08] text-left">
-        <h2 class="text-xs uppercase font-extrabold tracking-wider text-gray-400 mb-4 flex items-center gap-2">
+        <h2 class="text-xs uppercase font-extrabold tracking-wider dl-subtext text-gray-400 mb-4 flex items-center gap-2">
           <i class="fa-solid fa-circle-info text-indigo-400"></i>
           <span>How to install APK on Android</span>
         </h2>
         
-        <div class="space-y-3 text-xs text-gray-300">
-          <div class="flex items-start gap-3 bg-white/[0.03] p-3 rounded-xl border border-white/5">
-            <span class="w-5 h-5 rounded-full bg-indigo-600/30 text-indigo-300 font-bold flex items-center justify-center shrink-0 text-[11px]">1</span>
+        <div class="space-y-3 text-xs">
+          <div class="flex items-start gap-3 dl-step-box bg-white/[0.03] p-3 rounded-xl border border-white/5">
+            <span class="w-5 h-5 rounded-full bg-indigo-600/30 text-indigo-400 font-bold flex items-center justify-center shrink-0 text-[11px]">1</span>
             <div>
-              <strong class="text-white block font-semibold mb-0.5">Tap "Download Anyway"</strong>
-              If Chrome or your browser shows <em>"File might be harmful"</em>, tap <strong>Download Anyway</strong>. This is Android's standard prompt for apps installed outside Google Play.
+              <strong class="dl-step-title text-white block font-semibold mb-0.5">Tap "Download Anyway"</strong>
+              <span class="dl-step-desc text-gray-400 leading-relaxed">If Chrome or your browser shows <em>"File might be harmful"</em>, tap <strong>Download Anyway</strong>. This is Android's standard prompt for apps installed outside Google Play.</span>
             </div>
           </div>
 
-          <div class="flex items-start gap-3 bg-white/[0.03] p-3 rounded-xl border border-white/5">
-            <span class="w-5 h-5 rounded-full bg-indigo-600/30 text-indigo-300 font-bold flex items-center justify-center shrink-0 text-[11px]">2</span>
+          <div class="flex items-start gap-3 dl-step-box bg-white/[0.03] p-3 rounded-xl border border-white/5">
+            <span class="w-5 h-5 rounded-full bg-indigo-600/30 text-indigo-400 font-bold flex items-center justify-center shrink-0 text-[11px]">2</span>
             <div>
-              <strong class="text-white block font-semibold mb-0.5">Open the downloaded file</strong>
-              Once completed, swipe down your notification tray and tap <strong>CleverCash.apk</strong> (or find it in your <em>Downloads</em> folder).
+              <strong class="dl-step-title text-white block font-semibold mb-0.5">Open the downloaded file</strong>
+              <span class="dl-step-desc text-gray-400 leading-relaxed">Once completed, swipe down your notification tray and tap <strong>CleverCash.apk</strong> (or find it in your <em>Downloads</em> folder).</span>
             </div>
           </div>
 
-          <div class="flex items-start gap-3 bg-white/[0.03] p-3 rounded-xl border border-white/5">
-            <span class="w-5 h-5 rounded-full bg-indigo-600/30 text-indigo-300 font-bold flex items-center justify-center shrink-0 text-[11px]">3</span>
+          <div class="flex items-start gap-3 dl-step-box bg-white/[0.03] p-3 rounded-xl border border-white/5">
+            <span class="w-5 h-5 rounded-full bg-indigo-600/30 text-indigo-400 font-bold flex items-center justify-center shrink-0 text-[11px]">3</span>
             <div>
-              <strong class="text-white block font-semibold mb-0.5">Allow Install &amp; Enjoy</strong>
-              If prompted, allow <em>"Install unknown apps"</em> for your browser, then tap <strong>Install</strong>. CleverCash is 100% private, offline, and ad-free!
+              <strong class="dl-step-title text-white block font-semibold mb-0.5">Allow Install &amp; Enjoy</strong>
+              <span class="dl-step-desc text-gray-400 leading-relaxed">If prompted, allow <em>"Install unknown apps"</em> for your browser, then tap <strong>Install</strong>. CleverCash is 100% private, offline, and ad-free!</span>
             </div>
           </div>
         </div>
       </div>
 
       <!-- Privacy & Offline Assurance -->
-      <div class="mt-6 pt-4 border-t border-white/[0.06] flex items-center justify-center gap-4 text-[11px] text-gray-400">
+      <div class="mt-6 pt-4 border-t border-white/[0.06] flex items-center justify-center gap-4 text-[11px] dl-subtext text-gray-400">
         <span class="flex items-center gap-1.5"><i class="fa-solid fa-shield-halved text-emerald-400"></i> 100% Virus Free</span>
         <span>•</span>
         <span class="flex items-center gap-1.5"><i class="fa-solid fa-ban text-rose-400"></i> Zero Ads</span>
@@ -184,22 +276,50 @@
   </main>
 
   <!-- Footer -->
-  <footer class="max-w-2xl w-full mx-auto text-center py-4 text-xs text-gray-500">
+  <footer class="max-w-2xl w-full mx-auto text-center py-4 text-xs dl-subtext text-gray-500">
     <div class="flex items-center justify-center gap-4 mb-2">
-      <a href="/" class="hover:text-gray-300 transition">Home</a>
+      <a href="/" class="dl-footer-link hover:text-gray-300 transition">Home</a>
       <span>•</span>
-      <a href="/split" class="hover:text-gray-300 transition">CleverSplit PWA</a>
+      <a href="/split" class="dl-footer-link hover:text-gray-300 transition">CleverSplit PWA</a>
       <span>•</span>
-      <a href="/privacy" class="hover:text-gray-300 transition">Privacy Policy</a>
+      <a href="/privacy" class="dl-footer-link hover:text-gray-300 transition">Privacy Policy</a>
       <span>•</span>
-      <a href="/terms" class="hover:text-gray-300 transition">Terms</a>
+      <a href="/terms" class="dl-footer-link hover:text-gray-300 transition">Terms</a>
     </div>
     <p>&copy; 2026 CleverCash. Built with privacy in mind.</p>
   </footer>
 
-  <!-- Dynamic Downloader Script -->
+  <!-- Theme Toggle & Dynamic Downloader Script -->
   <script>
+    function updateThemeUI() {
+      const isLight = document.documentElement.classList.contains('light');
+      const icon = document.getElementById('theme-toggle-icon');
+      if (icon) {
+        icon.className = isLight ? 'fa-solid fa-moon text-sm text-indigo-600' : 'fa-solid fa-sun text-sm text-amber-300';
+      }
+      const meta = document.getElementById('meta-theme-color');
+      if (meta) {
+        meta.setAttribute('content', isLight ? '#f8fafc' : '#07080d');
+      }
+    }
+
+    function toggleTheme() {
+      const isLight = document.documentElement.classList.contains('light');
+      if (isLight) {
+        document.documentElement.classList.remove('light');
+        document.documentElement.classList.add('dark');
+        localStorage.setItem('clevercash_theme', 'dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+        document.documentElement.classList.add('light');
+        localStorage.setItem('clevercash_theme', 'light');
+      }
+      updateThemeUI();
+    }
+
     (async function initDownload() {
+      updateThemeUI();
+
       const defaultApk = "https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.2/CleverCash.v1.1.2.apk";
       const fallbackRelease = "https://github.com/AyanMalaviya/clevercash.prod/releases/latest";
       let targetUrl = defaultApk;
@@ -231,7 +351,13 @@
       // Initiate automatic download after a brief delay
       setTimeout(() => {
         try {
-          window.location.href = targetUrl;
+          const link = document.createElement('a');
+          link.href = targetUrl;
+          link.download = '';
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+
           const status = document.getElementById('status-message');
           if (status) {
             status.innerHTML = 'Download initiated! If your download didn\'t begin, please tap the button below.';
@@ -248,4 +374,3 @@
   </script>
 </body>
 </html>
-
