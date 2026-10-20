@@ -14,6 +14,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { useLanguage } from '../context/LanguageContext';
 import CategoryIcon from '../components/CategoryIcon';
 
 type FrequencyType = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'ONCE';
@@ -21,6 +22,7 @@ type FrequencyType = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'ONCE';
 export default function AddScheduleScreen({ route, navigation }: any) {
     const { colors, isDark } = useAppTheme();
     const { currencySymbol } = useCurrency();
+    const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
@@ -175,14 +177,14 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                     setSelectedCategoryId(null);
                 }}
                 buttons={[
-                    { value: 'INCOME', label: 'Income', disabled: isSaving }, 
-                    { value: 'EXPENSE', label: 'Expense', disabled: isSaving }
+                    { value: 'INCOME', label: t('common.income'), disabled: isSaving }, 
+                    { value: 'EXPENSE', label: t('common.expense'), disabled: isSaving }
                 ]}
                 style={styles.segmented}
             />
 
             <PaperInput
-                label="Title (e.g., Rent, Salary)"
+                label={t('schedules.scheduleNamePlaceholder')}
                 value={title}
                 onChangeText={setTitle}
                 mode="outlined"
@@ -194,7 +196,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
             />
 
             <PaperInput
-                label={`Amount per cycle (${currencySymbol})`}
+                label={`${t('schedules.amountPerCycle')} (${currencySymbol})`}
                 value={amount}
                 onChangeText={setAmount}
                 keyboardType="numeric"
@@ -207,19 +209,19 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                 activeOutlineColor={colors.primary}
             />
 
-            <Text variant="titleMedium" style={styles.label}>Frequency:</Text>
+            <Text variant="titleMedium" style={styles.label}>{t('schedules.frequency')}:</Text>
             <SegmentedButtons
                 value={frequency}
                 onValueChange={(val) => setFrequency(val as FrequencyType)}
                 buttons={[
-                    { value: 'ONCE', label: 'One-Time', disabled: isSaving }, 
-                    { value: 'WEEKLY', label: 'Weekly', disabled: isSaving }, 
-                    { value: 'MONTHLY', label: 'Monthly', disabled: isSaving }
+                    { value: 'ONCE', label: t('schedules.once'), disabled: isSaving }, 
+                    { value: 'WEEKLY', label: t('schedules.weekly'), disabled: isSaving }, 
+                    { value: 'MONTHLY', label: t('schedules.monthly'), disabled: isSaving }
                 ]}
                 style={styles.segmented}
             />
 
-            <Text variant="titleMedium" style={[styles.label, { marginTop: 12 }]}>First Alert Date & Time:</Text>
+            <Text variant="titleMedium" style={[styles.label, { marginTop: 12 }]}>{t('schedules.firstAlertDateTime')}</Text>
             <View style={styles.dateTimeRow}>
                 <Button 
                     mode="outlined" 
@@ -275,7 +277,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                 />
             )}
 
-            <Text variant="titleMedium" style={[styles.label, { marginTop: 12 }]}>Destination Account:</Text>
+            <Text variant="titleMedium" style={[styles.label, { marginTop: 12 }]}>{t('schedules.destinationAccount')}</Text>
             
             {accounts.length === 0 ? (
                 <Text style={{ fontStyle: 'italic', color: colors.textSecondary, marginBottom: 16 }}>
@@ -303,7 +305,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                 </View>
             )}
 
-            <Text variant="titleMedium" style={styles.label}>Category (Optional):</Text>
+            <Text variant="titleMedium" style={styles.label}>{t('schedules.categoryOptional')}</Text>
             
             {categories.length === 0 ? (
                 <Text style={{ fontStyle: 'italic', color: colors.textSecondary, marginBottom: 16 }}>
@@ -319,7 +321,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                         disabled={isSaving}
                         textStyle={selectedCategoryId === null ? { color: colors.onPrimary, fontWeight: 'bold' } : { color: colors.chipText }}
                     >
-                        None
+                        {t('common.none')}
                     </Chip>
                     
                     {categories.map(cat => {
@@ -357,7 +359,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                 loading={isSaving} 
                 disabled={isSaving}
             >
-                {isSaving ? 'Processing...' : editingItem ? 'Update Schedule' : 'Save Schedule'}
+                {isSaving ? t('common.loading') : editingItem ? t('schedules.updateSchedule') : t('schedules.addSchedule')}
             </Button>
             <View style={[styles.bottomPadding, { height: Math.max(insets.bottom, 16) + 40 }]} />
         </KeyboardAwareScrollView>

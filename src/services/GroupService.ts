@@ -18,6 +18,7 @@ import {
 } from '@react-native-firebase/firestore';
 import { getDb, getFirebaseAuth } from '../config/firebase';
 import { getCachedUserProfile } from './AuthService';
+import { sanitizeText } from './ContentSafetyService';
 
 // ─── Types ───────────────────────────────────────────────────────
 
@@ -281,7 +282,7 @@ export const createGroup = async (
     };
 
     const groupData = {
-        name: name.trim(),
+        name: sanitizeText(name.trim()),
         emoji,
         createdBy: user.uid,
         createdByName: user.displayName || 'You',
@@ -317,8 +318,12 @@ export const createGroup = async (
 
 export const updateGroup = async (groupId: string, updates: { name?: string; emoji?: string }) => {
     const db = getRequiredDb();
+    const sanitizedUpdates = { ...updates };
+    if (sanitizedUpdates.name) {
+        sanitizedUpdates.name = sanitizeText(sanitizedUpdates.name.trim());
+    }
     await updateDoc(doc(db, 'groups', groupId), {
-        ...updates,
+        ...sanitizedUpdates,
         updatedAt: serverTimestamp(),
     });
 };
@@ -1188,7 +1193,7 @@ export const addGroupExpense = async (
 
     const expenseData = {
         groupId,
-        title: title.trim(),
+        title: sanitizeText(title.trim()),
         amount,
         paidBy: user.uid,
         paidByName: user.displayName || 'You',
@@ -1199,7 +1204,7 @@ export const addGroupExpense = async (
         splits,
         category,
         createdAt: serverTimestamp(),
-        ...(note ? { note: note.trim() } : {}),
+        ...(note ? { note: sanitizeText(note.trim()) } : {}),
         ...(receiptImage ? { receiptImage } : {}),
     };
 
@@ -1266,14 +1271,14 @@ export const updateGroupExpense = async (
     }));
 
     const expenseUpdates: any = {
-        title: updates.title.trim(),
+        title: sanitizeText(updates.title.trim()),
         amount: updates.amount,
         category: updates.category,
         paidBy: payer.uid,
         paidByName: payer.displayName,
         splits: newSplits,
         updatedAt: serverTimestamp(),
-        note: updates.note ? updates.note.trim() : '',
+        note: updates.note ? sanitizeText(updates.note.trim()) : '',
     };
 
     if (updates.receiptImage !== undefined) {

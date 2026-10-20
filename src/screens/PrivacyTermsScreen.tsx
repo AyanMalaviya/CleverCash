@@ -12,11 +12,13 @@ import { Card, Text, Divider } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
 import { AppIcon3D } from '../components/AppIcon3D';
 
 type ActiveTab = 'PRIVACY' | 'TERMS';
 
 export default function PrivacyTermsScreen({ navigation, route }: any) {
+    const { t } = useLanguage();
     const { colors, isDark } = useAppTheme();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
@@ -53,7 +55,7 @@ export default function PrivacyTermsScreen({ navigation, route }: any) {
                             style={{ marginRight: 6 }}
                         />
                         <Text style={[styles.tabBtnText, activeTab === 'PRIVACY' && styles.tabBtnTextActive]}>
-                            Privacy Policy
+                            {t('settings.privacy')}
                         </Text>
                     </TouchableOpacity>
 
@@ -69,7 +71,7 @@ export default function PrivacyTermsScreen({ navigation, route }: any) {
                             style={{ marginRight: 6 }}
                         />
                         <Text style={[styles.tabBtnText, activeTab === 'TERMS' && styles.tabBtnTextActive]}>
-                            Terms of Service
+                            {t('settings.terms')}
                         </Text>
                     </TouchableOpacity>
                 </View>
@@ -455,8 +457,8 @@ export default function PrivacyTermsScreen({ navigation, route }: any) {
                         onPress={handleContactSupport}
                         style={[styles.contactBtn, { backgroundColor: colors.primary }]}
                     >
-                        <MaterialCommunityIcons name="email-fast-outline" size={18} color="#ffffff" style={{ marginRight: 8 }} />
-                        <Text style={styles.contactBtnText}>Email Legal & Privacy Team</Text>
+                        <MaterialCommunityIcons name="email-fast-outline" size={18} color={colors.onPrimary} style={{ marginRight: 8 }} />
+                        <Text style={[styles.contactBtnText, { color: colors.onPrimary }]}>Email Legal & Privacy Team</Text>
                     </TouchableOpacity>
                 </Card>
             </ScrollView>
@@ -501,7 +503,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         color: colors.textSecondary,
     },
     tabBtnTextActive: {
-        color: '#ffffff',
+        color: colors.onPrimary,
     },
     scrollContent: {
         paddingHorizontal: 16,
@@ -572,7 +574,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     sectionNumberText: {
         fontSize: 13,
         fontWeight: '800',
-        color: '#ffffff',
+        color: colors.onPrimary,
     },
     docCardTitle: {
         fontSize: 15,
@@ -653,6 +655,6 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     contactBtnText: {
         fontSize: 13,
         fontWeight: '700',
-        color: '#ffffff',
+        color: colors.onPrimary,
     },
 });

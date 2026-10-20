@@ -30,6 +30,7 @@ import * as Application from 'expo-application';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider, useAppTheme } from './src/context/ThemeContext';
 import { CurrencyProvider } from './src/context/CurrencyContext';
+import { LanguageProvider } from './src/context/LanguageContext';
 import { formatCurrencyAmount } from './src/services/CurrencyService';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { subscribeToMyGroupNotifications } from './src/services/GroupService';
@@ -437,11 +438,13 @@ export default function App() {
             <PostHogErrorBoundary>
                 <ThemeProvider>
                     <CurrencyProvider>
-                        <DatabaseProvider>
+                        <LanguageProvider>
+                            <DatabaseProvider>
                             <AuthProvider>
                                 <AppRoot />
                             </AuthProvider>
-                        </DatabaseProvider>
+                            </DatabaseProvider>
+                        </LanguageProvider>
                     </CurrencyProvider>
                 </ThemeProvider>
             </PostHogErrorBoundary>

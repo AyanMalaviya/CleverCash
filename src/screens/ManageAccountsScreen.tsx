@@ -18,6 +18,7 @@ import { DeleteAccountDataDialog } from '../components/DeleteAccountDataDialog';
 import { Account, AccountType } from '../types/database';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { useLanguage } from '../context/LanguageContext';
 import { AppIcon3D } from '../components/AppIcon3D';
 
 const EditAccountDialog = React.memo(function EditAccountDialog({ 
@@ -31,6 +32,7 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
 }) {
     const { colors, isDark } = useAppTheme();
     const { currencySymbol } = useCurrency();
+    const { t } = useLanguage();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
     const [name, setName] = useState(account?.name ?? '');
     const [type, setType] = useState<AccountType>(account?.type ?? 'CASH');
@@ -52,7 +54,7 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
     return (
         <Portal>
             <Dialog visible={visible} onDismiss={() => !isProcessing && onDismiss()} style={styles.dialogCard}>
-                <Dialog.Title style={styles.dialogTitle}>Edit Account</Dialog.Title>
+                <Dialog.Title style={styles.dialogTitle}>{t('manageAccounts.editAccount')}</Dialog.Title>
                 <Dialog.ScrollArea style={{ maxHeight: 380, paddingHorizontal: 0 }}>
                     <KeyboardAwareScrollView
                         showsVerticalScrollIndicator={false}
@@ -65,16 +67,16 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
                             value={type}
                             onValueChange={(val) => setType(val as AccountType)}
                             buttons={[
-                                { value: 'CASH', label: 'Cash' },
-                                { value: 'BANK', label: 'Bank' },
-                                { value: 'CREDIT', label: 'Credit' },
+                                { value: 'CASH', label: t('dashboard.cash') },
+                                { value: 'BANK', label: t('dashboard.bank') },
+                                { value: 'CREDIT', label: t('dashboard.credit') },
                                 { value: 'IOU', label: 'IOU' }
                             ]}
                             style={styles.dialogInput}
                             density="small"
                         />
                         <PaperInput 
-                            label="Account Name" 
+                            label={t('manageAccounts.accountName')} 
                             value={name} 
                             onChangeText={setName} 
                             mode="outlined" 
@@ -113,8 +115,8 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
                     </KeyboardAwareScrollView>
                 </Dialog.ScrollArea>
                 <Dialog.Actions>
-                    <Button onPress={onDismiss} disabled={isProcessing} textColor={colors.textSecondary}>Cancel</Button>
-                    <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSave} loading={isProcessing} disabled={isProcessing} style={{ borderRadius: 8 }}>Save</Button>
+                    <Button onPress={onDismiss} disabled={isProcessing} textColor={colors.textSecondary}>{t('common.cancel')}</Button>
+                    <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSave} loading={isProcessing} disabled={isProcessing} style={{ borderRadius: 8 }}>{t('common.save')}</Button>
                 </Dialog.Actions>
             </Dialog>
         </Portal>

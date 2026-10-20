@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAppTheme } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
 import {
   ThemedAlertData,
   ThemedAlertButton,
@@ -28,6 +29,26 @@ interface IconDescriptor {
 
 export const ThemedAlertModal: React.FC = () => {
   const { colors, isDark, themeMode } = useAppTheme();
+  const { t } = useLanguage();
+
+  const getLocalizedButtonText = (rawText?: string) => {
+    if (!rawText) return t('common.ok');
+    const lower = rawText.trim().toLowerCase();
+    if (lower === 'ok') return t('common.ok');
+    if (lower === 'cancel') return t('common.cancel');
+    if (lower === 'delete') return t('common.delete');
+    if (lower === 'remove') return t('common.remove');
+    if (lower === 'confirm') return t('common.confirm');
+    if (lower === 'save') return t('common.save');
+    if (lower === 'done') return t('common.done');
+    if (lower === 'close') return t('common.close');
+    if (lower === 'yes') return t('common.yes');
+    if (lower === 'no') return t('common.no');
+    if (lower === 'retry') return t('common.retry');
+    if (lower.includes('report bug')) return t('errors.reportBug');
+    if (lower.includes('sign out')) return t('drawer.signOut');
+    return rawText;
+  };
   const [alertData, setAlertData] = useState<ThemedAlertData | null>(null);
   const [fadeAnim] = useState(new Animated.Value(0));
   const [scaleAnim] = useState(new Animated.Value(0.92));
@@ -279,7 +300,7 @@ export const ThemedAlertModal: React.FC = () => {
                       ]}
                     >
                       {isReportBug && (
-                        <MaterialCommunityIcons name="email-fast-outline" size={16} color="#ffffff" style={{ marginRight: 6 }} />
+                        <MaterialCommunityIcons name="email-fast-outline" size={16} color={isDestructive ? '#ffffff' : colors.onPrimary} style={{ marginRight: 6 }} />
                       )}
                       <Text
                         style={[
@@ -290,7 +311,7 @@ export const ThemedAlertModal: React.FC = () => {
                         ]}
                         numberOfLines={1}
                       >
-                        {btn.text || 'OK'}
+                        {getLocalizedButtonText(btn.text)}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -323,7 +344,7 @@ export const ThemedAlertModal: React.FC = () => {
                       ]}
                     >
                       {isReportBug && (
-                        <MaterialCommunityIcons name="email-fast-outline" size={16} color="#ffffff" style={{ marginRight: 6 }} />
+                        <MaterialCommunityIcons name="email-fast-outline" size={16} color={isDestructive ? '#ffffff' : colors.onPrimary} style={{ marginRight: 6 }} />
                       )}
                       <Text
                         style={[
@@ -334,7 +355,7 @@ export const ThemedAlertModal: React.FC = () => {
                         ]}
                         numberOfLines={1}
                       >
-                        {btn.text || 'OK'}
+                        {getLocalizedButtonText(btn.text)}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -348,10 +369,10 @@ export const ThemedAlertModal: React.FC = () => {
                 style={[styles.dialogButton, styles.fullButton, { backgroundColor: colors.primary }]}
               >
                 {(buttons[0]?.text || '').toLowerCase().includes('report bug') && (
-                  <MaterialCommunityIcons name="email-fast-outline" size={16} color="#ffffff" style={{ marginRight: 6 }} />
+                  <MaterialCommunityIcons name="email-fast-outline" size={16} color={colors.onPrimary} style={{ marginRight: 6 }} />
                 )}
                 <Text style={[styles.buttonText, { color: colors.onPrimary, fontWeight: '700' }]}>
-                  {buttons[0]?.text || 'OK'}
+                  {getLocalizedButtonText(buttons[0]?.text)}
                 </Text>
               </TouchableOpacity>
             )}

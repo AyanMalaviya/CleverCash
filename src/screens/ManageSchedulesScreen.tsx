@@ -8,10 +8,12 @@ import { ScheduledPayment } from '../types/database';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function ManageSchedulesScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
     const { formatAmount } = useCurrency();
+    const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
@@ -83,7 +85,7 @@ export default function ManageSchedulesScreen({ navigation }: any) {
                     {scheduledItems.length === 0 ? (
                         <Card.Content>
                             <Text variant="bodyMedium" style={styles.noDataText}>
-                                No active schedules found.
+                                {t('schedules.noSchedules')}
                             </Text>
                         </Card.Content>
                     ) : (
@@ -93,8 +95,8 @@ export default function ManageSchedulesScreen({ navigation }: any) {
                                     title={item.title}
                                     titleStyle={{ color: colors.text }}
                                     description={item.is_active === 0 
-                                        ? `Completed (${item.frequency})` 
-                                        : `Next Alert: ${new Date(item.next_due_date).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })} (${item.frequency})`}
+                                        ? `${t('schedules.completed')} (${item.frequency})` 
+                                        : `${t('schedules.nextDue')}: ${new Date(item.next_due_date).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })} (${item.frequency})`}
                                     descriptionStyle={{ color: colors.textSecondary }}
                                     left={props => (
                                         <List.Icon 
@@ -139,7 +141,7 @@ export default function ManageSchedulesScreen({ navigation }: any) {
                 color={colors.onPrimary}
                 style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]}
                 onPress={() => navigation.navigate('AddSchedule')}
-                label="Add New"
+                label={t('schedules.addNew')}
             />
         </View>
     );

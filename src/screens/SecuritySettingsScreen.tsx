@@ -5,6 +5,7 @@ import { Card, Text, Switch, Dialog, Portal, Button, TextInput as PaperInput, Di
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { 
     isAppLockEnabled, enableAppLock, disableAppLock, verifyPin, 
@@ -15,6 +16,7 @@ export default function SecuritySettingsScreen({ navigation }: any) {
     const isMounted = useRef(true);
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useAppTheme();
+    const { t } = useLanguage();
     const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const [appLockEnabled, setAppLockEnabled] = useState(false);
@@ -160,10 +162,8 @@ export default function SecuritySettingsScreen({ navigation }: any) {
                 <View style={styles.settingItemRow}>
                     <AppIcon3D name="lock" size="small" />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
-                        <Text style={styles.settingTitle}>Require PIN / Biometrics</Text>
-                        <Text style={styles.settingSubtitle}>
-                            Ask for authentication every time the app opens or resumes
-                        </Text>
+                        <Text style={styles.settingTitle}>{t('security.appLock')}</Text>
+                        <Text style={styles.settingSubtitle}>{t('security.appLockDesc')}</Text>
                     </View>
                     <Switch
                         value={appLockEnabled}
@@ -187,7 +187,7 @@ export default function SecuritySettingsScreen({ navigation }: any) {
                         >
                             <AppIcon3D name="sparkles" size="small" customColor={colors.primary} />
                             <View style={{ flex: 1, marginHorizontal: 12 }}>
-                                <Text style={styles.settingTitle}>Change Security PIN</Text>
+                                <Text style={styles.settingTitle}>{t('security.changePin')}</Text>
                                 <Text style={styles.settingSubtitle}>Update your 4+ digit security passcode</Text>
                             </View>
                             <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
@@ -199,10 +199,8 @@ export default function SecuritySettingsScreen({ navigation }: any) {
                                 <View style={styles.settingItemRow}>
                                     <AppIcon3D name="shield" size="small" customColor={colors.success} />
                                     <View style={{ flex: 1, marginHorizontal: 12 }}>
-                                        <Text style={styles.settingTitle}>Biometric Unlock</Text>
-                                        <Text style={styles.settingSubtitle}>
-                                            Use Fingerprint or Face ID for fast instant unlock
-                                        </Text>
+                                        <Text style={styles.settingTitle}>{t('security.biometrics')}</Text>
+                                        <Text style={styles.settingSubtitle}>{t('security.biometricsDesc')}</Text>
                                     </View>
                                     <View style={[styles.statusBadge, { backgroundColor: isDark ? colors.surfaceVariant : '#d1fae5' }]}>
                                         <Text style={[styles.statusBadgeText, { color: colors.success }]}>Active</Text>
@@ -280,7 +278,7 @@ export default function SecuritySettingsScreen({ navigation }: any) {
                     </Dialog.Content>
                     <Dialog.Actions>
                         <Button onPress={() => setShowPinSetupDialog(false)}>Cancel</Button>
-                        <Button mode="contained" onPress={handleConfirmPinSetup} style={{ marginLeft: 8 }}>Set PIN</Button>
+                        <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleConfirmPinSetup} style={{ marginLeft: 8 }}>Set PIN</Button>
                     </Dialog.Actions>
                 </Dialog>
 
@@ -321,7 +319,7 @@ export default function SecuritySettingsScreen({ navigation }: any) {
                     </Dialog.Content>
                     <Dialog.Actions>
                         <Button onPress={() => setShowChangePinDialog(false)}>Cancel</Button>
-                        <Button mode="contained" onPress={handleConfirmChangePin} style={{ marginLeft: 8 }}>Update PIN</Button>
+                        <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleConfirmChangePin} style={{ marginLeft: 8 }}>Update PIN</Button>
                     </Dialog.Actions>
                 </Dialog>
 

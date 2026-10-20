@@ -240,6 +240,7 @@ export const paperLightTheme: MD3Theme = {
     colors: {
         ...MD3LightTheme.colors,
         primary: lightColors.primary,
+        onPrimary: lightColors.onPrimary,
         background: lightColors.background,
         surface: lightColors.surface,
         onSurface: lightColors.text,
@@ -256,6 +257,7 @@ export const paperDarkTheme: MD3Theme = {
     colors: {
         ...MD3DarkTheme.colors,
         primary: darkColors.primary,
+        onPrimary: darkColors.onPrimary,
         background: darkColors.background,
         surface: darkColors.surface,
         onSurface: darkColors.text,
@@ -272,6 +274,7 @@ export const paperMidnightTheme: MD3Theme = {
     colors: {
         ...MD3DarkTheme.colors,
         primary: midnightColors.primary,
+        onPrimary: midnightColors.onPrimary,
         background: midnightColors.background,
         surface: midnightColors.surface,
         onSurface: midnightColors.text,

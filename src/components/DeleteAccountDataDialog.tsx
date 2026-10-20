@@ -12,6 +12,7 @@ import {
 import { Account } from '../types/database';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { useLanguage } from '../context/LanguageContext';
 
 export interface DeleteAccountDataDialogProps {
     visible: boolean;
@@ -28,6 +29,7 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
 }: DeleteAccountDataDialogProps) {
     const { colors, isDark } = useAppTheme();
     const { formatAmount } = useCurrency();
+    const { t } = useLanguage();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const [allAccounts, setAllAccounts] = useState<Account[]>([]);
@@ -173,7 +175,7 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
             >
                 <Dialog.Title style={styles.dialogTitle}>
                     <MaterialCommunityIcons name="delete-sweep-outline" size={22} color={colors.error} />
-                    {' '}Delete Account Data
+                    {' '}{t('manageAccounts.deleteAccountDataTitle')}
                 </Dialog.Title>
 
                 <Dialog.ScrollArea style={styles.scrollArea}>
@@ -188,24 +190,24 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                             <View style={{ paddingVertical: 32, alignItems: 'center' }}>
                                 <ActivityIndicator size="small" color={colors.primary} />
                                 <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 8 }}>
-                                    Loading accounts...
+                                    {t('manageAccounts.loadingAccounts')}
                                 </Text>
                             </View>
                         ) : allAccounts.length === 0 ? (
                             <View style={{ paddingVertical: 24, alignItems: 'center' }}>
                                 <MaterialCommunityIcons name="information-outline" size={32} color={colors.textMuted} style={{ marginBottom: 8 }} />
                                 <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>
-                                    No accounts found in your database.
+                                    {t('manageAccounts.noAccountsFound')}
                                 </Text>
                             </View>
                         ) : (
                             <View>
                                 {/* Account Selection Header */}
                                 <View style={styles.selectionHeaderRow}>
-                                    <Text style={styles.sectionLabel}>Select Accounts to Delete Data For:</Text>
+                                    <Text style={styles.sectionLabel}>{t('manageAccounts.selectAccountsPrompt')}</Text>
                                     <TouchableOpacity onPress={handleSelectAll} disabled={isExecuting} activeOpacity={0.7}>
                                         <Text style={styles.selectAllBtnText}>
-                                            {selectedIds.size === allAccounts.length ? 'Deselect All' : 'Select All'}
+                                            {selectedIds.size === allAccounts.length ? t('common.deselectAll') : t('common.selectAll')}
                                         </Text>
                                     </TouchableOpacity>
                                 </View>
@@ -254,26 +256,26 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                                 {isLoadingSummary ? (
                                     <View style={{ paddingVertical: 14, alignItems: 'center' }}>
                                         <ActivityIndicator size="small" color={colors.warning} />
-                                        <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 4 }}>Calculating affected records...</Text>
+                                        <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 4 }}>{t('manageAccounts.calculatingRecords')}</Text>
                                     </View>
                                 ) : selectedIds.size === 0 ? (
                                     <View style={styles.noSelectionBox}>
                                         <MaterialCommunityIcons name="gesture-tap" size={18} color={colors.textSecondary} style={{ marginRight: 6 }} />
-                                        <Text style={styles.noSelectionText}>Please select at least one account to proceed.</Text>
+                                        <Text style={styles.noSelectionText}>{t('manageAccounts.selectAtLeastOne')}</Text>
                                     </View>
                                 ) : summary && (
                                     <View style={styles.summaryCard}>
                                         <View style={styles.summaryRow}>
                                             <MaterialCommunityIcons name="receipt" size={16} color={colors.textSecondary} style={{ marginRight: 6 }} />
                                             <Text style={styles.summaryRowText}>
-                                                <Text style={{ fontWeight: '700', color: colors.text }}>{summary.totalTransactions}</Text> transaction(s) will be permanently deleted
+                                                <Text style={{ fontWeight: '700', color: colors.text }}>{summary.totalTransactions}</Text>  {t('manageAccounts.willBePermanentlyDeleted')}
                                             </Text>
                                         </View>
                                         {summary.externalTransferCount > 0 && (
                                             <View style={[styles.summaryRow, { marginTop: 6 }]}>
                                                 <MaterialCommunityIcons name="swap-horizontal" size={16} color="#6366f1" style={{ marginRight: 6 }} />
                                                 <Text style={styles.summaryRowText}>
-                                                    <Text style={{ fontWeight: '700', color: colors.text }}>{summary.externalTransferCount}</Text> transfer(s) connected with {summary.externalAccountNames.join(', ')}
+                                                    <Text style={{ fontWeight: '700', color: colors.text }}>{summary.externalTransferCount}</Text>  {t('manageAccounts.connectedTransfers')}  {summary.externalAccountNames.join(', ')}
                                                 </Text>
                                             </View>
                                         )}
@@ -285,11 +287,11 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                                     <View style={styles.optionBox}>
                                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                                             <View style={{ flex: 1, paddingRight: 8 }}>
-                                                <Text style={styles.optionTitle}>Rollback Connected Accounts</Text>
+                                                <Text style={styles.optionTitle}>{t('manageAccounts.rollbackTitle')}</Text>
                                                 <Text style={styles.optionSubtitle}>
                                                     {rollbackOtherAccounts 
-                                                        ? 'Restores transferred funds to unaffected accounts (e.g. restores Bank balance).' 
-                                                        : 'Leaves connected accounts unchanged.'}
+                                                        ? t('manageAccounts.rollbackDescOn') 
+                                                        : t('manageAccounts.rollbackDescOff')}
                                                 </Text>
                                             </View>
                                             <Switch 
@@ -307,11 +309,11 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                                     <View style={[styles.optionBox, { marginTop: 8 }]}>
                                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                                             <View style={{ flex: 1, paddingRight: 8 }}>
-                                                <Text style={styles.optionTitle}>Delete Selected Accounts</Text>
+                                                <Text style={styles.optionTitle}>{t('manageAccounts.deleteAccountsTitle')}</Text>
                                                 <Text style={styles.optionSubtitle}>
                                                     {deleteAccounts 
-                                                        ? 'Permanently deletes the account entries from the app.' 
-                                                        : `Keeps accounts, sets balance to ${formatAmount(0)}, and wipes transactions.`}
+                                                        ? t('manageAccounts.deleteAccountsDescOn') 
+                                                        : t('manageAccounts.deleteAccountsDescOff')}
                                                 </Text>
                                             </View>
                                             <Switch 
@@ -333,7 +335,7 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                                         <PaperInput
                                             value={confirmText}
                                             onChangeText={setConfirmText}
-                                            placeholder="Type confirm"
+                                            placeholder={t('manageAccounts.typeConfirmPlaceholder')}
                                             placeholderTextColor={colors.textMuted}
                                             mode="outlined"
                                             dense
@@ -358,7 +360,7 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                         disabled={isExecuting} 
                         textColor={colors.textSecondary}
                     >
-                        Cancel
+                        {t('common.cancel')}
                     </Button>
                     <Button 
                         mode="contained" 
@@ -369,7 +371,7 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                         disabled={!canDelete}
                         style={{ borderRadius: 8, opacity: canDelete ? 1 : 0.5 }}
                     >
-                        Delete Data
+                        {t('manageAccounts.deleteDataButton')}
                     </Button>
                 </Dialog.Actions>
             </Dialog>

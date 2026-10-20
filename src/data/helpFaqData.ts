@@ -1,4 +1,5 @@
 // src/data/helpFaqData.ts
+import { FAQ_TRANSLATIONS_HI, FAQ_TRANSLATIONS_GU } from './helpFaqTranslations';
 
 export interface DetailedStep {
     id: string;
@@ -1490,3 +1491,40 @@ export const HELP_FAQ_SECTIONS: FaqSection[] = [
         ]
     }
 ];
+
+
+export const getLocalizedFaqSections = (lang: string): FaqSection[] => {
+    if (lang === 'en') return HELP_FAQ_SECTIONS;
+    const trMap = lang === 'hi' ? FAQ_TRANSLATIONS_HI : lang === 'gu' ? FAQ_TRANSLATIONS_GU : null;
+    if (!trMap) return HELP_FAQ_SECTIONS;
+
+    return HELP_FAQ_SECTIONS.map((sec) => {
+        const secTr = trMap[sec.id];
+        return {
+            ...sec,
+            title: secTr?.title || sec.title,
+            description: secTr?.description || sec.description,
+            questions: sec.questions.map((q) => {
+                const qTr = trMap[q.id];
+                return {
+                    ...q,
+                    question: qTr?.question || q.question,
+                    summary: qTr?.summary || q.summary,
+                    badge: qTr?.badge || q.badge,
+                    steps: q.steps.map((st) => {
+                        const stTr = trMap[st.id];
+                        return {
+                            ...st,
+                            title: stTr?.title || st.title,
+                            summary: stTr?.summary || st.summary,
+                            detailedWalkthrough: stTr?.detailedWalkthrough || st.detailedWalkthrough,
+                            example: stTr?.example || st.example,
+                            tip: stTr?.tip || st.tip,
+                            note: stTr?.note || st.note,
+                        };
+                    }),
+                };
+            }),
+        };
+    });
+};

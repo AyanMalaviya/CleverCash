@@ -11,10 +11,12 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function AddTransferScreen({ route, navigation }: any) {
     const { colors, isDark } = useAppTheme();
     const { currencySymbol } = useCurrency();
+    const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
@@ -243,7 +245,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
                 {/* --- FROM SECTION --- */}
                 <View style={styles.routingBox}>
                     <View style={styles.headerRow}>
-                        <Text variant="labelMedium" style={{ color: colors.error, fontWeight: 'bold' }}>SENDER (FROM)</Text>
+                        <Text variant="labelMedium" style={{ color: colors.error, fontWeight: 'bold' }}>{t('transfer.from').toUpperCase()}</Text>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                             <Text style={{ fontSize: 10, color: colors.textMuted, marginRight: 6, fontWeight: 'bold' }}>IOU MODE</Text>
                             <Switch value={isFromIouMode} onValueChange={handleFromIouToggle} color={colors.error} style={{ transform: [{ scale: 0.7 }] }} disabled={isSaving} />
@@ -288,7 +290,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
                 {/* --- TO SECTION --- */}
                 <View style={styles.routingBox}>
                     <View style={styles.headerRow}>
-                        <Text variant="labelMedium" style={{ color: colors.success, fontWeight: 'bold' }}>RECEIVER (TO)</Text>
+                        <Text variant="labelMedium" style={{ color: colors.success, fontWeight: 'bold' }}>{t('transfer.to').toUpperCase()}</Text>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                             <Text style={{ fontSize: 10, color: colors.textMuted, marginRight: 6, fontWeight: 'bold' }}>IOU MODE</Text>
                             <Switch value={isToIouMode} onValueChange={handleToIouToggle} color={colors.success} style={{ transform: [{ scale: 0.7 }] }} disabled={isSaving} />
@@ -364,7 +366,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
                 loading={isSaving}
                 disabled={isSaving} 
             >
-                {isSaving ? 'Processing Transfer...' : (editingTransfer ? 'Update Transfer' : 'Complete Transfer')}
+                {isSaving ? t('common.loading') : (editingTransfer ? t('transfer.transferFunds') : t('transfer.transferFunds'))}
             </Button>
             
             <View style={{ height: Math.max(insets.bottom, 16) + 40 }} />

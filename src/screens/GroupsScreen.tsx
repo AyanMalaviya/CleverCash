@@ -41,8 +41,17 @@ import { Account, Category } from '../types/database';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { useLanguage } from '../context/LanguageContext';
 import { formatTxDateTime } from '../utils/dateUtils';
 import { pickAndCompressReceipt } from '../services/ReceiptImageService';
+import {
+    sanitizeText,
+    reportRestrictedImage,
+    isImageReported,
+    unflagImage,
+    ReportReason,
+    loadReportedImagesCache,
+} from '../services/ContentSafetyService';
 
 // ─── Group categories matching main app ───────────────────────────
 export interface GroupCategoryDef {
@@ -262,7 +271,8 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
 
     // Actions
     actionRow: { flexDirection: 'row', paddingHorizontal: 12, marginBottom: 16, gap: 10 },
-    actionBtn: { flex: 1, borderRadius: 12, borderColor: colors.border, backgroundColor: colors.surface },
+    actionBtnPrimary: { flex: 1, borderRadius: 12 },
+    actionBtnSecondary: { flex: 1, borderRadius: 12, borderColor: colors.border, backgroundColor: isDark ? colors.surfaceElevated : colors.surface, borderWidth: 1 },
     actionBtnContent: { height: 38 },
 
     // Section
@@ -289,7 +299,7 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
     },
 
     // FAB
-    fab: { position: 'absolute', margin: 16, right: 0, bottom: 0, backgroundColor: colors.primary, borderRadius: 12 },
+    fab: { position: 'absolute', margin: 16, right: 0, bottom: 0, backgroundColor: isDark ? '#6366f1' : colors.primary, borderRadius: 12 },
 
     // Modals
     modalAvoidContainer: { flex: 1, justifyContent: 'flex-end' },
@@ -563,7 +573,7 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
         fontWeight: '700',
     },
     youBadge: {
-        backgroundColor: colors.primary,
+        backgroundColor: isDark ? '#6366f1' : colors.primary,
         paddingHorizontal: 6,
         paddingVertical: 2,
         borderRadius: 6,
@@ -627,7 +637,7 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
 
     // Members
     memberChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.surfaceVariant, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: colors.border },
-    memberChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    memberChipActive: { backgroundColor: isDark ? '#6366f1' : colors.primary, borderColor: isDark ? '#6366f1' : colors.primary },
     memberChipText: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
 
     // Expense Detail Modal
@@ -711,7 +721,7 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
         fontWeight: '800',
     },
     settleActionBtn: {
-        backgroundColor: colors.primary,
+        backgroundColor: isDark ? '#6366f1' : colors.primary,
         paddingHorizontal: 8,
         paddingVertical: 4,
         borderRadius: 6,
@@ -785,7 +795,7 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
         alignItems: 'center',
         justifyContent: 'center',
         gap: 6,
-        backgroundColor: colors.primary,
+        backgroundColor: isDark ? '#6366f1' : colors.primary,
         paddingVertical: 10,
         borderRadius: 12,
         marginTop: 12,
@@ -832,7 +842,7 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
     },
     personalBannerBtn: {
         borderRadius: 10,
-        backgroundColor: colors.primary,
+        backgroundColor: isDark ? '#6366f1' : colors.primary,
         marginTop: 10,
     },
     choiceChip: {
@@ -847,8 +857,8 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
         borderColor: colors.border,
     },
     choiceChipActive: {
-        backgroundColor: colors.primary,
-        borderColor: colors.primary,
+        backgroundColor: isDark ? '#6366f1' : colors.primary,
+        borderColor: isDark ? '#6366f1' : colors.primary,
     },
     choiceChipText: {
         fontSize: 12,
@@ -1178,6 +1188,106 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
         fontWeight: '700',
         color: colors.text,
     },
+
+    // ── Content Safety & Image Reporting Styles ──
+    reportedImageContainer: {
+        backgroundColor: isDark ? '#450a0a' : '#fef2f2',
+        borderRadius: 14,
+        padding: 16,
+        alignItems: 'center',
+        borderWidth: 1,
+        borderColor: isDark ? '#7f1d1d' : '#fecaca',
+    },
+    reportedImageTitle: {
+        fontSize: 13,
+        fontWeight: '800',
+        color: isDark ? '#f87171' : '#b91c1c',
+        marginTop: 6,
+    },
+    reportedImageDesc: {
+        fontSize: 11,
+        color: colors.textSecondary,
+        textAlign: 'center',
+        marginTop: 4,
+        lineHeight: 16,
+    },
+    unflagBtn: {
+        marginTop: 10,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 8,
+        backgroundColor: isDark ? colors.surfaceElevated : '#ffffff',
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    unflagBtnText: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: colors.text,
+    },
+    reportOptionChip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 10,
+        paddingHorizontal: 12,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceVariant,
+        marginBottom: 8,
+        gap: 8,
+    },
+    reportOptionChipActive: {
+        borderColor: colors.error,
+        backgroundColor: isDark ? '#450a0a' : '#fef2f2',
+    },
+    reportOptionText: {
+        fontSize: 13,
+        color: colors.text,
+        fontWeight: '600',
+        flex: 1,
+    },
+    reportNotesInput: {
+        backgroundColor: colors.surfaceVariant,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: 12,
+        padding: 12,
+        color: colors.text,
+        fontSize: 13,
+        minHeight: 70,
+        textAlignVertical: 'top',
+        marginTop: 6,
+        marginBottom: 14,
+    },
+    submitReportBtn: {
+        backgroundColor: colors.error,
+        borderRadius: 12,
+        paddingVertical: 12,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    submitReportBtnText: {
+        color: '#ffffff',
+        fontSize: 14,
+        fontWeight: '800',
+    },
+    reportImageBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 8,
+        backgroundColor: isDark ? '#450a0a' : '#fee2e2',
+        borderWidth: 1,
+        borderColor: isDark ? '#7f1d1d' : '#fca5a5',
+    },
+    reportImageBadgeText: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: isDark ? '#f87171' : '#dc2626',
+    },
 });
 
 interface GroupCardItemProps {
@@ -1198,7 +1308,7 @@ const GroupCardItem = React.memo(function GroupCardItem({ group, onPress }: Grou
             <Text style={{ fontSize: 24 }}>{group.emoji}</Text>
           </View>
           <View style={{ flex: 1, marginRight: 8 }}>
-            <Text style={styles.groupName} numberOfLines={1}>{group.name}</Text>
+            <Text style={styles.groupName} numberOfLines={1}>{sanitizeText(group.name)}</Text>
             <Text style={styles.groupMeta} numberOfLines={1}>
               {group.members.length} member{group.members.length !== 1 ? 's' : ''} • {formatAmount(group.totalExpenses || 0)} total
             </Text>
@@ -1258,7 +1368,7 @@ const GroupExpenseItem = React.memo(function GroupExpenseItem({
         </View>
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <Text style={styles.expenseTitle}>{expense.title}</Text>
+            <Text style={styles.expenseTitle}>{sanitizeText(expense.title)}</Text>
             {expense.isSettlement && (
               <View
                 style={[
@@ -1364,6 +1474,7 @@ const toast = showToast;
 export default function GroupsScreen() {
     const { colors, isDark } = useAppTheme();
     const { formatAmount, currencySymbol } = useCurrency();
+    const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const { user, isSigningIn, signIn } = useAuth();
     const styles = useMemo(() => createGroupsStyles(colors, isDark), [colors, isDark]);
@@ -1430,6 +1541,57 @@ export default function GroupsScreen() {
     const [fullScreenImageUri, setFullScreenImageUri] = useState<string | null>(null);
     const [showFullScreenImage, setShowFullScreenImage] = useState(false);
     const [isPickingImage, setIsPickingImage] = useState(false);
+
+    // Restricted image reporting & safety state
+    const [showReportModal, setShowReportModal] = useState(false);
+    const [reportTargetImageUri, setReportTargetImageUri] = useState<string | null>(null);
+    const [reportReason, setReportReason] = useState<ReportReason>('RESTRICTED_CONTENT');
+    const [reportCustomNotes, setReportCustomNotes] = useState('');
+    const [isSubmittingReport, setIsSubmittingReport] = useState(false);
+    const [, setReportedImagesVersion] = useState(0);
+
+    useEffect(() => {
+        loadReportedImagesCache().catch(() => {});
+    }, []);
+
+    const handleOpenReportModal = (imageUri: string) => {
+        setReportTargetImageUri(imageUri);
+        setReportReason('RESTRICTED_CONTENT');
+        setReportCustomNotes('');
+        setShowReportModal(true);
+    };
+
+    const handleSubmitImageReport = async () => {
+        if (!reportTargetImageUri) return;
+        setIsSubmittingReport(true);
+        try {
+            await reportRestrictedImage({
+                imageUri: reportTargetImageUri,
+                reporterUid: currentUserId || 'anonymous',
+                reporterName: user?.displayName || 'User',
+                groupId: selectedGroup?.id,
+                reason: reportReason,
+                notes: reportCustomNotes.trim() || undefined,
+            });
+            setReportedImagesVersion(v => v + 1);
+            setShowReportModal(false);
+            if (showFullScreenImage) setShowFullScreenImage(false);
+            Alert.alert(
+                'Report Submitted',
+                'Thank you for reporting. This image has been hidden on your device to protect community safety. Our safety review team has been notified.'
+            );
+        } catch (e: any) {
+            Alert.alert('Report Failed', e.message || 'Could not submit report.');
+        } finally {
+            setIsSubmittingReport(false);
+        }
+    };
+
+    const handleUnflagImage = async (imageUri: string) => {
+        await unflagImage(imageUri);
+        setReportedImagesVersion(v => v + 1);
+        toast('Image display restored on your device');
+    };
 
     // Personal expenses sync modal
     const [showAddToPersonalModal, setShowAddToPersonalModal] = useState(false);
@@ -1887,6 +2049,10 @@ export default function GroupsScreen() {
     }, [refreshGroups]);
 
     const handleCreateGroup = async () => {
+        if (!user?.uid) {
+            Alert.alert('Google Sign-In Required', 'CleverSplit strictly requires a verified Google account to create and manage shared groups for safety and accountability.');
+            return;
+        }
         if (!newGroupName.trim()) {
             Alert.alert('Oops', 'Give your group a name!');
             return;
@@ -1914,6 +2080,10 @@ export default function GroupsScreen() {
     };
 
     const handleJoinGroup = async () => {
+        if (!user?.uid) {
+            Alert.alert('Google Sign-In Required', 'CleverSplit strictly requires a verified Google account to join shared groups for safety and accountability.');
+            return;
+        }
         if (joinCode.trim().length < 4) {
             Alert.alert('Oops', 'Enter a valid invite code.');
             return;
@@ -2013,6 +2183,10 @@ export default function GroupsScreen() {
     };
 
     const handleAddExpense = async () => {
+        if (!user?.uid) {
+            Alert.alert('Google Sign-In Required', 'CleverSplit strictly requires a verified Google account to record and split expenses.');
+            return;
+        }
         if (!expenseTitle.trim() || !expenseAmount.trim()) {
             Alert.alert('Oops', 'Enter a title and amount.');
             return;
@@ -2157,6 +2331,10 @@ export default function GroupsScreen() {
     }, [selectedGroup, isCurrentUserAdmin]);
 
     const handleRecordSettlement = async () => {
+        if (!user?.uid) {
+            Alert.alert('Google Sign-In Required', 'CleverSplit strictly requires a verified Google account to record settlements.');
+            return;
+        }
         if (!selectedGroup || !settlingBalance) return;
         if (isSubmittingSettlementRef.current || isSubmittingSettlement) return;
 
@@ -2222,6 +2400,10 @@ export default function GroupsScreen() {
     };
 
     const handleConfirmSettlement = useCallback(async (expense: GroupExpense) => {
+        if (!user?.uid) {
+            Alert.alert('Google Sign-In Required', 'CleverSplit strictly requires a verified Google account to confirm settlements.');
+            return;
+        }
         if (!selectedGroup) return;
         Alert.alert(
             'Confirm Cash Receipt 🤝',
@@ -2272,6 +2454,10 @@ export default function GroupsScreen() {
     }, [selectedGroup, user, selectedExpenseForDetail, currentUserId]);
 
     const handleDeclineSettlement = useCallback(async (expense: GroupExpense) => {
+        if (!user?.uid) {
+            Alert.alert('Google Sign-In Required', 'CleverSplit strictly requires a verified Google account to decline settlements.');
+            return;
+        }
         if (!selectedGroup) return;
 
         if (expense.settlementStatus === 'CANCELLED') {
@@ -2785,6 +2971,30 @@ export default function GroupsScreen() {
                             Your personal CleverCash transactions stay 100% offline and private on your phone. Only groups you create or join are shared in the cloud.
                         </Text>
                     </View>
+
+                    {/* Google Account Security Requirement Notice */}
+                    <View style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 10,
+                        backgroundColor: isDark ? colors.surfaceVariant : '#eff6ff',
+                        padding: 14,
+                        borderRadius: 14,
+                        borderWidth: 1,
+                        borderColor: isDark ? colors.border : '#bfdbfe',
+                        marginHorizontal: 16,
+                        marginTop: 12,
+                    }}>
+                        <MaterialCommunityIcons name="shield-check" size={22} color={colors.primary} />
+                        <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 12, fontWeight: '800', color: colors.text, marginBottom: 2 }}>
+                                Verified Google Account Strictly Required
+                            </Text>
+                            <Text style={{ fontSize: 11, color: colors.textSecondary, lineHeight: 16 }}>
+                                For peer safety, fraud prevention, and audit accountability across multi-member groups, anonymous or guest usage is strictly disabled in CleverSplit.
+                            </Text>
+                        </View>
+                    </View>
                 </ScrollView>
             </View>
         );
@@ -2824,7 +3034,7 @@ export default function GroupsScreen() {
                                 {user.photoURL ? (
                                     <Image source={{ uri: user.photoURL }} style={styles.userHeaderAvatar} resizeMode="cover" />
                                 ) : (
-                                    <View style={[styles.userHeaderAvatarFallback, { backgroundColor: colors.primary }]}>
+                                    <View style={[styles.userHeaderAvatarFallback, { backgroundColor: isDark ? '#6366f1' : colors.primary }]}>
                                         <Text style={styles.userHeaderAvatarInitial}>
                                             {(user.displayName || user.email || 'U')[0].toUpperCase()}
                                         </Text>
@@ -2852,7 +3062,7 @@ export default function GroupsScreen() {
                         >
                             <View style={styles.summaryHeader}>
                                 <MaterialCommunityIcons name="arrow-top-right" size={14} color={colors.error} />
-                                <Text style={styles.summaryLabelDark}>YOU OWE</Text>
+                                <Text style={styles.summaryLabelDark}>{t('groups.youOwe').toUpperCase()}</Text>
                             </View>
                             <Text style={[styles.summaryAmountDark, { color: totalAggregatedOwe > 0 ? colors.error : colors.text }]}>
                                 {formatAmount(totalAggregatedOwe)}
@@ -2872,7 +3082,7 @@ export default function GroupsScreen() {
                         >
                             <View style={styles.summaryHeader}>
                                 <MaterialCommunityIcons name="arrow-bottom-left" size={14} color={colors.success} />
-                                <Text style={styles.summaryLabelDark}>{"YOU'RE OWED"}</Text>
+                                <Text style={styles.summaryLabelDark}>{t('groups.owesYou').toUpperCase()}</Text>
                             </View>
                             <Text style={[styles.summaryAmountDark, { color: totalAggregatedOwed > 0 ? colors.success : colors.text }]}>
                                 {formatAmount(totalAggregatedOwed)}
@@ -2890,9 +3100,9 @@ export default function GroupsScreen() {
                         mode="contained"
                         compact
                         icon="plus"
-                        buttonColor={colors.primary}
-                        style={styles.actionBtn}
-                        textColor={colors.text}
+                        buttonColor={isDark ? '#6366f1' : colors.primary}
+                        style={styles.actionBtnPrimary}
+                        textColor="#ffffff"
                         contentStyle={styles.actionBtnContent}
                         onPress={() => setShowCreateModal(true)}
                     >
@@ -2902,7 +3112,8 @@ export default function GroupsScreen() {
                         mode="outlined"
                         compact
                         icon="account-plus"
-                        style={styles.actionBtn}
+                        buttonColor={isDark ? colors.surfaceElevated : colors.surface}
+                        style={styles.actionBtnSecondary}
                         textColor={colors.text}
                         contentStyle={styles.actionBtnContent}
                         onPress={() => setShowJoinModal(true)}
@@ -2940,12 +3151,13 @@ export default function GroupsScreen() {
                                 No Groups Yet
                             </Text>
                             <Text variant="bodySmall" style={{ textAlign: 'center', color: colors.textSecondary, marginBottom: 16, lineHeight: 18 }}>
-                                Split expenses with friends, family, or flatmates. Create your first group or join an existing group with an invite code.
+                                {t('groups.createFirst')}
                             </Text>
                             <View style={{ flexDirection: 'row', gap: 10 }}>
                                 <Button 
                                     mode="contained" 
-                                    buttonColor={colors.primary} 
+                                    buttonColor={isDark ? '#6366f1' : colors.primary} 
+                                    textColor="#ffffff"
                                     compact 
                                     icon="plus"
                                     onPress={() => setShowCreateModal(true)}
@@ -2955,6 +3167,7 @@ export default function GroupsScreen() {
                                 <Button 
                                     mode="outlined" 
                                     compact 
+                                    buttonColor={isDark ? colors.surfaceElevated : colors.surface}
                                     style={{ borderColor: colors.border }} 
                                     icon="account-plus" 
                                     textColor={colors.text} 
@@ -2985,7 +3198,7 @@ export default function GroupsScreen() {
             {groups.length > 0 && (
                 <FAB 
                     icon="plus" 
-                    color={colors.onPrimary} 
+                    color="#ffffff" 
                     style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} 
                     onPress={() => setShowCreateModal(true)}
                 />
@@ -3038,7 +3251,8 @@ export default function GroupsScreen() {
 
                             <Button
                                 mode="contained"
-                                buttonColor={colors.primary}
+                                buttonColor={isDark ? '#6366f1' : colors.primary}
+                                textColor="#ffffff"
                                 loading={isSubmitting}
                                 disabled={isSubmitting || !newGroupName.trim()}
                                 onPress={handleCreateGroup}
@@ -3100,8 +3314,8 @@ export default function GroupsScreen() {
 
                         <Button
                             mode="contained"
-                            buttonColor={colors.primary}
-                            textColor={colors.text}
+                            buttonColor={isDark ? '#6366f1' : colors.primary}
+                            textColor="#ffffff"
                             loading={isSubmitting}
                             disabled={isSubmitting || joinCode.trim().length < 4}
                             onPress={handleJoinGroup}
@@ -3165,7 +3379,7 @@ export default function GroupsScreen() {
                                     color={detailTab === 'expenses' ? colors.primary : colors.textSecondary}
                                 />
                                 <Text style={[styles.tabBtnText, detailTab === 'expenses' && styles.tabBtnTextActive]}>
-                                    Expenses ({pureExpenses.length})
+                                    {t('groups.expenses')} ({pureExpenses.length})
                                 </Text>
                             </TouchableOpacity>
 
@@ -3179,7 +3393,7 @@ export default function GroupsScreen() {
                                     color={detailTab === 'balances' ? colors.primary : colors.textSecondary}
                                 />
                                 <Text style={[styles.tabBtnText, detailTab === 'balances' && styles.tabBtnTextActive]}>
-                                    Who Owes Whom
+                                    {t('groups.balances')}
                                 </Text>
                             </TouchableOpacity>
 
@@ -3193,7 +3407,7 @@ export default function GroupsScreen() {
                                     color={detailTab === 'spending' ? colors.primary : colors.textSecondary}
                                 />
                                 <Text style={[styles.tabBtnText, detailTab === 'spending' && styles.tabBtnTextActive]}>
-                                    Spending
+                                    {t('analytics.spending')}
                                 </Text>
                             </TouchableOpacity>
                         </View>
@@ -3223,7 +3437,8 @@ export default function GroupsScreen() {
                                                 </Text>
                                                 <Button
                                                     mode="contained"
-                                                    buttonColor={colors.primary}
+                                                    buttonColor={isDark ? '#6366f1' : colors.primary}
+                                                    textColor="#ffffff"
                                                     icon="plus"
                                                     onPress={openAddExpense}
                                                     style={{ borderRadius: 12 }}
@@ -3636,7 +3851,8 @@ export default function GroupsScreen() {
                                                 <Button
                                                     mode="contained"
                                                     icon="wallet-plus"
-                                                    buttonColor={colors.primary}
+                                                    buttonColor={isDark ? '#6366f1' : colors.primary}
+                                                    textColor="#ffffff"
                                                     style={styles.personalBannerBtn}
                                                     onPress={() => {
                                                         openAddToPersonalModal({
@@ -3807,7 +4023,7 @@ export default function GroupsScreen() {
                         {/* Add Expense FAB */}
                         <FAB 
                             icon="plus" 
-                            color={colors.onPrimary} 
+                            color="#ffffff" 
                             style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} 
                             onPress={openAddExpense} 
                         />
@@ -3852,7 +4068,7 @@ export default function GroupsScreen() {
                                         </Text>
                                     </View>
                                     <Text variant="titleMedium" style={{ fontWeight: '900', color: colors.text, textAlign: 'center', marginTop: 4 }}>
-                                        {expDetail.title}
+                                        {sanitizeText(expDetail.title)}
                                     </Text>
                                     <Text variant="headlineMedium" style={{ fontWeight: '900', color: colors.text, marginTop: 2 }}>
                                         {formatAmount(expDetail.amount, { forcedDecimals: 2 })}
@@ -3976,7 +4192,7 @@ export default function GroupsScreen() {
                                     <View style={styles.detailRow}>
                                         <Text style={styles.detailLabel}>Paid By</Text>
                                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                                            <View style={[styles.memberAvatarTiny, { backgroundColor: isMyExpDetail ? colors.primary : colors.surfaceVariant }]}>
+                                            <View style={[styles.memberAvatarTiny, { backgroundColor: isMyExpDetail ? (isDark ? '#6366f1' : colors.primary) : colors.surfaceVariant }]}>
                                                 <Text style={[styles.memberAvatarTinyText, isMyExpDetail && { color: '#ffffff' }]}>
                                                     {(isMyExpDetail ? 'Y' : (expDetail.paidByName || 'U'))[0].toUpperCase()}
                                                 </Text>
@@ -4023,7 +4239,7 @@ export default function GroupsScreen() {
                                             </Text>
                                         </View>
                                         <Text style={{ fontSize: 13, color: colors.text, fontStyle: 'italic', lineHeight: 18 }}>
-                                            {`"${expDetail.note}"`}
+                                            {`"${sanitizeText(expDetail.note)}"`}
                                         </Text>
                                     </View>
                                 ) : null}
@@ -4031,23 +4247,51 @@ export default function GroupsScreen() {
                                 {/* Attached Receipt / Payment Proof */}
                                 {expDetail.receiptImage ? (
                                     <View style={{ marginBottom: 14 }}>
-                                        <Text style={[styles.detailLabel, { marginBottom: 6 }]}>
-                                            {expDetail.isSettlement ? 'PAYMENT PROOF / SCREENSHOT' : 'ATTACHED RECEIPT / BILL'}
-                                        </Text>
-                                        <TouchableOpacity
-                                            activeOpacity={0.85}
-                                            onPress={() => {
-                                                setFullScreenImageUri(expDetail.receiptImage || null);
-                                                setShowFullScreenImage(true);
-                                            }}
-                                            style={styles.receiptPreviewWrapper}
-                                        >
-                                            <Image source={{ uri: expDetail.receiptImage }} style={styles.receiptPreviewImg} resizeMode="cover" />
-                                            <View style={styles.receiptPreviewOverlay}>
-                                                <MaterialCommunityIcons name="magnify-plus-outline" size={14} color="#ffffff" />
-                                                <Text style={styles.receiptPreviewOverlayText}>Tap to view full</Text>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                                            <Text style={styles.detailLabel}>
+                                                {expDetail.isSettlement ? 'PAYMENT PROOF / SCREENSHOT' : 'ATTACHED RECEIPT / BILL'}
+                                            </Text>
+                                            {!isImageReported(expDetail.receiptImage) && (
+                                                <TouchableOpacity
+                                                    activeOpacity={0.7}
+                                                    onPress={() => handleOpenReportModal(expDetail.receiptImage!)}
+                                                    style={styles.reportImageBadge}
+                                                >
+                                                    <MaterialCommunityIcons name="flag-outline" size={12} color={isDark ? '#f87171' : '#dc2626'} />
+                                                    <Text style={styles.reportImageBadgeText}>Report</Text>
+                                                </TouchableOpacity>
+                                            )}
+                                        </View>
+                                        {isImageReported(expDetail.receiptImage) ? (
+                                            <View style={styles.reportedImageContainer}>
+                                                <MaterialCommunityIcons name="shield-alert-outline" size={28} color={isDark ? '#f87171' : '#dc2626'} />
+                                                <Text style={styles.reportedImageTitle}>Restricted / Reported Content</Text>
+                                                <Text style={styles.reportedImageDesc}>
+                                                    This image was reported as vulgar, abusive, or restricted and is hidden on your device.
+                                                </Text>
+                                                <TouchableOpacity
+                                                    onPress={() => handleUnflagImage(expDetail.receiptImage!)}
+                                                    style={styles.unflagBtn}
+                                                >
+                                                    <Text style={styles.unflagBtnText}>Show anyway</Text>
+                                                </TouchableOpacity>
                                             </View>
-                                        </TouchableOpacity>
+                                        ) : (
+                                            <TouchableOpacity
+                                                activeOpacity={0.85}
+                                                onPress={() => {
+                                                    setFullScreenImageUri(expDetail.receiptImage || null);
+                                                    setShowFullScreenImage(true);
+                                                }}
+                                                style={styles.receiptPreviewWrapper}
+                                            >
+                                                <Image source={{ uri: expDetail.receiptImage }} style={styles.receiptPreviewImg} resizeMode="cover" />
+                                                <View style={styles.receiptPreviewOverlay}>
+                                                    <MaterialCommunityIcons name="magnify-plus-outline" size={14} color="#ffffff" />
+                                                    <Text style={styles.receiptPreviewOverlayText}>Tap to view full</Text>
+                                                </View>
+                                            </TouchableOpacity>
+                                        )}
                                     </View>
                                 ) : null}
 
@@ -4064,7 +4308,7 @@ export default function GroupsScreen() {
                                                 <View key={split.uid}>
                                                     <View style={styles.detailSplitItem}>
                                                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-                                                            <View style={[styles.memberAvatarSmall, isYou && { backgroundColor: colors.primary }]}>
+                                                            <View style={[styles.memberAvatarSmall, isYou && { backgroundColor: isDark ? '#6366f1' : colors.primary }]}>
                                                                 <Text style={[styles.memberAvatarSmallText, isYou && { color: '#ffffff' }]}>
                                                                     {(isYou ? 'Y' : (split.displayName || 'U'))[0].toUpperCase()}
                                                                 </Text>
@@ -4289,9 +4533,9 @@ export default function GroupsScreen() {
                                                     <MaterialCommunityIcons
                                                         name={isSelected ? 'radiobox-marked' : 'radiobox-blank'}
                                                         size={16}
-                                                        color={isSelected ? '#fff' : colors.textSecondary}
+                                                        color={isSelected ? '#ffffff' : colors.textSecondary}
                                                     />
-                                                    <Text style={[styles.memberChipText, isSelected && { color: '#fff', fontWeight: '800' }]}>
+                                                    <Text style={[styles.memberChipText, isSelected && { color: '#ffffff', fontWeight: '800' }]}>
                                                         {isYou ? 'You' : member.displayName}
                                                     </Text>
                                                 </View>
@@ -4311,9 +4555,9 @@ export default function GroupsScreen() {
                                                 <MaterialCommunityIcons
                                                     name={isSelected ? 'checkbox-marked-circle' : 'checkbox-blank-circle-outline'}
                                                     size={16}
-                                                    color={isSelected ? '#fff' : colors.textSecondary}
+                                                    color={isSelected ? '#ffffff' : colors.textSecondary}
                                                 />
-                                                <Text style={[styles.memberChipText, isSelected && { color: '#fff' }]}>
+                                                <Text style={[styles.memberChipText, isSelected && { color: '#ffffff' }]}>
                                                     {member.uid === currentUserId ? 'You' : member.displayName.split(' ')[0]}
                                                 </Text>
                                             </View>
@@ -4389,7 +4633,8 @@ export default function GroupsScreen() {
 
                             <Button
                                 mode="contained"
-                                buttonColor={colors.primary}
+                                buttonColor={isDark ? '#6366f1' : colors.primary}
+                                textColor="#ffffff"
                                 loading={isSubmitting}
                                 disabled={isSubmitting || !expenseTitle.trim() || !expenseAmount.trim()}
                                 onPress={handleAddExpense}
@@ -4539,7 +4784,7 @@ export default function GroupsScreen() {
                                 <Button
                                     mode="contained"
                                     buttonColor={isDark ? '#451a03' : '#fff3e0'}
-                                    textColor="#e65100"
+                                    textColor={isDark ? '#fb923c' : '#c2410c'}
                                     icon="exit-run"
                                     onPress={() => handleLeaveGroup(selectedGroup)}
                                     style={{ borderRadius: 10 }}
@@ -4881,7 +5126,8 @@ export default function GroupsScreen() {
 
                             <Button
                                 mode="contained"
-                                buttonColor={colors.primary}
+                                buttonColor={isDark ? '#6366f1' : colors.primary}
+                                textColor="#ffffff"
                                 style={{ borderRadius: 10, marginTop: 8 }}
                                 onPress={() => setShowAdminSettingsModal(false)}
                             >
@@ -5026,7 +5272,8 @@ export default function GroupsScreen() {
 
                             <Button
                                 mode="contained"
-                                buttonColor={colors.primary}
+                                buttonColor={isDark ? '#6366f1' : colors.primary}
+                                textColor="#ffffff"
                                 loading={isSubmittingSettlement}
                                 disabled={isSubmittingSettlement || !settleAmount || parseFloat(settleAmount) <= 0}
                                 onPress={handleRecordSettlement}
@@ -5162,7 +5409,8 @@ export default function GroupsScreen() {
 
                             <Button
                                 mode="contained"
-                                buttonColor={colors.primary}
+                                buttonColor={isDark ? '#6366f1' : colors.primary}
+                                textColor="#ffffff"
                                 loading={isSavingPersonalExpense}
                                 disabled={isSavingPersonalExpense || !personalExpenseTitle.trim() || !personalExpenseAmount.trim() || !selectedPersonalAccountId}
                                 onPress={handleSavePersonalExpense}
@@ -5375,12 +5623,12 @@ export default function GroupsScreen() {
                                                                 </TouchableOpacity>
                                                             ) : null}
                                                             <TouchableOpacity
-                                                                style={[styles.settleBalanceBtn, { flex: 1, backgroundColor: colors.primary }]}
+                                                                style={[styles.settleBalanceBtn, { flex: 1, backgroundColor: isDark ? '#6366f1' : colors.primary }]}
                                                                 onPress={() => handleStartSettleFromBreakdown(item)}
                                                                 activeOpacity={0.8}
                                                             >
-                                                                <MaterialCommunityIcons name="handshake-outline" size={16} color={colors.text} />
-                                                                <Text style={[styles.settleBalanceBtnText, { color: colors.text }]}>
+                                                                <MaterialCommunityIcons name="handshake-outline" size={16} color="#ffffff" />
+                                                                <Text style={[styles.settleBalanceBtnText, { color: '#ffffff' }]}>
                                                                     Settle (Cash)
                                                                 </Text>
                                                             </TouchableOpacity>
@@ -5511,8 +5759,8 @@ export default function GroupsScreen() {
                                                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 4, alignItems: 'center' }}>
                                                     <Button
                                                         mode="contained"
-                                                        buttonColor={colors.primary}
-                                                        textColor={colors.text}
+                                                        buttonColor={isDark ? '#6366f1' : colors.primary}
+                                                        textColor="#ffffff"
                                                         compact
                                                         icon="restore"
                                                         loading={isRestoring}
@@ -5567,7 +5815,7 @@ export default function GroupsScreen() {
                                 {user?.photoURL ? (
                                     <Image source={{ uri: user.photoURL }} style={{ width: 40, height: 40, borderRadius: 20 }} />
                                 ) : (
-                                    <View style={[styles.userHeaderAvatarFallback, { backgroundColor: colors.primary, width: 40, height: 40, borderRadius: 20 }]}>
+                                    <View style={[styles.userHeaderAvatarFallback, { backgroundColor: isDark ? '#6366f1' : colors.primary, width: 40, height: 40, borderRadius: 20 }]}>
                                         <Text style={styles.userHeaderAvatarInitial}>
                                             {(user?.displayName || user?.email || 'U')[0].toUpperCase()}
                                         </Text>
@@ -5617,8 +5865,8 @@ export default function GroupsScreen() {
                             ) : null}
                             <Button
                                 mode="contained"
-                                buttonColor={colors.primary}
-                                textColor={colors.text}
+                                buttonColor={isDark ? '#6366f1' : colors.primary}
+                                textColor="#ffffff"
                                 style={{ flex: 2, borderRadius: 10 }}
                                 loading={isSavingMyUpi}
                                 disabled={isSavingMyUpi}
@@ -5634,27 +5882,61 @@ export default function GroupsScreen() {
             {/* ══════════════════════════════════════════════════════ */}
             {/* ─── FULL SCREEN RECEIPT / PROOF VIEWER MODAL ─── */}
             {/* ══════════════════════════════════════════════════════ */}
+            {/* ══════════════════════════════════════════════════════ */}
+            {/* ─── FULL SCREEN RECEIPT / PROOF VIEWER MODAL ─── */}
+            {/* ══════════════════════════════════════════════════════ */}
             <Modal
                 visible={showFullScreenImage}
                 animationType="fade"
                 transparent={true}
                 onRequestClose={() => setShowFullScreenImage(false)}
             >
-                <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center', alignItems: 'center' }}>
-                    <TouchableOpacity
-                        style={{
-                            position: 'absolute',
-                            top: Math.max(insets.top + 10, 30),
-                            right: 20,
-                            zIndex: 10,
-                            backgroundColor: 'rgba(255,255,255,0.2)',
-                            borderRadius: 20,
-                            padding: 8,
-                        }}
-                        onPress={() => setShowFullScreenImage(false)}
-                    >
-                        <MaterialCommunityIcons name="close" size={24} color="#ffffff" />
-                    </TouchableOpacity>
+                <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.95)', justifyContent: 'center', alignItems: 'center' }}>
+                    <View style={{
+                        position: 'absolute',
+                        top: Math.max(insets.top + 10, 30),
+                        left: 20,
+                        right: 20,
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        zIndex: 10,
+                    }}>
+                        {fullScreenImageUri && !isImageReported(fullScreenImageUri) && (
+                            <TouchableOpacity
+                                style={{
+                                    backgroundColor: 'rgba(239, 68, 68, 0.25)',
+                                    borderColor: '#ef4444',
+                                    borderWidth: 1,
+                                    borderRadius: 20,
+                                    paddingHorizontal: 12,
+                                    paddingVertical: 7,
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    gap: 6,
+                                }}
+                                onPress={() => {
+                                    if (fullScreenImageUri) {
+                                        handleOpenReportModal(fullScreenImageUri);
+                                    }
+                                }}
+                            >
+                                <MaterialCommunityIcons name="flag-outline" size={16} color="#ffffff" />
+                                <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '700' }}>Report Image</Text>
+                            </TouchableOpacity>
+                        )}
+                        <TouchableOpacity
+                            style={{
+                                backgroundColor: 'rgba(255,255,255,0.2)',
+                                borderRadius: 20,
+                                padding: 8,
+                                marginLeft: 'auto',
+                            }}
+                            onPress={() => setShowFullScreenImage(false)}
+                        >
+                            <MaterialCommunityIcons name="close" size={24} color="#ffffff" />
+                        </TouchableOpacity>
+                    </View>
                     {fullScreenImageUri && (
                         <Image
                             source={{ uri: fullScreenImageUri }}
@@ -5663,6 +5945,118 @@ export default function GroupsScreen() {
                         />
                     )}
                 </View>
+            </Modal>
+
+            {/* ══════════════════════════════════════════════════════ */}
+            {/* ─── REPORT RESTRICTED IMAGE MODAL ─── */}
+            {/* ══════════════════════════════════════════════════════ */}
+            <Modal
+                visible={showReportModal}
+                animationType="fade"
+                transparent={true}
+                onRequestClose={() => {
+                    if (!isSubmittingReport) setShowReportModal(false);
+                }}
+            >
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                    style={styles.centerModalAvoidContainer}
+                >
+                    <Pressable
+                        style={styles.modalBackdrop}
+                        onPress={() => {
+                            if (!isSubmittingReport) setShowReportModal(false);
+                        }}
+                    />
+                    <View style={styles.centerJoinCard}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                            <View style={{
+                                width: 38,
+                                height: 38,
+                                borderRadius: 19,
+                                backgroundColor: isDark ? '#450a0a' : '#fee2e2',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                            }}>
+                                <MaterialCommunityIcons name="shield-alert-outline" size={22} color={colors.error} />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                                <Text style={{ fontSize: 16, fontWeight: '900', color: colors.text }}>Report Image</Text>
+                                <Text style={{ fontSize: 11, color: colors.textSecondary }}>Protect CleverSplit community safety</Text>
+                            </View>
+                        </View>
+
+                        <Text style={{ fontSize: 12, color: colors.textSecondary, marginBottom: 12 }}>
+                            Select why this image violates safety rules:
+                        </Text>
+
+                        {([
+                            { key: 'RESTRICTED_CONTENT' as ReportReason, label: 'Abusive, vulgar, or hate symbol' },
+                            { key: 'OFFENSIVE_NSFW' as ReportReason, label: 'Adult or sexually explicit' },
+                            { key: 'PRIVACY_VIOLATION' as ReportReason, label: 'Targeted harassment or privacy violation' },
+                            { key: 'FRAUD_OR_SCAM' as ReportReason, label: 'Fake bill, spam, or financial fraud' },
+                            { key: 'OTHER' as ReportReason, label: 'Other violation' },
+                        ]).map(opt => {
+                            const selected = reportReason === opt.key;
+                            return (
+                                <TouchableOpacity
+                                    key={opt.key}
+                                    activeOpacity={0.7}
+                                    style={[
+                                        styles.reportOptionChip,
+                                        selected && styles.reportOptionChipActive,
+                                    ]}
+                                    onPress={() => setReportReason(opt.key)}
+                                >
+                                    <MaterialCommunityIcons
+                                        name={selected ? "radiobox-marked" : "radiobox-blank"}
+                                        size={18}
+                                        color={selected ? colors.error : colors.textSecondary}
+                                    />
+                                    <Text style={[
+                                        styles.reportOptionText,
+                                        selected && { color: isDark ? '#f87171' : '#b91c1c', fontWeight: '800' }
+                                    ]}>
+                                        {opt.label}
+                                    </Text>
+                                </TouchableOpacity>
+                            );
+                        })}
+
+                        <TextInput
+                            placeholder="Optional additional details..."
+                            placeholderTextColor={colors.textSecondary}
+                            style={styles.reportNotesInput}
+                            value={reportCustomNotes}
+                            onChangeText={setReportCustomNotes}
+                            multiline
+                            maxLength={200}
+                        />
+
+                        <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+                            <Button
+                                mode="outlined"
+                                textColor={colors.text}
+                                style={{ flex: 1, borderRadius: 12, borderColor: colors.border }}
+                                onPress={() => setShowReportModal(false)}
+                                disabled={isSubmittingReport}
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                mode="contained"
+                                buttonColor={colors.error}
+                                textColor="#ffffff"
+                                style={{ flex: 1, borderRadius: 12 }}
+                                loading={isSubmittingReport}
+                                disabled={isSubmittingReport}
+                                onPress={handleSubmitImageReport}
+                            >
+                                Report & Hide
+                            </Button>
+                        </View>
+                    </View>
+                </KeyboardAvoidingView>
             </Modal>
         </View>
     );

@@ -8,12 +8,15 @@ import {
     TextInput,
     Linking,
     Alert,
+    Modal,
+    Pressable,
 } from 'react-native';
 import { Text, Divider } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
-import { HELP_FAQ_SECTIONS, FaqSection, FaqQuestion, DetailedStep } from '../data/helpFaqData';
+import { useLanguage } from '../context/LanguageContext';
+import { getLocalizedFaqSections, FaqSection, FaqQuestion, DetailedStep } from '../data/helpFaqData';
 import { AppIcon3D } from '../components/AppIcon3D';
 
 // ─── Sub-component: Step Item with Collapsible Details ─────────────
@@ -137,7 +140,8 @@ const StepItem = React.memo(function StepItem({ step, colors, isDark, styles }: 
                     )}
                 </View>
             )}
-        </View>
+
+            </View>
     );
 });
 
@@ -224,30 +228,71 @@ const QuestionItem = React.memo(function QuestionItem({
 });
 
 // ─── Helper: Human-Friendly Section Short Titles ─────────────────
-const getSectionShortTitle = (sectionId: string, fullTitle: string) => {
+const getSectionShortTitle = (sectionId: string, fullTitle: string, lang: string) => {
     switch (sectionId) {
-        case 'iou': return 'IOU & Debts';
-        case 'accounts': return 'Accounts';
-        case 'transactions': return 'Transactions';
-        case 'analytics': return 'Analytics';
-        case 'backup': return 'Backup & Cloud';
-        case 'security': return 'Security & PIN';
+        case 'iou': return lang === 'hi' ? 'ऋण और उधारी' : lang === 'gu' ? 'લેવડ-દેવડ' : 'IOU & Debts';
+        case 'accounts': return lang === 'hi' ? 'खाते' : lang === 'gu' ? 'ખાતાઓ' : 'Accounts';
+        case 'transactions': return lang === 'hi' ? 'लेनदेन' : lang === 'gu' ? 'ટ્રાન્ઝેક્શન' : 'Transactions';
+        case 'analytics': return lang === 'hi' ? 'एनालिटिक्स' : lang === 'gu' ? 'એનાલિટિક્સ' : 'Analytics';
+        case 'backup': return lang === 'hi' ? 'बैकअप और क्लाउड' : lang === 'gu' ? 'બેકઅપ અને ક્લાઉડ' : 'Backup & Cloud';
+        case 'security': return lang === 'hi' ? 'सुरक्षा और पिन' : lang === 'gu' ? 'સુરક્ષા અને પિન' : 'Security & PIN';
         case 'split-groups': return 'CleverSplit';
-        case 'budgets': return 'Budgets';
-        case 'schedules': return 'Schedules';
-        case 'notifications': return 'Alerts';
-        case 'currency': return 'Currency';
-        case 'receipts': return 'Receipts';
-        case 'privacy-terms': return 'Privacy & Terms';
+        case 'budgets': return lang === 'hi' ? 'बजट' : lang === 'gu' ? 'બજેટ' : 'Budgets';
+        case 'schedules': return lang === 'hi' ? 'शेड्यूल' : lang === 'gu' ? 'શેડ્યૂલ' : 'Schedules';
+        case 'notifications': return lang === 'hi' ? 'अलर्ट' : lang === 'gu' ? 'એલર્ટ' : 'Alerts';
+        case 'currency': return lang === 'hi' ? 'मुद्रा' : lang === 'gu' ? 'ચલણ' : 'Currency';
+        case 'receipts': return lang === 'hi' ? 'रसीदें' : lang === 'gu' ? 'રસીદો' : 'Receipts';
+        case 'privacy-terms': return lang === 'hi' ? 'गोपनीयता' : lang === 'gu' ? 'ગોપનીયતા' : 'Privacy & Terms';
         default: return fullTitle.split(' ')[0];
     }
 };
 
 // ─── Main HelpScreen Component ─────────────────────────────────────
 export default function HelpScreen({ navigation, route }: any) {
+    const { t, currentLanguage, setLanguage, languageOptions } = useLanguage();
     const { colors, isDark } = useAppTheme();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+
+    const [languageModalVisible, setLanguageModalVisible] = useState(false);
+
+    const activeLang = useMemo(
+        () => languageOptions.find((l) => l.code === currentLanguage) || languageOptions[0],
+        [languageOptions, currentLanguage]
+    );
+
+    const faqSections = useMemo(() => getLocalizedFaqSections(currentLanguage), [currentLanguage]);
+
+    // Set header right with language switcher
+    React.useEffect(() => {
+        navigation.setOptions({
+            headerTitle: t('help.title'),
+            headerRight: () => (
+                <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => setLanguageModalVisible(true)}
+                    style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9',
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 12,
+                        marginRight: 12,
+                        borderWidth: 1,
+                        borderColor: isDark ? colors.border : '#cbd5e1',
+                        gap: 4,
+                    }}
+                >
+                    <Text style={{ fontSize: 14 }}>{activeLang.flag}</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: colors.headerText }}>
+                        {activeLang.nativeName}
+                    </Text>
+                    <MaterialCommunityIcons name="menu-down" size={16} color={colors.headerText} />
+                </TouchableOpacity>
+            ),
+        });
+    }, [navigation, t, activeLang, colors, isDark]);
 
     const initialSection = route?.params?.initialSection || 'ALL';
 
@@ -306,7 +351,7 @@ export default function HelpScreen({ navigation, route }: any) {
     const filteredSections = useMemo(() => {
         const query = searchQuery.trim().toLowerCase();
 
-        return HELP_FAQ_SECTIONS.map((section) => {
+        return faqSections.map((section) => {
             if (selectedSectionFilter !== 'ALL' && section.id !== selectedSectionFilter) {
                 return null;
             }
@@ -344,7 +389,7 @@ export default function HelpScreen({ navigation, route }: any) {
 
             return null;
         }).filter(Boolean) as FaqSection[];
-    }, [searchQuery, selectedSectionFilter]);
+    }, [faqSections, searchQuery, selectedSectionFilter]);
 
     // Handle search input changes
     const handleSearchChange = (text: string) => {
@@ -355,7 +400,7 @@ export default function HelpScreen({ navigation, route }: any) {
             const matchedQIds = new Set<string>();
             const qLower = text.trim().toLowerCase();
 
-            HELP_FAQ_SECTIONS.forEach((s) => {
+            faqSections.forEach((s) => {
                 s.questions.forEach((q) => {
                     const match = 
                         q.question.toLowerCase().includes(qLower) || 
@@ -400,7 +445,7 @@ export default function HelpScreen({ navigation, route }: any) {
                         />
                         <TextInput
                             style={styles.searchInput}
-                            placeholder="Search guides, IOU, backups, splits..."
+                            placeholder={t('help.searchPlaceholder')}
                             placeholderTextColor={colors.textMuted}
                             value={searchQuery}
                             onChangeText={handleSearchChange}
@@ -440,18 +485,18 @@ export default function HelpScreen({ navigation, route }: any) {
                         <MaterialCommunityIcons 
                             name="view-grid-outline" 
                             size={15} 
-                            color={selectedSectionFilter === 'ALL' ? '#ffffff' : colors.textSecondary} 
+                            color={selectedSectionFilter === 'ALL' ? colors.onPrimary : (isDark ? colors.text : colors.textSecondary)} 
                             style={{ marginRight: 6 }}
                         />
                         <Text style={[
                             styles.filterPillText, 
                             selectedSectionFilter === 'ALL' && styles.filterPillTextActive
                         ]}>
-                            All Topics
+                            {t('help.allTopics')}
                         </Text>
                     </TouchableOpacity>
 
-                    {HELP_FAQ_SECTIONS.map((sec) => {
+                    {faqSections.map((sec) => {
                         const isSelected = selectedSectionFilter === sec.id;
                         return (
                             <TouchableOpacity
@@ -468,14 +513,14 @@ export default function HelpScreen({ navigation, route }: any) {
                                 <MaterialCommunityIcons 
                                     name={sec.icon as any} 
                                     size={15} 
-                                    color={isSelected ? '#ffffff' : sec.color} 
+                                    color={isSelected ? colors.onPrimary : sec.color} 
                                     style={{ marginRight: 6 }}
                                 />
                                 <Text style={[
                                     styles.filterPillText, 
                                     isSelected && styles.filterPillTextActive
                                 ]}>
-                                    {getSectionShortTitle(sec.id, sec.title)}
+                                    {getSectionShortTitle(sec.id, sec.title, currentLanguage)}
                                 </Text>
                             </TouchableOpacity>
                         );
@@ -620,8 +665,8 @@ export default function HelpScreen({ navigation, route }: any) {
                         onPress={handleContactSupport}
                         style={[styles.contactEmailBtn, { backgroundColor: colors.primary }]}
                     >
-                        <MaterialCommunityIcons name="email-fast-outline" size={18} color="#ffffff" style={{ marginRight: 8 }} />
-                        <Text style={styles.contactEmailBtnText}>Contact Support Team</Text>
+                        <MaterialCommunityIcons name="email-fast-outline" size={18} color={colors.onPrimary} style={{ marginRight: 8 }} />
+                        <Text style={[styles.contactEmailBtnText, { color: colors.onPrimary }]}>Contact Support Team</Text>
                     </TouchableOpacity>
                 </View>
 
@@ -657,6 +702,52 @@ export default function HelpScreen({ navigation, route }: any) {
 
                 <View style={{ height: 40 }} />
             </ScrollView>
+
+            {/* ── Language Picker Modal in Help Centre ── */}
+            <Modal
+                visible={languageModalVisible}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setLanguageModalVisible(false)}
+            >
+                <Pressable style={styles.modalBackdrop} onPress={() => setLanguageModalVisible(false)} />
+                <View style={[styles.langModalContent, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 16 }}>
+                        <MaterialCommunityIcons name="translate" size={22} color={colors.primary} style={{ marginRight: 8 }} />
+                        <Text style={[styles.langModalTitle, { color: colors.text }]}>
+                            {t('settings.selectLanguage')}
+                        </Text>
+                    </View>
+                    {languageOptions.map((opt) => {
+                        const isSelected = currentLanguage === opt.code;
+                        return (
+                            <TouchableOpacity
+                                key={opt.code}
+                                activeOpacity={0.7}
+                                style={[
+                                    styles.langOptionRow,
+                                    { backgroundColor: isSelected ? (isDark ? colors.surfaceVariant : '#f0f4ff') : 'transparent', borderColor: isSelected ? colors.primary : colors.border },
+                                ]}
+                                onPress={async () => {
+                                    await setLanguage(opt.code);
+                                    setLanguageModalVisible(false);
+                                }}
+                            >
+                                <Text style={{ fontSize: 24, marginRight: 12 }}>{opt.flag}</Text>
+                                <View style={{ flex: 1 }}>
+                                    <Text style={[styles.langOptionName, { color: colors.text, fontWeight: isSelected ? '700' : '500' }]}>
+                                        {opt.nativeName}
+                                    </Text>
+                                    <Text style={{ fontSize: 12, color: colors.textSecondary }}>{opt.name}</Text>
+                                </View>
+                                {isSelected && (
+                                    <MaterialCommunityIcons name="check-circle" size={20} color={colors.primary} />
+                                )}
+                            </TouchableOpacity>
+                        );
+                    })}
+                </View>
+            </Modal>
         </View>
     );
 }
@@ -706,9 +797,9 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         paddingHorizontal: 14,
         paddingVertical: 7,
         borderRadius: 20,
-        backgroundColor: colors.card,
+        backgroundColor: isDark ? colors.surfaceElevated : colors.card,
         borderWidth: 1,
-        borderColor: colors.border,
+        borderColor: isDark ? 'rgba(255, 255, 255, 0.15)' : colors.border,
     },
     filterPillActive: {
         backgroundColor: colors.primary,
@@ -717,11 +808,11 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     filterPillText: {
         fontSize: 12,
         fontWeight: '600',
-        color: colors.textSecondary,
+        color: isDark ? colors.text : colors.textSecondary,
     },
     filterPillTextActive: {
-        color: '#ffffff',
-        fontWeight: '700',
+        color: colors.onPrimary,
+        fontWeight: '800',
     },
 
     // Section Header Row
@@ -905,7 +996,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         marginTop: 1,
     },
     stepNumberText: { 
-        color: '#ffffff', 
+        color: colors.onPrimary, 
         fontSize: 11, 
         fontWeight: '800',
     },
@@ -1075,7 +1166,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         backgroundColor: colors.primary,
     },
     clearSearchBtnText: {
-        color: '#ffffff',
+        color: colors.onPrimary,
         fontWeight: '700',
         fontSize: 13,
     },
@@ -1123,7 +1214,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         borderRadius: 12,
     },
     contactEmailBtnText: {
-        color: '#ffffff',
+        color: colors.onPrimary,
         fontSize: 13,
         fontWeight: '800',
     },
@@ -1193,4 +1284,29 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         fontSize: 12,
         fontWeight: '700',
     },
+    modalBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0, 0, 0, 0.5)' },
+    langModalContent: {
+        position: 'absolute',
+        bottom: 40,
+        left: 20,
+        right: 20,
+        borderRadius: 20,
+        borderWidth: 1,
+        padding: 20,
+        elevation: 10,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.25,
+        shadowRadius: 10,
+    },
+    langModalTitle: { fontSize: 17, fontWeight: '800' },
+    langOptionRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 12,
+        borderRadius: 14,
+        borderWidth: 1,
+        marginBottom: 8,
+    },
+    langOptionName: { fontSize: 15 },
 });

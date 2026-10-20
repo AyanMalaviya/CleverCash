@@ -5,6 +5,7 @@ import { Card, Text, Switch, Divider, Button } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
 import { isBudgetAlertsEnabled, setBudgetAlertsEnabled } from '../services/BudgetAlertService';
 import { isQuickActionsEnabled, setQuickActionsEnabled } from '../services/QuickActionService';
 import { AppIcon3D } from '../components/AppIcon3D';
@@ -12,6 +13,7 @@ import { AppIcon3D } from '../components/AppIcon3D';
 export default function NotificationSettingsScreen({ navigation }: any) {
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useAppTheme();
+    const { t } = useLanguage();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const [budgetAlertsActive, setBudgetAlertsActive] = useState(true);
@@ -97,17 +99,15 @@ export default function NotificationSettingsScreen({ navigation }: any) {
 
             {/* Budget Overspending Alerts */}
             <View style={styles.sectionHeaderArea}>
-                <Text style={styles.sectionHeaderText}>BUDGET & LIMIT ALERTS</Text>
+                <Text style={styles.sectionHeaderText}>{t('notifications.budgetAlerts')}</Text>
             </View>
 
             <Card style={styles.card}>
                 <View style={styles.settingItemRow}>
                     <AppIcon3D name="budget" size="small" customColor={colors.success} />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
-                        <Text style={styles.settingTitle}>Budget Limit Warnings</Text>
-                        <Text style={styles.settingSubtitle}>
-                            Notify immediately when category spending hits 80% and 100% of budget
-                        </Text>
+                        <Text style={styles.settingTitle}>{t('notifications.budgetAlerts')}</Text>
+                        <Text style={styles.settingSubtitle}>{t('notifications.budgetAlertsDesc')}</Text>
                     </View>
                     <Switch
                         value={budgetAlertsActive}
@@ -139,10 +139,8 @@ export default function NotificationSettingsScreen({ navigation }: any) {
                 <View style={styles.settingItemRow}>
                     <AppIcon3D name="credit" size="small" customColor={colors.primary} />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
-                        <Text style={styles.settingTitle}>Quick Action Logging Bar</Text>
-                        <Text style={styles.settingSubtitle}>
-                            Show persistent notification bar to log Cash or Bank expenses with 1-tap
-                        </Text>
+                        <Text style={styles.settingTitle}>{t('notifications.quickActions')}</Text>
+                        <Text style={styles.settingSubtitle}>{t('notifications.quickActionsDesc')}</Text>
                     </View>
                     <Switch
                         value={quickActionsActive}
@@ -175,6 +173,7 @@ export default function NotificationSettingsScreen({ navigation }: any) {
                         disabled={isTestingNotification}
                         onPress={handleTestNotification}
                         buttonColor={colors.primary}
+                        textColor={colors.onPrimary}
                         style={{ borderRadius: 12 }}
                     >
                         Send Sample Notification

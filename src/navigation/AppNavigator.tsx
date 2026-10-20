@@ -11,6 +11,7 @@ import * as Application from 'expo-application';
 import { posthog } from '../config/posthog';
 import { useAppTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { checkAppUpdate, openAppDownloadUrl, VersionInfo } from '../services/UpdateService';
 import AppIcon3D, { Icon3DName } from '../components/AppIcon3D';
@@ -44,6 +45,7 @@ const Drawer = createDrawerNavigator();
 // ─── 1. BOTTOM TABS (3 main screens) ─────────────────────────────
 function BottomTabs() {
     const { colors } = useAppTheme();
+    const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const bottomPadding = Math.max(insets.bottom, 8);
     const tabHeight = 60 + insets.bottom;
@@ -70,18 +72,18 @@ function BottomTabs() {
             <Tab.Screen
                 name="Dashboard"
                 component={DashboardScreen}
-                options={{ tabBarIcon: ({ color }) => <MaterialCommunityIcons name="home-variant-outline" size={26} color={color} /> }}
+                options={{ tabBarLabel: t('tabs.dashboard'), tabBarIcon: ({ color }) => <MaterialCommunityIcons name="home-variant-outline" size={26} color={color} /> }}
             />
             <Tab.Screen
                 name="Analytics"
                 component={AnalyticsScreen}
-                options={{ tabBarIcon: ({ color }) => <MaterialCommunityIcons name="chart-pie" size={24} color={color} /> }}
+                options={{ tabBarLabel: t('tabs.analytics'), tabBarIcon: ({ color }) => <MaterialCommunityIcons name="chart-pie" size={24} color={color} /> }}
             />
             <Tab.Screen
                 name="Groups"
                 component={GroupsScreen}
                 options={{ 
-                    tabBarLabel: 'CleverSplit',
+                    tabBarLabel: t('tabs.cleverSplit'),
                     tabBarIcon: ({ color }) => <MaterialCommunityIcons name="account-group-outline" size={26} color={color} />,
                 }}
             />
@@ -148,6 +150,7 @@ const DrawerItemRow = React.memo(function DrawerItemRow({
 function CustomDrawerContent(props: any) {
     const { navigation } = props;
     const { colors, isDark } = useAppTheme();
+    const { t, currentLanguage, setLanguage } = useLanguage();
     const insets = useSafeAreaInsets();
     const { user, signIn, signOut, switchAccount, isSigningIn } = useAuth();
     const [profileModalVisible, setProfileModalVisible] = useState(false);
@@ -167,27 +170,21 @@ function CustomDrawerContent(props: any) {
     };
 
     const handleChangeGoogleAccount = () => {
-        Alert.alert(
-            'Change Google Account',
-            `Currently signed in as ${user?.email || 'Google Account'}.\n\nWould you like to switch to a different Google account?`,
-            [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Switch Account',
-                    onPress: async () => {
-                        setProfileModalVisible(false);
-                        try {
-                            const newProfile = await switchAccount();
-                            if (newProfile) {
-                                Alert.alert('Account Switched', `Signed in as ${newProfile.email}`);
-                            }
-                        } catch (e: any) {
-                            Alert.alert('Sign In', e.message || 'Could not change Google account');
-                        }
-                    },
-                },
-            ]
-        );
+        setProfileModalVisible(false);
+        // Small delay to let Android native modal window dismiss cleanly before launching Google Play Services
+        setTimeout(async () => {
+            try {
+                const prevEmail = user?.email;
+                const newProfile = await switchAccount();
+                if (newProfile && newProfile.email && newProfile.email !== prevEmail) {
+                    Alert.alert('Account Switched', `Signed in as ${newProfile.email}`);
+                }
+            } catch (e: any) {
+                if (e?.code !== 'SIGN_IN_CANCELLED' && e?.code !== '12501') {
+                    Alert.alert('Sign In', e.message || 'Could not change Google account');
+                }
+            }
+        }, 150);
     };
 
     const topInset = Platform.OS === 'android' ? Math.max(insets.top, StatusBar.currentHeight || 0) : insets.top;
@@ -222,7 +219,7 @@ function CustomDrawerContent(props: any) {
                             />
                         ) : (
                             <View style={[styles.drawerAvatarFallback, { backgroundColor: colors.primary }]}>
-                                <Text style={styles.drawerAvatarInitial}>
+                                <Text style={[styles.drawerAvatarInitial, { color: colors.onPrimary }]}>
                                     {(user.displayName || user.email || 'U')[0].toUpperCase()}
                                 </Text>
                             </View>
@@ -253,20 +250,20 @@ function CustomDrawerContent(props: any) {
                             style={[
                                 styles.changeAccountPill,
                                 {
-                                    backgroundColor: isDark ? colors.primaryLight : '#f0e6ff',
-                                    borderColor: isDark ? colors.primary : '#d8b4fe',
+                                    backgroundColor: isDark ? colors.surfaceElevated : '#f0e6ff',
+                                    borderColor: isDark ? colors.border : '#d8b4fe',
                                 },
                             ]}
                         >
-                            <MaterialCommunityIcons name="account-switch-outline" size={13} color={colors.primary} />
-                            <Text style={[styles.changeAccountPillText, { color: colors.primary }]}>Change Account</Text>
+                            <MaterialCommunityIcons name="account-switch-outline" size={13} color={isDark ? colors.text : colors.primary} />
+                            <Text style={[styles.changeAccountPillText, { color: isDark ? colors.text : colors.primary }]}>Change Account</Text>
                         </TouchableOpacity>
                     </View>
                 </TouchableOpacity>
             ) : (
                 <View style={[styles.drawerHeader, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <View style={[styles.drawerLogoWrapper, { backgroundColor: isDark ? '#000000' : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0', marginBottom: 0, justifyContent: 'center', alignItems: 'center' }]}>
+                        <View style={[styles.drawerLogoWrapper, { backgroundColor: '#ffffff', borderColor: isDark ? 'rgba(255, 255, 255, 0.18)' : '#e2e8f0', marginBottom: 0, justifyContent: 'center', alignItems: 'center' }]}>
                             <Image
                                 source={require('../assets/images/logo-navbar.png')}
                                 style={{ width: '92%', height: '92%' }}
@@ -302,29 +299,57 @@ function CustomDrawerContent(props: any) {
                 </View>
             )}
 
+            {/* ── Change to English Banner (only if current language is not English) ── */}
+            {currentLanguage !== 'en' && (
+                <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={async () => {
+                        await setLanguage('en');
+                    }}
+                    style={[
+                        styles.drawerEnglishCard,
+                        {
+                            backgroundColor: isDark ? '#1e1b4b' : '#eff6ff',
+                            borderColor: isDark ? '#4338ca' : '#93c5fd',
+                        }
+                    ]}
+                >
+                    <Text style={{ fontSize: 22, marginRight: 10 }}>🇬🇧</Text>
+                    <View style={{ flex: 1 }}>
+                        <Text style={[styles.drawerEnglishTitle, { color: isDark ? '#c7d2fe' : '#1d4ed8' }]}>
+                            Change to English
+                        </Text>
+                        <Text style={[styles.drawerEnglishSubtitle, { color: colors.textSecondary }]}>
+                            Tap to switch app language back to English
+                        </Text>
+                    </View>
+                    <MaterialCommunityIcons name="arrow-right-circle" size={20} color={isDark ? '#a5b4fc' : '#2563eb'} />
+                </TouchableOpacity>
+            )}
+
             {/* ── Section 1: Main Views ── */}
             <View style={styles.drawerSectionContainer}>
                 <View style={styles.drawerSectionHeaderRow}>
                     <MaterialCommunityIcons name="compass-outline" size={13} color={colors.textSecondary} />
-                    <Text style={[styles.drawerSectionHeader, { color: colors.textSecondary }]}>EXPLORE</Text>
+                    <Text style={[styles.drawerSectionHeader, { color: colors.textSecondary }]}>{t('drawer.explore')}</Text>
                 </View>
                 <View style={[styles.drawerSectionCard, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
                     <DrawerItemRow
                         icon3d="dashboard"
-                        title="Dashboard"
-                        subtitle="Overview & quick ledger"
+                        title={t('drawer.dashboard')}
+                        subtitle={t('drawer.dashboardSub')}
                         onPress={() => navigation.navigate('MainTabs', { screen: 'Dashboard' })}
                     />
                     <DrawerItemRow
                         icon3d="analytics"
-                        title="Analytics"
-                        subtitle="Spending insights & charts"
+                        title={t('drawer.analytics')}
+                        subtitle={t('drawer.analyticsSub')}
                         onPress={() => navigation.navigate('MainTabs', { screen: 'Analytics' })}
                     />
                     <DrawerItemRow
                         icon3d="groups"
-                        title="Split Groups"
-                        subtitle="Shared expenses with friends"
+                        title={t('drawer.splitGroups')}
+                        subtitle={t('drawer.splitGroupsSub')}
                         badge="SYNC"
                         badgeBg={isDark ? colors.primaryLight : '#f0e6ff'}
                         badgeColor={colors.primary}
@@ -338,31 +363,31 @@ function CustomDrawerContent(props: any) {
             <View style={styles.drawerSectionContainer}>
                 <View style={styles.drawerSectionHeaderRow}>
                     <MaterialCommunityIcons name="wallet-outline" size={13} color={colors.textSecondary} />
-                    <Text style={[styles.drawerSectionHeader, { color: colors.textSecondary }]}>FINANCIAL DATA</Text>
+                    <Text style={[styles.drawerSectionHeader, { color: colors.textSecondary }]}>{t('drawer.financialData')}</Text>
                 </View>
                 <View style={[styles.drawerSectionCard, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
                     <DrawerItemRow
                         icon3d="bank"
-                        title="Accounts"
-                        subtitle="Bank, Cash, Credit & IOU"
+                        title={t('drawer.accounts')}
+                        subtitle={t('drawer.accountsSub')}
                         onPress={() => navigation.navigate('ManageAccounts')}
                     />
                     <DrawerItemRow
                         icon3d="categories"
-                        title="Categories"
-                        subtitle="Icons, colors & mappings"
+                        title={t('drawer.categories')}
+                        subtitle={t('drawer.categoriesSub')}
                         onPress={() => navigation.navigate('ManageCategories')}
                     />
                     <DrawerItemRow
                         icon3d="schedules"
-                        title="Scheduled Payments"
-                        subtitle="Recurring bills & approvals"
+                        title={t('drawer.scheduledPayments')}
+                        subtitle={t('drawer.scheduledPaymentsSub')}
                         onPress={() => navigation.navigate('ManageSchedules')}
                     />
                     <DrawerItemRow
                         icon3d="budget"
-                        title="Category Budgets"
-                        subtitle="Monthly, weekly & yearly limits"
+                        title={t('drawer.categoryBudgets')}
+                        subtitle={t('drawer.categoryBudgetsSub')}
                         showDivider={false}
                         onPress={() => navigation.navigate('ManageBudgets')}
                     />
@@ -373,31 +398,31 @@ function CustomDrawerContent(props: any) {
             <View style={styles.drawerSectionContainer}>
                 <View style={styles.drawerSectionHeaderRow}>
                     <MaterialCommunityIcons name="cog-outline" size={13} color={colors.textSecondary} />
-                    <Text style={[styles.drawerSectionHeader, { color: colors.textSecondary }]}>PREFERENCES & SUPPORT</Text>
+                    <Text style={[styles.drawerSectionHeader, { color: colors.textSecondary }]}>{t('drawer.preferencesSupport')}</Text>
                 </View>
                 <View style={[styles.drawerSectionCard, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
                     <DrawerItemRow
                         icon3d="settings"
-                        title="Settings"
-                        subtitle="Theme, currency & preferences"
+                        title={t('drawer.settings')}
+                        subtitle={t('drawer.settingsSub')}
                         onPress={() => navigation.navigate('Settings')}
                     />
                     <DrawerItemRow
                         icon3d="security"
-                        title="Security & Privacy"
-                        subtitle="PIN lock, biometrics & privacy"
+                        title={t('drawer.securityPrivacy')}
+                        subtitle={t('drawer.securityPrivacySub')}
                         onPress={() => navigation.navigate('SecuritySettings')}
                     />
                     <DrawerItemRow
                         icon3d="backup"
-                        title="Backup & Sync"
-                        subtitle="Google Drive, export & restore"
+                        title={t('drawer.backupSync')}
+                        subtitle={t('drawer.backupSyncSub')}
                         onPress={() => navigation.navigate('BackupSettings')}
                     />
                     <DrawerItemRow
                         icon3d="help"
-                        title="Help Center"
-                        subtitle="Guides, FAQs & support"
+                        title={t('drawer.helpCenter')}
+                        subtitle={t('drawer.helpCenterSub')}
                         showDivider={false}
                         onPress={() => navigation.navigate('Help')}
                     />
@@ -408,7 +433,7 @@ function CustomDrawerContent(props: any) {
             <View style={styles.drawerSectionContainer}>
                 <View style={styles.drawerSectionHeaderRow}>
                     <MaterialCommunityIcons name="cellphone-arrow-down" size={13} color={colors.textSecondary} />
-                    <Text style={[styles.drawerSectionHeader, { color: colors.textSecondary }]}>APP UPDATES</Text>
+                    <Text style={[styles.drawerSectionHeader, { color: colors.textSecondary }]}>{t('drawer.appUpdates')}</Text>
                 </View>
                 <View style={[styles.drawerSectionCard, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
                     {availableUpdate ? (
@@ -427,14 +452,14 @@ function CustomDrawerContent(props: any) {
                                 style={[styles.installUpdateBtn, { backgroundColor: colors.primary }]}
                                 onPress={() => openAppDownloadUrl(availableUpdate.downloadUrl)}
                             >
-                                <MaterialCommunityIcons name="download" size={16} color="#ffffff" style={{ marginRight: 6 }} />
-                                <Text style={styles.installUpdateBtnText}>Download & Install APK</Text>
+                                <MaterialCommunityIcons name="download" size={16} color={colors.onPrimary} style={{ marginRight: 6 }} />
+                                <Text style={[styles.installUpdateBtnText, { color: colors.onPrimary }]}>Download & Install APK</Text>
                             </TouchableOpacity>
                         </View>
                     ) : (
                         <DrawerItemRow
                             icon3d="update"
-                            title="Check for Updates"
+                            title={t('drawer.checkForUpdates')}
                             subtitle={isCheckingUpdate ? 'Connecting to GitHub...' : `v${Application.nativeApplicationVersion || '1.1.0'} • Tap to check`}
                             badge={isCheckingUpdate ? 'Checking...' : undefined}
                             showDivider={false}
@@ -453,7 +478,7 @@ function CustomDrawerContent(props: any) {
                             <Image source={{ uri: user.photoURL }} style={styles.profileModalAvatar} resizeMode="cover" />
                         ) : (
                             <View style={[styles.profileModalAvatarFallback, { backgroundColor: colors.primary }]}>
-                                <Text style={{ fontSize: 32, fontWeight: '900', color: '#fff' }}>
+                                <Text style={{ fontSize: 32, fontWeight: '900', color: colors.onPrimary }}>
                                     {(user?.displayName || user?.email || 'U')[0].toUpperCase()}
                                 </Text>
                             </View>
@@ -484,7 +509,12 @@ function CustomDrawerContent(props: any) {
 
                     <TouchableOpacity
                         activeOpacity={0.8}
-                        style={[styles.switchAccountBtn, { backgroundColor: colors.primary }]}
+                        style={[
+                            styles.switchAccountBtn,
+                            {
+                                backgroundColor: isDark ? '#6366f1' : colors.primary,
+                            }
+                        ]}
                         onPress={handleChangeGoogleAccount}
                         disabled={isSigningIn}
                     >
@@ -493,14 +523,20 @@ function CustomDrawerContent(props: any) {
                         ) : (
                             <>
                                 <MaterialCommunityIcons name="account-switch" size={18} color="#ffffff" style={{ marginRight: 8 }} />
-                                <Text style={styles.switchAccountBtnText}>Change Google Account</Text>
+                                <Text style={[styles.switchAccountBtnText, { color: '#ffffff' }]}>Change Google Account</Text>
                             </>
                         )}
                     </TouchableOpacity>
 
                     <TouchableOpacity
                         activeOpacity={0.7}
-                        style={[styles.signOutBtn, { backgroundColor: isDark ? '#450a0a' : '#fef2f2', borderColor: isDark ? '#7f1d1d' : '#fecaca' }]}
+                        style={[
+                            styles.signOutBtn,
+                            {
+                                backgroundColor: isDark ? '#450a0a' : '#fef2f2',
+                                borderColor: isDark ? '#7f1d1d' : '#fecaca',
+                            }
+                        ]}
                         onPress={() => {
                             Alert.alert(
                                 'Sign Out',
@@ -519,13 +555,19 @@ function CustomDrawerContent(props: any) {
                             );
                         }}
                     >
-                        <MaterialCommunityIcons name="logout" size={18} color={colors.error} style={{ marginRight: 8 }} />
-                        <Text style={[styles.signOutText, { color: colors.error }]}>Sign Out</Text>
+                        <MaterialCommunityIcons name="logout" size={18} color={isDark ? '#f87171' : colors.error} style={{ marginRight: 8 }} />
+                        <Text style={[styles.signOutText, { color: isDark ? '#f87171' : colors.error }]}>Sign Out</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
                         activeOpacity={0.7}
-                        style={[styles.closeModalBtn, { backgroundColor: colors.surfaceVariant, borderColor: colors.border }]}
+                        style={[
+                            styles.closeModalBtn,
+                            {
+                                backgroundColor: isDark ? colors.surfaceElevated : colors.surfaceVariant,
+                                borderColor: colors.border,
+                            }
+                        ]}
                         onPress={() => setProfileModalVisible(false)}
                     >
                         <Text style={[styles.closeModalBtnText, { color: colors.text }]}>Close</Text>
@@ -547,12 +589,13 @@ function CustomDrawerContent(props: any) {
 // ─── 3. DRAWER NAVIGATOR ─────────────────────────────────────────
 function DrawerNavigator() {
     const { colors, isDark } = useAppTheme();
+    const { t, currentLanguage, setLanguage } = useLanguage();
     return (
         <Drawer.Navigator
             drawerContent={(props) => <CustomDrawerContent {...props} />}
             screenOptions={({ navigation, route }) => {
                 const routeName = getFocusedRouteNameFromRoute(route) ?? 'Dashboard';
-                const screenTitle = routeName === 'Analytics' ? 'Analytics' : routeName === 'Groups' ? 'CleverSplit' : 'Dashboard';
+                const screenTitle = routeName === 'Analytics' ? t('tabs.analytics') : routeName === 'Groups' ? t('tabs.cleverSplit') : t('tabs.dashboard');
 
                 return {
                     headerStyle: { backgroundColor: colors.headerBg },
@@ -564,7 +607,7 @@ function DrawerNavigator() {
                             <TouchableOpacity onPress={() => navigation.toggleDrawer()} style={{ marginRight: 12 }}>
                                 <MaterialCommunityIcons name="menu" size={28} color={colors.headerText} />
                             </TouchableOpacity>
-                            <View style={{ width: 44, height: 44, borderRadius: 14, marginRight: 12, overflow: 'hidden', borderWidth: 1, borderColor: isDark ? colors.border : '#e2e8f0', backgroundColor: isDark ? '#000000' : '#ffffff', elevation: 1, justifyContent: 'center', alignItems: 'center' }}>
+                            <View style={{ width: 44, height: 44, borderRadius: 14, marginRight: 12, overflow: 'hidden', borderWidth: 1, borderColor: isDark ? 'rgba(255, 255, 255, 0.18)' : '#e2e8f0', backgroundColor: '#ffffff', elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.15, shadowRadius: 3, justifyContent: 'center', alignItems: 'center' }}>
                                 <Image source={require('../assets/images/logo-navbar.png')} style={{ width: '92%', height: '92%' }} resizeMode="contain" />
                             </View>
                             <View>
@@ -575,7 +618,27 @@ function DrawerNavigator() {
                     ),
                     headerTitle: () => null,
                     headerRight: () => (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 4 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 4, gap: 6 }}>
+                            {currentLanguage !== 'en' && (
+                                <TouchableOpacity
+                                    activeOpacity={0.7}
+                                    onPress={async () => {
+                                        await setLanguage('en');
+                                    }}
+                                    style={[
+                                        styles.headerEnglishBtn,
+                                        {
+                                            backgroundColor: isDark ? '#1e1b4b' : '#eff6ff',
+                                            borderColor: isDark ? '#4338ca' : '#bfdbfe',
+                                        }
+                                    ]}
+                                >
+                                    <Text style={{ fontSize: 13, marginRight: 4 }}>🇬🇧</Text>
+                                    <Text style={[styles.headerEnglishBtnText, { color: isDark ? '#c7d2fe' : '#1d4ed8' }]}>
+                                        English
+                                    </Text>
+                                </TouchableOpacity>
+                            )}
                             <IconButton icon="help-circle-outline" iconColor={colors.textSecondary} size={24} onPress={() => navigation.navigate('Help')} style={{ margin: 0 }} />
                         </View>
                     ),
@@ -591,7 +654,7 @@ function DrawerNavigator() {
                 name="Settings"
                 component={SettingsScreen}
                 options={({ navigation }) => ({
-                    headerTitle: 'Settings',
+                    headerTitle: t('settings.title'),
                     headerTitleStyle: { fontWeight: '800', fontSize: 18, color: colors.headerText },
                     headerLeft: () => (
                         <TouchableOpacity style={{ paddingHorizontal: 16 }} onPress={() => navigation.goBack()}>
@@ -605,7 +668,7 @@ function DrawerNavigator() {
                 name="ManageAccounts"
                 component={ManageAccountsScreen}
                 options={({ navigation }) => ({
-                    headerTitle: 'Your Accounts',
+                    headerTitle: t('manageAccounts.title'),
                     headerTitleStyle: { fontWeight: '800', fontSize: 18, color: colors.headerText },
                     headerLeft: () => (
                         <TouchableOpacity style={{ paddingHorizontal: 16 }} onPress={() => navigation.goBack()}>
@@ -619,7 +682,7 @@ function DrawerNavigator() {
                 name="ManageCategories"
                 component={ManageCategoriesScreen}
                 options={({ navigation }) => ({
-                    headerTitle: 'Categories',
+                    headerTitle: t('manageCategories.title'),
                     headerTitleStyle: { fontWeight: '800', fontSize: 18, color: colors.headerText },
                     headerLeft: () => (
                         <TouchableOpacity style={{ paddingHorizontal: 16 }} onPress={() => navigation.goBack()}>
@@ -633,7 +696,7 @@ function DrawerNavigator() {
                 name="ManageSchedules"
                 component={ManageSchedulesScreen}
                 options={({ navigation }) => ({
-                    headerTitle: 'Scheduled Payments',
+                    headerTitle: t('schedules.title'),
                     headerTitleStyle: { fontWeight: '800', fontSize: 18, color: colors.headerText },
                     headerLeft: () => (
                         <TouchableOpacity style={{ paddingHorizontal: 16 }} onPress={() => navigation.goBack()}>
@@ -647,7 +710,7 @@ function DrawerNavigator() {
                 name="ManageBudgets"
                 component={ManageBudgetsScreen}
                 options={({ navigation }) => ({
-                    headerTitle: 'Category Budgets',
+                    headerTitle: t('manageBudgets.title'),
                     headerTitleStyle: { fontWeight: '800', fontSize: 18, color: colors.headerText },
                     headerLeft: () => (
                         <TouchableOpacity style={{ paddingHorizontal: 16 }} onPress={() => navigation.goBack()}>
@@ -661,7 +724,7 @@ function DrawerNavigator() {
                 name="Help"
                 component={HelpScreen}
                 options={({ navigation }) => ({
-                    headerTitle: 'Help Center',
+                    headerTitle: t('help.title'),
                     headerTitleStyle: { fontWeight: '800', fontSize: 18, color: colors.headerText },
                     headerLeft: () => (
                         <TouchableOpacity style={{ paddingHorizontal: 16 }} onPress={() => navigation.goBack()}>
@@ -686,6 +749,7 @@ export function navigate(name: string, params?: any) {
 // ─── 4. ROOT STACK (modals + PostHog) ────────────────────────────
 export default function AppNavigator() {
     const { colors, navTheme } = useAppTheme();
+    const { t } = useLanguage();
 
     const navigator = (
         <Stack.Navigator
@@ -701,20 +765,20 @@ export default function AppNavigator() {
             <Stack.Screen name="Root" component={DrawerNavigator} options={{ headerShown: false }} />
 
             {/* Modal overlays */}
-            <Stack.Screen name="AddTransaction" component={AddTransactionScreen} options={{ title: 'Log Transaction', presentation: 'modal' }} />
-            <Stack.Screen name="AddAccount" component={AddAccountScreen} options={{ title: 'New Account', presentation: 'modal' }} />
-            <Stack.Screen name="AddCategory" component={AddCategoryScreen} options={{ title: 'New Category', presentation: 'modal' }} />
-            <Stack.Screen name="AddSchedule" component={AddScheduleScreen} options={{ title: 'Schedule Payment', presentation: 'modal' }} />
-            <Stack.Screen name="AddTransfer" component={AddTransferScreen} options={{ title: 'Transfer Funds' }} />
-            <Stack.Screen name="ManageBudgets" component={ManageBudgetsScreen} options={{ title: 'Category Budgets' }} />
+            <Stack.Screen name="AddTransaction" component={AddTransactionScreen} options={{ title: t('addTransaction.title'), presentation: 'modal' }} />
+            <Stack.Screen name="AddAccount" component={AddAccountScreen} options={{ title: t('manageAccounts.addAccount'), presentation: 'modal' }} />
+            <Stack.Screen name="AddCategory" component={AddCategoryScreen} options={{ title: t('manageCategories.addCategory'), presentation: 'modal' }} />
+            <Stack.Screen name="AddSchedule" component={AddScheduleScreen} options={{ title: t('schedules.addSchedule'), presentation: 'modal' }} />
+            <Stack.Screen name="AddTransfer" component={AddTransferScreen} options={{ title: t('transfer.title') }} />
+            <Stack.Screen name="ManageBudgets" component={ManageBudgetsScreen} options={{ title: t('manageBudgets.title') }} />
 
             {/* Modular Settings screens */}
-            <Stack.Screen name="AppearanceSettings" component={AppearanceSettingsScreen} options={{ title: 'Appearance & Display' }} />
-            <Stack.Screen name="CurrencySettings" component={CurrencySettingsScreen} options={{ title: 'Currency & Formats' }} />
-            <Stack.Screen name="SecuritySettings" component={SecuritySettingsScreen} options={{ title: 'Security & Privacy' }} />
-            <Stack.Screen name="BackupSettings" component={BackupSettingsScreen} options={{ title: 'Backup & Restore' }} />
-            <Stack.Screen name="NotificationSettings" component={NotificationSettingsScreen} options={{ title: 'Notifications & Alerts' }} />
-            <Stack.Screen name="PrivacyTerms" component={PrivacyTermsScreen} options={{ title: 'Privacy & Terms' }} />
+            <Stack.Screen name="AppearanceSettings" component={AppearanceSettingsScreen} options={{ title: t('appearance.title') }} />
+            <Stack.Screen name="CurrencySettings" component={CurrencySettingsScreen} options={{ title: t('currency.title') }} />
+            <Stack.Screen name="SecuritySettings" component={SecuritySettingsScreen} options={{ title: t('security.title') }} />
+            <Stack.Screen name="BackupSettings" component={BackupSettingsScreen} options={{ title: t('backup.title') }} />
+            <Stack.Screen name="NotificationSettings" component={NotificationSettingsScreen} options={{ title: t('notifications.title') }} />
+            <Stack.Screen name="PrivacyTerms" component={PrivacyTermsScreen} options={{ title: t('settings.privacyTerms') }} />
         </Stack.Navigator>
     );
 
@@ -1069,5 +1133,36 @@ const styles = StyleSheet.create({
         color: '#ffffff',
         fontSize: 12,
         fontWeight: '800',
+    },
+    headerEnglishBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 10,
+        borderWidth: 1,
+        marginRight: 2,
+    },
+    headerEnglishBtnText: {
+        fontSize: 12,
+        fontWeight: '700',
+    },
+    drawerEnglishCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginHorizontal: 16,
+        marginTop: 4,
+        marginBottom: 12,
+        padding: 12,
+        borderRadius: 14,
+        borderWidth: 1.5,
+    },
+    drawerEnglishTitle: {
+        fontSize: 14,
+        fontWeight: '800',
+    },
+    drawerEnglishSubtitle: {
+        fontSize: 11,
+        marginTop: 1,
     },
 });

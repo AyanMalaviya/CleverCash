@@ -16,6 +16,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { useLanguage } from '../context/LanguageContext';
 import { OverlapAvatar } from '../components/OverlapAvatar';
 import CategoryIcon from '../components/CategoryIcon';
 import { AppIcon3D } from '../components/AppIcon3D';
@@ -77,13 +78,26 @@ const createAnalyticsStyles = (colors: AppColors, isDark: boolean) => StyleSheet
     container: { flex: 1, backgroundColor: colors.background },
     subHeaderArea: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 6 },
     subHeaderText: { color: colors.textSecondary, fontWeight: 'bold', fontSize: 12, textTransform: 'uppercase', letterSpacing: 1 },
-    editLayoutBtnSmall: { flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, gap: 5 },
-    editLayoutText: { color: colors.primary, fontWeight: 'bold', fontSize: 12 },
+    editLayoutBtnSmall: { flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, borderWidth: 1, borderColor: isDark ? colors.border : '#e0e7ff', gap: 5 },
+    editLayoutText: { color: isDark ? colors.text : colors.primary, fontWeight: 'bold', fontSize: 12 },
 
     filterHeaderBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, paddingHorizontal: 16 },
     filterSectionTitle: { fontSize: 13, fontWeight: '800', color: colors.text, textTransform: 'uppercase', letterSpacing: 0.5 },
-    countPill: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: isDark ? colors.surfaceVariant : '#ede9fe' },
-    countPillText: { fontSize: 10, fontWeight: '700', color: colors.primary },
+    countPill: {
+      paddingHorizontal: 8,
+      paddingVertical: 2.5,
+      borderRadius: 8,
+      backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(98, 0, 238, 0.08)',
+      borderWidth: 1,
+      borderColor: isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(98, 0, 238, 0.2)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    countPillText: {
+      fontSize: 11,
+      fontWeight: '800',
+      color: colors.primary,
+    },
 
     dateNavigatorPill: {
       flexDirection: 'row',
@@ -92,13 +106,13 @@ const createAnalyticsStyles = (colors: AppColors, isDark: boolean) => StyleSheet
       paddingVertical: 4,
       borderRadius: 14,
       borderWidth: 1,
-      borderColor: isDark ? colors.border : '#e2e8f0',
-      backgroundColor: isDark ? colors.surface : '#ffffff',
-      elevation: 1,
+      borderColor: isDark ? 'rgba(255, 255, 255, 0.14)' : '#e2e8f0',
+      backgroundColor: isDark ? colors.surfaceElevated : '#ffffff',
+      elevation: 2,
       shadowColor: '#000',
       shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: isDark ? 0.2 : 0.04,
-      shadowRadius: 3,
+      shadowOpacity: isDark ? 0.35 : 0.06,
+      shadowRadius: 4,
       flexShrink: 1,
     },
     dateLabelTrigger: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, gap: 5, flexShrink: 1 },
@@ -109,13 +123,13 @@ const createAnalyticsStyles = (colors: AppColors, isDark: boolean) => StyleSheet
       paddingVertical: 5,
       borderRadius: 14,
       borderWidth: 1,
-      borderColor: isDark ? colors.border : '#e2e8f0',
-      backgroundColor: isDark ? colors.surface : '#ffffff',
-      elevation: 1,
+      borderColor: isDark ? 'rgba(255, 255, 255, 0.14)' : '#e2e8f0',
+      backgroundColor: isDark ? colors.surfaceElevated : '#ffffff',
+      elevation: 2,
       shadowColor: '#000',
       shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: isDark ? 0.2 : 0.04,
-      shadowRadius: 3,
+      shadowOpacity: isDark ? 0.35 : 0.06,
+      shadowRadius: 4,
       gap: 5,
       flexShrink: 1,
     },
@@ -124,12 +138,16 @@ const createAnalyticsStyles = (colors: AppColors, isDark: boolean) => StyleSheet
 
     filterSection: { paddingTop: 8, paddingBottom: 8 },
     filterChip: {
-        backgroundColor: isDark ? '#232035' : '#f8f7ff',
-        borderRadius: 10,
-        borderWidth: 1,
-        borderColor: isDark ? '#3d3460' : '#e0e7ff',
+      backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : '#f8f7ff',
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: isDark ? 'rgba(255, 255, 255, 0.15)' : '#e0e7ff',
     },
-    filterChipText: { color: isDark ? '#c084fc' : '#6366f1', fontSize: 12, fontWeight: '700' },
+    filterChipText: {
+      color: isDark ? '#f3f4f6' : '#4f46e5',
+      fontSize: 12,
+      fontWeight: '700',
+    },
     customDateRow: { flexDirection: 'row', marginBottom: 16, justifyContent: 'center', gap: 8 },
     customDateBtn: { borderRadius: 8, backgroundColor: colors.surface, borderColor: isDark ? 'rgba(99, 102, 241, 0.35)' : '#e0e7ff', flex: 1 },
 
@@ -231,16 +249,26 @@ const createAnalyticsStyles = (colors: AppColors, isDark: boolean) => StyleSheet
     bottomSheetContainer: { marginTop: 'auto', backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, elevation: 5, borderTopWidth: isDark ? 1 : 0, borderColor: colors.border },
     modalHandleBar: { width: 40, height: 4, backgroundColor: colors.border, borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
     editLayoutHeader: { marginBottom: 16, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: colors.border },
-    editRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, backgroundColor: colors.surface, borderRadius: 12, paddingHorizontal: 8, marginBottom: 4 },
+    editRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 12,
+        backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc',
+        borderRadius: 14,
+        paddingHorizontal: 12,
+        marginBottom: 8,
+        borderWidth: 1,
+        borderColor: isDark ? colors.border : '#e2e8f0',
+    },
     dragHandle: { paddingRight: 12, paddingVertical: 4, justifyContent: 'center' },
 
-    balanceModeContainer: { marginBottom: 16, backgroundColor: colors.surfaceVariant, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
+    balanceModeContainer: { marginBottom: 16, backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc', padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
     balanceModeTitle: { color: colors.textSecondary, fontWeight: 'bold', fontSize: 11, letterSpacing: 0.5, marginBottom: 8 },
     balanceModeRow: { flexDirection: 'row', gap: 6 },
-    balanceModeBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 8, paddingHorizontal: 4, borderRadius: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, gap: 4 },
-    balanceModeBtnActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-    balanceModeText: { fontSize: 11, fontWeight: '600', color: colors.textSecondary },
-    balanceModeTextActive: { color: '#fff', fontWeight: 'bold' },
+    balanceModeBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 9, paddingHorizontal: 4, borderRadius: 10, backgroundColor: isDark ? colors.surfaceElevated : '#ffffff', borderWidth: 1, borderColor: colors.border, gap: 5 },
+    balanceModeBtnActive: { backgroundColor: isDark ? '#6366f1' : colors.primary, borderColor: isDark ? '#818cf8' : colors.primary },
+    balanceModeText: { fontSize: 11, fontWeight: '700', color: isDark ? colors.text : colors.textSecondary },
+    balanceModeTextActive: { color: '#ffffff', fontWeight: 'bold' },
     balanceModeHint: { fontSize: 10, color: colors.textSecondary, marginTop: 8, fontStyle: 'italic', textAlign: 'center' },
 
     // --- Budget Progress Widget Styles ---
@@ -256,7 +284,7 @@ const createAnalyticsStyles = (colors: AppColors, isDark: boolean) => StyleSheet
     budgetCycleChip: { flex: 1, paddingVertical: 5, alignItems: 'center', borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceVariant },
     budgetCycleChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
     budgetCycleChipText: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
-    budgetCycleChipTextActive: { color: '#ffffff' },
+    budgetCycleChipTextActive: { color: colors.onPrimary },
     budgetMainProgressRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
     budgetMainSpent: { fontSize: 13, fontWeight: '800', color: colors.text },
     budgetMainRemaining: { fontSize: 12, fontWeight: '700' },
@@ -371,6 +399,7 @@ const AnalyticsTxRow = React.memo(function AnalyticsTxRow({
 export default function AnalyticsScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
     const { formatAmount, formatCompact } = useCurrency();
+    const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createAnalyticsStyles(colors, isDark), [colors, isDark]);
     const [isLoading, setIsLoading] = useState(true);
@@ -1292,7 +1321,7 @@ export default function AnalyticsScreen({ navigation }: any) {
         return (
             <Card style={styles.wealthCard} key="WEALTH">
                 <View style={styles.wealthHeader}>
-                    <Text variant="labelSmall" style={styles.wealthTitle}>CASH FLOW & BALANCES</Text>
+                    <Text variant="labelSmall" style={styles.wealthTitle}>{t('analytics.cashFlowBalances').toUpperCase()}</Text>
                     <View style={[styles.growthPill, { backgroundColor: growthPercentage >= 0 ? (isDark ? '#052e16' : '#e8f5e9') : (isDark ? '#450a0a' : '#ffebee') }]}>
                         <MaterialCommunityIcons name={growthPercentage >= 0 ? "trending-up" : "trending-down"} size={14} color={growthPercentage >= 0 ? colors.success : colors.error} />
                         <Text style={[styles.growthText, { color: growthPercentage >= 0 ? colors.success : colors.error }]}>
@@ -1526,7 +1555,7 @@ export default function AnalyticsScreen({ navigation }: any) {
         const hasExpenses = expenseTransactions.length > 0 && expenseTotal > 0;
         return (
             <View key="CHART">
-                <Text variant="labelSmall" style={styles.sectionTitle}>Where did your money go?</Text>
+                <Text variant="labelSmall" style={styles.sectionTitle}>{t('analytics.categoryBreakdown')}</Text>
                 <Card style={styles.chartCard}>
                     <Card.Content style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12 }}>
                         <View style={{ flex: 0.45, alignItems: 'center' }}>
@@ -1585,7 +1614,7 @@ export default function AnalyticsScreen({ navigation }: any) {
     const renderTrend = () => (
         <View key="TREND">
             <Text variant="labelSmall" style={styles.sectionTitle}>
-                {timeFilter === 'DAY' ? 'Hourly Spending Trend' : 'Spending Trend'}
+                {timeFilter === 'DAY' ? t('analytics.spendingTrend') : t('analytics.spendingTrend')}
             </Text>
             <Card style={styles.chartCard}>
                 <Card.Content style={{ paddingLeft: 0, paddingRight: 16, paddingTop: 20 }}>
@@ -1728,7 +1757,9 @@ export default function AnalyticsScreen({ navigation }: any) {
                         <Button
                             mode="contained"
                             onPress={() => navigation.navigate('ManageBudgets')}
-                            style={{ backgroundColor: colors.primary, borderRadius: 12 }}
+                            buttonColor={colors.primary}
+                            textColor={colors.onPrimary}
+                            style={{ borderRadius: 12 }}
                             labelStyle={{ fontSize: 12, fontWeight: '700' }}
                             icon="plus"
                             compact
@@ -1916,7 +1947,7 @@ export default function AnalyticsScreen({ navigation }: any) {
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                 
                 <View style={styles.subHeaderArea}>
-                    <Text style={styles.subHeaderText}>Spending Insights</Text>
+                    <Text style={styles.subHeaderText}>{t('analytics.title')}</Text>
                     <TouchableOpacity 
                         activeOpacity={0.7} 
                         style={styles.editLayoutBtnSmall} 
@@ -1925,14 +1956,14 @@ export default function AnalyticsScreen({ navigation }: any) {
                         accessibilityLabel="Customize analytics layout"
                     >
                         <AppIcon3D name="tune" size="xsmall" />
-                        <Text style={styles.editLayoutText}>Customize</Text>
+                        <Text style={styles.editLayoutText}>{t('analytics.editLayout')}</Text>
                     </TouchableOpacity>
                 </View>
 
                 {/* COMBINED FILTER & PERIOD BAR */}
                 <View style={styles.filterHeaderBar}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                        <Text variant="labelSmall" style={styles.filterSectionTitle}>Period</Text>
+                        <Text variant="labelSmall" style={styles.filterSectionTitle}>{t('analytics.timePeriod')}</Text>
                         <View style={styles.countPill}>
                             <Text style={styles.countPillText}>{filteredTransactions.length} tx</Text>
                         </View>
@@ -1947,7 +1978,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
                                     style={{ opacity: isPrevDisabled ? 0.35 : 1, paddingHorizontal: 2 }}
                                 >
-                                    <MaterialCommunityIcons name="chevron-left" size={18} color={colors.textSecondary} />
+                                    <MaterialCommunityIcons name="chevron-left" size={18} color={isDark ? colors.text : colors.textSecondary} />
                                 </TouchableOpacity>
                                 
                                 <TouchableOpacity 
@@ -1960,7 +1991,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                         {getPeriodLabel()}
                                     </Text>
                                     {accountFilter !== 'ALL' && <View style={styles.activeFilterDot} />}
-                                    <MaterialCommunityIcons name="menu-down" size={15} color={colors.textSecondary} />
+                                    <MaterialCommunityIcons name="menu-down" size={15} color={isDark ? colors.text : colors.textSecondary} />
                                 </TouchableOpacity>
 
                                 <TouchableOpacity 
@@ -1969,7 +2000,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                     hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
                                     style={{ opacity: isNextDisabled ? 0.35 : 1, paddingHorizontal: 2 }}
                                 >
-                                    <MaterialCommunityIcons name="chevron-right" size={18} color={colors.textSecondary} />
+                                    <MaterialCommunityIcons name="chevron-right" size={18} color={isDark ? colors.text : colors.textSecondary} />
                                 </TouchableOpacity>
                             </View>
                         ) : (
@@ -1983,7 +2014,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                     {timeFilter === 'CUSTOM' ? `${formatDateStr(customStart.toISOString())} - ${formatDateStr(customEnd.toISOString())}` : 'All Time'}
                                 </Text>
                                 {accountFilter !== 'ALL' && <View style={styles.activeFilterDot} />}
-                                <MaterialCommunityIcons name="menu-down" size={15} color={colors.textSecondary} />
+                                <MaterialCommunityIcons name="menu-down" size={15} color={isDark ? colors.text : colors.textSecondary} />
                             </TouchableOpacity>
                         )}
                     </View>
@@ -2011,7 +2042,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                     {filteredTransactions.length === 0 && (
                         <View style={styles.emptyStateContainer}>
                             <AppIcon3D name="analytics" size="xlarge" style={{ marginBottom: 16 }} />
-                            <Text variant="titleMedium" style={styles.emptyStateTitle}>No Data Found</Text>
+                            <Text variant="titleMedium" style={styles.emptyStateTitle}>{t('analytics.noDataForPeriod')}</Text>
                             <Text variant="bodyMedium" style={styles.emptyStateText}>
                                 {transactions.length > 0 && timeFilter !== 'ALL'
                                     ? `No transactions found for the selected ${timeFilter.toLowerCase()} period, but you have ${transactions.length} total transaction${transactions.length === 1 ? '' : 's'} recorded.`
@@ -2021,8 +2052,9 @@ export default function AnalyticsScreen({ navigation }: any) {
                                 <Button
                                     mode="contained"
                                     onPress={() => handleTimeFilterChange('ALL')}
-                                    style={{ marginTop: 16, backgroundColor: colors.primary }}
-                                    textColor="#fff"
+                                    buttonColor={colors.primary}
+                                    textColor={colors.onPrimary}
+                                    style={{ marginTop: 16 }}
                                 >
                                     View All Time ({transactions.length})
                                 </Button>
@@ -2055,8 +2087,8 @@ export default function AnalyticsScreen({ navigation }: any) {
                         <View style={styles.balanceModeContainer}>
                             <Text variant="labelSmall" style={styles.balanceModeTitle}>TRANSACTION BALANCE SUBTEXT</Text>
                             {accountSystemMode === 'SINGLE' ? (
-                                <View style={{ backgroundColor: isDark ? colors.surface : '#f0fdf4', padding: 10, borderRadius: 8, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                                    <MaterialCommunityIcons name="scale-balance" size={18} color="#16a34a" />
+                                <View style={{ backgroundColor: isDark ? colors.surfaceElevated : '#ecfdf5', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: isDark ? '#166534' : '#bbf7d0', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                    <MaterialCommunityIcons name="scale-balance" size={18} color={isDark ? '#4ade80' : '#16a34a'} />
                                     <Text style={{ fontSize: 11, color: colors.text, flex: 1, fontWeight: '600' }}>
                                         Single Account Mode: All transactions show Total Balance.
                                     </Text>
@@ -2065,33 +2097,33 @@ export default function AnalyticsScreen({ navigation }: any) {
                                 <View>
                                     <View style={styles.balanceModeRow}>
                                         <TouchableOpacity 
-                                            activeOpacity={0.7}
+                                            activeOpacity={0.7} 
                                             style={[styles.balanceModeBtn, balanceDisplayMode === 'ACCOUNT' && styles.balanceModeBtnActive]}
                                             onPress={() => handleBalanceDisplayModeChange('ACCOUNT')}
                                         >
-                                            <MaterialCommunityIcons name="wallet-outline" size={14} color={balanceDisplayMode === 'ACCOUNT' ? '#fff' : colors.textSecondary} />
+                                            <MaterialCommunityIcons name="wallet-outline" size={14} color={balanceDisplayMode === 'ACCOUNT' ? '#ffffff' : (isDark ? colors.text : colors.textSecondary)} />
                                             <Text style={[styles.balanceModeText, balanceDisplayMode === 'ACCOUNT' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
                                                 Account
                                             </Text>
                                         </TouchableOpacity>
 
                                         <TouchableOpacity 
-                                            activeOpacity={0.7}
+                                            activeOpacity={0.7} 
                                             style={[styles.balanceModeBtn, balanceDisplayMode === 'TOTAL' && styles.balanceModeBtnActive]}
                                             onPress={() => handleBalanceDisplayModeChange('TOTAL')}
                                         >
-                                            <MaterialCommunityIcons name="scale-balance" size={14} color={balanceDisplayMode === 'TOTAL' ? '#fff' : colors.textSecondary} />
+                                            <MaterialCommunityIcons name="scale-balance" size={14} color={balanceDisplayMode === 'TOTAL' ? '#ffffff' : (isDark ? colors.text : colors.textSecondary)} />
                                             <Text style={[styles.balanceModeText, balanceDisplayMode === 'TOTAL' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
                                                 Bank + Cash
                                             </Text>
                                         </TouchableOpacity>
 
                                         <TouchableOpacity 
-                                            activeOpacity={0.7}
+                                            activeOpacity={0.7} 
                                             style={[styles.balanceModeBtn, balanceDisplayMode === 'TYPE_TOTAL' && styles.balanceModeBtnActive]}
                                             onPress={() => handleBalanceDisplayModeChange('TYPE_TOTAL')}
                                         >
-                                            <MaterialCommunityIcons name="bank-transfer" size={14} color={balanceDisplayMode === 'TYPE_TOTAL' ? '#fff' : colors.textSecondary} />
+                                            <MaterialCommunityIcons name="bank-transfer" size={14} color={balanceDisplayMode === 'TYPE_TOTAL' ? '#ffffff' : (isDark ? colors.text : colors.textSecondary)} />
                                             <Text style={[styles.balanceModeText, balanceDisplayMode === 'TYPE_TOTAL' && styles.balanceModeTextActive]} numberOfLines={1} adjustsFontSizeToFit>
                                                 Bank / Cash
                                             </Text>
@@ -2108,7 +2140,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                             )}
                         </View>
 
-                        <View style={{ height: 250 }}>
+                        <View style={{ height: 260 }}>
                             <DraggableFlatList
                                 data={layout}
                                 onDragEnd={({ data }) => setLayout(data)}
@@ -2116,16 +2148,24 @@ export default function AnalyticsScreen({ navigation }: any) {
                                 showsVerticalScrollIndicator={false}
                                 renderItem={({ item, drag, isActive }) => (
                                     <ScaleDecorator>
-                                        <View style={[styles.editRow, isActive && { backgroundColor: colors.surfaceVariant, transform: [{ scale: 1.02 }] }]}>
-                                            <TouchableOpacity onLongPress={drag} style={styles.dragHandle}>
-                                                <MaterialCommunityIcons name="drag-horizontal" size={24} color={colors.textMuted} />
+                                        <View style={[
+                                            styles.editRow, 
+                                            isActive && { 
+                                                backgroundColor: isDark ? colors.surfaceElevated : '#f1f5f9', 
+                                                borderColor: colors.primary, 
+                                                elevation: 4,
+                                                transform: [{ scale: 1.02 }] 
+                                            }
+                                        ]}>
+                                            <TouchableOpacity onLongPress={drag} delayLongPress={100} style={styles.dragHandle}>
+                                                <MaterialCommunityIcons name="drag-horizontal" size={24} color={isActive ? (isDark ? '#818cf8' : colors.primary) : (isDark ? colors.textSecondary : '#64748b')} />
                                             </TouchableOpacity>
-                                            <Text style={{ flex: 1, fontSize: 14, color: colors.text, fontWeight: '500', marginRight: 8 }} numberOfLines={1}>
+                                            <Text style={{ flex: 1, fontSize: 14, color: colors.text, fontWeight: '700', marginRight: 8 }} numberOfLines={1}>
                                                 {item.title}
                                             </Text>
                                             <Switch
                                                 value={item.visible}
-                                                color={colors.primary}
+                                                color={isDark ? '#6366f1' : colors.primary}
                                                 onValueChange={(val) => {
                                                     const newLayout = layout.map(w => w.id === item.id ? { ...w, visible: val } : w);
                                                     setLayout(newLayout);
@@ -2136,7 +2176,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                 )}
                             />
                         </View>
-                        <Button mode="contained" buttonColor={colors.primary} style={{ marginTop: 12, borderRadius: 8 }} onPress={() => setIsEditingLayout(false)}>
+                        <Button mode="contained" buttonColor={isDark ? '#6366f1' : colors.primary} textColor="#ffffff" style={{ marginTop: 12, borderRadius: 12 }} onPress={() => setIsEditingLayout(false)}>
                             Done
                         </Button>
                     </View>
@@ -2167,8 +2207,8 @@ export default function AnalyticsScreen({ navigation }: any) {
                                         key={type} 
                                         selected={accountFilter === type} 
                                         onPress={() => setAccountFilter(type as AccountFilter)}
-                                        style={[styles.filterChip, accountFilter === type && { backgroundColor: colors.primary }]}
-                                        textStyle={[styles.filterChipText, accountFilter === type && { color: '#fff' }]}
+                                        style={[styles.filterChip, accountFilter === type && { backgroundColor: colors.primary, borderColor: colors.primary }]}
+                                        textStyle={[styles.filterChipText, accountFilter === type && { color: colors.onPrimary, fontWeight: '800' }]}
                                     >
                                         {type === 'ALL' ? 'All Accounts' : type.charAt(0) + type.slice(1).toLowerCase()}
                                     </Chip>
@@ -2180,8 +2220,8 @@ export default function AnalyticsScreen({ navigation }: any) {
                                         <Chip 
                                             selected 
                                             onPress={() => setAccountFilter('ALL')} 
-                                            style={[styles.filterChip, { backgroundColor: colors.primary }]} 
-                                            textStyle={[styles.filterChipText, { color: '#fff' }]}
+                                            style={[styles.filterChip, { backgroundColor: colors.primary, borderColor: colors.primary }]} 
+                                            textStyle={[styles.filterChipText, { color: colors.onPrimary }]}
                                         >
                                             {acc.name} (Active)
                                         </Chip>
@@ -2198,8 +2238,8 @@ export default function AnalyticsScreen({ navigation }: any) {
                                 key={type} 
                                 selected={timeFilter === type} 
                                 onPress={() => handleTimeFilterChange(type)}
-                                style={[styles.filterChip, timeFilter === type && { backgroundColor: colors.primary }]}
-                                textStyle={[styles.filterChipText, timeFilter === type && { color: '#fff' }]}
+                                style={[styles.filterChip, timeFilter === type && { backgroundColor: colors.primary, borderColor: colors.primary }]}
+                                textStyle={[styles.filterChipText, timeFilter === type && { color: colors.onPrimary, fontWeight: '800' }]}
                             >
                                 {type === 'ALL' ? 'All Time' : type.charAt(0) + type.slice(1).toLowerCase()}
                             </Chip>
@@ -2221,10 +2261,11 @@ export default function AnalyticsScreen({ navigation }: any) {
                     <Button 
                         mode="contained" 
                         buttonColor={colors.primary} 
+                        textColor={colors.onPrimary}
                         style={{ marginTop: 12, borderRadius: 8 }} 
                         onPress={() => setIsFilterModalVisible(false)}
                     >
-                        Apply Filters
+                        {t('common.apply')}
                     </Button>
                 </View>
             </Modal>

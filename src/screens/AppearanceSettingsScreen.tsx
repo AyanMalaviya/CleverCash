@@ -6,12 +6,14 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAppTheme, AppColors, ThemeMode, IconTheme } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
 import { TIMEZONE_OPTIONS, loadStoredTimezone, saveAppTimezone, DEFAULT_TIMEZONE } from '../utils/dateUtils';
 import { AppIcon3D } from '../components/AppIcon3D';
 
 export default function AppearanceSettingsScreen({ navigation }: any) {
     const insets = useSafeAreaInsets();
     const { themeMode, setThemeMode, iconTheme, setIconTheme, colors, isDark } = useAppTheme();
+    const { t } = useLanguage();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const [selectedTimezone, setSelectedTimezone] = useState<string>(DEFAULT_TIMEZONE);
@@ -79,7 +81,7 @@ export default function AppearanceSettingsScreen({ navigation }: any) {
         >
             {/* App Theme Section */}
             <View style={styles.sectionHeaderArea}>
-                <Text style={styles.sectionHeaderText}>APP THEME</Text>
+                <Text style={styles.sectionHeaderText}>{t('appearance.themeMode')}</Text>
             </View>
 
             <Card style={styles.card}>
@@ -90,7 +92,7 @@ export default function AppearanceSettingsScreen({ navigation }: any) {
                 >
                     <AppIcon3D name="tune" size="small" />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
-                        <Text style={styles.settingTitle}>System Default</Text>
+                        <Text style={styles.settingTitle}>{t('appearance.systemTheme')}</Text>
                         <Text style={styles.settingSubtitle}>Match your device appearance</Text>
                     </View>
                     <RadioButton
@@ -110,7 +112,7 @@ export default function AppearanceSettingsScreen({ navigation }: any) {
                 >
                     <AppIcon3D name="sun" size="small" customIcon="white-balance-sunny" customGradient={['#fbbf24', '#f59e0b', '#d97706']} />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
-                        <Text style={styles.settingTitle}>Light Theme</Text>
+                        <Text style={styles.settingTitle}>{t('appearance.lightTheme')}</Text>
                         <Text style={styles.settingSubtitle}>Crisp & clean light surface</Text>
                     </View>
                     <RadioButton
@@ -130,7 +132,7 @@ export default function AppearanceSettingsScreen({ navigation }: any) {
                 >
                     <AppIcon3D name="moon" size="small" customIcon="moon-waning-crescent" customGradient={['#818cf8', '#6366f1', '#4338ca']} />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
-                        <Text style={styles.settingTitle}>Dark Theme</Text>
+                        <Text style={styles.settingTitle}>{t('appearance.darkTheme')}</Text>
                         <Text style={styles.settingSubtitle}>Deep navy dark mode</Text>
                     </View>
                     <RadioButton
@@ -150,7 +152,7 @@ export default function AppearanceSettingsScreen({ navigation }: any) {
                 >
                     <AppIcon3D name="circle-slice-8" size="small" customIcon="circle-slice-8" customGradient={['#27272a', '#18181b', '#09090b']} />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
-                        <Text style={styles.settingTitle}>Midnight (True Black OLED)</Text>
+                        <Text style={styles.settingTitle}>{t('appearance.oledTheme')}</Text>
                         <Text style={styles.settingSubtitle}>Pure black battery-saver theme</Text>
                     </View>
                     <RadioButton
@@ -164,7 +166,7 @@ export default function AppearanceSettingsScreen({ navigation }: any) {
 
             {/* Icon Style Section */}
             <View style={styles.sectionHeaderArea}>
-                <Text style={styles.sectionHeaderText}>3D & ICON ART STYLE</Text>
+                <Text style={styles.sectionHeaderText}>{t('appearance.iconTheme')}</Text>
             </View>
 
             <Card style={styles.card}>
@@ -175,7 +177,7 @@ export default function AppearanceSettingsScreen({ navigation }: any) {
                 >
                     <AppIcon3D name="sparkles" size="small" overrideTheme="VIBRANT_3D" />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
-                        <Text style={styles.settingTitle}>3D Glossy (Classic Vibrant)</Text>
+                        <Text style={styles.settingTitle}>{t('appearance.vibrant3d')}</Text>
                         <Text style={styles.settingSubtitle}>Rich dimensional gradients with glossy highlights</Text>
                     </View>
                     <RadioButton
@@ -195,7 +197,7 @@ export default function AppearanceSettingsScreen({ navigation }: any) {
                 >
                     <AppIcon3D name="sparkles" size="small" overrideTheme="MODERN_CLEAN" />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
-                        <Text style={styles.settingTitle}>Modern Clean (Sleek)</Text>
+                        <Text style={styles.settingTitle}>{t('appearance.modernClean')}</Text>
                         <Text style={styles.settingSubtitle}>Modern minimalist fintech aesthetic</Text>
                     </View>
                     <RadioButton
@@ -215,7 +217,7 @@ export default function AppearanceSettingsScreen({ navigation }: any) {
                 >
                     <AppIcon3D name="sparkles" size="small" overrideTheme="MONOCHROME" />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
-                        <Text style={styles.settingTitle}>Black & White (Monochrome Noir)</Text>
+                        <Text style={styles.settingTitle}>{t('appearance.monochrome')}</Text>
                         <Text style={styles.settingSubtitle}>High contrast dark aesthetic</Text>
                     </View>
                     <RadioButton
@@ -235,7 +237,7 @@ export default function AppearanceSettingsScreen({ navigation }: any) {
                 >
                     <AppIcon3D name="sparkles" size="small" overrideTheme="NEON_CYBER" />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
-                        <Text style={styles.settingTitle}>Neon Cyber (Luminous)</Text>
+                        <Text style={styles.settingTitle}>{t('appearance.neonCyber')}</Text>
                         <Text style={styles.settingSubtitle}>Electric neon glow with cyan & violet</Text>
                     </View>
                     <RadioButton

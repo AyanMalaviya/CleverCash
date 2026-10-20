@@ -11,6 +11,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { encryptBackup, decryptBackup } from '../database/security';
 import { factoryResetDatabase, setupDefaultCategories, hasExistingAppData } from '../database/services';
@@ -58,6 +59,7 @@ export default function BackupSettingsScreen({ navigation }: any) {
     const isMounted = useRef(true);
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useAppTheme();
+    const { t } = useLanguage();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const [accessToken, setAccessToken] = useState<string | null>(null);
@@ -589,6 +591,7 @@ export default function BackupSettingsScreen({ navigation }: any) {
                                 disabled={isPerformingManualAutoBackup}
                                 onPress={handleRunAutoBackupNow}
                                 buttonColor={colors.primary}
+                                textColor={colors.onPrimary}
                                 style={styles.heroBtn}
                             >
                                 Backup Now
@@ -618,7 +621,7 @@ export default function BackupSettingsScreen({ navigation }: any) {
 
             {/* Google Drive Auto-Backup Settings */}
             <View style={styles.sectionHeaderArea}>
-                <Text style={styles.sectionHeaderText}>GOOGLE DRIVE AUTO-BACKUP</Text>
+                <Text style={styles.sectionHeaderText}>{t('backup.googleDriveSync')}</Text>
             </View>
 
             <Card style={styles.card}>
@@ -720,7 +723,7 @@ export default function BackupSettingsScreen({ navigation }: any) {
 
             {/* Local & Offline Backups */}
             <View style={styles.sectionHeaderArea}>
-                <Text style={styles.sectionHeaderText}>LOCAL OFFLINE BACKUPS</Text>
+                <Text style={styles.sectionHeaderText}>{t('backup.exportData')}</Text>
             </View>
 
             <Card style={styles.card}>
@@ -832,7 +835,7 @@ export default function BackupSettingsScreen({ navigation }: any) {
                     </Dialog.Content>
                     <Dialog.Actions>
                         <Button onPress={() => setShowManualExportDialog(false)}>Cancel</Button>
-                        <Button mode="contained" onPress={executeManualExport} style={{ marginLeft: 8 }}>Export File</Button>
+                        <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={executeManualExport} style={{ marginLeft: 8 }}>Export File</Button>
                     </Dialog.Actions>
                 </Dialog>
 
@@ -854,7 +857,7 @@ export default function BackupSettingsScreen({ navigation }: any) {
                     </Dialog.Content>
                     <Dialog.Actions>
                         <Button onPress={() => setShowManualRestoreDialog(false)}>Cancel</Button>
-                        <Button mode="contained" onPress={performActualManualRestore} style={{ marginLeft: 8 }}>Restore Data</Button>
+                        <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={performActualManualRestore} style={{ marginLeft: 8 }}>Restore Data</Button>
                     </Dialog.Actions>
                 </Dialog>
 
@@ -876,7 +879,7 @@ export default function BackupSettingsScreen({ navigation }: any) {
                     </Dialog.Content>
                     <Dialog.Actions>
                         <Button onPress={() => setShowCloudRestoreDialog(false)}>Cancel</Button>
-                        <Button mode="contained" onPress={performActualCloudRestore} style={{ marginLeft: 8 }}>Restore Cloud Data</Button>
+                        <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={performActualCloudRestore} style={{ marginLeft: 8 }}>Restore Cloud Data</Button>
                     </Dialog.Actions>
                 </Dialog>
 
@@ -1011,6 +1014,8 @@ export default function BackupSettingsScreen({ navigation }: any) {
                         <Button onPress={() => setShowAutoBackupFreqDialog(false)}>Cancel</Button>
                         <Button 
                             mode="contained" 
+                            buttonColor={colors.primary}
+                            textColor={colors.onPrimary}
                             onPress={() => {
                                 const val = parseInt(customFrequencyInput, 10);
                                 if (!isNaN(val) && val > 0) {
@@ -1049,7 +1054,7 @@ export default function BackupSettingsScreen({ navigation }: any) {
                     </Dialog.Content>
                     <Dialog.Actions>
                         <Button onPress={() => setShowAutoBackupRetentionDialog(false)}>Cancel</Button>
-                        <Button mode="contained" onPress={() => {
+                        <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={() => {
                             const val = parseInt(customRetentionInput, 10);
                             if (val > 0) {
                                 setShowAutoBackupRetentionDialog(false);
@@ -1085,7 +1090,7 @@ export default function BackupSettingsScreen({ navigation }: any) {
                     </Dialog.Content>
                     <Dialog.Actions>
                         <Button onPress={() => setShowAutoBackupPasswordDialog(false)}>Cancel</Button>
-                        <Button mode="contained" onPress={handleSaveAutoBackupPassword} style={{ marginLeft: 8 }}>Enable</Button>
+                        <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSaveAutoBackupPassword} style={{ marginLeft: 8 }}>Enable</Button>
                     </Dialog.Actions>
                 </Dialog>
 
@@ -1110,7 +1115,7 @@ export default function BackupSettingsScreen({ navigation }: any) {
                     </Dialog.Content>
                     <Dialog.Actions>
                         <Button onPress={() => setShowResetDialog(false)}>Cancel</Button>
-                        <Button mode="contained" buttonColor={colors.error} onPress={executeHardReset} style={{ marginLeft: 8 }}>Reset Everything</Button>
+                        <Button mode="contained" buttonColor={colors.error} textColor="#fff" onPress={executeHardReset} style={{ marginLeft: 8 }}>Reset Everything</Button>
                     </Dialog.Actions>
                 </Dialog>
 

@@ -9,11 +9,13 @@ import * as ImagePicker from 'expo-image-picker';
 import { getCategories, updateCategory, deleteCategory } from '../database/services';
 import { Category } from '../types/database';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
 import { isCustomIcon, saveCustomCategoryIcon } from '../utils/categoryIcon';
 import { CategoryIcon } from '../components/CategoryIcon';
 
 export default function ManageCategoriesScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
@@ -143,7 +145,7 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                 <Card style={styles.card}>
                     {categories.length === 0 ? (
                         <Card.Content>
-                            <Text variant="bodyMedium" style={styles.noDataText}>No categories found.</Text>
+                            <Text variant="bodyMedium" style={styles.noDataText}>{t('manageCategories.noCategories')}</Text>
                         </Card.Content>
                     ) : (
                         categories.map((cat, index) => (
@@ -158,7 +160,7 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                                         </Text>
                                         {isCustomIcon(cat.icon) && (
                                             <Text style={{ fontSize: 10, color: colors.textSecondary, fontWeight: '700' }}>
-                                                Custom 1:1 Icon
+                                                {t('manageCategories.customIconBadge')}
                                             </Text>
                                         )}
                                     </View>
@@ -178,13 +180,13 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                 icon="plus" 
                 style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} 
                 onPress={() => navigation.navigate('AddCategory')} 
-                label="Add Category" 
+                label={t('manageCategories.addCategory')} 
                 color={colors.onPrimary}
             />
 
             <Portal>
                 <Dialog visible={isDialogVisible} onDismiss={() => !isProcessing && setIsDialogVisible(false)} style={styles.dialogCard}>
-                    <Dialog.Title style={{ color: colors.text, fontWeight: 'bold' }}>Edit Category</Dialog.Title>
+                    <Dialog.Title style={{ color: colors.text, fontWeight: 'bold' }}>{t('manageCategories.editCategory')}</Dialog.Title>
                     <Dialog.ScrollArea style={{ maxHeight: 360, paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
                             showsVerticalScrollIndicator={false}
@@ -194,7 +196,7 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                             contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
                         >
                             <PaperInput 
-                                label="Category Name" 
+                                label={t('manageCategories.categoryName')} 
                                 value={editName} 
                                 onChangeText={setEditName} 
                                 mode="outlined" 
@@ -207,7 +209,7 @@ export default function ManageCategoriesScreen({ navigation }: any) {
 
                             {/* ── 1:1 Custom Icon Edit Option ── */}
                             <Text style={{ fontSize: 12, fontWeight: 'bold', color: colors.textSecondary, marginBottom: 8, letterSpacing: 0.5 }}>
-                                CATEGORY ICON (1:1 RATIO)
+                                {t('manageCategories.customIconTitle').toUpperCase()}
                             </Text>
                             <View style={[styles.dialogIconBox, { backgroundColor: colors.surfaceVariant, borderColor: colors.border }]}>
                                 <View style={[styles.dialogIconPreview, { backgroundColor: editColor + (isDark ? '35' : '20'), borderColor: editColor }]}>
@@ -224,7 +226,7 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                                         textColor={isEditCustom ? colors.onPrimary : colors.primary}
                                         style={{ borderRadius: 8 }}
                                     >
-                                        {isEditCustom ? 'Change 1:1 Photo' : 'Upload 1:1 Icon'}
+                                        {isEditCustom ? t('manageCategories.changePhoto') : t('manageCategories.uploadPhoto')}
                                     </Button>
                                     {isEditCustom && (
                                         <Button
@@ -234,7 +236,7 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                                             disabled={isProcessing}
                                             textColor={colors.textSecondary}
                                         >
-                                            Reset to Default Icon
+                                            {t('manageCategories.resetToDefault')}
                                         </Button>
                                     )}
                                 </View>
@@ -242,8 +244,8 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                         </KeyboardAwareScrollView>
                     </Dialog.ScrollArea>
                     <Dialog.Actions>
-                        <Button onPress={() => setIsDialogVisible(false)} disabled={isProcessing} textColor={colors.textSecondary}>Cancel</Button>
-                        <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSaveEdit} loading={isProcessing} disabled={isProcessing}>Save Changes</Button>
+                        <Button onPress={() => setIsDialogVisible(false)} disabled={isProcessing} textColor={colors.textSecondary}>{t('common.cancel')}</Button>
+                        <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSaveEdit} loading={isProcessing} disabled={isProcessing}>{t('common.save')}</Button>
                     </Dialog.Actions>
                 </Dialog>
             </Portal>

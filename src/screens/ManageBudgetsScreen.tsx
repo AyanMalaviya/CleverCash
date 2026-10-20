@@ -22,6 +22,7 @@ import {
 } from '../types/database';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { useLanguage } from '../context/LanguageContext';
 import { isBudgetAlertsEnabled, setBudgetAlertsEnabled } from '../services/BudgetAlertService';
 import { AppIcon3D } from '../components/AppIcon3D';
 
@@ -46,6 +47,7 @@ const getStatusColor = (percentage: number, colors: AppColors): { color: string;
 export default function ManageBudgetsScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
     const { formatAmount, formatCompact, currencySymbol } = useCurrency();
+    const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
@@ -216,7 +218,7 @@ export default function ManageBudgetsScreen({ navigation }: any) {
         return (
             <View style={[styles.container, styles.centered]}>
                 <ActivityIndicator size="large" color={colors.primary} />
-                <Text style={{ marginTop: 12, color: colors.textSecondary }}>Loading budgets...</Text>
+                <Text style={{ marginTop: 12, color: colors.textSecondary }}>{t('manageBudgets.loadingBudgets')}</Text>
             </View>
         );
     }
@@ -240,16 +242,16 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                             <MaterialCommunityIcons
                                 name={period === 'WEEKLY' ? 'calendar-week' : period === 'MONTHLY' ? 'calendar-month' : 'calendar-range'}
                                 size={16}
-                                color={isSelected ? '#ffffff' : colors.textSecondary}
+                                color={isSelected ? colors.onPrimary : colors.textSecondary}
                                 style={{ marginRight: 6 }}
                             />
                             <Text
                                 style={[
                                     styles.tabButtonText,
-                                    { color: isSelected ? '#ffffff' : colors.textSecondary },
+                                    { color: isSelected ? colors.onPrimary : colors.textSecondary },
                                 ]}
                             >
-                                {PERIOD_LABELS[period].label}
+                                {period === 'WEEKLY' ? t('manageBudgets.weekly') : period === 'MONTHLY' ? t('manageBudgets.monthly') : t('manageBudgets.yearly')}
                             </Text>
                         </TouchableOpacity>
                     );
@@ -366,7 +368,7 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                 {/* ── CATEGORY BUDGETS LIST ── */}
                 <View style={styles.sectionHeaderRow}>
                     <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                        Category Budgets ({budgetItems.length})
+                        {t('manageBudgets.title')} ({budgetItems.length})
                     </Text>
                     {budgetItems.length > 0 && (
                         <TouchableOpacity
@@ -375,7 +377,7 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                             style={[styles.addBtnSmall, { backgroundColor: colors.surfaceVariant, borderColor: colors.border }]}
                         >
                             <MaterialCommunityIcons name="plus" size={14} color={colors.primary} />
-                            <Text style={[styles.addBtnSmallText, { color: colors.primary }]}>Add Budget</Text>
+                            <Text style={[styles.addBtnSmallText, { color: colors.primary }]}>{t('manageBudgets.addBudget')}</Text>
                         </TouchableOpacity>
                     )}
                 </View>
@@ -392,8 +394,10 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                             </Text>
                             <Button
                                 mode="contained"
+                                buttonColor={colors.primary}
+                                textColor={colors.onPrimary}
                                 onPress={() => handleOpenAdd()}
-                                style={{ marginTop: 16, backgroundColor: colors.primary, borderRadius: 12 }}
+                                style={{ marginTop: 16, borderRadius: 12 }}
                                 icon="plus"
                             >
                                 Set First Budget
@@ -586,7 +590,7 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                                                     { color: isSelected ? colors.primary : colors.textSecondary },
                                                 ]}
                                             >
-                                                {PERIOD_LABELS[period].label}
+                                                {period === 'WEEKLY' ? t('manageBudgets.weekly') : period === 'MONTHLY' ? t('manageBudgets.monthly') : t('manageBudgets.yearly')}
                                             </Text>
                                         </TouchableOpacity>
                                     );
@@ -671,16 +675,18 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                                     style={{ flex: 1, marginRight: 8, borderColor: colors.border }}
                                     textColor={colors.textSecondary}
                                 >
-                                    Cancel
+                                    {t('common.cancel')}
                                 </Button>
                                 <Button
                                     mode="contained"
+                                    buttonColor={colors.primary}
+                                    textColor={colors.onPrimary}
                                     onPress={handleSaveBudget}
                                     loading={isProcessing}
                                     disabled={isProcessing}
-                                    style={{ flex: 1, marginLeft: 8, backgroundColor: colors.primary }}
+                                    style={{ flex: 1, marginLeft: 8 }}
                                 >
-                                    {editingBudget ? 'Update Budget' : 'Save Budget'}
+                                    {editingBudget ? t('manageBudgets.editBudget') : t('manageBudgets.addBudget')}
                                 </Button>
                             </View>
                         </KeyboardAwareScrollView>

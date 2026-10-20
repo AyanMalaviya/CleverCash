@@ -7,6 +7,7 @@ import { addCategory } from '../database/services';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
 import { isCustomIcon, saveCustomCategoryIcon } from '../utils/categoryIcon';
 import { CategoryIcon } from '../components/CategoryIcon';
 
@@ -42,6 +43,7 @@ const COLORS = [
 
 export default function AddCategoryScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
@@ -130,7 +132,7 @@ export default function AddCategoryScreen({ navigation }: any) {
             extraScrollHeight={20}
         >
             <TextInput
-                label="Category Name (e.g., Entertainment)"
+                label={t('manageCategories.categoryNamePlaceholder')}
                 value={name}
                 onChangeText={setName}
                 mode="outlined"
@@ -145,9 +147,9 @@ export default function AddCategoryScreen({ navigation }: any) {
             <View style={styles.customIconCard}>
                 <View style={styles.customIconHeader}>
                     <View style={{ flex: 1 }}>
-                        <Text variant="titleMedium" style={styles.sectionTitle}>Custom Icon (1:1 Ratio)</Text>
+                        <Text variant="titleMedium" style={styles.sectionTitle}>{t('manageCategories.customIconTitle')}</Text>
                         <Text style={{ fontSize: 12, color: colors.textSecondary }}>
-                            {hasCustomIcon ? 'Using your uploaded 1:1 image' : 'Upload your own square image from gallery'}
+                            {hasCustomIcon ? t('manageCategories.usingUploadedIcon') : t('manageCategories.uploadSquareIcon')}
                         </Text>
                     </View>
                     <View style={[styles.iconPreviewBox, { backgroundColor: selectedColor + (isDark ? '35' : '20'), borderColor: selectedColor }]}>
@@ -165,7 +167,7 @@ export default function AddCategoryScreen({ navigation }: any) {
                         textColor={hasCustomIcon ? colors.onPrimary : colors.primary}
                         style={{ flex: 1, borderRadius: 10 }}
                     >
-                        {hasCustomIcon ? 'Change 1:1 Photo' : 'Upload 1:1 Icon'}
+                        {hasCustomIcon ? t('manageCategories.changePhoto') : t('manageCategories.uploadPhoto')}
                     </Button>
                     {hasCustomIcon && (
                         <Button
@@ -176,14 +178,14 @@ export default function AddCategoryScreen({ navigation }: any) {
                             textColor={colors.textSecondary}
                             style={{ borderRadius: 10, borderColor: colors.border }}
                         >
-                            Reset
+                            {t('common.reset')}
                         </Button>
                     )}
                 </View>
             </View>
 
             {/* ── Built-in Icons Grid ── */}
-            <Text variant="titleMedium" style={styles.sectionTitle}>Or Select Built-in Icon:</Text>
+            <Text variant="titleMedium" style={styles.sectionTitle}>{t('manageCategories.orSelectBuiltIn')}</Text>
             <View style={styles.grid}>
                 {ICONS.map(icon => {
                     const isSelected = selectedIcon === icon;
@@ -202,7 +204,7 @@ export default function AddCategoryScreen({ navigation }: any) {
             </View>
 
             {/* ── Color Swatches ── */}
-            <Text variant="titleMedium" style={styles.sectionTitle}>Select Color:</Text>
+            <Text variant="titleMedium" style={styles.sectionTitle}>{t('manageCategories.selectColor')}</Text>
             <View style={styles.grid}>
                 {COLORS.map(color => (
                     <TouchableOpacity
@@ -227,7 +229,7 @@ export default function AddCategoryScreen({ navigation }: any) {
                 loading={isSaving} 
                 disabled={isSaving}
             >
-                {isSaving ? 'Saving...' : 'Save Category'}
+                {isSaving ? t('common.saving') : t('manageCategories.saveCategory')}
             </Button>
         </KeyboardAwareScrollView>
     );

@@ -5,12 +5,14 @@ import { Card, Text, Dialog, Portal, Button, Divider, RadioButton } from 'react-
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { AppIcon3D } from '../components/AppIcon3D';
 
 export default function CurrencySettingsScreen({ navigation }: any) {
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useAppTheme();
+    const { t } = useLanguage();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const {
@@ -52,7 +54,7 @@ export default function CurrencySettingsScreen({ navigation }: any) {
             <Card style={[styles.card, styles.previewCard, { backgroundColor: isDark ? colors.surfaceVariant : '#f0f4ff' }]}>
                 <View style={styles.previewHeader}>
                     <AppIcon3D name="sparkles" size="xsmall" customColor={colors.primary} />
-                    <Text style={[styles.previewHeaderTitle, { color: colors.primary, marginLeft: 6 }]}>LIVE FORMAT PREVIEW</Text>
+                    <Text style={[styles.previewHeaderTitle, { color: colors.primary, marginLeft: 6 }]}>{t('currency.preview')}</Text>
                 </View>
                 <View style={styles.previewRow}>
                     <View style={styles.previewCol}>
@@ -78,7 +80,7 @@ export default function CurrencySettingsScreen({ navigation }: any) {
 
             {/* Currency Selection Section */}
             <View style={styles.sectionHeaderArea}>
-                <Text style={styles.sectionHeaderText}>BASE CURRENCY</Text>
+                <Text style={styles.sectionHeaderText}>{t('currency.currency')}</Text>
             </View>
 
             <Card style={styles.card}>
@@ -110,7 +112,7 @@ export default function CurrencySettingsScreen({ navigation }: any) {
 
             {/* Number System Section */}
             <View style={styles.sectionHeaderArea}>
-                <Text style={styles.sectionHeaderText}>NUMBER SYSTEM</Text>
+                <Text style={styles.sectionHeaderText}>{t('currency.numberFormat')}</Text>
             </View>
 
             <Card style={styles.card}>
@@ -121,7 +123,7 @@ export default function CurrencySettingsScreen({ navigation }: any) {
                 >
                     <AppIcon3D name="chart" size="small" customColor={colors.success} />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
-                        <Text style={styles.settingTitle}>Indian System (Lakhs & Crores)</Text>
+                        <Text style={styles.settingTitle}>{t('currency.indianFormat')}</Text>
                         <Text style={styles.settingSubtitle}>e.g. 1,00,000 • 12,50,000 • 1,00,00,000</Text>
                     </View>
                     <RadioButton
@@ -141,7 +143,7 @@ export default function CurrencySettingsScreen({ navigation }: any) {
                 >
                     <AppIcon3D name="wallet" size="small" customColor="#2563eb" />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
-                        <Text style={styles.settingTitle}>International System (Millions & Billions)</Text>
+                        <Text style={styles.settingTitle}>{t('currency.internationalFormat')}</Text>
                         <Text style={styles.settingSubtitle}>e.g. 100,000 • 1,250,000 • 10,000,000</Text>
                     </View>
                     <RadioButton
@@ -155,7 +157,7 @@ export default function CurrencySettingsScreen({ navigation }: any) {
 
             {/* Decimal Precision Section */}
             <View style={styles.sectionHeaderArea}>
-                <Text style={styles.sectionHeaderText}>DECIMAL DISPLAY</Text>
+                <Text style={styles.sectionHeaderText}>{t('currency.decimalPlaces')}</Text>
             </View>
 
             <Card style={styles.card}>

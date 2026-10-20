@@ -243,6 +243,11 @@
       box-shadow: 0 0 15px -3px rgba(99, 102, 241, 0.35);
     }
   </style>
+  <!-- Vercel Web Analytics -->
+  <script>
+    window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+  </script>
+  <script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body class="h-full flex flex-col overflow-x-hidden bg-[#07080d]">
 
@@ -465,18 +470,20 @@
                 <h2 id="group-name" class="font-display font-extrabold text-lg text-white leading-tight truncate">Group Name</h2>
                 <div class="text-[11px] text-gray-400 flex items-center gap-2 mt-0.5">
                   <span id="group-members-count">1 member</span>
-                  <span>•</span>
-                  <span>Code: <strong id="group-invite-code" class="text-indigo-300 font-mono tracking-wider">ABC123</strong></span>
-                  <button onclick="copyInviteCode()" class="text-gray-400 hover:text-white p-0.5" title="Copy code">
-                    <i class="fa-regular fa-copy text-xs"></i>
-                  </button>
+                  <span id="group-invite-dot">•</span>
+                  <span id="group-invite-code-pill" class="inline-flex items-center gap-1">
+                    <span>Code: <strong id="group-invite-code" class="text-indigo-300 font-mono tracking-wider">ABC123</strong></span>
+                    <button onclick="copyInviteCode()" class="text-gray-400 hover:text-white p-0.5" title="Copy code">
+                      <i class="fa-regular fa-copy text-xs"></i>
+                    </button>
+                  </span>
                 </div>
               </div>
             </div>
 
             <!-- Group Options -->
             <div class="flex items-center gap-1.5 shrink-0">
-              <button onclick="copyInviteCode()" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white flex items-center justify-center transition" title="Share Invite Link">
+              <button id="btn-group-header-share" onclick="copyInviteCode()" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white flex items-center justify-center transition" title="Share Invite Link">
                 <i class="fa-solid fa-share-nodes text-xs"></i>
               </button>
               <button onclick="openGroupInfoModal()" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white flex items-center justify-center transition" title="Group Options">
@@ -511,7 +518,7 @@
         <div id="tab-content-expenses" class="space-y-3">
           <div class="flex justify-between items-center px-1">
             <span class="text-xs font-bold text-gray-400 uppercase tracking-wider">Group Bills</span>
-            <button onclick="openAddExpenseModal()" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md transition">
+            <button id="btn-header-add-expense" onclick="openAddExpenseModal()" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md transition">
               <i class="fa-solid fa-plus text-[10px]"></i>
               <span>Add Expense</span>
             </button>
@@ -831,7 +838,7 @@
   <div id="modal-add-expense" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm">
     <div class="w-full max-w-md card-glass rounded-t-3xl sm:rounded-3xl p-6 border border-white/10 space-y-4 max-h-[90vh] overflow-y-auto safe-bottom">
       <div class="flex justify-between items-center">
-        <h3 class="font-display font-extrabold text-lg text-white">Add Group Expense</h3>
+        <h3 id="modal-expense-heading" class="font-display font-extrabold text-lg text-white">Add Group Expense</h3>
         <button onclick="closeModal('modal-add-expense')" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
@@ -1055,9 +1062,9 @@
     </div>
   </div>
 
-  <!-- Modal: Group Info & 15-Day Recycle Bin Actions -->
+  <!-- Modal: Group Info & Admin Controls -->
   <div id="modal-group-info" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-    <div class="w-full max-w-sm card-glass rounded-3xl p-6 border border-white/10 space-y-4">
+    <div class="w-full max-w-sm card-glass rounded-3xl p-6 border border-white/10 space-y-4 max-h-[88vh] overflow-y-auto">
       <div class="flex justify-between items-center">
         <h3 class="font-display font-extrabold text-lg text-white">Group Options</h3>
         <button onclick="closeModal('modal-group-info')" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
@@ -1066,19 +1073,253 @@
       <div class="p-3.5 rounded-2xl bg-white/5 border border-white/5 space-y-2 text-center">
         <div id="info-modal-emoji" class="text-4xl">👥</div>
         <div id="info-modal-name" class="font-bold text-white text-base">Group Name</div>
-        <div class="flex items-center justify-center gap-2 text-xs text-indigo-300">
+        <div id="info-modal-invite-box" class="flex items-center justify-center gap-2 text-xs text-indigo-300">
           <span>Invite Code:</span>
           <strong id="info-modal-code" class="font-mono text-sm tracking-widest bg-brand-500/20 px-2 py-0.5 rounded">CODE</strong>
         </div>
-        <button onclick="copyInviteCode()" class="text-xs text-brand-400 underline font-semibold">Copy Invite Link</button>
+        <button id="info-modal-copy-btn" onclick="copyInviteCode()" class="text-xs text-brand-400 underline font-semibold">Copy Invite Link</button>
       </div>
 
-      <div class="space-y-2">
+      <!-- Admin Settings Button (Visible only to group admins) -->
+      <button id="btn-open-admin-settings" onclick="openAdminSettingsModal()" class="hidden w-full py-2.5 px-3 rounded-xl bg-brand-600/25 hover:bg-brand-600/35 border border-brand-500/40 text-brand-300 font-bold text-xs flex items-center justify-center gap-2 transition shadow">
+        <i class="fa-solid fa-shield-halved text-sm text-brand-400"></i>
+        <span>Admin Settings &amp; Permissions</span>
+      </button>
+
+      <!-- Members Section with Moderation Actions -->
+      <div class="space-y-2 pt-1 border-t border-white/10">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-gray-400 uppercase tracking-wider">Group Members</span>
+          <span id="group-info-members-count" class="text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-gray-300 font-bold">1</span>
+        </div>
+        <div id="group-info-members-list" class="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <div class="space-y-2 pt-2 border-t border-white/10">
         <button onclick="leaveCurrentGroup()" class="w-full py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 font-bold text-xs border border-white/10 transition">
           Leave Group
         </button>
-        <button id="btn-soft-delete-group" onclick="softDeleteCurrentGroup()" class="w-full py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 font-bold text-xs border border-red-500/30 transition">
+        <button id="btn-soft-delete-group" onclick="openSafeDeleteGroupModal()" class="w-full py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 font-bold text-xs border border-red-500/30 transition">
           Move to 15-Day Recycle Bin
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Admin Settings & Permissions -->
+  <div id="modal-admin-settings" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="w-full max-w-md card-glass rounded-3xl p-6 border border-white/10 space-y-4 max-h-[85vh] overflow-y-auto">
+      <div class="flex justify-between items-center">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-shield-halved text-brand-400 text-lg"></i>
+          <h3 class="font-display font-extrabold text-base text-white">Admin Settings &amp; Permissions</h3>
+        </div>
+        <button onclick="closeModal('modal-admin-settings')" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <p class="text-xs text-gray-400 leading-relaxed">
+        Configure member permissions and manage banned users. Changes apply instantly to all group members.
+      </p>
+
+      <!-- Permission Toggles -->
+      <div class="space-y-2 text-xs">
+        <div class="p-3 rounded-2xl bg-white/5 border border-white/5 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <i class="fa-solid fa-plus-circle text-indigo-400"></i>
+            <div>
+              <div class="font-bold text-white">Member Expense Adding</div>
+              <div class="text-[11px] text-gray-400">Allow any member to record expenses</div>
+            </div>
+          </div>
+          <input type="checkbox" id="setting-allow-add-expense" onchange="toggleGroupSetting('allowMemberAddExpense', this.checked)" class="w-5 h-5 rounded text-brand-600 focus:ring-0 cursor-pointer">
+        </div>
+
+        <div class="p-3 rounded-2xl bg-white/5 border border-white/5 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <i class="fa-solid fa-pen-to-square text-amber-400"></i>
+            <div>
+              <div class="font-bold text-white">Only Admins Can Edit Bills</div>
+              <div class="text-[11px] text-gray-400">Restricts editing to group admins</div>
+            </div>
+          </div>
+          <input type="checkbox" id="setting-only-admin-edit" onchange="toggleGroupSetting('onlyAdminCanEditExpense', this.checked)" class="w-5 h-5 rounded text-brand-600 focus:ring-0 cursor-pointer">
+        </div>
+
+        <div class="p-3 rounded-2xl bg-white/5 border border-white/5 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <i class="fa-solid fa-trash-can text-rose-400"></i>
+            <div>
+              <div class="font-bold text-white">Only Admins Can Delete Bills</div>
+              <div class="text-[11px] text-gray-400">Restricts bill deletion to group admins</div>
+            </div>
+          </div>
+          <input type="checkbox" id="setting-only-admin-delete" onchange="toggleGroupSetting('onlyAdminCanDeleteExpense', this.checked)" class="w-5 h-5 rounded text-brand-600 focus:ring-0 cursor-pointer">
+        </div>
+
+        <div class="p-3 rounded-2xl bg-white/5 border border-white/5 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <i class="fa-solid fa-handshake text-emerald-400"></i>
+            <div>
+              <div class="font-bold text-white">Member Settle Permission</div>
+              <div class="text-[11px] text-gray-400">Allow members to record settlements</div>
+            </div>
+          </div>
+          <input type="checkbox" id="setting-allow-settle" onchange="toggleGroupSetting('allowMemberSettle', this.checked)" class="w-5 h-5 rounded text-brand-600 focus:ring-0 cursor-pointer">
+        </div>
+
+        <div class="p-3 rounded-2xl bg-white/5 border border-white/5 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <i class="fa-solid fa-user-plus text-sky-400"></i>
+            <div>
+              <div class="font-bold text-white">Member Invite Permission</div>
+              <div class="text-[11px] text-gray-400">Allow members to view and copy invite link</div>
+            </div>
+          </div>
+          <input type="checkbox" id="setting-allow-invite" onchange="toggleGroupSetting('allowMemberInvite', this.checked)" class="w-5 h-5 rounded text-brand-600 focus:ring-0 cursor-pointer">
+        </div>
+      </div>
+
+      <!-- Banned Members Section -->
+      <div class="pt-2 border-t border-white/10 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-gray-400 uppercase tracking-wider">Banned Members</span>
+          <span id="banned-members-count" class="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-bold">0</span>
+        </div>
+        <div id="banned-members-list" class="space-y-1.5">
+          <!-- Rendered by JS -->
+        </div>
+      </div>
+
+      <button onclick="closeModal('modal-admin-settings')" class="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs shadow-md transition">
+        Done
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal: Ban Member with Reason -->
+  <div id="modal-ban-member" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="w-full max-w-sm card-glass rounded-3xl p-6 border border-white/10 space-y-4">
+      <div class="flex justify-between items-center">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-user-slash text-rose-400 text-base"></i>
+          <h3 class="font-display font-extrabold text-base text-white">Ban Member</h3>
+        </div>
+        <button onclick="closeModal('modal-ban-member')" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <p class="text-xs text-gray-400 leading-relaxed">
+        Ban <strong id="ban-target-member-name" class="text-white">Member</strong> from this group. They will be removed immediately and blocked from rejoining via the invite code.
+      </p>
+
+      <div>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1.5">Ban Reason</label>
+        <input id="ban-reason-input" type="text" placeholder="e.g. Inappropriate behavior, spam, refusal to settle" class="w-full px-3 py-2.5 rounded-xl bg-surface-card border border-white/10 text-xs text-white focus:border-brand-500 outline-none" />
+      </div>
+
+      <div class="flex gap-2 pt-1">
+        <button onclick="closeModal('modal-ban-member')" class="flex-1 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-bold transition">
+          Cancel
+        </button>
+        <button id="btn-confirm-ban" onclick="submitBanMember()" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition shadow">
+          Ban Member
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Safe Group Delete Confirmation -->
+  <div id="modal-confirm-delete-group" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div class="w-full max-w-sm card-glass rounded-3xl p-6 border border-white/10 space-y-4">
+      <div class="flex justify-between items-center">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-triangle-exclamation text-amber-400 text-base"></i>
+          <h3 class="font-display font-extrabold text-base text-white">Move to Recycle Bin</h3>
+        </div>
+        <button onclick="closeModal('modal-confirm-delete-group')" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <p class="text-xs text-gray-400 leading-relaxed">
+        This will move the group and its expenses to the 15-day recycle bin for all members.
+      </p>
+
+      <div>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">
+          Type <span id="delete-confirm-group-name-label" class="text-white font-mono font-bold">Group</span> to confirm:
+        </label>
+        <input id="delete-confirm-input" type="text" oninput="checkDeleteGroupNameMatch()" placeholder="Type group name here" class="w-full px-3 py-2.5 rounded-xl bg-surface-card border border-white/10 text-xs text-white focus:border-brand-500 outline-none" />
+      </div>
+
+      <div class="flex gap-2 pt-1">
+        <button onclick="closeModal('modal-confirm-delete-group')" class="flex-1 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-bold transition">
+          Cancel
+        </button>
+        <button id="btn-confirm-typed-delete" disabled onclick="executeSafeDeleteGroup()" class="flex-1 py-2.5 rounded-xl bg-rose-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-rose-500 text-white text-xs font-bold transition shadow">
+          Move to Bin
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Report Restricted Image / Safety -->
+  <div id="modal-report-image" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
+    <div class="w-full max-w-sm card-glass rounded-3xl p-6 border border-white/10 space-y-4 max-h-[88vh] overflow-y-auto">
+      <div class="flex justify-between items-center">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-triangle-exclamation text-amber-400 text-base"></i>
+          <h3 class="font-display font-extrabold text-base text-white">Report Restricted Image</h3>
+        </div>
+        <button onclick="closeModal('modal-report-image')" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <p class="text-xs text-gray-400 leading-relaxed">
+        Report inappropriate, offensive, or restricted receipts to protect community safety. This image will immediately be hidden on your device.
+      </p>
+
+      <!-- Preview thumbnail -->
+      <div class="h-28 w-full rounded-xl overflow-hidden border border-white/10 bg-black/40 flex items-center justify-center">
+        <img id="report-modal-img-preview" src="" class="max-h-full max-w-full object-contain" />
+      </div>
+
+      <!-- Reason Selector -->
+      <div>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1.5">Violation Reason</label>
+        <div class="space-y-1.5 text-xs">
+          <label class="flex items-center gap-2 p-2 rounded-xl bg-white/5 border border-white/10 cursor-pointer hover:bg-white/10">
+            <input type="radio" name="report-reason" value="RESTRICTED_CONTENT" checked class="text-brand-600 focus:ring-0">
+            <span class="text-gray-200">Abusive, vulgar, or hate speech</span>
+          </label>
+          <label class="flex items-center gap-2 p-2 rounded-xl bg-white/5 border border-white/10 cursor-pointer hover:bg-white/10">
+            <input type="radio" name="report-reason" value="OFFENSIVE_NSFW" class="text-brand-600 focus:ring-0">
+            <span class="text-gray-200">Adult or sexually explicit</span>
+          </label>
+          <label class="flex items-center gap-2 p-2 rounded-xl bg-white/5 border border-white/10 cursor-pointer hover:bg-white/10">
+            <input type="radio" name="report-reason" value="PRIVACY_VIOLATION" class="text-brand-600 focus:ring-0">
+            <span class="text-gray-200">Targeted harassment or privacy violation</span>
+          </label>
+          <label class="flex items-center gap-2 p-2 rounded-xl bg-white/5 border border-white/10 cursor-pointer hover:bg-white/10">
+            <input type="radio" name="report-reason" value="FRAUD_OR_SCAM" class="text-brand-600 focus:ring-0">
+            <span class="text-gray-200">Fake bill, spam, or financial fraud</span>
+          </label>
+          <label class="flex items-center gap-2 p-2 rounded-xl bg-white/5 border border-white/10 cursor-pointer hover:bg-white/10">
+            <input type="radio" name="report-reason" value="OTHER" class="text-brand-600 focus:ring-0">
+            <span class="text-gray-200">Other community violation</span>
+          </label>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Optional Notes</label>
+        <input id="report-modal-notes" type="text" placeholder="Add specific details..." class="w-full px-3 py-2.5 rounded-xl bg-surface-card border border-white/10 text-xs text-white focus:border-brand-500 outline-none" />
+      </div>
+
+      <div class="flex gap-2 pt-1">
+        <button onclick="closeModal('modal-report-image')" class="flex-1 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-bold transition">
+          Cancel
+        </button>
+        <button id="btn-submit-report-image" onclick="submitImageReport()" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition shadow">
+          Report &amp; Hide
         </button>
       </div>
     </div>
@@ -1163,12 +1404,18 @@
   </div>
 
   <!-- Modal: Full-Screen Proof / Receipt Viewer -->
-  <div id="modal-image-viewer" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/95">
-    <button onclick="closeModal('modal-image-viewer')" class="absolute top-6 right-6 w-10 h-10 rounded-full bg-white/20 text-white flex items-center justify-center text-base z-10 hover:bg-white/30 transition">
-      <i class="fa-solid fa-xmark"></i>
-    </button>
-    <div class="max-w-full max-h-[85vh] flex items-center justify-center">
-      <img id="image-viewer-src" src="" alt="Full Proof" class="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl" />
+  <div id="modal-image-viewer" class="hidden fixed inset-0 z-50 flex flex-col items-center justify-center p-4 bg-black/95">
+    <div class="absolute top-6 left-6 right-6 flex items-center justify-between z-10">
+      <button id="btn-viewer-report" onclick="openReportModalFromViewer()" class="px-3.5 py-2 rounded-full bg-rose-600/80 hover:bg-rose-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg transition backdrop-blur-sm">
+        <i class="fa-solid fa-flag text-xs"></i>
+        <span>Report Image</span>
+      </button>
+      <button onclick="closeModal('modal-image-viewer')" class="w-10 h-10 rounded-full bg-white/20 text-white flex items-center justify-center text-base hover:bg-white/30 transition">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+    <div class="max-w-full max-h-[80vh] flex items-center justify-center mt-6">
+      <img id="image-viewer-src" src="" alt="Full Proof" class="max-w-full max-h-[80vh] object-contain rounded-xl shadow-2xl" />
     </div>
   </div>
 
@@ -1189,7 +1436,7 @@
     } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
     import { 
       getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, writeBatch,
-      query, where, onSnapshot, serverTimestamp, increment 
+      query, where, onSnapshot, serverTimestamp, increment, arrayUnion, arrayRemove 
     } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
     // Matching CleverCash Android Firebase Project configuration
@@ -1282,6 +1529,69 @@
     let pendingDeclineExpenseId = null;
     let pendingDeclinePayerUid = null;
     let selectedGroupEmoji = '👥';
+
+    let currentViewingImageUri = null;
+    let currentReportImageUri = null;
+    let banTargetUid = null;
+    let banTargetName = null;
+    let editingExpenseId = null;
+    let editingExpenseOriginalAmount = 0;
+
+    // ─── PROFANITY / VULGARITY SAFETY FILTER ──────────────────────────
+    const PROFANITY_WORDS = [
+      'chutiya', 'bhenchod', 'madarchod', 'gand', 'gaand', 'bhosdike',
+      'choot', 'randi', 'harami', 'kutta', 'kaminey', 'saala', 'kamina',
+      'lodu', 'lauda', 'lund', 'tatte', 'bhosdi', 'mc', 'bc', 'bkl',
+      'bhosadike', 'chodu', 'chudai', 'gandu', 'jhaatu', 'jhat',
+      'fuck', 'fucking', 'fucker', 'shit', 'bitch', 'asshole', 'bastard', 'dick', 'cunt', 'pussy', 'whore', 'slut'
+    ];
+
+    function cleanProfanity(text) {
+      if (!text || typeof text !== 'string') return '';
+      let cleaned = text;
+      PROFANITY_WORDS.forEach(word => {
+        const regex = new RegExp(`\\b${word}\\b`, 'gi');
+        cleaned = cleaned.replace(regex, (match) => '*'.repeat(match.length));
+      });
+      return cleaned;
+    }
+
+    // ─── REPORTED RESTRICTED IMAGES CACHE ────────────────────────────
+    function getReportedImages() {
+      try {
+        const raw = localStorage.getItem('cleversplit_reported_images');
+        return raw ? JSON.parse(raw) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function isImageReported(uri) {
+      if (!uri) return false;
+      return getReportedImages().includes(uri);
+    }
+
+    function addReportedImage(uri) {
+      if (!uri) return;
+      const list = getReportedImages();
+      if (!list.includes(uri)) {
+        list.push(uri);
+        try {
+          localStorage.setItem('cleversplit_reported_images', JSON.stringify(list));
+        } catch (e) {
+          console.warn('Storage error:', e);
+        }
+      }
+    }
+
+    // ─── ADMIN CHECK HELPER ──────────────────────────────────────────
+    function isUserAdmin(group, uid) {
+      if (!group || !uid) return false;
+      if (group.createdBy === uid) return true;
+      if (Array.isArray(group.admins) && group.admins.includes(uid)) return true;
+      const mem = (group.members || []).find(m => m.uid === uid);
+      return mem?.role === 'admin';
+    }
 
     // Toast helper
     window.showToast = function(msg, iconClass = 'fa-solid fa-circle-check') {
@@ -2407,7 +2717,8 @@
     }
 
     window.submitCreateGroup = async function() {
-      const name = document.getElementById('create-group-name').value.trim();
+      const rawName = document.getElementById('create-group-name').value.trim();
+      const name = cleanProfanity(rawName);
       if (!name) { alert('Enter a group name!'); return; }
       if (!currentUser) return;
 
@@ -2422,6 +2733,7 @@
           email: currentUser.email || '',
           joinedAt: Date.now(),
           upiId: userProfile?.upiId || null,
+          role: 'admin',
         };
 
         const groupData = {
@@ -2430,9 +2742,19 @@
           createdBy: currentUser.uid,
           createdByName: currentUser.displayName || 'You',
           createdByEmail: currentUser.email || '',
+          admins: [currentUser.uid],
           memberUids: [currentUser.uid],
           memberEmails: currentUser.email ? [currentUser.email] : [],
           members: [member],
+          settings: {
+            allowMemberAddExpense: true,
+            onlyAdminCanEditExpense: false,
+            onlyAdminCanDeleteExpense: false,
+            allowMemberSettle: true,
+            allowMemberInvite: true,
+          },
+          bannedUids: [],
+          bannedMembers: [],
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
           inviteCode: generateInviteCode(),
@@ -2479,6 +2801,12 @@
           return;
         }
 
+        const bannedUids = Array.isArray(data.bannedUids) ? data.bannedUids : [];
+        if (bannedUids.includes(currentUser.uid)) {
+          alert('You have been banned from this group by an admin and cannot rejoin.');
+          return;
+        }
+
         const memberUids = Array.isArray(data.memberUids) ? data.memberUids : [];
         const members = Array.isArray(data.members) ? data.members : [];
 
@@ -2495,6 +2823,7 @@
           email: currentUser.email || '',
           joinedAt: Date.now(),
           upiId: userProfile?.upiId || null,
+          role: 'member',
         };
 
         const updatedMembers = [...members, newMember];
@@ -2527,10 +2856,44 @@
       selectedGroup = grp;
       currentView = 'group-detail';
 
+      const userIsAdmin = isUserAdmin(grp, currentUser?.uid);
+      const allowAddExp = grp.settings?.allowMemberAddExpense !== false || userIsAdmin;
+      const allowInvite = grp.settings?.allowMemberInvite !== false || userIsAdmin;
+
       document.getElementById('view-groups-list').classList.add('hidden');
       document.getElementById('view-group-detail').classList.remove('hidden');
       document.getElementById('btn-back').classList.remove('hidden');
-      document.getElementById('fab-add-expense').classList.remove('hidden');
+
+      // FAB and Header Add Expense button visibility
+      const fab = document.getElementById('fab-add-expense');
+      const headerAddExp = document.getElementById('btn-header-add-expense');
+      if (allowAddExp) {
+        fab.classList.remove('hidden');
+        if (headerAddExp) headerAddExp.classList.remove('hidden');
+      } else {
+        fab.classList.add('hidden');
+        if (headerAddExp) headerAddExp.classList.add('hidden');
+      }
+
+      // Invite Code / Link visibility based on allowMemberInvite
+      const codePill = document.getElementById('group-invite-code-pill');
+      const inviteDot = document.getElementById('group-invite-dot');
+      const headerShareBtn = document.getElementById('btn-group-header-share');
+      const infoInviteBox = document.getElementById('info-modal-invite-box');
+      const infoCopyBtn = document.getElementById('info-modal-copy-btn');
+      if (allowInvite) {
+        if (codePill) codePill.classList.remove('hidden');
+        if (inviteDot) inviteDot.classList.remove('hidden');
+        if (headerShareBtn) headerShareBtn.classList.remove('hidden');
+        if (infoInviteBox) infoInviteBox.classList.remove('hidden');
+        if (infoCopyBtn) infoCopyBtn.classList.remove('hidden');
+      } else {
+        if (codePill) codePill.classList.add('hidden');
+        if (inviteDot) inviteDot.classList.add('hidden');
+        if (headerShareBtn) headerShareBtn.classList.add('hidden');
+        if (infoInviteBox) infoInviteBox.classList.add('hidden');
+        if (infoCopyBtn) infoCopyBtn.classList.add('hidden');
+      }
 
       document.getElementById('group-emoji').textContent = grp.emoji || '👥';
       document.getElementById('group-name').textContent = grp.name;
@@ -2542,10 +2905,21 @@
       document.getElementById('info-modal-emoji').textContent = grp.emoji || '👥';
       document.getElementById('info-modal-name').textContent = grp.name;
       document.getElementById('info-modal-code').textContent = grp.inviteCode || 'N/A';
+      document.getElementById('group-info-members-count').textContent = `${grp.members ? grp.members.length : 1}`;
 
-      const isCreator = grp.createdBy === currentUser?.uid;
+      // Admin Settings button visibility in Group Info modal
+      const adminBtn = document.getElementById('btn-open-admin-settings');
+      if (adminBtn) {
+        if (userIsAdmin) {
+          adminBtn.classList.remove('hidden');
+        } else {
+          adminBtn.classList.add('hidden');
+        }
+      }
+
+      // Delete group button visibility (Admins only)
       const deleteBtn = document.getElementById('btn-soft-delete-group');
-      if (isCreator) {
+      if (userIsAdmin) {
         deleteBtn.classList.remove('hidden');
       } else {
         deleteBtn.classList.add('hidden');
@@ -2695,7 +3069,7 @@
       }
     }
 
-    // ─── TAB 1: EXPENSES LIST (With expandable breakdown & delete) ────
+    // ─── TAB 1: EXPENSES LIST (With expandable breakdown, edit & delete) ────
     function renderExpensesTab() {
       const container = document.getElementById('group-expenses-list');
       const emptyState = document.getElementById('empty-expenses-state');
@@ -2709,14 +3083,26 @@
       }
       emptyState.classList.add('hidden');
 
+      const userIsAdmin = isUserAdmin(selectedGroup, currentUser?.uid);
+      const settings = selectedGroup?.settings || {};
+
       container.innerHTML = pureExpenses.map(exp => {
         const catMeta = getCategoryMeta(exp.category);
         const isPayer = exp.paidBy === currentUser?.uid;
+        const isExpenseCreator = exp.createdBy === currentUser?.uid;
         const addedByText = (exp.createdBy && exp.createdBy !== exp.paidBy)
-          ? ` <span class="text-gray-400 font-normal text-[10px]">(added by ${exp.createdBy === currentUser?.uid ? 'You' : escapeHtml(exp.createdByName || 'Member')})</span>`
+          ? ` <span class="text-gray-400 font-normal text-[10px]">(added by ${isExpenseCreator ? 'You' : escapeHtml(exp.createdByName || 'Member')})</span>`
           : '';
         const payerText = (isPayer ? 'You paid' : `${escapeHtml(exp.paidByName)} paid`) + addedByText;
-        const canDelete = isPayer || selectedGroup?.createdBy === currentUser?.uid || (exp.createdBy === currentUser?.uid);
+
+        // Permissions for Edit & Delete
+        const canEdit = settings.onlyAdminCanEditExpense
+          ? userIsAdmin
+          : (isPayer || isExpenseCreator || userIsAdmin);
+
+        const canDelete = settings.onlyAdminCanDeleteExpense
+          ? userIsAdmin
+          : (isPayer || isExpenseCreator || userIsAdmin);
 
         let mySplitText = '';
         if (Array.isArray(exp.splits)) {
@@ -2730,11 +3116,30 @@
           }
         }
 
-        const receiptThumb = exp.receiptImage ? `
-          <div onclick="event.stopPropagation(); openImageViewer('${exp.receiptImage}')" class="w-9 h-9 rounded-lg overflow-hidden shrink-0 border border-white/20 cursor-pointer shadow-sm hover:scale-105 transition" title="Inspect receipt">
-            <img src="${exp.receiptImage}" class="w-full h-full object-cover" />
-          </div>
-        ` : '';
+        let receiptThumb = '';
+        let reportActionHtml = '';
+        if (exp.receiptImage) {
+          if (isImageReported(exp.receiptImage)) {
+            receiptThumb = `
+              <div class="w-9 h-9 rounded-lg bg-rose-500/10 border border-rose-500/20 flex flex-col items-center justify-center shrink-0 text-rose-400 text-[9px] font-bold" title="Image hidden due to safety report">
+                <i class="fa-solid fa-eye-slash text-xs mb-0.5"></i>
+                <span class="leading-none">Hidden</span>
+              </div>
+            `;
+          } else {
+            receiptThumb = `
+              <div onclick="event.stopPropagation(); openImageViewer('${exp.receiptImage}')" class="w-9 h-9 rounded-lg overflow-hidden shrink-0 border border-white/20 cursor-pointer shadow-sm hover:scale-105 transition" title="Inspect receipt">
+                <img src="${exp.receiptImage}" class="w-full h-full object-cover" />
+              </div>
+            `;
+            reportActionHtml = `
+              <button onclick="openReportModal('${exp.receiptImage}')" class="px-2.5 py-1.5 rounded-lg bg-rose-600/15 hover:bg-rose-600/25 border border-rose-500/25 text-rose-300 text-xs font-bold flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-flag text-xs"></i>
+                <span>Report</span>
+              </button>
+            `;
+          }
+        }
 
         // Splits member breakdown list
         const splitsHtml = Array.isArray(exp.splits) ? exp.splits.map(sp => `
@@ -2788,14 +3193,25 @@
                 ${splitsHtml}
               </div>
 
-              ${canDelete ? `
-                <div class="pt-1 flex justify-end">
-                  <button onclick="deleteExpense('${exp.id}', ${exp.amount})" class="px-3 py-1.5 rounded-lg bg-red-600/20 hover:bg-red-600/30 border border-red-500/30 text-red-300 text-xs font-bold flex items-center gap-1.5 transition">
-                    <i class="fa-solid fa-trash-can text-xs"></i>
-                    <span>Delete Expense</span>
-                  </button>
+              <div class="pt-1 flex items-center justify-between gap-2">
+                <div>
+                  ${reportActionHtml}
                 </div>
-              ` : ''}
+                <div class="flex items-center gap-2">
+                  ${canEdit ? `
+                    <button onclick="openEditExpenseModal('${exp.id}')" class="px-3 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/30 text-indigo-300 text-xs font-bold flex items-center gap-1.5 transition">
+                      <i class="fa-solid fa-pen text-xs"></i>
+                      <span>Edit</span>
+                    </button>
+                  ` : ''}
+                  ${canDelete ? `
+                    <button onclick="deleteExpense('${exp.id}', ${exp.amount})" class="px-3 py-1.5 rounded-lg bg-red-600/20 hover:bg-red-600/30 border border-red-500/30 text-red-300 text-xs font-bold flex items-center gap-1.5 transition">
+                      <i class="fa-solid fa-trash-can text-xs"></i>
+                      <span>Delete</span>
+                    </button>
+                  ` : ''}
+                </div>
+              </div>
             </div>
           </div>
         `;
@@ -2818,6 +3234,11 @@
 
     window.deleteExpense = async function(expenseId, amount) {
       if (!selectedGroup) return;
+      const userIsAdmin = isUserAdmin(selectedGroup, currentUser?.uid);
+      if (selectedGroup.settings?.onlyAdminCanDeleteExpense && !userIsAdmin) {
+        alert('Only group admins are permitted to delete bills in this group.');
+        return;
+      }
       if (!confirm('Are you sure you want to delete this expense? Group balances will be recalculated.')) return;
 
       try {
@@ -2867,11 +3288,23 @@
 
       // Render Incoming Claims (Action Required)
       pendingIncoming.forEach(claim => {
-        const proofThumb = claim.receiptImage ? `
-          <div onclick="openImageViewer('${claim.receiptImage}')" class="w-10 h-10 rounded-xl overflow-hidden shrink-0 border border-amber-400/40 cursor-pointer shadow-md" title="Inspect Payment Proof">
-            <img src="${claim.receiptImage}" class="w-full h-full object-cover" />
-          </div>
-        ` : '';
+        let proofThumb = '';
+        if (claim.receiptImage) {
+          if (isImageReported(claim.receiptImage)) {
+            proofThumb = `
+              <div class="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex flex-col items-center justify-center shrink-0 text-rose-400 text-[9px] font-bold" title="Hidden due to report">
+                <i class="fa-solid fa-eye-slash text-xs"></i>
+                <span>Hidden</span>
+              </div>
+            `;
+          } else {
+            proofThumb = `
+              <div onclick="openImageViewer('${claim.receiptImage}')" class="w-10 h-10 rounded-xl overflow-hidden shrink-0 border border-amber-400/40 cursor-pointer shadow-md" title="Inspect Payment Proof">
+                <img src="${claim.receiptImage}" class="w-full h-full object-cover" />
+              </div>
+            `;
+          }
+        }
 
         html += `
           <div class="card-glass p-3.5 rounded-2xl border border-amber-500/40 bg-gradient-to-r from-amber-500/10 via-amber-950/20 to-black/30 space-y-2.5 shadow-lg">
@@ -3266,11 +3699,23 @@
         histContainer.innerHTML = '<div class="text-[11px] text-gray-500 italic px-1">No settled transfers yet.</div>';
       } else {
         histContainer.innerHTML = confirmed.map(s => {
-          const proofThumb = s.receiptImage ? `
-            <div onclick="openImageViewer('${s.receiptImage}')" class="w-8 h-8 rounded-lg overflow-hidden border border-white/20 shrink-0 cursor-pointer shadow" title="View payment proof">
-              <img src="${s.receiptImage}" class="w-full h-full object-cover" />
-            </div>
-          ` : '';
+          let proofThumb = '';
+          if (s.receiptImage) {
+            if (isImageReported(s.receiptImage)) {
+              proofThumb = `
+                <div class="w-8 h-8 rounded-lg bg-rose-500/10 border border-rose-500/20 flex flex-col items-center justify-center shrink-0 text-rose-400 text-[8px] font-bold" title="Hidden due to report">
+                  <i class="fa-solid fa-eye-slash text-[10px]"></i>
+                  <span>Hidden</span>
+                </div>
+              `;
+            } else {
+              proofThumb = `
+                <div onclick="openImageViewer('${s.receiptImage}')" class="w-8 h-8 rounded-lg overflow-hidden border border-white/20 shrink-0 cursor-pointer shadow" title="View payment proof">
+                  <img src="${s.receiptImage}" class="w-full h-full object-cover" />
+                </div>
+              `;
+            }
+          }
 
           return `
             <div class="card-glass p-2.5 rounded-xl border border-white/5 flex items-center justify-between text-xs">
@@ -3423,9 +3868,22 @@
       }).join('');
     }
 
-    // ─── ADD EXPENSE MODAL & COMPRESSION ──────────────────────────────
+    // ─── ADD / EDIT EXPENSE MODAL & COMPRESSION ──────────────────────
     window.openAddExpenseModal = function() {
       if (!selectedGroup) return;
+      const userIsAdmin = isUserAdmin(selectedGroup, currentUser?.uid);
+      if (selectedGroup.settings?.allowMemberAddExpense === false && !userIsAdmin) {
+        alert('Only group admins are permitted to add bills in this group.');
+        return;
+      }
+
+      editingExpenseId = null;
+      editingExpenseOriginalAmount = 0;
+      const headingEl = document.getElementById('modal-expense-heading');
+      if (headingEl) headingEl.textContent = 'Add Group Expense';
+      const submitBtn = document.getElementById('btn-submit-add-expense');
+      if (submitBtn) submitBtn.textContent = 'Add Expense';
+
       document.getElementById('expense-title-input').value = '';
       document.getElementById('expense-amount-input').value = '';
       document.getElementById('expense-note-input').value = '';
@@ -3460,6 +3918,72 @@
 
       // 3. Setup Split Members Checkboxes
       selectedExpenseMembers = (selectedGroup.members || []).map(m => m.uid);
+      renderExpenseMemberCheckboxes();
+      updateSplitPerPerson();
+
+      openModal('modal-add-expense');
+    };
+
+    window.openEditExpenseModal = function(expId) {
+      if (!selectedGroup) return;
+      const exp = groupExpenses.find(e => e.id === expId);
+      if (!exp) return;
+
+      const userIsAdmin = isUserAdmin(selectedGroup, currentUser?.uid);
+      if (selectedGroup.settings?.onlyAdminCanEditExpense && !userIsAdmin) {
+        alert('Only group admins are permitted to edit bills in this group.');
+        return;
+      }
+
+      editingExpenseId = exp.id;
+      editingExpenseOriginalAmount = exp.amount || 0;
+      const headingEl = document.getElementById('modal-expense-heading');
+      if (headingEl) headingEl.textContent = 'Edit Group Expense';
+      const submitBtn = document.getElementById('btn-submit-add-expense');
+      if (submitBtn) submitBtn.textContent = 'Save Changes';
+
+      document.getElementById('expense-title-input').value = exp.title || '';
+      document.getElementById('expense-amount-input').value = exp.amount || '';
+      document.getElementById('expense-note-input').value = exp.note || '';
+
+      selectedExpenseCategory = exp.category || 'Food & Dining';
+      selectedExpensePayerUid = exp.paidBy || currentUser?.uid;
+
+      if (exp.receiptImage) {
+        expenseReceiptBase64 = exp.receiptImage;
+        document.getElementById('expense-receipt-img').src = exp.receiptImage;
+        document.getElementById('expense-receipt-preview-box').classList.remove('hidden');
+      } else {
+        expenseReceiptBase64 = null;
+        document.getElementById('expense-receipt-preview-box').classList.add('hidden');
+      }
+
+      // 1. Setup Payer Selector
+      const payerContainer = document.getElementById('expense-payer-chips');
+      payerContainer.innerHTML = (selectedGroup.members || []).map(m => {
+        const isSelected = m.uid === selectedExpensePayerUid;
+        return `
+          <button type="button" onclick="selectExpensePayer('${m.uid}')" id="payer-chip-${m.uid}" class="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 border transition ${isSelected ? 'bg-brand-600 text-white border-brand-500 shadow' : 'bg-white/5 text-gray-300 border-white/10 hover:bg-white/10'}">
+            <span class="w-4 h-4 rounded-full bg-white/20 flex items-center justify-center text-[10px]">${(m.displayName || 'U')[0].toUpperCase()}</span>
+            <span>${escapeHtml(m.displayName)} ${m.uid === currentUser?.uid ? '(You)' : ''}</span>
+          </button>
+        `;
+      }).join('');
+
+      // 2. Setup Category Grid
+      const catContainer = document.getElementById('expense-category-grid');
+      catContainer.innerHTML = GROUP_CATEGORIES.map(c => {
+        const isSelected = c.name === selectedExpenseCategory;
+        return `
+          <button type="button" onclick="selectExpenseCat('${c.name}')" id="cat-card-${c.name.replace(/\s+/g, '-')}" class="p-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-center transition ${isSelected ? 'bg-brand-600/25 border-brand-500 text-white shadow' : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10'}">
+            <i class="${c.icon} text-sm" style="color: ${c.color}"></i>
+            <span class="text-[10px] font-bold leading-tight truncate w-full">${c.name}</span>
+          </button>
+        `;
+      }).join('');
+
+      // 3. Setup Split Members Checkboxes
+      selectedExpenseMembers = Array.isArray(exp.splits) ? exp.splits.map(s => s.uid) : (selectedGroup.members || []).map(m => m.uid);
       renderExpenseMemberCheckboxes();
       updateSplitPerPerson();
 
@@ -3588,9 +4112,11 @@
     };
 
     window.submitAddExpense = async function() {
-      const title = document.getElementById('expense-title-input').value.trim();
+      const rawTitle = document.getElementById('expense-title-input').value.trim();
+      const title = cleanProfanity(rawTitle);
       const amount = parseFloat(document.getElementById('expense-amount-input').value);
-      const note = document.getElementById('expense-note-input').value.trim();
+      const rawNote = document.getElementById('expense-note-input').value.trim();
+      const note = cleanProfanity(rawNote);
 
       if (!title || isNaN(amount) || amount <= 0) {
         alert('Please enter a title and valid amount.');
@@ -3604,7 +4130,7 @@
 
       const btn = document.getElementById('btn-submit-add-expense');
       btn.disabled = true;
-      btn.textContent = 'Adding...';
+      btn.textContent = editingExpenseId ? 'Saving...' : 'Adding...';
 
       try {
         const payerMember = selectedGroup.members.find(m => m.uid === selectedExpensePayerUid) || {
@@ -3635,29 +4161,49 @@
           } : {}),
           splits,
           category: selectedExpenseCategory,
-          createdAt: serverTimestamp(),
-          ...(note ? { note } : {}),
-          ...(expenseReceiptBase64 ? { receiptImage: expenseReceiptBase64 } : {}),
+          ...(editingExpenseId ? { updatedAt: serverTimestamp() } : { createdAt: serverTimestamp() }),
+          note: note || '',
+          ...(expenseReceiptBase64 ? { receiptImage: expenseReceiptBase64 } : { receiptImage: null }),
         };
 
-        await addDoc(collection(db, 'groups', selectedGroup.id, 'expenses'), expData);
-        await updateDoc(doc(db, 'groups', selectedGroup.id), {
-          totalExpenses: increment(amount),
-          updatedAt: serverTimestamp(),
-        });
-
-        closeModal('modal-add-expense');
-        showToast('Expense added!');
+        if (editingExpenseId) {
+          const diff = amount - editingExpenseOriginalAmount;
+          await updateDoc(doc(db, 'groups', selectedGroup.id, 'expenses', editingExpenseId), expData);
+          if (diff !== 0) {
+            await updateDoc(doc(db, 'groups', selectedGroup.id), {
+              totalExpenses: increment(diff),
+              updatedAt: serverTimestamp(),
+            });
+          }
+          closeModal('modal-add-expense');
+          showToast('Expense updated successfully!');
+          editingExpenseId = null;
+        } else {
+          await addDoc(collection(db, 'groups', selectedGroup.id, 'expenses'), expData);
+          await updateDoc(doc(db, 'groups', selectedGroup.id), {
+            totalExpenses: increment(amount),
+            updatedAt: serverTimestamp(),
+          });
+          closeModal('modal-add-expense');
+          showToast('Expense added!');
+        }
       } catch (e) {
-        alert('Failed to add expense: ' + e.message);
+        alert('Failed to save expense: ' + e.message);
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Add Expense';
+        btn.textContent = editingExpenseId ? 'Save Changes' : 'Add Expense';
       }
     };
 
     // ─── RECORD SETTLEMENT MODAL ──────────────────────────────────────
     window.openSettleModal = function(balanceIndex) {
+      if (!selectedGroup) return;
+      const userIsAdmin = isUserAdmin(selectedGroup, currentUser?.uid);
+      if (selectedGroup.settings?.allowMemberSettle === false && !userIsAdmin) {
+        alert('Only group admins are permitted to record settlements in this group.');
+        return;
+      }
+
       const balances = calculateGroupBalancesAlgorithm(groupExpenses);
       const bal = balances[balanceIndex];
       if (!bal) return;
@@ -3676,7 +4222,8 @@
     window.submitRecordSettlement = async function() {
       if (!currentSettlingBalance || !selectedGroup || !currentUser) return;
       const amt = parseFloat(document.getElementById('settle-amount-input').value);
-      const note = document.getElementById('settle-note-input').value.trim();
+      const rawNote = document.getElementById('settle-note-input').value.trim();
+      const note = cleanProfanity(rawNote);
 
       if (isNaN(amt) || amt <= 0) {
         alert('Please enter a valid settlement amount.');
@@ -3762,7 +4309,359 @@
     };
 
     // ─── RECYCLE BIN & GROUP OPTIONS ──────────────────────────────────
-    window.openGroupInfoModal = () => openModal('modal-group-info');
+    window.openGroupInfoModal = function() {
+      if (!selectedGroup) return;
+      const membersListEl = document.getElementById('group-info-members-list');
+      const countEl = document.getElementById('group-info-members-count');
+      const members = selectedGroup.members || [];
+      if (countEl) countEl.textContent = `${members.length}`;
+
+      const amIAdmin = isUserAdmin(selectedGroup, currentUser?.uid);
+
+      if (membersListEl) {
+        membersListEl.innerHTML = members.map(m => {
+          const isSelf = m.uid === currentUser?.uid;
+          const targetIsCreator = m.uid === selectedGroup.createdBy;
+          const targetIsAdmin = isUserAdmin(selectedGroup, m.uid);
+
+          let roleBadge = '';
+          if (targetIsCreator) {
+            roleBadge = '<span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold border border-amber-500/30">Creator</span>';
+          } else if (targetIsAdmin) {
+            roleBadge = '<span class="text-[9px] px-1.5 py-0.5 rounded bg-brand-500/20 text-brand-300 font-bold border border-brand-500/30">Admin</span>';
+          } else {
+            roleBadge = '<span class="text-[9px] px-1.5 py-0.5 rounded bg-white/10 text-gray-400 font-medium">Member</span>';
+          }
+
+          let actionButtons = '';
+          if (amIAdmin && !isSelf && !targetIsCreator) {
+            const promoteDemoteBtn = targetIsAdmin 
+              ? `<button onclick="demoteMemberToRegular('${m.uid}')" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-[10px] text-gray-300 font-semibold transition" title="Demote to Member">Demote</button>`
+              : `<button onclick="promoteMemberToAdmin('${m.uid}')" class="px-2 py-1 rounded-lg bg-brand-600/30 hover:bg-brand-600/40 border border-brand-500/40 text-[10px] text-brand-200 font-semibold transition" title="Promote to Admin">Promote</button>`;
+
+            actionButtons = `
+              <div class="flex items-center gap-1 shrink-0">
+                ${promoteDemoteBtn}
+                <button onclick="kickMemberFromGroup('${m.uid}', '${escapeHtml(m.displayName)}')" class="px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-[10px] text-amber-300 font-semibold transition" title="Remove member">Kick</button>
+                <button onclick="openBanMemberModal('${m.uid}', '${escapeHtml(m.displayName)}')" class="px-2 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-[10px] text-rose-300 font-semibold transition" title="Ban member">Ban</button>
+              </div>
+            `;
+          }
+
+          return `
+            <div class="p-2.5 rounded-xl bg-white/5 border border-white/5 flex items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-2 min-w-0">
+                <div class="w-7 h-7 rounded-full bg-white/10 text-gray-200 flex items-center justify-center font-bold text-[11px] shrink-0">
+                  ${(m.displayName || 'U')[0].toUpperCase()}
+                </div>
+                <div class="truncate">
+                  <div class="font-semibold text-white truncate flex items-center gap-1.5">
+                    <span>${escapeHtml(m.displayName)}</span>
+                    ${isSelf ? '<strong class="text-indigo-400 text-[10px]">(You)</strong>' : ''}
+                  </div>
+                  <div class="text-[10px] text-gray-400 mt-0.5 flex items-center gap-1">
+                    ${roleBadge}
+                    ${m.upiId ? `<span class="truncate text-gray-500 font-mono">• ${escapeHtml(m.upiId)}</span>` : ''}
+                  </div>
+                </div>
+              </div>
+              ${actionButtons}
+            </div>
+          `;
+        }).join('');
+      }
+
+      openModal('modal-group-info');
+    };
+
+    window.promoteMemberToAdmin = async function(targetUid) {
+      if (!selectedGroup || !currentUser) return;
+      if (!isUserAdmin(selectedGroup, currentUser.uid)) return;
+
+      try {
+        const updatedMembers = (selectedGroup.members || []).map(m => {
+          if (m.uid === targetUid) return { ...m, role: 'admin' };
+          return m;
+        });
+        await updateDoc(doc(db, 'groups', selectedGroup.id), {
+          admins: arrayUnion(targetUid),
+          members: updatedMembers,
+          updatedAt: serverTimestamp(),
+        });
+        selectedGroup.admins = [...(selectedGroup.admins || []), targetUid];
+        selectedGroup.members = updatedMembers;
+        openGroupInfoModal();
+        showToast('Member promoted to Admin.');
+      } catch (e) {
+        alert('Error: ' + e.message);
+      }
+    };
+
+    window.demoteMemberToRegular = async function(targetUid) {
+      if (!selectedGroup || !currentUser) return;
+      if (!isUserAdmin(selectedGroup, currentUser.uid)) return;
+      if (targetUid === selectedGroup.createdBy) {
+        alert('The group creator cannot be demoted.');
+        return;
+      }
+
+      try {
+        const updatedMembers = (selectedGroup.members || []).map(m => {
+          if (m.uid === targetUid) return { ...m, role: 'member' };
+          return m;
+        });
+        await updateDoc(doc(db, 'groups', selectedGroup.id), {
+          admins: arrayRemove(targetUid),
+          members: updatedMembers,
+          updatedAt: serverTimestamp(),
+        });
+        selectedGroup.admins = (selectedGroup.admins || []).filter(u => u !== targetUid);
+        selectedGroup.members = updatedMembers;
+        openGroupInfoModal();
+        showToast('Admin demoted to regular member.');
+      } catch (e) {
+        alert('Error: ' + e.message);
+      }
+    };
+
+    window.kickMemberFromGroup = async function(targetUid, targetName) {
+      if (!selectedGroup || !currentUser) return;
+      if (!isUserAdmin(selectedGroup, currentUser.uid)) return;
+      if (targetUid === selectedGroup.createdBy) {
+        alert('Cannot kick the group creator.');
+        return;
+      }
+      if (!confirm(`Are you sure you want to remove "${targetName}" from this group?`)) return;
+
+      try {
+        const updatedMembers = (selectedGroup.members || []).filter(m => m.uid !== targetUid);
+        const updatedUids = (selectedGroup.memberUids || []).filter(u => u !== targetUid);
+        const updatedAdmins = (selectedGroup.admins || []).filter(u => u !== targetUid);
+        const targetMember = (selectedGroup.members || []).find(m => m.uid === targetUid);
+        const targetEmail = targetMember?.email;
+        const updatedEmails = targetEmail 
+          ? (selectedGroup.memberEmails || []).filter(e => e !== targetEmail) 
+          : (selectedGroup.memberEmails || []);
+
+        await updateDoc(doc(db, 'groups', selectedGroup.id), {
+          members: updatedMembers,
+          memberUids: updatedUids,
+          admins: updatedAdmins,
+          memberEmails: updatedEmails,
+          updatedAt: serverTimestamp(),
+        });
+        selectedGroup.members = updatedMembers;
+        selectedGroup.memberUids = updatedUids;
+        selectedGroup.admins = updatedAdmins;
+        selectedGroup.memberEmails = updatedEmails;
+        openGroupInfoModal();
+        showToast(`${targetName} was removed from the group.`);
+      } catch (e) {
+        alert('Error: ' + e.message);
+      }
+    };
+
+    window.openBanMemberModal = function(targetUid, targetName) {
+      banTargetUid = targetUid;
+      banTargetName = targetName;
+      document.getElementById('ban-target-member-name').textContent = targetName;
+      document.getElementById('ban-reason-input').value = '';
+      openModal('modal-ban-member');
+    };
+
+    window.submitBanMember = async function() {
+      if (!selectedGroup || !currentUser || !banTargetUid) return;
+      if (!isUserAdmin(selectedGroup, currentUser.uid)) return;
+
+      const rawReason = document.getElementById('ban-reason-input').value.trim();
+      const reason = cleanProfanity(rawReason) || 'Community violation';
+
+      const btn = document.getElementById('btn-confirm-ban');
+      btn.disabled = true;
+      btn.textContent = 'Banning...';
+
+      try {
+        const updatedMembers = (selectedGroup.members || []).filter(m => m.uid !== banTargetUid);
+        const updatedUids = (selectedGroup.memberUids || []).filter(u => u !== banTargetUid);
+        const updatedAdmins = (selectedGroup.admins || []).filter(u => u !== banTargetUid);
+        const targetMember = (selectedGroup.members || []).find(m => m.uid === banTargetUid);
+        const targetEmail = targetMember?.email;
+        const updatedEmails = targetEmail 
+          ? (selectedGroup.memberEmails || []).filter(e => e !== targetEmail) 
+          : (selectedGroup.memberEmails || []);
+
+        const bannedRecord = {
+          uid: banTargetUid,
+          displayName: banTargetName,
+          email: targetEmail || '',
+          reason,
+          bannedAt: Date.now(),
+          bannedBy: currentUser.uid,
+        };
+
+        const updatedBannedMembers = [...(selectedGroup.bannedMembers || []), bannedRecord];
+
+        await updateDoc(doc(db, 'groups', selectedGroup.id), {
+          members: updatedMembers,
+          memberUids: updatedUids,
+          admins: updatedAdmins,
+          memberEmails: updatedEmails,
+          bannedUids: arrayUnion(banTargetUid),
+          bannedMembers: updatedBannedMembers,
+          updatedAt: serverTimestamp(),
+        });
+
+        selectedGroup.members = updatedMembers;
+        selectedGroup.memberUids = updatedUids;
+        selectedGroup.admins = updatedAdmins;
+        selectedGroup.bannedUids = [...(selectedGroup.bannedUids || []), banTargetUid];
+        selectedGroup.bannedMembers = updatedBannedMembers;
+
+        closeModal('modal-ban-member');
+        openGroupInfoModal();
+        showToast(`${banTargetName} has been banned.`);
+      } catch (e) {
+        alert('Failed to ban member: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Ban Member';
+      }
+    };
+
+    window.openAdminSettingsModal = function() {
+      if (!selectedGroup || !currentUser) return;
+      if (!isUserAdmin(selectedGroup, currentUser.uid)) {
+        alert('Only group admins can access Admin Settings.');
+        return;
+      }
+
+      const settings = selectedGroup.settings || {};
+      document.getElementById('setting-allow-add-expense').checked = settings.allowMemberAddExpense !== false;
+      document.getElementById('setting-only-admin-edit').checked = !!settings.onlyAdminCanEditExpense;
+      document.getElementById('setting-only-admin-delete').checked = !!settings.onlyAdminCanDeleteExpense;
+      document.getElementById('setting-allow-settle').checked = settings.allowMemberSettle !== false;
+      document.getElementById('setting-allow-invite').checked = settings.allowMemberInvite !== false;
+
+      renderBannedMembersList();
+      openModal('modal-admin-settings');
+    };
+
+    window.toggleGroupSetting = async function(key, val) {
+      if (!selectedGroup || !currentUser) return;
+      if (!isUserAdmin(selectedGroup, currentUser.uid)) return;
+
+      try {
+        const newSettings = { ...(selectedGroup.settings || {}), [key]: val };
+        await updateDoc(doc(db, 'groups', selectedGroup.id), {
+          [`settings.${key}`]: val,
+          updatedAt: serverTimestamp(),
+        });
+        selectedGroup.settings = newSettings;
+        showToast('Setting updated.');
+      } catch (e) {
+        alert('Failed to update setting: ' + e.message);
+      }
+    };
+
+    function renderBannedMembersList() {
+      const listEl = document.getElementById('banned-members-list');
+      const countEl = document.getElementById('banned-members-count');
+      const banned = selectedGroup.bannedMembers || [];
+      if (countEl) countEl.textContent = `${banned.length}`;
+
+      if (!listEl) return;
+      if (banned.length === 0) {
+        listEl.innerHTML = '<div class="text-[11px] text-gray-500 italic py-2">No banned members.</div>';
+        return;
+      }
+
+      listEl.innerHTML = banned.map(b => `
+        <div class="p-2.5 rounded-xl bg-white/5 border border-white/5 flex items-center justify-between gap-2 text-xs">
+          <div class="min-w-0">
+            <div class="font-bold text-white truncate">${escapeHtml(b.displayName)}</div>
+            <div class="text-[10px] text-rose-300/80 truncate">Reason: ${escapeHtml(b.reason || 'Restricted')}</div>
+          </div>
+          <button onclick="unbanMember('${b.uid}')" class="px-2.5 py-1 rounded-lg bg-emerald-600/30 hover:bg-emerald-600/40 border border-emerald-500/40 text-[10px] text-emerald-300 font-bold transition shrink-0">
+            Unban
+          </button>
+        </div>
+      `).join('');
+    }
+
+    window.unbanMember = async function(targetUid) {
+      if (!selectedGroup || !currentUser) return;
+      if (!isUserAdmin(selectedGroup, currentUser.uid)) return;
+
+      try {
+        const updatedBannedUids = (selectedGroup.bannedUids || []).filter(u => u !== targetUid);
+        const updatedBannedMembers = (selectedGroup.bannedMembers || []).filter(b => b.uid !== targetUid);
+
+        await updateDoc(doc(db, 'groups', selectedGroup.id), {
+          bannedUids: updatedBannedUids,
+          bannedMembers: updatedBannedMembers,
+          updatedAt: serverTimestamp(),
+        });
+
+        selectedGroup.bannedUids = updatedBannedUids;
+        selectedGroup.bannedMembers = updatedBannedMembers;
+        renderBannedMembersList();
+        showToast('Member unbanned. They can now rejoin via invite code.');
+      } catch (e) {
+        alert('Failed to unban: ' + e.message);
+      }
+    };
+
+    window.openSafeDeleteGroupModal = function() {
+      if (!selectedGroup || !currentUser) return;
+      if (!isUserAdmin(selectedGroup, currentUser.uid)) {
+        alert('Only group admins can move this group to the recycle bin.');
+        return;
+      }
+      closeModal('modal-group-info');
+      document.getElementById('delete-confirm-group-name-label').textContent = selectedGroup.name;
+      const input = document.getElementById('delete-confirm-input');
+      input.value = '';
+      const btn = document.getElementById('btn-confirm-typed-delete');
+      btn.disabled = true;
+      openModal('modal-confirm-delete-group');
+    };
+
+    window.checkDeleteGroupNameMatch = function() {
+      if (!selectedGroup) return;
+      const input = document.getElementById('delete-confirm-input').value.trim();
+      const btn = document.getElementById('btn-confirm-typed-delete');
+      if (input.toLowerCase() === selectedGroup.name.trim().toLowerCase()) {
+        btn.disabled = false;
+      } else {
+        btn.disabled = true;
+      }
+    };
+
+    window.executeSafeDeleteGroup = async function() {
+      if (!selectedGroup || !currentUser) return;
+      if (!isUserAdmin(selectedGroup, currentUser.uid)) return;
+
+      const btn = document.getElementById('btn-confirm-typed-delete');
+      btn.disabled = true;
+      btn.textContent = 'Moving to Bin...';
+
+      try {
+        await updateDoc(doc(db, 'groups', selectedGroup.id), {
+          isDeleted: true,
+          deletedAt: Date.now(),
+          deletedBy: currentUser.uid,
+          updatedAt: serverTimestamp(),
+        });
+        closeModal('modal-confirm-delete-group');
+        doNavigateToGroupsList();
+        showToast('Group moved to 15-Day Recycle Bin.');
+      } catch (e) {
+        alert('Failed to delete group: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Move to Bin';
+      }
+    };
 
     window.copyInviteCode = function() {
       if (!selectedGroup) return;
@@ -3773,25 +4672,6 @@
       }).catch(() => {
         showToast(`Invite code: ${code}`);
       });
-    };
-
-    window.softDeleteCurrentGroup = async function() {
-      if (!selectedGroup || !currentUser) return;
-      if (!confirm(`Move "${selectedGroup.name}" to 15-day Recycle Bin? You can restore it anytime within 15 days.`)) return;
-
-      try {
-        await updateDoc(doc(db, 'groups', selectedGroup.id), {
-          isDeleted: true,
-          deletedAt: Date.now(),
-          deletedBy: currentUser.uid,
-          updatedAt: serverTimestamp(),
-        });
-        closeModal('modal-group-info');
-        doNavigateToGroupsList();
-        showToast('Group moved to 15-Day Recycle Bin.');
-      } catch (e) {
-        alert('Error: ' + e.message);
-      }
     };
 
     window.leaveCurrentGroup = async function() {
@@ -3890,11 +4770,66 @@
       }
     };
 
-    // ─── FULL-SCREEN IMAGE VIEWER ─────────────────────────────────────
+    // ─── FULL-SCREEN IMAGE VIEWER & REPORTING ─────────────────────────
     window.openImageViewer = function(src) {
       if (!src) return;
+      currentViewingImageUri = src;
       document.getElementById('image-viewer-src').src = src;
       openModal('modal-image-viewer');
+    };
+
+    window.openReportModalFromViewer = function() {
+      if (!currentViewingImageUri) return;
+      openReportModal(currentViewingImageUri);
+    };
+
+    window.openReportModal = function(imgUri) {
+      if (!imgUri) return;
+      currentReportImageUri = imgUri;
+      document.getElementById('report-modal-img-preview').src = imgUri;
+      document.getElementById('report-modal-notes').value = '';
+      openModal('modal-report-image');
+    };
+
+    window.submitImageReport = async function() {
+      if (!currentReportImageUri) return;
+
+      const radio = document.querySelector('input[name="report-reason"]:checked');
+      const reason = radio ? radio.value : 'RESTRICTED_CONTENT';
+      const rawNotes = document.getElementById('report-modal-notes').value.trim();
+      const notes = cleanProfanity(rawNotes);
+
+      const btn = document.getElementById('btn-submit-report-image');
+      btn.disabled = true;
+      btn.textContent = 'Submitting...';
+
+      try {
+        await addDoc(collection(db, 'image_reports'), {
+          imageUriLength: currentReportImageUri.length,
+          imagePrefix: currentReportImageUri.substring(0, 100),
+          reason,
+          notes,
+          reportedBy: currentUser ? currentUser.uid : 'anonymous',
+          reportedByName: currentUser ? (currentUser.displayName || 'User') : 'User',
+          reportedByEmail: currentUser ? (currentUser.email || '') : '',
+          groupId: selectedGroup ? selectedGroup.id : null,
+          groupName: selectedGroup ? selectedGroup.name : null,
+          createdAt: serverTimestamp(),
+        });
+
+        addReportedImage(currentReportImageUri);
+        closeModal('modal-report-image');
+        closeModal('modal-image-viewer');
+        renderExpensesTab();
+        renderPendingSettlementsBanner();
+        renderBalancesTab();
+        showToast('Image reported and hidden from view.', 'fa-solid fa-shield-halved');
+      } catch (e) {
+        alert('Failed to report: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Report & Hide';
+      }
     };
 
     function escapeHtml(str) {

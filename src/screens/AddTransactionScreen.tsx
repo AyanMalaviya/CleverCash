@@ -14,12 +14,14 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { useLanguage } from '../context/LanguageContext';
 import CategoryIcon from '../components/CategoryIcon';
 import AppIcon3D from '../components/AppIcon3D';
 
 export default function AddTransactionScreen({ route, navigation }: any) {
     const { colors, isDark } = useAppTheme();
     const { formatAmount, currencySymbol } = useCurrency();
+    const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
@@ -427,14 +429,14 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                     buttons={[
                         { 
                             value: 'EXPENSE', 
-                            label: isIouMode ? 'I Paid for Them' : 'Expense', 
+                            label: isIouMode ? 'I Paid for Them' : t('addTransaction.expense'), 
                             checkedColor: '#fff', 
                             style: type === 'EXPENSE' ? { backgroundColor: isIouMode ? '#6366f1' : colors.error } : {},
                             disabled: isSaving || isLoadingData,
                         },
                         { 
                             value: 'INCOME', 
-                            label: isIouMode ? 'They Paid for Me' : 'Income', 
+                            label: isIouMode ? 'They Paid for Me' : t('addTransaction.income'), 
                             checkedColor: '#fff', 
                             style: type === 'INCOME' ? { backgroundColor: isIouMode ? '#f59e0b' : colors.success } : {},
                             disabled: isSaving || isLoadingData,
@@ -464,7 +466,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             <Card style={styles.formCard}>
                 <Card.Content style={{ gap: 16 }}>
                     <TextInput 
-                        label={isIouMode ? "Reason (e.g. Dinner, Movie Tickets)" : "Title (e.g. Starbucks, Salary)"} 
+                        label={isIouMode ? "Reason (e.g. Dinner, Movie Tickets)" : t('addTransaction.description')} 
                         value={title} onChangeText={setTitle} 
                         mode="outlined" 
                         textColor={colors.text}
@@ -475,7 +477,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                     />
                     
                     <TextInput 
-                        label="Amount" 
+                        label={t('addTransaction.amount')} 
                         value={amount} onChangeText={setAmount} 
                         keyboardType="numeric" 
                         mode="outlined" 
@@ -1023,7 +1025,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                 loading={isSaving || isLoadingData}
                 disabled={isSaving || isLoadingData || accounts.length === 0} 
             >
-                {isSaving ? 'Processing...' : editingTx ? 'Save Changes' : isIouMode ? 'Record IOU' : 'Save Transaction'}
+                {isSaving ? t('common.loading') : editingTx ? t('addTransaction.saveTransaction') : isIouMode ? 'Record IOU' : t('addTransaction.saveTransaction')}
             </Button>
             
             <View style={{ height: 60 }} />

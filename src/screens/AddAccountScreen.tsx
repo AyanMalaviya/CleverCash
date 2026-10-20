@@ -8,10 +8,12 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function AddAccountScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
     const { currencySymbol } = useCurrency();
+    const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
@@ -87,17 +89,17 @@ export default function AddAccountScreen({ navigation }: any) {
                 value={type}
                 onValueChange={(val) => setType(val as AccountType)}
                 buttons={[
-                    { value: 'CASH', label: 'Cash', disabled: isSaving },
-                    { value: 'BANK', label: 'Bank', disabled: isSaving },
-                    { value: 'CREDIT', label: 'Credit', disabled: isSaving },
-                    { value: 'IOU', label: 'IOU', disabled: isSaving } 
+                    { value: 'CASH', label: t('manageAccounts.cashAccount'), disabled: isSaving },
+                    { value: 'BANK', label: t('manageAccounts.bankAccount'), disabled: isSaving },
+                    { value: 'CREDIT', label: t('manageAccounts.creditCard'), disabled: isSaving },
+                    { value: 'IOU', label: t('manageAccounts.iouAccount'), disabled: isSaving } 
                 ]}
                 style={styles.segmented}
                 density="small"
             />
 
             <TextInput
-                label="Account Name (e.g., Pocket Cash, HDFC Bank)"
+                label={t('manageAccounts.accountNamePlaceholder')}
                 value={name}
                 onChangeText={setName}
                 mode="outlined"
@@ -109,7 +111,7 @@ export default function AddAccountScreen({ navigation }: any) {
             />
 
             <TextInput
-                label="Initial Balance"
+                label={t('manageAccounts.openingBalance')}
                 value={balance}
                 onChangeText={setBalance}
                 keyboardType="numeric"
@@ -131,7 +133,7 @@ export default function AddAccountScreen({ navigation }: any) {
                 loading={isSaving}
                 disabled={isSaving}
             >
-                {isSaving ? 'Processing...' : 'Create Account'}
+                {isSaving ? t('common.loading') : t('manageAccounts.addAccount')}
             </Button>
         </KeyboardAwareScrollView>
     );

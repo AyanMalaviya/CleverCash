@@ -9,6 +9,7 @@ import * as Application from 'expo-application';
 
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { useLanguage } from '../context/LanguageContext';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { isAppLockEnabled } from '../services/SecurityLockService';
 import { isBudgetAlertsEnabled } from '../services/BudgetAlertService';
@@ -21,12 +22,14 @@ export default function SettingsScreen({ navigation }: any) {
     const insets = useSafeAreaInsets();
     const { colors, isDark, themeMode } = useAppTheme();
     const { currencySymbol, numberFormat } = useCurrency();
+    const { t, currentLanguage, setLanguage, languageOptions } = useLanguage();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
     const [upiId, setUpiId] = useState<string>('');
     const [tempUpiId, setTempUpiId] = useState<string>('');
     const [showUpiDialog, setShowUpiDialog] = useState(false);
+    const [showLanguageDialog, setShowLanguageDialog] = useState(false);
 
     // Live summary status badges
     const [isLockActive, setIsLockActive] = useState(false);
@@ -35,6 +38,11 @@ export default function SettingsScreen({ navigation }: any) {
 
     // Update checker
     const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+
+    const activeLanguage = useMemo(
+        () => languageOptions.find((l) => l.code === currentLanguage) || languageOptions[0],
+        [languageOptions, currentLanguage]
+    );
 
     useEffect(() => {
         isMounted.current = true;
@@ -148,7 +156,7 @@ export default function SettingsScreen({ navigation }: any) {
                     >
                         <MaterialCommunityIcons name="qrcode-scan" size={13} color={colors.primary} />
                         <Text style={[styles.upiPillText, { color: colors.primary }]}>
-                            {upiId ? "UPI Active" : "+ Add UPI"}
+                            {upiId ? t('settings.upiActive') : t('settings.addUpi')}
                         </Text>
                     </TouchableOpacity>
                 </View>
@@ -156,11 +164,32 @@ export default function SettingsScreen({ navigation }: any) {
 
             {/* Categorized Settings Hub List */}
             <View style={styles.sectionHeaderArea}>
-                <Text style={styles.sectionHeaderText}>SETTINGS & PREFERENCES</Text>
+                <Text style={styles.sectionHeaderText}>{t('settings.settingsPreferences')}</Text>
             </View>
 
             <View style={styles.cardsContainer}>
-                {/* 1. Appearance & Display */}
+                {/* 1. Language Switcher */}
+                <TouchableOpacity
+                    activeOpacity={0.7}
+                    style={styles.menuCard}
+                    onPress={() => setShowLanguageDialog(true)}
+                >
+                    <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#e0f2fe' }]}>
+                        <MaterialCommunityIcons name="translate" size={22} color={colors.primary} />
+                    </View>
+                    <View style={styles.menuTextCol}>
+                        <Text style={[styles.menuTitle, { color: colors.text }]}>{t('settings.language')}</Text>
+                        <Text style={[styles.menuSub, { color: colors.textSecondary }]}>{t('settings.languageSub')}</Text>
+                    </View>
+                    <View style={[styles.statusBadge, { backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff' }]}>
+                        <Text style={[styles.statusBadgeText, { color: colors.primary }]}>
+                            {activeLanguage.flag} {activeLanguage.nativeName}
+                        </Text>
+                    </View>
+                    <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
+                </TouchableOpacity>
+
+                {/* 2. Appearance & Display */}
                 <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.menuCard}
@@ -170,18 +199,18 @@ export default function SettingsScreen({ navigation }: any) {
                         <AppIcon3D name="tune" size="small" />
                     </View>
                     <View style={styles.menuTextCol}>
-                        <Text style={[styles.menuTitle, { color: colors.text }]}>Appearance & Theme</Text>
-                        <Text style={[styles.menuSub, { color: colors.textSecondary }]}>Light, Dark, OLED & 3D icon themes</Text>
+                        <Text style={[styles.menuTitle, { color: colors.text }]}>{t('settings.appearanceTheme')}</Text>
+                        <Text style={[styles.menuSub, { color: colors.textSecondary }]}>{t('settings.appearanceThemeSub')}</Text>
                     </View>
                     <View style={[styles.statusBadge, { backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9' }]}>
                         <Text style={[styles.statusBadgeText, { color: colors.primary }]}>
-                            {themeMode === 'MIDNIGHT' ? 'OLED' : themeMode === 'LIGHT' ? 'Light' : themeMode === 'DARK' ? 'Dark' : 'System'}
+                            {themeMode === 'MIDNIGHT' ? t('settings.oled') : themeMode === 'LIGHT' ? t('settings.light') : themeMode === 'DARK' ? t('settings.dark') : t('settings.system')}
                         </Text>
                     </View>
                     <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
                 </TouchableOpacity>
 
-                {/* 2. Currency & Number Formats */}
+                {/* 3. Currency & Number Formats */}
                 <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.menuCard}
@@ -191,18 +220,18 @@ export default function SettingsScreen({ navigation }: any) {
                         <AppIcon3D name="coins" size="small" />
                     </View>
                     <View style={styles.menuTextCol}>
-                        <Text style={[styles.menuTitle, { color: colors.text }]}>Currency & Formats</Text>
-                        <Text style={[styles.menuSub, { color: colors.textSecondary }]}>160+ currencies, Lakhs/Millions & decimals</Text>
+                        <Text style={[styles.menuTitle, { color: colors.text }]}>{t('settings.currencyFormats')}</Text>
+                        <Text style={[styles.menuSub, { color: colors.textSecondary }]}>{t('settings.currencyFormatsSub')}</Text>
                     </View>
                     <View style={[styles.statusBadge, { backgroundColor: isDark ? colors.surfaceVariant : '#e8f5e9' }]}>
                         <Text style={[styles.statusBadgeText, { color: colors.success }]}>
-                            {currencySymbol} • {numberFormat === 'INDIAN' ? 'Lakhs' : 'Millions'}
+                            {currencySymbol} • {numberFormat === 'INDIAN' ? t('settings.lakhs') : t('settings.millions')}
                         </Text>
                     </View>
                     <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
                 </TouchableOpacity>
 
-                {/* 3. Notifications & Alerts */}
+                {/* 4. Notifications & Alerts */}
                 <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.menuCard}
@@ -212,18 +241,18 @@ export default function SettingsScreen({ navigation }: any) {
                         <AppIcon3D name="bell" size="small" />
                     </View>
                     <View style={styles.menuTextCol}>
-                        <Text style={[styles.menuTitle, { color: colors.text }]}>Notifications & Alerts</Text>
-                        <Text style={[styles.menuSub, { color: colors.textSecondary }]}>Budget warnings & notification bar logging</Text>
+                        <Text style={[styles.menuTitle, { color: colors.text }]}>{t('settings.notificationsAlerts')}</Text>
+                        <Text style={[styles.menuSub, { color: colors.textSecondary }]}>{t('settings.notificationsAlertsSub')}</Text>
                     </View>
                     <View style={[styles.statusBadge, { backgroundColor: isDark ? colors.surfaceVariant : '#fef3c7' }]}>
                         <Text style={[styles.statusBadgeText, { color: '#d97706' }]}>
-                            {isBudgetAlertActive ? "Alerts On" : "Muted"}
+                            {isBudgetAlertActive ? t('settings.alertsOn') : t('settings.muted')}
                         </Text>
                     </View>
                     <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
                 </TouchableOpacity>
 
-                {/* 4. Security & Privacy */}
+                {/* 5. Security & Privacy */}
                 <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.menuCard}
@@ -233,18 +262,18 @@ export default function SettingsScreen({ navigation }: any) {
                         <AppIcon3D name="security" size="small" />
                     </View>
                     <View style={styles.menuTextCol}>
-                        <Text style={[styles.menuTitle, { color: colors.text }]}>Security & Privacy</Text>
-                        <Text style={[styles.menuSub, { color: colors.textSecondary }]}>App PIN lock, Biometrics & encryption</Text>
+                        <Text style={[styles.menuTitle, { color: colors.text }]}>{t('settings.securityPrivacy')}</Text>
+                        <Text style={[styles.menuSub, { color: colors.textSecondary }]}>{t('settings.securityPrivacySub')}</Text>
                     </View>
                     <View style={[styles.statusBadge, { backgroundColor: isLockActive ? (isDark ? colors.surfaceVariant : '#d1fae5') : (isDark ? colors.surfaceVariant : '#f1f5f9') }]}>
                         <Text style={[styles.statusBadgeText, { color: isLockActive ? colors.success : colors.textMuted }]}>
-                            {isLockActive ? "Protected" : "Off"}
+                            {isLockActive ? t('settings.protected') : t('settings.off')}
                         </Text>
                     </View>
                     <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
                 </TouchableOpacity>
 
-                {/* 5. Backup & Cloud Sync */}
+                {/* 6. Backup & Cloud Sync */}
                 <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.menuCard}
@@ -254,18 +283,18 @@ export default function SettingsScreen({ navigation }: any) {
                         <AppIcon3D name="backup" size="small" />
                     </View>
                     <View style={styles.menuTextCol}>
-                        <Text style={[styles.menuTitle, { color: colors.text }]}>Backup & Cloud Sync</Text>
-                        <Text style={[styles.menuSub, { color: colors.textSecondary }]}>Google Drive auto-sync, export & restore</Text>
+                        <Text style={[styles.menuTitle, { color: colors.text }]}>{t('settings.backupCloudSync')}</Text>
+                        <Text style={[styles.menuSub, { color: colors.textSecondary }]}>{t('settings.backupCloudSyncSub')}</Text>
                     </View>
                     <View style={[styles.statusBadge, { backgroundColor: isDark ? colors.surfaceVariant : '#e0f2fe' }]}>
                         <Text style={[styles.statusBadgeText, { color: '#0284c7' }]}>
-                            {googleDriveEmail ? "Google Drive" : "Offline"}
+                            {googleDriveEmail ? t('settings.googleDrive') : t('settings.offline')}
                         </Text>
                     </View>
                     <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
                 </TouchableOpacity>
 
-                {/* 6. Help & Support */}
+                {/* 7. Help & Support */}
                 <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.menuCard}
@@ -275,8 +304,8 @@ export default function SettingsScreen({ navigation }: any) {
                         <AppIcon3D name="help" size="small" />
                     </View>
                     <View style={styles.menuTextCol}>
-                        <Text style={[styles.menuTitle, { color: colors.text }]}>Help Center & Guides</Text>
-                        <Text style={[styles.menuSub, { color: colors.textSecondary }]}>FAQs, tutorials & customer support</Text>
+                        <Text style={[styles.menuTitle, { color: colors.text }]}>{t('settings.helpCenterGuides')}</Text>
+                        <Text style={[styles.menuSub, { color: colors.textSecondary }]}>{t('settings.helpCenterGuidesSub')}</Text>
                     </View>
                     <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
                 </TouchableOpacity>
@@ -284,7 +313,7 @@ export default function SettingsScreen({ navigation }: any) {
 
             {/* App Information & Version Section */}
             <View style={styles.sectionHeaderArea}>
-                <Text style={styles.sectionHeaderText}>APP INFORMATION</Text>
+                <Text style={styles.sectionHeaderText}>{t('settings.appInformation')}</Text>
             </View>
 
             <Card style={styles.infoCard}>
@@ -292,7 +321,7 @@ export default function SettingsScreen({ navigation }: any) {
                     <View>
                         <Text style={[styles.infoAppName, { color: colors.text }]}>CleverCash</Text>
                         <Text style={[styles.infoVersion, { color: colors.textSecondary }]}>
-                            Version {Application.nativeApplicationVersion || '1.0.2'} • Build {Application.nativeBuildVersion || '1'}
+                            {t('settings.version')} {Application.nativeApplicationVersion || '1.0.2'} • {t('settings.build')} {Application.nativeBuildVersion || '1'}
                         </Text>
                     </View>
                     <Button
@@ -302,7 +331,7 @@ export default function SettingsScreen({ navigation }: any) {
                         onPress={handleCheckUpdate}
                         style={{ borderRadius: 10 }}
                     >
-                        Check Updates
+                        {t('settings.checkUpdates')}
                     </Button>
                 </View>
 
@@ -310,30 +339,77 @@ export default function SettingsScreen({ navigation }: any) {
 
                 <View style={styles.linksRow}>
                     <TouchableOpacity onPress={handleContactSupport}>
-                        <Text style={[styles.linkText, { color: colors.primary }]}>Contact Support</Text>
+                        <Text style={[styles.linkText, { color: colors.primary }]}>{t('settings.contactSupport')}</Text>
                     </TouchableOpacity>
                     <Text style={{ color: colors.textMuted }}>•</Text>
                     <TouchableOpacity onPress={() => navigation.navigate('Help')}>
-                        <Text style={[styles.linkText, { color: colors.primary }]}>Help Center</Text>
+                        <Text style={[styles.linkText, { color: colors.primary }]}>{t('help.title')}</Text>
                     </TouchableOpacity>
                     <Text style={{ color: colors.textMuted }}>•</Text>
                     <TouchableOpacity onPress={() => navigation.navigate('PrivacyTerms')}>
-                        <Text style={[styles.linkText, { color: colors.primary }]}>Privacy & Terms</Text>
+                        <Text style={[styles.linkText, { color: colors.primary }]}>{t('settings.privacyTerms')}</Text>
                     </TouchableOpacity>
                 </View>
             </Card>
 
+            {/* Language Selection Dialog */}
+            <Portal>
+                <Dialog visible={showLanguageDialog} onDismiss={() => setShowLanguageDialog(false)} style={styles.dialog}>
+                    <Dialog.Title style={styles.dialogTitle}>{t('settings.selectLanguage')}</Dialog.Title>
+                    <Dialog.Content>
+                        <View style={{ gap: 10 }}>
+                            {languageOptions.map((opt) => {
+                                const isSelected = currentLanguage === opt.code;
+                                return (
+                                    <TouchableOpacity
+                                        key={opt.code}
+                                        activeOpacity={0.7}
+                                        onPress={async () => {
+                                            await setLanguage(opt.code);
+                                            setShowLanguageDialog(false);
+                                        }}
+                                        style={[
+                                            styles.langOptionItem,
+                                            {
+                                                backgroundColor: isSelected ? (isDark ? colors.surfaceVariant : '#f0e6ff') : colors.surface,
+                                                borderColor: isSelected ? colors.primary : (isDark ? colors.border : '#e2e8f0'),
+                                            }
+                                        ]}
+                                    >
+                                        <Text style={{ fontSize: 24, marginRight: 12 }}>{opt.flag}</Text>
+                                        <View style={{ flex: 1 }}>
+                                            <Text style={[styles.langNativeName, { color: colors.text, fontWeight: isSelected ? '800' : '700' }]}>
+                                                {opt.nativeName}
+                                            </Text>
+                                            <Text style={[styles.langEnglishName, { color: colors.textSecondary }]}>
+                                                {opt.name}
+                                            </Text>
+                                        </View>
+                                        {isSelected && (
+                                            <MaterialCommunityIcons name="check-circle" size={22} color={colors.primary} />
+                                        )}
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </View>
+                    </Dialog.Content>
+                    <Dialog.Actions>
+                        <Button onPress={() => setShowLanguageDialog(false)}>{t('common.cancel')}</Button>
+                    </Dialog.Actions>
+                </Dialog>
+            </Portal>
+
             {/* Edit UPI Dialog */}
             <Portal>
                 <Dialog visible={showUpiDialog} onDismiss={() => setShowUpiDialog(false)} style={styles.dialog}>
-                    <Dialog.Title style={styles.dialogTitle}>Primary UPI ID</Dialog.Title>
+                    <Dialog.Title style={styles.dialogTitle}>{t('settings.primaryUpiId')}</Dialog.Title>
                     <Dialog.Content>
                         <Text style={[styles.dialogDesc, { color: colors.textSecondary }]}>
-                            Enter your UPI ID (e.g. username@okhdfcbank). When you split bills in CleverSplit, friends can pay you directly with 1 tap.
+                            {t('settings.upiDescription')}
                         </Text>
                         <PaperInput
-                            label="UPI ID"
-                            placeholder="e.g. yourname@upi"
+                            label={t('settings.upiIdLabel')}
+                            placeholder={t('settings.upiPlaceholder')}
                             value={tempUpiId}
                             onChangeText={setTempUpiId}
                             autoCapitalize="none"
@@ -342,8 +418,8 @@ export default function SettingsScreen({ navigation }: any) {
                         />
                     </Dialog.Content>
                     <Dialog.Actions>
-                        <Button onPress={() => setShowUpiDialog(false)}>Cancel</Button>
-                        <Button mode="contained" onPress={handleSaveUpi} style={{ marginLeft: 8 }}>Save UPI</Button>
+                        <Button onPress={() => setShowUpiDialog(false)}>{t('common.cancel')}</Button>
+                        <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSaveUpi} style={{ marginLeft: 8 }}>{t('settings.saveUpi')}</Button>
                     </Dialog.Actions>
                 </Dialog>
             </Portal>
@@ -385,7 +461,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         justifyContent: 'center',
     },
     avatarText: {
-        color: '#ffffff',
+        color: colors.onPrimary,
         fontSize: 20,
         fontWeight: '900',
     },
@@ -516,5 +592,19 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     },
     input: {
         backgroundColor: colors.surface,
+    },
+    langOptionItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 12,
+        borderRadius: 14,
+        borderWidth: 1.5,
+    },
+    langNativeName: {
+        fontSize: 15,
+        marginBottom: 2,
+    },
+    langEnglishName: {
+        fontSize: 12,
     },
 });

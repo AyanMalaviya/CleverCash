@@ -266,11 +266,51 @@ export const signOutUser = async (): Promise<void> => {
 };
 
 /**
- * Switches the Google account by signing out the current account and opening the Google account picker.
+ * Switches the Google account by revoking current Google access to force the account chooser,
+ * signing out, and prompting the user to pick an account.
+ * If the user cancels the picker, the previous profile is safely restored.
  */
 export const switchGoogleAccount = async (): Promise<UserProfile | null> => {
-    await signOutUser();
-    return await signInWithGoogle();
+    ensureGoogleConfigured();
+    const previousProfile = inMemoryProfile || (await getSavedUserProfile());
+
+    try {
+        try {
+            await GoogleSignin.revokeAccess();
+        } catch {
+            // Ignore if revokeAccess is not supported or not logged in
+        }
+        await GoogleSignin.signOut().catch(() => {});
+
+        const auth = getFirebaseAuth();
+        if (auth) {
+            await firebaseSignOut(auth).catch(() => {});
+        }
+
+        const newProfile = await signInWithGoogle();
+        if (newProfile) {
+            return newProfile;
+        }
+
+        // If user cancelled, restore the previous profile
+        if (previousProfile) {
+            await saveUserProfile(previousProfile);
+            return previousProfile;
+        }
+        return null;
+    } catch (e: any) {
+        if (e?.code === statusCodes.SIGN_IN_CANCELLED) {
+            if (previousProfile) {
+                await saveUserProfile(previousProfile);
+                return previousProfile;
+            }
+            return null;
+        }
+        if (previousProfile) {
+            await saveUserProfile(previousProfile).catch(() => {});
+        }
+        throw e;
+    }
 };
 
 /**

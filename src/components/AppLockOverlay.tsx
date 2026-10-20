@@ -7,6 +7,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { triggerBiometricAuth, verifyPin } from '../services/SecurityLockService';
 import { useAppTheme } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
 
 interface AppLockOverlayProps {
     onUnlock: () => void;
@@ -14,6 +15,7 @@ interface AppLockOverlayProps {
 
 export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
     const { colors } = useAppTheme();
+    const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const [pin, setPin] = useState('');
     const [error, setError] = useState(false);
@@ -59,11 +61,11 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
                 bounces={false}
             >
                 <MaterialCommunityIcons name="lock-outline" size={64} color={colors.primary} />
-                <Text variant="headlineSmall" style={[styles.title, { color: colors.text }]}>App Locked</Text>
+                <Text variant="headlineSmall" style={[styles.title, { color: colors.text }]}>{t('security.lockedTitle')}</Text>
                 
                 <TextInput
                     mode="outlined"
-                    label="Enter 6-Digit PIN"
+                    label={t('security.enterPin')}
                     value={pin}
                     onChangeText={handlePinEntry}
                     secureTextEntry
@@ -74,10 +76,10 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
                     activeOutlineColor={colors.primary}
                     autoFocus
                 />
-                {error && <Text style={[styles.errorText, { color: colors.error }]}>Incorrect PIN</Text>}
+                {error && <Text style={[styles.errorText, { color: colors.error }]}>{t('security.incorrectPin')}</Text>}
 
                 <Button mode="text" onPress={handleBiometric} icon="fingerprint" textColor={colors.primary} style={styles.bioButton}>
-                    Use Fingerprint / Face ID
+                    {t('security.useBiometrics')}
                 </Button>
             </KeyboardAwareScrollView>
         </Surface>
