@@ -22,16 +22,26 @@ export default function AddTransferScreen({ route, navigation }: any) {
 
     const editingTransfer = route.params?.transferToEdit;
 
-    const [title, setTitle] = useState(editingTransfer ? editingTransfer.title : 'Account Transfer');
-    const [amount, setAmount] = useState(editingTransfer ? editingTransfer.amount.toString() : '');
+    // Incoming route params for pre-selecting accounts and settlement
+    const paramFromAccountId = route.params?.fromAccountId;
+    const paramToAccountId = route.params?.toAccountId;
+    const paramIsFromIou = route.params?.isFromIouMode;
+    const paramIsToIou = route.params?.isToIouMode;
+    const paramAmount = route.params?.amount;
+    const paramTitle = route.params?.title;
+    const paramNotes = route.params?.notes;
+    const paramSettleFull = route.params?.settleFull;
+
+    const [title, setTitle] = useState(paramTitle || (editingTransfer ? editingTransfer.title : 'Account Transfer'));
+    const [amount, setAmount] = useState(paramAmount !== undefined && paramAmount !== null ? String(paramAmount) : (editingTransfer ? editingTransfer.amount.toString() : ''));
     const [date, setDate] = useState(editingTransfer && editingTransfer.date ? new Date(editingTransfer.date) : new Date());
-    const [notes, setNotes] = useState(editingTransfer ? (editingTransfer.notes || '') : '');
+    const [notes, setNotes] = useState(paramNotes || (editingTransfer ? (editingTransfer.notes || '') : ''));
     
-    const [fromAccountId, setFromAccountId] = useState<number | null>(editingTransfer ? editingTransfer.account_id : null);
-    const [toAccountId, setToAccountId] = useState<number | null>(editingTransfer ? editingTransfer.to_account_id : null);
+    const [fromAccountId, setFromAccountId] = useState<number | null>(paramFromAccountId ?? (editingTransfer ? editingTransfer.account_id : null));
+    const [toAccountId, setToAccountId] = useState<number | null>(paramToAccountId ?? (editingTransfer ? editingTransfer.to_account_id : null));
     
-    const [isFromIouMode, setIsFromIouMode] = useState(false);
-    const [isToIouMode, setIsToIouMode] = useState(false);
+    const [isFromIouMode, setIsFromIouMode] = useState<boolean>(paramIsFromIou ?? false);
+    const [isToIouMode, setIsToIouMode] = useState<boolean>(paramIsToIou ?? false);
 
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -60,7 +70,33 @@ export default function AddTransferScreen({ route, navigation }: any) {
                     if (isActive && isMounted.current) {
                         setAccounts(fetchedAccounts);
                         
-                        if (editingTransfer) {
+                        if (paramFromAccountId || paramToAccountId) {
+                            if (paramFromAccountId) {
+                                setFromAccountId(paramFromAccountId);
+                                const fromAcc = fetchedAccounts.find(a => a.id === paramFromAccountId);
+                                if (fromAcc?.type === 'IOU') setIsFromIouMode(true);
+                                else if (paramIsFromIou !== undefined) setIsFromIouMode(paramIsFromIou);
+                            }
+                            if (paramToAccountId) {
+                                setToAccountId(paramToAccountId);
+                                const toAcc = fetchedAccounts.find(a => a.id === paramToAccountId);
+                                if (toAcc?.type === 'IOU') setIsToIouMode(true);
+                                else if (paramIsToIou !== undefined) setIsToIouMode(paramIsToIou);
+                            }
+                            if (paramAmount !== undefined && paramAmount !== null && paramAmount !== '') {
+                                setAmount(String(paramAmount));
+                            }
+                            if (paramTitle) setTitle(paramTitle);
+                            if (paramNotes) setNotes(paramNotes);
+
+                            if (paramSettleFull && (!paramAmount || paramAmount === '')) {
+                                const iouAcc = fetchedAccounts.find(a => a.id === paramFromAccountId && a.type === 'IOU') 
+                                    || fetchedAccounts.find(a => a.id === paramToAccountId && a.type === 'IOU');
+                                if (iouAcc && Math.abs(iouAcc.balance) > 0) {
+                                    setAmount(Math.abs(iouAcc.balance).toString());
+                                }
+                            }
+                        } else if (editingTransfer) {
                             const fromAcc = fetchedAccounts.find(a => a.id === editingTransfer.account_id);
                             const toAcc = fetchedAccounts.find(a => a.id === editingTransfer.to_account_id);
                             if (fromAcc?.type === 'IOU') setIsFromIouMode(true);
@@ -81,11 +117,60 @@ export default function AddTransferScreen({ route, navigation }: any) {
             };
             loadData();
             return () => { isActive = false; };
-        }, [])
+        }, [paramFromAccountId, paramToAccountId, paramIsFromIou, paramIsToIou, paramAmount, paramTitle, paramNotes, paramSettleFull])
     );
 
     const fromVisibleAccounts = useMemo(() => accounts.filter(a => isFromIouMode ? a.type === 'IOU' : a.type !== 'IOU'), [accounts, isFromIouMode]);
     const toVisibleAccounts = useMemo(() => accounts.filter(a => isToIouMode ? a.type === 'IOU' : a.type !== 'IOU'), [accounts, isToIouMode]);
+
+    const fromAccount = useMemo(() => accounts.find(a => a.id === fromAccountId), [accounts, fromAccountId]);
+    const toAccount = useMemo(() => accounts.find(a => a.id === toAccountId), [accounts, toAccountId]);
+
+    // Active IOU account involved in transfer (either sender or recipient)
+    const activeIouAccount = useMemo(() => {
+        if (fromAccount?.type === 'IOU') return fromAccount;
+        if (toAccount?.type === 'IOU') return toAccount;
+        return null;
+    }, [fromAccount, toAccount]);
+
+    const iouOutstandingBalance = activeIouAccount ? Math.abs(activeIouAccount.balance) : 0;
+    const isFullSettlementAmount = activeIouAccount && iouOutstandingBalance > 0 && parseFloat(amount) === iouOutstandingBalance;
+
+    const handleSettleFull = () => {
+        if (!activeIouAccount || iouOutstandingBalance <= 0) return;
+        Keyboard.dismiss();
+
+        // 1. Populate exact outstanding balance
+        setAmount(iouOutstandingBalance.toString());
+
+        // 2. Set title and notes
+        setTitle(`${t('transfer.iouSettlementTitle') || 'IOU Settlement'} - ${activeIouAccount.name}`);
+        setNotes(t('transfer.fullSettlementNote') || 'Full settlement of outstanding balance');
+
+        // 3. Ensure accounts are routed appropriately for settlement
+        const realAcc = accounts.find(a => a.type !== 'IOU');
+        if (activeIouAccount.balance > 0) {
+            // They owe you money: Money comes FROM their IOU TO your Real Account
+            setFromAccountId(activeIouAccount.id);
+            setIsFromIouMode(true);
+            if (!toAccountId || toAccount?.type === 'IOU') {
+                if (realAcc) {
+                    setToAccountId(realAcc.id);
+                    setIsToIouMode(false);
+                }
+            }
+        } else {
+            // You owe them money: Money comes FROM your Real Account TO their IOU
+            setToAccountId(activeIouAccount.id);
+            setIsToIouMode(true);
+            if (!fromAccountId || fromAccount?.type === 'IOU') {
+                if (realAcc) {
+                    setFromAccountId(realAcc.id);
+                    setIsFromIouMode(false);
+                }
+            }
+        }
+    };
 
     const handleFromIouToggle = (val: boolean) => {
         Keyboard.dismiss();
@@ -203,7 +288,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
             <Card style={styles.formCard}>
                 <Card.Content style={{ gap: 16 }}>
                     <TextInput 
-                        label="Transfer Amount" 
+                        label={t('transfer.amount') || "Transfer Amount"} 
                         value={amount} onChangeText={setAmount} 
                         keyboardType="numeric" mode="outlined" 
                         left={<TextInput.Affix text={currencySymbol} />} 
@@ -213,6 +298,59 @@ export default function AddTransferScreen({ route, navigation }: any) {
                         style={{ backgroundColor: colors.surfaceVariant }}
                         disabled={isSaving}
                     />
+
+                    {/* Dedicated IOU Settlement Banner & Quick Action */}
+                    {activeIouAccount && (
+                        <View style={[
+                            styles.iouBannerCard,
+                            {
+                                backgroundColor: isDark ? 'rgba(99, 102, 241, 0.12)' : 'rgba(99, 102, 241, 0.08)',
+                                borderColor: isDark ? 'rgba(129, 140, 248, 0.3)' : 'rgba(99, 102, 241, 0.25)',
+                            }
+                        ]}>
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, marginRight: 8 }}>
+                                    <MaterialCommunityIcons name="account-cash" size={24} color={isDark ? '#818cf8' : '#4f46e5'} />
+                                    <View style={{ flex: 1 }}>
+                                        <Text style={{ fontWeight: 'bold', fontSize: 13, color: colors.text }} numberOfLines={1}>
+                                            {activeIouAccount.name}
+                                        </Text>
+                                        <Text style={{ fontSize: 11, fontWeight: '600', color: activeIouAccount.balance > 0 ? colors.success : activeIouAccount.balance < 0 ? colors.error : colors.textMuted }}>
+                                            {activeIouAccount.balance > 0 
+                                                ? `${t('transfer.theyOweYou')}: ${currencySymbol}${iouOutstandingBalance}` 
+                                                : activeIouAccount.balance < 0 
+                                                ? `${t('transfer.youOweThem')}: ${currencySymbol}${iouOutstandingBalance}` 
+                                                : t('transfer.allSettledUp')}
+                                        </Text>
+                                    </View>
+                                </View>
+
+                                {iouOutstandingBalance > 0 && (
+                                    <TouchableOpacity
+                                        onPress={handleSettleFull}
+                                        disabled={isSaving}
+                                        style={[
+                                            styles.settleFullPill,
+                                            {
+                                                backgroundColor: isFullSettlementAmount ? colors.success : (isDark ? '#4338ca' : '#6366f1'),
+                                            }
+                                        ]}
+                                    >
+                                        <MaterialCommunityIcons 
+                                            name={isFullSettlementAmount ? "check-circle" : "flash"} 
+                                            size={14} 
+                                            color="#fff" 
+                                        />
+                                        <Text style={styles.settleFullPillText}>
+                                            {isFullSettlementAmount 
+                                                ? t('transfer.settleFullActive') 
+                                                : `${t('transfer.settleFull')} (${currencySymbol}${iouOutstandingBalance})`}
+                                        </Text>
+                                    </TouchableOpacity>
+                                )}
+                            </View>
+                        </View>
+                    )}
 
                     <Button 
                         mode="outlined" icon="calendar" 
@@ -361,12 +499,17 @@ export default function AddTransferScreen({ route, navigation }: any) {
                 mode="contained" 
                 onPress={handleSave} 
                 style={styles.button}
-                buttonColor={colors.primary}
+                buttonColor={activeIouAccount && isFullSettlementAmount ? colors.success : colors.primary}
                 textColor={colors.onPrimary}
                 loading={isSaving}
                 disabled={isSaving} 
+                icon={activeIouAccount && isFullSettlementAmount ? "check-all" : "swap-horizontal"}
             >
-                {isSaving ? t('common.loading') : (editingTransfer ? t('transfer.transferFunds') : t('transfer.transferFunds'))}
+                {isSaving ? t('common.loading') : (
+                    activeIouAccount && isFullSettlementAmount 
+                        ? `${t('transfer.settleFull')} (${currencySymbol}${amount})`
+                        : (editingTransfer ? t('transfer.transferFunds') : t('transfer.transferFunds'))
+                )}
             </Button>
             
             <View style={{ height: Math.max(insets.bottom, 16) + 40 }} />
@@ -378,6 +521,25 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     container: { flex: 1, padding: 16, backgroundColor: colors.background },
     formCard: { backgroundColor: colors.card, borderRadius: 16, marginBottom: 20, elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder },
     
+    iouBannerCard: {
+        padding: 12,
+        borderRadius: 12,
+        borderWidth: 1,
+    },
+    settleFullPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 8,
+        gap: 4,
+    },
+    settleFullPillText: {
+        color: '#fff',
+        fontWeight: 'bold',
+        fontSize: 11,
+    },
+
     routingContainer: { marginBottom: 20 },
     routingBox: { backgroundColor: colors.card, padding: 16, borderRadius: 16, elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder },
     arrowDivider: { alignItems: 'center', marginVertical: -12, zIndex: 10 },

@@ -11,9 +11,30 @@ Allow: /download
 Allow: /privacy
 Allow: /terms
 
+# Explicitly welcome AI Search Crawlers for Generative Engine Optimization (GEO)
+User-agent: GPTBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Applebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
 # Disallow internal backend API endpoints
 Disallow: /api/
 
-# Sitemap location for Google Search Console and Bing Webmaster
+# Sitemap location for Google Search Console, Bing Webmaster & AI Crawlers
 Sitemap: https://clevercash.online/sitemap.xml
-

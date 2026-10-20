@@ -11,7 +11,7 @@ import {
     Modal,
     Pressable,
 } from 'react-native';
-import { Text, Divider } from 'react-native-paper';
+import { Text, Divider, Button } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
@@ -25,9 +25,10 @@ interface StepItemProps {
     colors: AppColors;
     isDark: boolean;
     styles: ReturnType<typeof createStyles>;
+    t: (key: any) => string;
 }
 
-const StepItem = React.memo(function StepItem({ step, colors, isDark, styles }: StepItemProps) {
+const StepItem = React.memo(function StepItem({ step, colors, isDark, styles, t }: StepItemProps) {
     const [isStepExpanded, setIsStepExpanded] = useState(false);
     const hasDetails = !!(step.detailedWalkthrough?.length || step.note || step.tip || step.example);
 
@@ -59,7 +60,7 @@ const StepItem = React.memo(function StepItem({ step, colors, isDark, styles }: 
                             style={{ marginRight: 6 }}
                         />
                         <Text style={styles.stepDropdownBtnText}>
-                            {isStepExpanded ? "Hide Details & Examples" : "Show Details & Examples"}
+                            {isStepExpanded ? t('help.hideDetails') : t('help.showDetails')}
                         </Text>
                     </TouchableOpacity>
 
@@ -68,7 +69,7 @@ const StepItem = React.memo(function StepItem({ step, colors, isDark, styles }: 
                             {/* Detailed Walkthrough */}
                             {step.detailedWalkthrough && step.detailedWalkthrough.length > 0 && (
                                 <View style={styles.stepSectionBlock}>
-                                    <Text style={styles.stepSectionHeader}>Detailed Steps:</Text>
+                                    <Text style={styles.stepSectionHeader}>{t('help.detailedSteps')}</Text>
                                     {step.detailedWalkthrough.map((point, idx) => (
                                         <View key={idx} style={styles.bulletRow}>
                                             <MaterialCommunityIcons 
@@ -93,9 +94,7 @@ const StepItem = React.memo(function StepItem({ step, colors, isDark, styles }: 
                                             color={isDark ? '#38bdf8' : '#0284c7'} 
                                             style={{ marginRight: 6 }} 
                                         />
-                                        <Text style={[styles.calloutHeaderTitle, { color: isDark ? '#38bdf8' : '#0369a1' }]}>
-                                            Example Scenario
-                                        </Text>
+                                        <Text style={[styles.calloutHeaderTitle, { color: isDark ? '#38bdf8' : '#0369a1' }]}>{t('help.exampleScenario')}</Text>
                                     </View>
                                     <Text style={styles.calloutBodyText}>{step.example}</Text>
                                 </View>
@@ -111,9 +110,7 @@ const StepItem = React.memo(function StepItem({ step, colors, isDark, styles }: 
                                             color={isDark ? '#fb923c' : '#ea580c'} 
                                             style={{ marginRight: 6 }} 
                                         />
-                                        <Text style={[styles.calloutHeaderTitle, { color: isDark ? '#fb923c' : '#c2410c' }]}>
-                                            Important Note
-                                        </Text>
+                                        <Text style={[styles.calloutHeaderTitle, { color: isDark ? '#fb923c' : '#c2410c' }]}>{t('help.importantNote')}</Text>
                                     </View>
                                     <Text style={styles.calloutBodyText}>{step.note}</Text>
                                 </View>
@@ -129,9 +126,7 @@ const StepItem = React.memo(function StepItem({ step, colors, isDark, styles }: 
                                             color={colors.primary} 
                                             style={{ marginRight: 6 }} 
                                         />
-                                        <Text style={[styles.calloutHeaderTitle, { color: colors.primary }]}>
-                                            Pro Tip
-                                        </Text>
+                                        <Text style={[styles.calloutHeaderTitle, { color: colors.primary }]}>{t('help.proTip')}</Text>
                                     </View>
                                     <Text style={styles.calloutBodyText}>{step.tip}</Text>
                                 </View>
@@ -153,6 +148,7 @@ interface QuestionItemProps {
     styles: ReturnType<typeof createStyles>;
     isExpanded: boolean;
     onToggle: () => void;
+    t: (key: any) => string;
 }
 
 const QuestionItem = React.memo(function QuestionItem({
@@ -162,6 +158,7 @@ const QuestionItem = React.memo(function QuestionItem({
     styles,
     isExpanded,
     onToggle,
+    t,
 }: QuestionItemProps) {
     return (
         <View style={[styles.questionCard, isExpanded && styles.questionCardExpanded]}>
@@ -201,7 +198,7 @@ const QuestionItem = React.memo(function QuestionItem({
                     </View>
 
                     {/* Step-by-Step Walkthrough */}
-                    <Text style={styles.stepsSectionLabel}>STEP-BY-STEP GUIDE</Text>
+                    <Text style={styles.stepsSectionLabel}>{t('help.stepByStep')}</Text>
                     {question.steps.map((step) => (
                         <StepItem 
                             key={step.id} 
@@ -209,13 +206,14 @@ const QuestionItem = React.memo(function QuestionItem({
                             colors={colors} 
                             isDark={isDark} 
                             styles={styles} 
+                            t={t}
                         />
                     ))}
 
                     {/* Additional Notes */}
                     {question.additionalNotes && question.additionalNotes.length > 0 && (
                         <View style={styles.additionalNotesBox}>
-                            <Text style={styles.additionalNotesLabel}>Additional Information:</Text>
+                            <Text style={styles.additionalNotesLabel}>{t('help.additionalInfo')}</Text>
                             {question.additionalNotes.map((note, nIdx) => (
                                 <Text key={nIdx} style={styles.additionalNoteText}>• {note}</Text>
                             ))}
@@ -230,6 +228,7 @@ const QuestionItem = React.memo(function QuestionItem({
 // ─── Helper: Human-Friendly Section Short Titles ─────────────────
 const getSectionShortTitle = (sectionId: string, fullTitle: string, lang: string) => {
     switch (sectionId) {
+        case 'definitions': return lang === 'hi' ? 'शब्दावली' : lang === 'gu' ? 'શબ્દાવલી' : 'Definitions';
         case 'iou': return lang === 'hi' ? 'ऋण और उधारी' : lang === 'gu' ? 'લેવડ-દેવડ' : 'IOU & Debts';
         case 'accounts': return lang === 'hi' ? 'खाते' : lang === 'gu' ? 'ખાતાઓ' : 'Accounts';
         case 'transactions': return lang === 'hi' ? 'लेनदेन' : lang === 'gu' ? 'ટ્રાન્ઝેક્શન' : 'Transactions';
@@ -340,12 +339,12 @@ export default function HelpScreen({ navigation, route }: any) {
 
         Linking.openURL(mailUrl).catch(() => {
             Alert.alert(
-                'Contact Support',
-                'Could not open your email client automatically. Please email our support team directly at:\n\nayanmalaviya111@gmail.com',
+                t('help.contactSupport'),
+                t('help.emailClientError'),
                 [{ text: 'OK' }]
             );
         });
-    }, []);
+    }, [t]);
 
     // Filtered sections and questions logic
     const filteredSections = useMemo(() => {
@@ -531,13 +530,13 @@ export default function HelpScreen({ navigation, route }: any) {
                 <View style={styles.sectionHeaderRow}>
                     <Text style={styles.sectionTitle}>
                         {searchQuery 
-                            ? `Search Results (${totalQuestionsCount} question${totalQuestionsCount !== 1 ? 's' : ''})` 
-                            : "Categories & Guides"
+                            ? `${t('help.searchResults')} (${totalQuestionsCount} ${totalQuestionsCount === 1 ? t('help.questionCountSingle') : t('help.questionsCount')})` 
+                            : t('help.categoriesAndGuides')
                         }
                     </Text>
                     {!searchQuery && (
                         <Text style={styles.sectionSubtitle}>
-                            Tap any topic to view guides
+                            {t('help.tapToViewGuides')}
                         </Text>
                     )}
                 </View>
@@ -546,16 +545,16 @@ export default function HelpScreen({ navigation, route }: any) {
                 {filteredSections.length === 0 ? (
                     <View style={styles.noResultsBox}>
                         <AppIcon3D name="help" size="large" />
-                        <Text style={[styles.noResultsTitle, { marginTop: 12 }]}>No help topics found</Text>
+                        <Text style={[styles.noResultsTitle, { marginTop: 12 }]}>{t('help.noTopicsFound')}</Text>
                         <Text style={styles.noResultsDesc}>
-                            {"Try searching with different keywords like 'IOU', 'lend', 'borrow', 'backup', 'split' or 'transfer'."}
+                            {t('help.noTopicsDesc')}
                         </Text>
                         <TouchableOpacity
                             activeOpacity={0.7}
                             onPress={() => handleSearchChange('')}
                             style={styles.clearSearchBtn}
                         >
-                            <Text style={styles.clearSearchBtnText}>Clear Search</Text>
+                            <Text style={styles.clearSearchBtnText}>{t('help.clearSearch')}</Text>
                         </TouchableOpacity>
                     </View>
                 ) : (
@@ -616,10 +615,10 @@ export default function HelpScreen({ navigation, route }: any) {
                                                 <MaterialCommunityIcons name="shield-check" size={20} color="#0d9488" style={{ marginRight: 10 }} />
                                                 <View style={{ flex: 1 }}>
                                                     <Text style={[styles.fullDocumentBannerTitle, { color: isDark ? '#2dd4bf' : '#0f766e' }]}>
-                                                        Open Official Privacy Policy & Terms
+                                                        {t('help.openPrivacyTermsBanner')}
                                                     </Text>
                                                     <Text style={[styles.fullDocumentBannerSub, { color: isDark ? '#99f6e4' : '#115e59' }]}>
-                                                        View dedicated multi-tab document with legal clauses
+                                                        {t('help.openPrivacyTermsSub')}
                                                     </Text>
                                                 </View>
                                                 <MaterialCommunityIcons name="arrow-right" size={18} color="#0d9488" />
@@ -634,6 +633,7 @@ export default function HelpScreen({ navigation, route }: any) {
                                                 styles={styles}
                                                 isExpanded={expandedQuestions.has(question.id)}
                                                 onToggle={() => toggleQuestion(question.id)}
+                                                t={t}
                                             />
                                         ))}
                                     </View>
@@ -654,9 +654,9 @@ export default function HelpScreen({ navigation, route }: any) {
                             />
                         </View>
                         <View style={{ flex: 1 }}>
-                            <Text style={styles.contactCardTitle}>Have a Question or Need Help?</Text>
+                            <Text style={styles.contactCardTitle}>{t('help.needHelpQuestion')}</Text>
                             <Text style={styles.contactCardDesc}>
-                                We are here to help. Reach out to our customer support team for any questions, assistance, or feature suggestions.
+                                {t('help.needHelpDesc')}
                             </Text>
                         </View>
                     </View>
@@ -666,7 +666,7 @@ export default function HelpScreen({ navigation, route }: any) {
                         style={[styles.contactEmailBtn, { backgroundColor: colors.primary }]}
                     >
                         <MaterialCommunityIcons name="email-fast-outline" size={18} color={colors.onPrimary} style={{ marginRight: 8 }} />
-                        <Text style={[styles.contactEmailBtnText, { color: colors.onPrimary }]}>Contact Support Team</Text>
+                        <Text style={[styles.contactEmailBtnText, { color: colors.onPrimary }]}>{t('help.contactSupportTeam')}</Text>
                     </TouchableOpacity>
                 </View>
 
@@ -681,9 +681,9 @@ export default function HelpScreen({ navigation, route }: any) {
                             />
                         </View>
                         <View style={{ flex: 1 }}>
-                            <Text style={styles.supportFooterTitle}>Offline & Private by Design</Text>
+                            <Text style={styles.supportFooterTitle}>{t('help.offlinePrivateTitle')}</Text>
                             <Text style={styles.supportFooterDesc}>
-                                CleverCash stores your personal transactions locally on your phone with zero trackers and zero telemetry.
+                                {t('help.offlinePrivateDesc')}
                             </Text>
                         </View>
                     </View>
@@ -694,7 +694,7 @@ export default function HelpScreen({ navigation, route }: any) {
                     >
                         <MaterialCommunityIcons name="file-document-outline" size={16} color={colors.primary} style={{ marginRight: 6 }} />
                         <Text style={[styles.privacyTermsLinkBtnText, { color: colors.primary }]}>
-                            View Privacy Policy & Terms of Service
+                            {t('help.viewPrivacyTermsBtn')}
                         </Text>
                         <MaterialCommunityIcons name="chevron-right" size={16} color={colors.primary} style={{ marginLeft: 'auto' }} />
                     </TouchableOpacity>
@@ -746,6 +746,36 @@ export default function HelpScreen({ navigation, route }: any) {
                             </TouchableOpacity>
                         );
                     })}
+
+                    {/* Suggest developer to add your language */}
+                    <View style={{ marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.border, alignItems: 'center' }}>
+                        <Text style={{ fontSize: 11, color: colors.textSecondary, marginBottom: 4 }}>
+                            {t('settings.missingLanguagePrompt')}
+                        </Text>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: colors.text, marginBottom: 8 }}>
+                            ayanmalaviya111@gmail.com
+                        </Text>
+                        <Button
+                            mode="outlined"
+                            icon="email-outline"
+                            compact
+                            textColor={colors.primary}
+                            style={{ borderColor: colors.primary, borderRadius: 8 }}
+                            onPress={() => {
+                                const email = 'ayanmalaviya111@gmail.com';
+                                const subject = encodeURIComponent('Language Suggestion for CleverCash');
+                                const body = encodeURIComponent(
+                                    'Hi Ayan,\n\nI would like to suggest adding a new language to CleverCash:\n\nLanguage Name: \nNative Script / Name: \nState / Country: \n\nThank you!'
+                                );
+                                const mailUrl = `mailto:${email}?subject=${subject}&body=${body}`;
+                                Linking.openURL(mailUrl).catch(() => {
+                                    Alert.alert(t('settings.suggestLanguageBtn') || 'Suggest Language', `Please email the developer directly at:\n${email}`);
+                                });
+                            }}
+                        >
+                            {t('settings.suggestLanguageBtn')}
+                        </Button>
+                    </View>
                 </View>
             </Modal>
         </View>

@@ -120,6 +120,18 @@ export default function SettingsScreen({ navigation }: any) {
         });
     };
 
+    const handleSuggestLanguage = () => {
+        const email = 'ayanmalaviya111@gmail.com';
+        const subject = encodeURIComponent('Language Suggestion for CleverCash');
+        const body = encodeURIComponent(
+            'Hi Ayan,\n\nI would like to suggest adding a new language to CleverCash:\n\nLanguage Name: \nNative Script / Name: \nState / Country: \n\nThank you!'
+        );
+        const mailUrl = `mailto:${email}?subject=${subject}&body=${body}`;
+        Linking.openURL(mailUrl).catch(() => {
+            Alert.alert(t('settings.suggestLanguageBtn') || 'Suggest Language', `Please email the developer directly at:\n${email}`);
+        });
+    };
+
     return (
         <ScrollView
             style={styles.container}
@@ -391,6 +403,26 @@ export default function SettingsScreen({ navigation }: any) {
                                     </TouchableOpacity>
                                 );
                             })}
+                        </View>
+
+                        {/* Suggest developer to add your language */}
+                        <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border, alignItems: 'center' }}>
+                            <Text style={{ fontSize: 11, color: colors.textSecondary, marginBottom: 4 }}>
+                                {t('settings.missingLanguagePrompt')}
+                            </Text>
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.text, marginBottom: 8 }}>
+                                ayanmalaviya111@gmail.com
+                            </Text>
+                            <Button
+                                mode="outlined"
+                                icon="email-outline"
+                                compact
+                                textColor={colors.primary}
+                                style={{ borderColor: colors.primary, borderRadius: 8 }}
+                                onPress={handleSuggestLanguage}
+                            >
+                                {t('settings.suggestLanguageBtn')}
+                            </Button>
                         </View>
                     </Dialog.Content>
                     <Dialog.Actions>

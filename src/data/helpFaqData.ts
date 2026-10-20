@@ -32,6 +32,235 @@ export interface FaqSection {
 
 export const HELP_FAQ_SECTIONS: FaqSection[] = [
     {
+        id: 'definitions',
+        title: 'Key Terms & Financial Definitions',
+        icon: 'book-open-page-variant',
+        color: '#0284c7',
+        description: 'Plain-English definitions for core financial terms like IOU, Liquid Net Worth, Transfers, and Assets.',
+        questions: [
+            {
+                id: 'def-iou',
+                question: 'What is an IOU (I Owe You)?',
+                summary: 'An informal acknowledgment of debt between two people, meaning "I Owe You".',
+                badge: 'Essential',
+                steps: [
+                    {
+                        id: 'def-iou-1',
+                        stepNumber: 1,
+                        title: 'Origins & Literal Meaning',
+                        summary: 'IOU stands for the phonetic pronunciation of the English phrase "I Owe You".',
+                        detailedWalkthrough: [
+                            'An IOU is an informal agreement acknowledging that one party has borrowed money or goods from another.',
+                            'Unlike a formal bank loan or legal contract, an IOU tracks peer-to-peer trust, such as lending money to a friend for lunch or splitting a bill.',
+                            'In CleverCash, each person you lend to or borrow from gets their own dedicated IOU ledger.'
+                        ],
+                        example: "If you pay ₹1,500 for Rahul's dinner or movie ticket, you create an IOU account for Rahul with a +₹1,500 balance.",
+                        tip: 'IOU accounts are completely private on your device; they do not notify or interact with credit bureaus.'
+                    },
+                    {
+                        id: 'def-iou-2',
+                        stepNumber: 2,
+                        title: 'Positive Balance vs Negative Balance',
+                        summary: 'A positive balance (+₹) is an asset (they owe you); a negative balance (-₹) is a liability (you owe them).',
+                        detailedWalkthrough: [
+                            "Positive Balance (+₹): Money you lent or paid on someone else's behalf. It is an asset that belongs to you and will be returned.",
+                            'Negative Balance (-₹): Money you borrowed or someone else covered for you. It is a debt or liability you must repay.',
+                            'Zero Balance (₹0): The debt is completely settled; neither party owes anything.'
+                        ],
+                        tip: 'You can settle any IOU in 1-tap using UPI or record cash settlements.'
+                    }
+                ],
+                additionalNotes: [
+                    'IOU tracking prevents awkward money conversations among friends and family by maintaining a clear, transparent record.'
+                ]
+            },
+            {
+                id: 'def-liquid-net-worth',
+                question: 'What is Liquid Net Worth?',
+                summary: 'The total value of your readily accessible cash and bank funds minus your immediate debts.',
+                badge: 'Wealth',
+                steps: [
+                    {
+                        id: 'def-liquid-net-worth-1',
+                        stepNumber: 1,
+                        title: 'Why "Liquid" Net Worth?',
+                        summary: 'Liquid funds can be immediately spent or withdrawn, unlike illiquid real estate or locked pensions.',
+                        detailedWalkthrough: [
+                            'Traditional Net Worth counts physical property, real estate, and vehicles, which cannot be quickly spent during emergencies.',
+                            'Liquid Net Worth counts only money you can spend today: bank accounts, physical cash, plus money friends owe you.',
+                            'It gives you a 100% honest, real-time snapshot of your actual spending power and financial safety cushion.'
+                        ]
+                    },
+                    {
+                        id: 'def-liquid-net-worth-2',
+                        stepNumber: 2,
+                        title: 'The Calculation Formula',
+                        summary: 'Total Liquid Assets MINUS Total Current Liabilities.',
+                        detailedWalkthrough: [
+                            '(+) Bank Account balances (Checking & Savings)',
+                            '(+) Physical Cash in wallet and home emergency funds',
+                            '(+) Money Owed to You by friends (Positive IOU balances)',
+                            '(-) Outstanding Credit Card dues (Negative credit balances)',
+                            '(-) Debts You Owe to others (Negative IOU balances)'
+                        ],
+                        example: 'If you have ₹40,000 in bank, ₹5,000 in cash, a friend owes you ₹10,000, and you owe ₹15,000 on a credit card, your Liquid Net Worth is ₹40,000.',
+                        note: 'CleverCash recalculates this value instantly with every transaction you add.'
+                    }
+                ]
+            },
+            {
+                id: 'def-expense-vs-transfer',
+                question: 'What is the difference between an Expense and an Internal Transfer?',
+                summary: 'An expense permanently leaves your financial pool, while a transfer merely moves money between your own accounts.',
+                badge: 'Ledger',
+                steps: [
+                    {
+                        id: 'def-expense-vs-transfer-1',
+                        stepNumber: 1,
+                        title: 'Expense: Money Leaves Your Ecosystem',
+                        summary: 'Money spent on groceries, fuel, shopping, bills, or dining out.',
+                        detailedWalkthrough: [
+                            'Expenses reduce your bank/cash balance and permanently decrease your overall Net Worth.',
+                            'Expenses are categorized (e.g. Food, Transport, Utilities) and count toward your monthly Category Budgets.'
+                        ]
+                    },
+                    {
+                        id: 'def-expense-vs-transfer-2',
+                        stepNumber: 2,
+                        title: 'Transfer: Money Stays in Your Hands',
+                        summary: 'Moving funds from one account to another without altering your net worth.',
+                        detailedWalkthrough: [
+                            'ATM Cash Withdrawal: Transfer From Bank -> To Cash Wallet.',
+                            'Paying Credit Card Bill: Transfer From Bank -> To Credit Card Account.',
+                            'Transfers do NOT consume your expense budgets because no money left your total wealth.'
+                        ],
+                        note: 'Logging an ATM withdrawal as an "Expense" is a common beginner mistake that artificially inflates your spending reports!'
+                    }
+                ]
+            },
+            {
+                id: 'def-cleversplit',
+                question: 'What is CleverSplit (Bill Splitting & UPI Settlement)?',
+                summary: 'An integrated collaborative expense manager to share bills with roommates, travel groups, and friends.',
+                badge: 'Groups',
+                steps: [
+                    {
+                        id: 'def-cleversplit-1',
+                        stepNumber: 1,
+                        title: 'Collaborative Group Bill Splitting',
+                        summary: 'Multiple friends pool expenses during a trip or shared apartment living.',
+                        detailedWalkthrough: [
+                            'Create a group (e.g. "Manali Trip" or "Flat 302") and invite members with a simple 6-character code.',
+                            'Any member can log an expense (e.g. dinner, groceries, cab, hotel).',
+                            'CleverSplit automatically divides the bill and computes the simplest debt settlement matrix.'
+                        ]
+                    },
+                    {
+                        id: 'def-cleversplit-2',
+                        stepNumber: 2,
+                        title: '1-Tap UPI Settlement',
+                        summary: 'Pay friends directly through Google Pay, PhonePe, or Paytm with pre-filled amounts.',
+                        detailedWalkthrough: [
+                            'Each member links their personal UPI ID (e.g. yourname@okhdfcbank).',
+                            'When settling balances, tapping "Pay via UPI" opens your payment app with the exact amount and receiver pre-filled.',
+                            'CleverCash records the settlement instantly once confirmed.'
+                        ],
+                        tip: 'You can also send a polite settlement reminder with payment links directly via WhatsApp.'
+                    }
+                ]
+            },
+            {
+                id: 'def-assets-liabilities',
+                question: 'What are Assets vs Liabilities in Personal Finance?',
+                summary: 'Assets are what you own and put money in your pocket; Liabilities are what you owe to others.',
+                badge: 'Accounting',
+                steps: [
+                    {
+                        id: 'def-assets-liabilities-1',
+                        stepNumber: 1,
+                        title: 'Assets (What You Own)',
+                        summary: 'Financial holdings and receivables that have positive monetary value.',
+                        detailedWalkthrough: [
+                            'Bank accounts (Savings and Checking deposits).',
+                            'Physical cash in your wallet or safe.',
+                            'Receivables: money you lent to friends or colleagues (Positive IOU balances).'
+                        ]
+                    },
+                    {
+                        id: 'def-assets-liabilities-2',
+                        stepNumber: 2,
+                        title: 'Liabilities (What You Owe)',
+                        summary: 'Debts and legal obligations that must be paid back.',
+                        detailedWalkthrough: [
+                            'Credit card balances (revolving credit that accumulates interest if unpaid).',
+                            'Borrowings: money you took from friends or family (Negative IOU balances).',
+                            'Unpaid invoices or loans.'
+                        ],
+                        tip: 'Healthy personal finance focuses on growing liquid assets while keeping revolving liabilities at zero.'
+                    }
+                ]
+            },
+            {
+                id: 'def-local-first',
+                question: 'What does "Local-First & Zero-Telemetry" mean?',
+                summary: 'Your financial data is stored 100% privately on your device, with zero ads and zero tracking.',
+                badge: 'Privacy',
+                steps: [
+                    {
+                        id: 'def-local-first-1',
+                        stepNumber: 1,
+                        title: 'On-Device Private Database',
+                        summary: "All financial records are stored strictly in your phone's sandboxed SQLite database.",
+                        detailedWalkthrough: [
+                            'CleverCash does not operate central servers that read, monetize, or profile your personal financial records.',
+                            'The app is 100% operational offline without internet.',
+                            'There are zero third-party advertising SDKs or data brokers embedded.'
+                        ]
+                    },
+                    {
+                        id: 'def-local-first-2',
+                        stepNumber: 2,
+                        title: 'Encrypted Cloud Backups',
+                        summary: 'Backups to Google Drive are encrypted client-side using your personal password.',
+                        detailedWalkthrough: [
+                            'When backing up, the database is encrypted with AES-256 before leaving your phone.',
+                            'Only you possess the decryption password; neither Google nor CleverCash can inspect your data.'
+                        ]
+                    }
+                ]
+            },
+            {
+                id: 'def-scheduled-payments',
+                question: 'What is a Recurring / Scheduled Payment?',
+                summary: 'An automated rule that executes or reminds you of recurring bills on a set schedule.',
+                badge: 'Automation',
+                steps: [
+                    {
+                        id: 'def-scheduled-payments-1',
+                        stepNumber: 1,
+                        title: 'Automating Repetitive Finances',
+                        summary: 'Perfect for monthly rent, salaries, mutual fund SIPs, OTT subscriptions, and utilities.',
+                        detailedWalkthrough: [
+                            'Set up a recurring rule to repeat daily, weekly, monthly, or yearly.',
+                            'Eliminates the hassle of manually re-entering identical bills each month.'
+                        ]
+                    },
+                    {
+                        id: 'def-scheduled-payments-2',
+                        stepNumber: 2,
+                        title: 'Auto-Execute vs Reminder Only',
+                        summary: 'Choose between silent ledger posting or receiving an on-device confirmation reminder.',
+                        detailedWalkthrough: [
+                            'Auto-Execute ON: The transaction is posted automatically to your accounts when the due date arrives.',
+                            'Auto-Execute OFF: CleverCash sends a notification reminder, letting you verify or skip.'
+                        ],
+                        tip: 'Use Auto-Execute for fixed recurring items like Netflix or SIP, and Reminder Only for variable bills like electricity or credit cards.'
+                    }
+                ]
+            }
+        ]
+    },
+    {
         id: 'iou',
         title: 'IOU & Peer Debts (Lending & Borrowing)',
         icon: 'account-cash',
@@ -1511,6 +1740,7 @@ export const getLocalizedFaqSections = (lang: string): FaqSection[] => {
                     question: qTr?.question || q.question,
                     summary: qTr?.summary || q.summary,
                     badge: qTr?.badge || q.badge,
+                    additionalNotes: qTr?.additionalNotes || q.additionalNotes,
                     steps: q.steps.map((st) => {
                         const stTr = trMap[st.id];
                         return {

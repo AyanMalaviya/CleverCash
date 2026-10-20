@@ -23,9 +23,21 @@
     })();
   </script>
 
-  <!-- SEO & High-Intent Search Meta Tags -->
-  <meta name="description" content="CleverCash is the all-in-one private personal finance manager, offline expense tracker, and free group bill splitter. Track money 100% offline with zero ads, split bills without daily limits, simplify debts, and enjoy 1-tap UPI payments." />
-  <meta name="keywords" content="all in one expense tracker, personal finance manager, free splitwise alternative, bill splitting app, budget planner, offline expense tracker, split bills with roommates, group expense manager, daily money tracker, debt simplification, IOU tracker, spending analytics, upi bill split, bill reminder, receipt tracking, money manager, private budgeting app, no ads finance app" />
+  <!-- SEO & High-Intent Search Meta Tags (Optimized for India, Hindi & Gujarati Users) -->
+  <meta name="description" content="CleverCash is India's all-in-one private personal finance manager, offline expense tracker, and free group bill splitter. Track money 100% offline with zero ads, split bills without daily limits, simplify debts, and enjoy 1-tap UPI payments with native Hindi and Gujarati support." />
+  <meta name="keywords" content="all in one expense tracker, personal finance manager, free splitwise alternative, bill splitting app, budget planner, offline expense tracker, split bills with roommates, group expense manager, daily money tracker, debt simplification, IOU tracker, spending analytics, upi bill split, bill reminder, receipt tracking, money manager, private budgeting app, no ads finance app, best expense tracker india, splitwise alternative india, upi bill split app, hisab kitab app, kharcha diary app, kharcha manager, vyapar hisab, hindi expense tracker, gujarati expense tracker, gujarati kharch tracker, offline money manager india, phonepe bill split, gpay split bill, paytm upi split, खर्च ट्रैकर ऐप, हिसाब किताब ऐप, दैनिक खर्च डायरी, स्प्लिटवाइज़ विकल्प, यूपीआई बिल स्प्लिट, ખર્ચ ટ્રેકર એપ, હિસાબ કિતાબ એપ, ઘરખર્ચ ડાયરી, સ્પ્લિટવાઇઝ વિકલ્પ" />
+  
+  <!-- Multilingual Alternate Hreflang Tags for Search Engines & AI Crawlers -->
+  <link rel="alternate" hreflang="en" href="https://clevercash.online/" />
+  <link rel="alternate" hreflang="en-IN" href="https://clevercash.online/" />
+  <link rel="alternate" hreflang="hi" href="https://clevercash.online/?lang=hi" />
+  <link rel="alternate" hreflang="hi-IN" href="https://clevercash.online/?lang=hi" />
+  <link rel="alternate" hreflang="gu" href="https://clevercash.online/?lang=gu" />
+  <link rel="alternate" hreflang="gu-IN" href="https://clevercash.online/?lang=gu" />
+  <link rel="alternate" hreflang="x-default" href="https://clevercash.online/" />
+  
+  <!-- CleverCash Multilingual Engine -->
+  <script src="./assets/i18n.js"></script>
   <meta name="author" content="CleverCash" />
   <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
   <meta name="color-scheme" content="dark light" />
@@ -63,7 +75,16 @@
       {
         "@type": "SoftwareApplication",
         "name": "CleverCash",
-        "alternateName": ["CleverCash App", "CleverSplit", "Clever Cash Expense Tracker"],
+        "alternateName": [
+          "CleverCash App",
+          "CleverSplit",
+          "Clever Cash Expense Tracker",
+          "CleverCash खर्च ट्रैकर",
+          "CleverCash હિસાબ કિતાબ",
+          "Free Splitwise Alternative India",
+          "UPI Bill Splitter"
+        ],
+        "inLanguage": ["en-IN", "hi-IN", "gu-IN"],
         "url": "https://clevercash.online/",
         "image": "https://clevercash.online/assets/icon-512.png",
         "operatingSystem": "Android, Web, iOS, Windows, macOS",
@@ -113,6 +134,30 @@
       {
         "@type": "FAQPage",
         "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Is CleverCash available in Gujarati and Hindi? (क्या CleverCash हिंदी और गुजराती में उपलब्ध है? / શું ક્લેવરકેશ ગુજરાતી અને હિન્દીમાં ઉપલબ્ધ છે?)",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes! CleverCash features full native localization in Hindi (हिन्दी) and Gujarati (ગુજરાતી) alongside English. All daily kharcha tracking, bill splitting, category budgets, debt settlements, and user interface elements can be viewed in your native language with 1 tap."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does CleverSplit work with Indian UPI apps like Google Pay, PhonePe, and Paytm?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "When you or your roommates/friends settle a bill in CleverSplit, you can tap the UPI button to directly launch Google Pay, PhonePe, Paytm, or BHIM with the exact settlement amount and recipient VPA pre-filled. Once paid, CleverSplit's two-way handshake notifies the receiver to verify with one tap."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why is CleverCash the best personal expense tracker for Indian users?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "CleverCash is uniquely built for India: it works 100% offline without requiring risky bank logins or SMS OTP access, supports Indian Rupee (₹) and Lakhs/Crores numbering format, integrates direct 1-tap UPI payments, and provides complete native support for Hindi and Gujarati."
+            }
+          },
           {
             "@type": "Question",
             "name": "Can CleverCash replace both Splitwise and my daily personal expense tracker?",
@@ -965,20 +1010,44 @@
       <nav class="nav-capsule hidden lg:flex items-center gap-1.5 text-sm font-medium text-gray-300 bg-white/[0.03] border border-white/[0.08] px-3.5 py-1.5 rounded-full backdrop-blur-md shadow-sm">
         <a href="#features" class="nav-item-active text-white bg-indigo-600/30 border border-indigo-500/40 px-3.5 py-1.5 rounded-full font-bold shadow-sm hover:bg-indigo-600/50 hover:border-indigo-400 transition-all duration-150 flex items-center gap-1.5">
           <i class="fa-solid fa-sparkles text-amber-400 text-xs"></i>
-          <span>Features</span>
+          <span data-i18n="nav_features">Features</span>
           <span class="nav-feature-badge px-1.5 py-0.2 rounded-full bg-indigo-500/30 text-[10px] text-indigo-200 font-extrabold">24+</span>
         </a>
-        <a href="#cleversplit" class="hover:text-white hover:bg-white/[0.06] px-3.5 py-1.5 rounded-full transition-all duration-150 font-medium">CleverSplit™</a>
+        <a href="#cleversplit" class="hover:text-white hover:bg-white/[0.06] px-3.5 py-1.5 rounded-full transition-all duration-150 font-medium" data-i18n="nav_cleversplit">CleverSplit™</a>
         <a href="#screens" class="hover:text-white hover:bg-white/[0.06] px-3.5 py-1.5 rounded-full transition-all duration-150 flex items-center gap-1.5 font-medium">
           <i class="fa-solid fa-mobile-screen text-indigo-400 text-xs"></i>
-          <span>Screenshots</span>
+          <span data-i18n="nav_screenshots">Screenshots</span>
         </a>
-        <a href="#security" class="hover:text-white hover:bg-white/[0.06] px-3.5 py-1.5 rounded-full transition-all duration-150 font-medium">Security</a>
-        <a href="#faq" class="hover:text-white hover:bg-white/[0.06] px-3.5 py-1.5 rounded-full transition-all duration-150 font-medium">FAQ</a>
+        <a href="#security" class="hover:text-white hover:bg-white/[0.06] px-3.5 py-1.5 rounded-full transition-all duration-150 font-medium" data-i18n="nav_security">Security</a>
+        <a href="#faq" class="hover:text-white hover:bg-white/[0.06] px-3.5 py-1.5 rounded-full transition-all duration-150 font-medium" data-i18n="nav_faq">FAQ</a>
       </nav>
 
       <!-- Nav Controls -->
       <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <!-- Language Switcher Dropdown (English, हिन्दी, ગુજરાતી) -->
+        <div class="relative inline-block text-left" id="lang-switcher-container">
+          <button id="lang-toggle-btn" onclick="toggleLangMenu(event)" aria-label="Select language" title="Change Language / ભાષા બદલો / भाषा बदलें" class="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 flex items-center gap-1.5 text-xs font-bold text-gray-200 hover:text-white transition shadow-sm cursor-pointer">
+            <i class="fa-solid fa-globe text-indigo-400 text-sm"></i>
+            <span id="current-lang-label">EN</span>
+            <i class="fa-solid fa-chevron-down text-[9px] text-gray-400 ml-0.5"></i>
+          </button>
+          
+          <div id="lang-dropdown-menu" class="hidden absolute right-0 mt-2 w-36 rounded-xl bg-[#0f111a] border border-white/10 shadow-2xl py-1 z-50 backdrop-blur-xl">
+            <button onclick="setWebsiteLanguage('en')" class="lang-option-btn w-full px-3 py-2 text-left text-xs font-medium text-gray-200 hover:bg-indigo-600/20 hover:text-white flex items-center justify-between cursor-pointer">
+              <span>English</span>
+              <span class="text-[10px] text-gray-400 font-bold">EN</span>
+            </button>
+            <button onclick="setWebsiteLanguage('hi')" class="lang-option-btn w-full px-3 py-2 text-left text-xs font-medium text-gray-200 hover:bg-indigo-600/20 hover:text-white flex items-center justify-between cursor-pointer">
+              <span>हिन्दी</span>
+              <span class="text-[10px] text-gray-400 font-bold">HI</span>
+            </button>
+            <button onclick="setWebsiteLanguage('gu')" class="lang-option-btn w-full px-3 py-2 text-left text-xs font-medium text-gray-200 hover:bg-indigo-600/20 hover:text-white flex items-center justify-between cursor-pointer">
+              <span>ગુજરાતી</span>
+              <span class="text-[10px] text-gray-400 font-bold">GU</span>
+            </button>
+          </div>
+        </div>
+
         <!-- Theme Toggle Button -->
         <button id="theme-toggle-btn" onclick="toggleTheme()" aria-label="Toggle light/dark theme" title="Toggle theme" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 flex items-center justify-center text-amber-300 transition shadow-sm cursor-pointer">
           <i id="theme-toggle-icon" class="fa-solid fa-sun text-sm"></i>
@@ -1006,6 +1075,25 @@
 
     <!-- Mobile Navigation Drawer -->
     <div id="mobile-menu" class="hidden lg:hidden border-t border-white/[0.08] bg-[#07080d]/95 backdrop-blur-2xl px-5 py-5 space-y-4 shadow-2xl transition-all">
+      <!-- Mobile Language Selector -->
+      <div class="pb-3 border-b border-white/[0.08]">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-2 flex items-center gap-1.5">
+          <i class="fa-solid fa-globe text-indigo-400"></i>
+          <span data-i18n="mobile_lang_select">Choose Language / ભાષા પસંદ કરો / भाषा चुनें</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <button onclick="setWebsiteLanguage('en')" id="mob-lang-en" class="py-2 px-2 rounded-lg text-xs font-bold text-center border transition flex items-center justify-center gap-1 bg-white/[0.05] text-gray-300 border-white/10">
+            <span>English</span>
+          </button>
+          <button onclick="setWebsiteLanguage('hi')" id="mob-lang-hi" class="py-2 px-2 rounded-lg text-xs font-bold text-center border transition flex items-center justify-center gap-1 bg-white/[0.05] text-gray-300 border-white/10">
+            <span>हिन्दी</span>
+          </button>
+          <button onclick="setWebsiteLanguage('gu')" id="mob-lang-gu" class="py-2 px-2 rounded-lg text-xs font-bold text-center border transition flex items-center justify-center gap-1 bg-white/[0.05] text-gray-300 border-white/10">
+            <span>ગુજરાતી</span>
+          </button>
+        </div>
+      </div>
+
       <div class="flex items-center justify-between pb-3 border-b border-white/[0.08]">
         <div class="flex items-center gap-2.5">
           <img src="./assets/logo.png" alt="CleverCash Logo" class="w-8 h-8 object-contain drop-shadow-sm shrink-0" />
@@ -1100,15 +1188,17 @@
         <div class="lg:col-span-7 text-center lg:text-left space-y-6">
           <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-xs font-semibold">
             <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            Personal Finance &amp; Expense Tracker • Zero Ads • 100% Private
+            <span data-i18n="hero_badge">🔥 100% Free Splitwise Alternative &amp; Offline Expense Tracker</span>
           </div>
 
           <h1 class="font-display font-extrabold text-4xl sm:text-5xl lg:text-6xl tracking-tight leading-[1.1] text-gradient">
-            Take complete control of your money. Track offline. Split bills without limits.
+            <span class="block" data-i18n="hero_title_1">Master Your Money.</span>
+            <span class="block" data-i18n="hero_title_2">Split Bills With Friends.</span>
+            <span class="block text-gradient" data-i18n="hero_title_3">All In One Private App.</span>
           </h1>
 
-          <p class="text-base sm:text-lg text-gray-300 max-w-2xl mx-auto lg:mx-0 leading-relaxed font-normal">
-            CleverCash is your all-in-one private personal finance and expense tracker with built-in group bill splitting. Track daily income and expenses completely offline with zero bank linking, organize custom budgets, and split shared costs with friends using <strong class="text-white">CleverSplit™</strong> — the truly free group bill splitter with mutual <strong class="text-emerald-400">two-way handshake confirmation</strong>.
+          <p class="text-base sm:text-lg text-gray-300 max-w-2xl mx-auto lg:mx-0 leading-relaxed font-normal" data-i18n="hero_subtitle">
+            The zero-ad personal finance manager with true offline ledger, category budgets, and CleverSplit™—a free, unlimited group bill splitter with 1-tap UPI settlements. No bank account linking. Native Hindi &amp; Gujarati support. Zero data sold.
           </p>
 
           <!-- Action Buttons -->
@@ -1190,29 +1280,83 @@
       <div class="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
         
         <div class="p-4 space-y-1">
-          <div class="text-3xl font-display font-extrabold text-white">100%</div>
-          <div class="text-xs text-gray-400 uppercase tracking-wider font-semibold">Private &amp; Offline</div>
+          <div class="text-3xl font-display font-extrabold text-white" data-i18n="stat_1_val">₹0 Cost</div>
+          <div class="text-xs text-gray-400 uppercase tracking-wider font-semibold" data-i18n="stat_1_lbl">100% Free Splitwise Alternative</div>
           <div class="text-xs text-indigo-300/80">Never touches a cloud server</div>
         </div>
 
         <div class="p-4 space-y-1">
-          <div class="text-3xl font-display font-extrabold text-indigo-400">Free</div>
-          <div class="text-xs text-gray-400 uppercase tracking-wider font-semibold">Unlimited Bill Split</div>
+          <div class="text-3xl font-display font-extrabold text-indigo-400" data-i18n="stat_2_val">Unlimited</div>
+          <div class="text-xs text-gray-400 uppercase tracking-wider font-semibold" data-i18n="stat_2_lbl">No 3-per-day expense restrictions</div>
           <div class="text-xs text-indigo-300/80">No daily limits, zero paywalls</div>
         </div>
 
         <div class="p-4 space-y-1">
-          <div class="text-3xl font-display font-extrabold text-emerald-400">2-Way</div>
-          <div class="text-xs text-gray-400 uppercase tracking-wider font-semibold">Verified Handshake</div>
+          <div class="text-3xl font-display font-extrabold text-emerald-400" data-i18n="stat_3_val">Zero Bank Logins</div>
+          <div class="text-xs text-gray-400 uppercase tracking-wider font-semibold" data-i18n="stat_3_lbl">100% Offline &amp; Private on device</div>
           <div class="text-xs text-indigo-300/80">Both parties agree on settlement</div>
         </div>
 
         <div class="p-4 space-y-1">
-          <div class="text-3xl font-display font-extrabold text-amber-400">Bank-Grade</div>
-          <div class="text-xs text-gray-400 uppercase tracking-wider font-semibold">Password Encryption</div>
-          <div class="text-xs text-indigo-300/80">Private Google Drive backup</div>
+          <div class="text-3xl font-display font-extrabold text-amber-400" data-i18n="stat_4_val">3 Languages</div>
+          <div class="text-xs text-gray-400 uppercase tracking-wider font-semibold" data-i18n="stat_4_lbl">Native English, हिन्दी &amp; ગુજરાતી</div>
+          <div class="text-xs text-indigo-300/80">Tailor-made for India</div>
         </div>
 
+      </div>
+    </div>
+  </section>
+
+  <!-- 🇮🇳 Made for India Highlight Banner (Hindi & Gujarati Localized + 1-Tap UPI) -->
+  <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-6">
+    <div class="card-glass p-8 sm:p-10 rounded-[36px] border border-indigo-500/25 relative overflow-hidden bg-gradient-to-r from-indigo-950/40 via-[#0d0f1a] to-purple-950/30 shadow-2xl">
+      <div class="absolute -right-16 -bottom-16 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <div class="lg:col-span-8 space-y-4">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-bold uppercase tracking-widest">
+            <span data-i18n="indian_banner_badge">🇮🇳 TAILOR-MADE FOR INDIA</span>
+          </div>
+          <h3 class="text-2xl sm:text-4xl font-display font-extrabold text-white tracking-tight" data-i18n="indian_banner_title">
+            Natively Available in English, हिन्दी, and ગુજરાતી
+          </h3>
+          <p class="text-gray-300 text-sm sm:text-base leading-relaxed" data-i18n="indian_banner_desc">
+            CleverCash is designed with Indian users at its heart. Track your daily personal 'kharcha', manage IOU udhar, and split flatmate rent with 1-tap UPI payments (PhonePe, Google Pay, Paytm, BHIM) and Indian numbering system (Lakhs &amp; Crores) in your own native tongue.
+          </p>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 text-xs font-bold text-gray-200">
+            <div class="flex items-center gap-2 p-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08]">
+              <i class="fa-solid fa-bolt text-amber-400"></i>
+              <span data-i18n="indian_banner_f1">1-Tap Direct UPI</span>
+            </div>
+            <div class="flex items-center gap-2 p-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08]">
+              <i class="fa-solid fa-indian-rupee-sign text-emerald-400"></i>
+              <span data-i18n="indian_banner_f2">₹ Lakhs &amp; Crores</span>
+            </div>
+            <div class="flex items-center gap-2 p-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08]">
+              <i class="fa-solid fa-language text-purple-400"></i>
+              <span data-i18n="indian_banner_f3">हिन्दी &amp; ગુજરાતી</span>
+            </div>
+            <div class="flex items-center gap-2 p-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08]">
+              <i class="fa-solid fa-shield-halved text-cyan-400"></i>
+              <span data-i18n="indian_banner_f4">Zero Bank Login</span>
+            </div>
+          </div>
+        </div>
+        <div class="lg:col-span-4 flex flex-col sm:flex-row lg:flex-col gap-3 justify-center">
+          <button onclick="setWebsiteLanguage('hi')" class="px-5 py-3 rounded-2xl bg-white/[0.06] hover:bg-indigo-600/20 border border-white/10 hover:border-indigo-500/40 text-left transition flex items-center justify-between group cursor-pointer">
+            <div>
+              <div class="text-xs text-gray-400 font-medium">हिंदी में वेबसाइट देखें</div>
+              <div class="text-sm font-bold text-white group-hover:text-indigo-200">हिन्दी (Hindi)</div>
+            </div>
+            <i class="fa-solid fa-arrow-right text-xs text-gray-400 group-hover:text-indigo-300 group-hover:translate-x-1 transition-transform"></i>
+          </button>
+          <button onclick="setWebsiteLanguage('gu')" class="px-5 py-3 rounded-2xl bg-white/[0.06] hover:bg-indigo-600/20 border border-white/10 hover:border-indigo-500/40 text-left transition flex items-center justify-between group cursor-pointer">
+            <div>
+              <div class="text-xs text-gray-400 font-medium">ગુજરાતીમાં વેબસાઇટ જુઓ</div>
+              <div class="text-sm font-bold text-white group-hover:text-indigo-200">ગુજરાતી (Gujarati)</div>
+            </div>
+            <i class="fa-solid fa-arrow-right text-xs text-gray-400 group-hover:text-indigo-300 group-hover:translate-x-1 transition-transform"></i>
+          </button>
+        </div>
       </div>
     </div>
   </section>
@@ -1605,11 +1749,11 @@
         <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-bold uppercase tracking-widest">
           <i class="fa-solid fa-trophy text-amber-400"></i> The Truly Free Group Bill Splitter
         </span>
-        <h3 class="text-3xl sm:text-5xl font-display font-extrabold text-white">
-          Tired of paywalls in bill-splitting apps? Meet CleverSplit™.
+        <h3 class="text-3xl sm:text-5xl font-display font-extrabold text-white" data-i18n="cleversplit_title">
+          Why Users Are Switching from Splitwise to CleverSplit™
         </h3>
-        <p class="text-gray-300 text-base leading-relaxed">
-          Traditional bill splitters limit free users to just a few expenses per day, force countdown wait timers, and lock basic features like debt simplification and receipt uploads behind expensive subscriptions. CleverSplit gives you all premium group splitting features 100% free forever.
+        <p class="text-gray-300 text-base leading-relaxed" data-i18n="cleversplit_subtitle">
+          No daily 3-expense limits. No ads. No paid paywalls. Free smart debt simplification and 1-tap UPI settlements in India.
         </p>
       </div>
 
@@ -1684,6 +1828,12 @@
               <div class="table-feat-name col-span-6 font-medium text-white">Monthly Budgets &amp; 80%/100% Alerts</div>
               <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold">❌ None</div>
               <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">Smart Category Budgets</div>
+            </div>
+            <!-- Row 11 (Indian Regional Languages) -->
+            <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
+              <div class="table-feat-name col-span-6 font-medium text-white" data-i18n="row_lang_name">Indian Regional Languages</div>
+              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold" data-i18n="row_lang_splitwise">English only</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs" data-i18n="row_lang_cleversplit">English, हिन्दी &amp; ગુજરાતી</div>
             </div>
           </div>
         </div>
@@ -2191,9 +2341,9 @@
   <section id="faq" class="py-24 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 overflow-hidden">
     <div class="text-center max-w-2xl mx-auto mb-16 space-y-4">
       <span class="text-xs font-bold text-brand-500 uppercase tracking-widest">Clear Answers</span>
-      <h3 class="text-3xl sm:text-4xl font-display font-extrabold text-white">Frequently Asked Questions</h3>
-      <p class="text-gray-400 text-sm">
-        Everything you need to know about CleverCash and CleverSplit.
+      <h3 class="text-3xl sm:text-4xl font-display font-extrabold text-white" data-i18n="faq_title">Frequently Asked Questions</h3>
+      <p class="text-gray-400 text-sm" data-i18n="faq_subtitle">
+        Everything you need to know about CleverCash, CleverSplit, UPI integration, and our multilingual Indian support.
       </p>
     </div>
 
@@ -2203,10 +2353,21 @@
       <div class="card-glass p-6 rounded-2xl border border-white/10 space-y-2">
         <h4 class="text-base font-bold text-white flex items-center gap-2">
           <i class="fa-solid fa-circle-question text-purple-400 text-sm"></i>
-          Can CleverCash replace both Splitwise and my daily personal expense tracker?
+          <span data-i18n="faq_q1">Can CleverCash replace both Splitwise and my daily personal expense tracker?</span>
         </h4>
-        <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
+        <p class="text-xs sm:text-sm text-gray-300 leading-relaxed" data-i18n="faq_a1">
           Yes! Most people previously had to juggle two separate apps: one for daily personal expenses and budgets, and another to split bills with roommates or friends. CleverCash unifies both into a single, private app: an offline multi-account personal ledger with category budgets, combined with CleverSplit™—a completely free, unlimited group bill splitter with mutual two-way handshake confirmation and 1-tap direct UPI payments.
+        </p>
+      </div>
+
+      <!-- FAQ India: Multilingual Hindi & Gujarati Support -->
+      <div class="card-glass p-6 rounded-2xl border border-white/10 space-y-2">
+        <h4 class="text-base font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-language text-purple-400 text-sm"></i>
+          <span data-i18n="faq_q2">Is CleverCash available in Gujarati and Hindi?</span>
+        </h4>
+        <p class="text-xs sm:text-sm text-gray-300 leading-relaxed" data-i18n="faq_a2">
+          Yes! CleverCash features full native localization in Hindi (हिन्दी) and Gujarati (ગુજરાતી) alongside English. You can switch languages anytime in the app settings or on this website with a single tap. All menus, transaction screens, debt settlements, and FAQ guides are translated.
         </p>
       </div>
 

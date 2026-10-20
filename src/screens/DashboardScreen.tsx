@@ -1390,6 +1390,82 @@ export default function DashboardScreen({ navigation }: any) {
       }
   }, []);
 
+  const handleOpenIouTransfer = useCallback((iou: Account, mode: 'settleFull' | 'settlePartial' | 'addMore') => {
+      setIsIouModalVisible(false);
+      const primaryAccount = realAccounts.find(a => a.type === 'BANK') || realAccounts.find(a => a.type === 'CASH') || realAccounts[0];
+      if (!primaryAccount) {
+          Alert.alert(t('transfer.title') || 'Account Required', 'Please create a bank or cash account first.');
+          return;
+      }
+
+      const theyOweYou = iou.balance >= 0;
+      const absBalance = Math.abs(iou.balance);
+
+      let fromAccountId: number;
+      let toAccountId: number;
+      let isFromIouMode: boolean;
+      let isToIouMode: boolean;
+      let amount = '';
+      let title = '';
+      let notes = '';
+
+      if (mode === 'settleFull' || mode === 'settlePartial') {
+          // Settlement:
+          // If they owe you (balance > 0): money comes FROM their IOU TO your Bank/Cash.
+          // If you owe them (balance < 0): money goes FROM your Bank/Cash TO their IOU.
+          if (theyOweYou) {
+              fromAccountId = iou.id;
+              isFromIouMode = true;
+              toAccountId = primaryAccount.id;
+              isToIouMode = false;
+          } else {
+              fromAccountId = primaryAccount.id;
+              isFromIouMode = false;
+              toAccountId = iou.id;
+              isToIouMode = true;
+          }
+          title = `${t('transfer.iouSettlementTitle') || 'IOU Settlement'} - ${iou.name}`;
+          if (mode === 'settleFull') {
+              amount = absBalance > 0 ? absBalance.toString() : '';
+              notes = t('transfer.fullSettlementNote') || 'Full settlement of outstanding balance';
+          }
+      } else {
+          // Add More IOU:
+          // If they owe you (or balance is 0): lend more money to them (FROM Bank TO IOU)
+          // If you owe them: borrow more money from them (FROM IOU TO Bank)
+          if (theyOweYou) {
+              fromAccountId = primaryAccount.id;
+              isFromIouMode = false;
+              toAccountId = iou.id;
+              isToIouMode = true;
+              title = `${t('transfer.lendMore') || 'Lend to'} ${iou.name}`;
+          } else {
+              fromAccountId = iou.id;
+              isFromIouMode = true;
+              toAccountId = primaryAccount.id;
+              isToIouMode = false;
+              title = `${t('transfer.borrowMore') || 'Borrow from'} ${iou.name}`;
+          }
+      }
+
+      const navDelay = setTimeout(() => {
+          if (isMounted.current) {
+              navigation.navigate('AddTransfer', {
+                  fromAccountId,
+                  toAccountId,
+                  isFromIouMode,
+                  isToIouMode,
+                  amount,
+                  title,
+                  notes,
+                  settleFull: mode === 'settleFull',
+                  iouAccountId: iou.id,
+              });
+          }
+      }, 100);
+      timeoutRefs.current.push(navDelay);
+  }, [realAccounts, isMounted, navigation, t]);
+
   const modalData = useMemo(() => {
       if (!animatingTx) return null;
       const activeCategory = animatingTx.category_id ? categoriesMap.get(animatingTx.category_id) : null;
@@ -3377,10 +3453,10 @@ export default function DashboardScreen({ navigation }: any) {
                   </View>
                   <Text variant="bodySmall" style={{ color: colors.textSecondary, marginTop: 2 }}>
                     {selectedIouAccount.balance > 0 
-                      ? 'They owe you money' 
+                      ? (t('transfer.theyOweYou') || 'They owe you') 
                       : selectedIouAccount.balance < 0 
-                      ? 'You owe them money' 
-                      : 'All settled up'}
+                      ? (t('transfer.youOweThem') || 'You owe them') 
+                      : (t('transfer.allSettledUp') || 'All settled up')}
                   </Text>
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
@@ -3391,48 +3467,103 @@ export default function DashboardScreen({ navigation }: any) {
                   }}>
                     {formatAmount(selectedIouAccount.balance, { prefixSign: true })}
                   </Text>
-                  <Text style={{ fontSize: 10, color: colors.textSecondary, fontWeight: 'bold', textTransform: 'uppercase' }}>Current Balance</Text>
+                  <Text style={{ fontSize: 10, color: colors.textSecondary, fontWeight: 'bold', textTransform: 'uppercase' }}>
+                    {t('transfer.outstandingDebt') || 'Current Balance'}
+                  </Text>
                 </View>
               </View>
 
-              {/* Action Buttons Row: Add Transaction / Settle Up */}
-              <View style={{ flexDirection: 'row', gap: 10, marginBottom: 16 }}>
-                <Button 
-                  mode="contained" 
-                  icon="plus" 
-                  buttonColor={isDark ? '#4f46e5' : '#6366f1'} 
-                  textColor="#fff"
-                  style={{ flex: 1, borderRadius: 10 }}
-                  onPress={() => {
-                    setIsIouModalVisible(false);
-                    const navDelay = setTimeout(() => {
-                      if (isMounted.current) {
-                        navigation.navigate('AddTransaction', { iouAccountId: selectedIouAccount.id });
-                      }
-                    }, 100);
-                    timeoutRefs.current.push(navDelay);
-                  }}
-                >
-                  Add Transaction
-                </Button>
-                <Button 
-                  mode="outlined" 
-                  icon="swap-horizontal" 
-                  textColor={isDark ? '#818cf8' : '#6366f1'}
-                  style={{ flex: 1, borderColor: isDark ? '#818cf8' : '#6366f1', borderRadius: 10 }}
-                  onPress={() => {
-                    setIsIouModalVisible(false);
-                    const navDelay = setTimeout(() => {
-                      if (isMounted.current) {
-                        navigation.navigate('AddTransfer');
-                      }
-                    }, 100);
-                    timeoutRefs.current.push(navDelay);
-                  }}
-                >
-                  Settle Up
-                </Button>
-              </View>
+              {/* Action Buttons for IOU Settlement / Transfer */}
+              {Math.abs(selectedIouAccount.balance) > 0 ? (
+                <View style={{ gap: 8, marginBottom: 16 }}>
+                  {/* 1. Settle Full Option */}
+                  <Button 
+                    mode="contained" 
+                    icon="check-circle-outline" 
+                    buttonColor={colors.success} 
+                    textColor="#fff"
+                    style={{ borderRadius: 10 }}
+                    contentStyle={{ paddingVertical: 2 }}
+                    labelStyle={{ fontWeight: 'bold' }}
+                    onPress={() => handleOpenIouTransfer(selectedIouAccount, 'settleFull')}
+                  >
+                    {`${t('transfer.settleFull')} (${formatAmount(Math.abs(selectedIouAccount.balance))})`}
+                  </Button>
+
+                  {/* 2. Secondary Row: Settle Partial & Lend / Borrow More */}
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <Button 
+                      mode="outlined" 
+                      icon="swap-horizontal" 
+                      textColor={isDark ? '#818cf8' : '#6366f1'}
+                      style={{ flex: 1, borderColor: isDark ? '#818cf8' : '#6366f1', borderRadius: 10 }}
+                      onPress={() => handleOpenIouTransfer(selectedIouAccount, 'settlePartial')}
+                    >
+                      {t('transfer.settlePartial')}
+                    </Button>
+                    
+                    <Button 
+                      mode="outlined" 
+                      icon={selectedIouAccount.balance >= 0 ? "arrow-top-right" : "arrow-bottom-left"} 
+                      textColor={isDark ? '#38bdf8' : '#0284c7'}
+                      style={{ flex: 1, borderColor: isDark ? '#38bdf8' : '#0284c7', borderRadius: 10 }}
+                      onPress={() => handleOpenIouTransfer(selectedIouAccount, 'addMore')}
+                    >
+                      {selectedIouAccount.balance >= 0 ? t('transfer.lendMore') : t('transfer.borrowMore')}
+                    </Button>
+                  </View>
+
+                  {/* 3. Add Normal Transaction */}
+                  <Button 
+                    mode="text" 
+                    icon="plus" 
+                    textColor={colors.textSecondary}
+                    compact
+                    style={{ alignSelf: 'center', marginTop: 2 }}
+                    onPress={() => {
+                      setIsIouModalVisible(false);
+                      const navDelay = setTimeout(() => {
+                        if (isMounted.current) {
+                          navigation.navigate('AddTransaction', { iouAccountId: selectedIouAccount.id });
+                        }
+                      }, 100);
+                      timeoutRefs.current.push(navDelay);
+                    }}
+                  >
+                    + Add Transaction for {selectedIouAccount.name}
+                  </Button>
+                </View>
+              ) : (
+                <View style={{ flexDirection: 'row', gap: 10, marginBottom: 16 }}>
+                  <Button 
+                    mode="contained" 
+                    icon="plus" 
+                    buttonColor={isDark ? '#4f46e5' : '#6366f1'} 
+                    textColor="#fff"
+                    style={{ flex: 1, borderRadius: 10 }}
+                    onPress={() => {
+                      setIsIouModalVisible(false);
+                      const navDelay = setTimeout(() => {
+                        if (isMounted.current) {
+                          navigation.navigate('AddTransaction', { iouAccountId: selectedIouAccount.id });
+                        }
+                      }, 100);
+                      timeoutRefs.current.push(navDelay);
+                    }}
+                  >
+                    Add Transaction
+                  </Button>
+                  <Button 
+                    mode="outlined" 
+                    icon="arrow-top-right" 
+                    textColor={isDark ? '#38bdf8' : '#0284c7'}
+                    style={{ flex: 1, borderColor: isDark ? '#38bdf8' : '#0284c7', borderRadius: 10 }}
+                    onPress={() => handleOpenIouTransfer(selectedIouAccount, 'addMore')}
+                  >
+                    {t('transfer.lendMore')}
+                  </Button>
+                </View>
+              )}
 
               <Text variant="labelSmall" style={{ color: colors.textSecondary, fontWeight: 'bold', textTransform: 'uppercase', marginBottom: 8 }}>
                 Transaction History ({iouTransactions.length})
