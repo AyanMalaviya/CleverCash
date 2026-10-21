@@ -28,6 +28,11 @@ export const setupQuickActionCategories = async () => {
 
     await Notifications.setNotificationCategoryAsync(QUICK_ACTION_CATEGORY_ID, [
         {
+            identifier: 'SCAN_UPI',
+            buttonTitle: '📷 Scan UPI',
+            options: { opensAppToForeground: true },
+        },
+        {
             identifier: 'ADD_EXPENSE',
             buttonTitle: '+ Expense',
             options: { opensAppToForeground: true },

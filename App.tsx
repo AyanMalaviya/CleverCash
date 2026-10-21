@@ -3,7 +3,16 @@ import React, { Component, ErrorInfo, ReactNode, useEffect, useState } from 'rea
 import { StatusBar, View, ActivityIndicator, StyleSheet, Alert, Linking, AppState, AppStateStatus, TouchableOpacity } from 'react-native'; 
 // --- FIXED IMPORT: Added processScheduledPayments ---
 import { getScheduledPayments, setupDefaultCategories, getPendingApprovals, approvePendingPayment, processScheduledPayments } from './src/database/services';
+import * as SplashScreen from 'expo-splash-screen';
+import * as SystemUI from 'expo-system-ui';
+
+// Keep native splash visible until theme is ready
+SplashScreen.preventAutoHideAsync().catch(() => {});
+SystemUI.setBackgroundColorAsync('#000000').catch(() => {});
+
 import * as Notifications from 'expo-notifications';
+import * as QuickActions from 'expo-quick-actions';
+import { Platform } from 'react-native';
 import { DatabaseProvider, useDatabase } from './src/context/DatabaseContext';
 import AppNavigator, { navigate } from './src/navigation/AppNavigator';
 import { PaperProvider, Text } from 'react-native-paper';
@@ -210,6 +219,17 @@ const RootHarness = () => {
                 const title = searchParams.title;
                 const typeParam = searchParams.type?.toUpperCase();
 
+                if (path === 'scan' || path === 'scan-upi' || path === 'upi-scan' || path === 'scanner') {
+                    navigate('Root', {
+                        screen: 'MainTabs',
+                        params: {
+                            screen: 'Dashboard',
+                            params: { openScanner: true, _t: Date.now() },
+                        },
+                    });
+                    return;
+                }
+
                 if (path === 'add' || path === 'add-transaction' || path === 'transaction') {
                     navigate('AddTransaction', {
                         amount,
@@ -344,6 +364,16 @@ const RootHarness = () => {
             }
 
             // Handle Quick Action Notification Buttons & tap
+            if (action === 'SCAN_UPI') {
+                navigate('Root', {
+                    screen: 'MainTabs',
+                    params: {
+                        screen: 'Dashboard',
+                        params: { openScanner: true, _t: Date.now() },
+                    },
+                });
+                return;
+            }
             if (action === 'ADD_EXPENSE') {
                 navigate('AddTransaction', { prefilledType: 'EXPENSE' });
                 return;
@@ -386,10 +416,75 @@ const RootHarness = () => {
             }
         });
 
+        // 6. Native Phone Home Screen App Shortcuts (Launcher Long-Press Quick Actions)
+        const setupHomeScreenShortcuts = async () => {
+            try {
+                // Ensure native Activity is fully attached on Android before invoking ShortcutManager
+                setTimeout(async () => {
+                    try {
+                        await QuickActions.setItems([
+                            {
+                                id: 'scan_upi',
+                                title: 'Scan UPI QR',
+                                subtitle: 'Point camera at any QR code',
+                                icon: 'upi_icon',
+                                params: { action: 'SCAN_UPI' },
+                            },
+                            {
+                                id: 'add_expense',
+                                title: 'Add Expense',
+                                subtitle: 'Log daily spending',
+                                icon: 'add_expense_icon',
+                                params: { action: 'ADD_EXPENSE' },
+                            },
+                            {
+                                id: 'add_transfer',
+                                title: 'Transfer',
+                                subtitle: 'Between accounts',
+                                icon: Platform.OS === 'ios' ? 'shuffle' : undefined,
+                                params: { action: 'ADD_TRANSFER' },
+                            },
+                        ]);
+                    } catch (innerErr) {
+                        console.warn('QuickActions.setItems error:', innerErr);
+                    }
+                }, 400);
+            } catch (err) {
+                console.warn('Failed to register home screen launcher shortcuts:', err);
+            }
+        };
+        setupHomeScreenShortcuts();
+
+        // 7. Handle Native Launcher Shortcut Press (cold start or while running)
+        const handleLauncherAction = (action: QuickActions.Action | null | undefined) => {
+            if (!action) return;
+            const actionId = (action.params?.action || action.id) as string;
+
+            if (actionId === 'scan_upi' || actionId === 'SCAN_UPI') {
+                navigate('Root', {
+                    screen: 'MainTabs',
+                    params: {
+                        screen: 'Dashboard',
+                        params: { openScanner: true, _t: Date.now() },
+                    },
+                });
+            } else if (actionId === 'add_expense' || actionId === 'ADD_EXPENSE') {
+                navigate('AddTransaction', { prefilledType: 'EXPENSE' });
+            } else if (actionId === 'add_transfer' || actionId === 'ADD_TRANSFER') {
+                navigate('AddTransfer');
+            }
+        };
+
+        if (QuickActions.initial) {
+            handleLauncherAction(QuickActions.initial);
+        }
+        const quickActionSub = QuickActions.addListener(handleLauncherAction);
+
         return () => {
             linkingSubscription.remove();
             responseListener.remove();
-            appStateSubscription.remove(); 
+            appStateSubscription.remove();
+            quickActionSub.remove();
         };
     }, [isDbReady]);
 
@@ -406,23 +501,38 @@ const RootHarness = () => {
 };
 
 function AppRoot() {
-    const { paperTheme, isDark, colors } = useAppTheme();
+    const { paperTheme, isDark, colors, isThemeLoaded } = useAppTheme();
+
+    useEffect(() => {
+        if (isThemeLoaded) {
+            SplashScreen.hideAsync().catch(() => {});
+        }
+    }, [isThemeLoaded]);
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            SplashScreen.hideAsync().catch(() => {});
+        }, 3000);
+        return () => clearTimeout(timer);
+    }, []);
 
     return (
         <PaperProvider theme={paperTheme}>
-            <RootHarness />
-            <ThemedAlertModal />
-            <StatusBar
-                barStyle={isDark ? 'light-content' : 'dark-content'}
-                backgroundColor={colors.headerBg}
-            />
+            <View style={{ flex: 1, backgroundColor: colors.background }}>
+                <RootHarness />
+                <ThemedAlertModal />
+                <StatusBar
+                    barStyle={isDark ? 'light-content' : 'dark-content'}
+                    backgroundColor={colors.headerBg}
+                />
+            </View>
         </PaperProvider>
     );
 }
 
 export default function App() {
     return (
-        <SafeAreaProvider>
+        <SafeAreaProvider style={{ flex: 1, backgroundColor: '#000000' }}>
             <PostHogErrorBoundary>
                 <ThemeProvider>
                     <CurrencyProvider>
@@ -441,7 +551,7 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-    centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f5f5f5', padding: 20 },
+    centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#000000', padding: 20 },
     errorText: { color: '#B00020', fontWeight: 'bold', fontSize: 16 },
     loadingText: { marginTop: 16, fontSize: 16, color: '#666' }
 });

@@ -7,18 +7,25 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
+    "backgroundColor": "#000000",
     "androidStatusBar": {
-      "barStyle": "dark-content",
-      "backgroundColor": "#f8f9fa",
+      "barStyle": "light-content",
+      "backgroundColor": "#000000",
       "translucent": false
     },
+    "splash": {
+      "image": "./assets/splash-dark.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#000000"
+    },
     "android": {
+      "backgroundColor": "#000000",
       "adaptiveIcon": {
         "backgroundColor": "#ffffff",
         "foregroundImage": "./assets/adaptive-icon.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.ayanmalaviya.CleverCash",
+      "package": "com.ayanmalaviya.CleverCash.prod",
       "googleServicesFile": "./google-services.json",
       "permissions": [
         "SCHEDULE_EXACT_ALARM",
@@ -32,8 +39,8 @@
       "favicon": "./assets/favicon.png",
       "name": "CleverCash",
       "shortName": "CleverCash",
-      "themeColor": "#4306cd",
-      "backgroundColor": "#ffffff",
+      "themeColor": "#000000",
+      "backgroundColor": "#000000",
       "display": "standalone",
       "orientation": "portrait",
       "lang": "en"
@@ -42,15 +49,53 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash.png",
+          "image": "./assets/splash-dark.png",
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff",
+          "backgroundColor": "#000000",
           "dark": {
             "image": "./assets/splash-dark.png",
             "backgroundColor": "#000000"
           }
         }
       ],
+      [
+        "expo-quick-actions",
+        {
+          "androidIcons": {
+            "upi_icon": "./assets/upi-icon.png",
+            "add_expense_icon": "./assets/add-expense-icon.png"
+          },
+          "iosIcons": {
+            "upi_icon": "./assets/upi-icon.png",
+            "add_expense_icon": "./assets/add-expense-icon.png"
+          },
+          "iosActions": [
+            {
+              "id": "scan_upi",
+              "title": "Scan UPI QR",
+              "subtitle": "Point camera at any QR code",
+              "icon": "upi_icon",
+              "params": { "action": "SCAN_UPI" }
+            },
+            {
+              "id": "add_expense",
+              "title": "Add Expense",
+              "subtitle": "Log daily spending",
+              "icon": "add_expense_icon",
+              "params": { "action": "ADD_EXPENSE" }
+            },
+            {
+              "id": "add_transfer",
+              "title": "Transfer",
+              "subtitle": "Between accounts",
+              "icon": "shuffle",
+              "params": { "action": "ADD_TRANSFER" }
+            }
+          ]
+        }
+      ],
+      "./plugins/withAndroidShortcuts",
+      "expo-system-ui",
       "expo-sqlite",
       "expo-secure-store",
       "expo-sharing",

@@ -4,6 +4,7 @@ import { useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MD3LightTheme, MD3DarkTheme, MD3Theme } from 'react-native-paper';
 import { DefaultTheme as NavDefaultTheme, DarkTheme as NavDarkTheme, Theme as NavTheme } from '@react-navigation/native';
+import * as SystemUI from 'expo-system-ui';
 
 export type ThemeMode = 'LIGHT' | 'DARK' | 'MIDNIGHT' | 'SYSTEM';
 export type IconTheme = 'MODERN_CLEAN' | 'VIBRANT_3D' | 'MONOCHROME' | 'NEON_CYBER' | 'PASTEL_SOFT';
@@ -342,26 +343,32 @@ interface ThemeContextType {
     setThemeMode: (mode: ThemeMode) => Promise<void>;
     iconTheme: IconTheme;
     setIconTheme: (theme: IconTheme) => Promise<void>;
+    isThemeLoaded: boolean;
 }
 
 const THEME_STORAGE_KEY = '@app_theme';
 const ICON_THEME_STORAGE_KEY = '@app_icon_theme';
 
 const ThemeContext = createContext<ThemeContextType>({
-    themeMode: 'LIGHT',
-    isDark: false,
-    colors: lightColors,
-    paperTheme: paperLightTheme,
-    navTheme: navLightTheme,
+    themeMode: 'DARK',
+    isDark: true,
+    colors: darkColors,
+    paperTheme: paperDarkTheme,
+    navTheme: navDarkTheme,
     setThemeMode: async () => {},
     iconTheme: 'MODERN_CLEAN',
     setIconTheme: async () => {},
+    isThemeLoaded: false,
 });
 
 export const ThemeProvider = ({ children }: { children: ReactNode }) => {
     const systemColorScheme = useColorScheme();
-    const [themeMode, setThemeModeState] = useState<ThemeMode>('LIGHT');
+    // Default initial state: DARK mode / black background to prevent any white flash on launch
+    const [themeMode, setThemeModeState] = useState<ThemeMode>(() =>
+        systemColorScheme === 'light' ? 'LIGHT' : 'DARK'
+    );
     const [iconTheme, setIconThemeState] = useState<IconTheme>('MODERN_CLEAN');
+    const [isThemeLoaded, setIsThemeLoaded] = useState(false);
 
     useEffect(() => {
         const loadTheme = async () => {
@@ -369,6 +376,8 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
                 const saved = await AsyncStorage.getItem(THEME_STORAGE_KEY);
                 if (saved === 'LIGHT' || saved === 'DARK' || saved === 'MIDNIGHT' || saved === 'SYSTEM') {
                     setThemeModeState(saved);
+                } else if (systemColorScheme) {
+                    setThemeModeState(systemColorScheme === 'dark' ? 'DARK' : 'LIGHT');
                 }
                 const savedIcon = await AsyncStorage.getItem(ICON_THEME_STORAGE_KEY);
                 if (savedIcon && ['MODERN_CLEAN', 'VIBRANT_3D', 'MONOCHROME', 'NEON_CYBER', 'PASTEL_SOFT'].includes(savedIcon)) {
@@ -376,10 +385,12 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
                 }
             } catch (e) {
                 console.error('Failed to load theme preference', e);
+            } finally {
+                setIsThemeLoaded(true);
             }
         };
         loadTheme();
-    }, []);
+    }, [systemColorScheme]);
 
     const setThemeMode = async (mode: ThemeMode) => {
         try {
@@ -410,6 +421,11 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
         return isDark ? darkColors : lightColors;
     }, [themeMode, isDark]);
 
+    // Keep native root window background color in sync with the active theme background
+    useEffect(() => {
+        SystemUI.setBackgroundColorAsync(colors.background).catch(() => {});
+    }, [colors.background]);
+
     const paperTheme = useMemo(() => {
         if (themeMode === 'MIDNIGHT') return paperMidnightTheme;
         return isDark ? paperDarkTheme : paperLightTheme;
@@ -430,8 +446,9 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
             setThemeMode,
             iconTheme,
             setIconTheme,
+            isThemeLoaded,
         }),
-        [themeMode, isDark, colors, paperTheme, navTheme, iconTheme]
+        [themeMode, isDark, colors, paperTheme, navTheme, iconTheme, isThemeLoaded]
     );
 
     return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

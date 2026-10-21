@@ -45,6 +45,7 @@ import {
     clearPendingUpiPayment
 } from '../services/UpiService';
 import { UpiQrScannerModal } from '../components/UpiQrScannerModal';
+import { UpiLogo } from '../components/UpiLogo';
 
 type TimeFilter = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 type AccountFilter = "ALL" | "CASH" | "BANK" | string;
@@ -775,7 +776,7 @@ const IouPillItem = React.memo(function IouPillItem({
   );
 });
 
-export default function DashboardScreen({ navigation }: any) {
+export default function DashboardScreen({ navigation, route }: any) {
   const { colors, isDark } = useAppTheme();
   const { formatAmount, formatCompact, currencySymbol } = useCurrency();
   const { t } = useLanguage();
@@ -1196,6 +1197,17 @@ export default function DashboardScreen({ navigation }: any) {
     setIsUpiModalVisible(false);
     setIsQrScannerVisible(true);
   }, []);
+
+  // Handle direct openScanner request from navbar header or homescreen shortcuts
+  useEffect(() => {
+    if (route?.params?.openScanner) {
+      const timer = setTimeout(() => {
+        handleOpenScanner();
+        navigation.setParams({ openScanner: undefined });
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [route?.params?.openScanner, handleOpenScanner, navigation]);
 
   const handleQrScanSuccess = useCallback((data: ParsedUpiData) => {
     if (data.upiId) {
@@ -2814,6 +2826,7 @@ export default function DashboardScreen({ navigation }: any) {
                     CAMERA
                   </Text>
                 </View>
+                <UpiLogo size={14} variant="full" style={{ marginLeft: 6 }} />
               </View>
               <Text style={styles.quickActionDesc}>
                 {t('dashboard.scanQrCodeDesc') || 'Scan BharatPe, Paytm, GPay, or any standee'}
