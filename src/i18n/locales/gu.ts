@@ -457,6 +457,22 @@ const gu: TranslationKeys = {
 
   // ─── Manage Categories ───────────────────────────────────
   manageCategories: {
+    sortMode: 'ક્રમમાં ગોઠવો',
+    sortByAlphabetical: 'A થી Z',
+    sortByPriority: 'પ્રાથમિકતા',
+    sortByExpense: 'ખર્ચ મુજબ',
+    sortByTransactions: 'વપરાશ મુજબ',
+    priorityBadge: 'પ્રાથમિકતા #{{rank}}',
+    spentAmount: 'ખર્ચ: {{amount}}',
+    usedCount: '{{count}} વખત વપરાશ',
+    moveUp: 'ઉપર ખસેડો',
+    moveDown: 'નીચે ખસેડો',
+    changePriority: 'પ્રાથમિકતા બદલો',
+    priorityPromptTitle: 'પ્રાથમિકતા ક્રમ સેટ કરો',
+    priorityPromptDesc: '{{name}} માટે પ્રાથમિકતા નંબર દાખલ કરો (1 = સૌથી ઉપર):',
+    priorityUpdated: 'પ્રાથમિકતા અપડેટ થઈ ગઈ',
+    autoSortedNotice: 'તમારા ખર્ચના આધારે કેટેગરીઓ આપમેળે અપડેટ થાય છે.',
+    currentOrder: 'વર્તમાન ક્રમ',
     title: 'કેટેગરીઓ',
     addCategory: 'કેટેગરી ઉમેરો',
     editCategory: 'કેટેગરી એડિટ કરો',

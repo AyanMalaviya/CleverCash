@@ -8,7 +8,7 @@ import * as Notifications from 'expo-notifications';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { schedulePaymentNotification } from '../services/NotificationService';
 
-import { addScheduledPayment, updateScheduledPayment, getAccounts, getCategories } from '../database/services';
+import { addScheduledPayment, updateScheduledPayment, getAccounts, getCategoriesOrdered } from '../database/services';
 import { Account, Category } from '../types/database';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -64,7 +64,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
             const loadFormData = async () => {
                 try {
                     const fetchedAccounts = await getAccounts();
-                    const fetchedCategories = await getCategories();
+                    const fetchedCategories = await getCategoriesOrdered();
                     
                     if (isActive) {
                         setAccounts(fetchedAccounts);

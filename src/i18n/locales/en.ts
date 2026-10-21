@@ -455,6 +455,22 @@ const en = {
 
   // ─── Manage Categories ───────────────────────────────────
   manageCategories: {
+    sortMode: 'Sort Mode',
+    sortByAlphabetical: 'A to Z',
+    sortByPriority: 'Priority',
+    sortByExpense: 'By Expense',
+    sortByTransactions: 'By Uses',
+    priorityBadge: 'Priority #{{rank}}',
+    spentAmount: 'Spent: {{amount}}',
+    usedCount: '{{count}} uses',
+    moveUp: 'Move Up',
+    moveDown: 'Move Down',
+    changePriority: 'Change Priority',
+    priorityPromptTitle: 'Set Priority Rank',
+    priorityPromptDesc: 'Enter priority number for {{name}} (1 = top priority):',
+    priorityUpdated: 'Priority updated',
+    autoSortedNotice: 'Categories update automatically based on your expenses.',
+    currentOrder: 'Current Order',
     title: 'Categories',
     addCategory: 'Add Category',
     editCategory: 'Edit Category',

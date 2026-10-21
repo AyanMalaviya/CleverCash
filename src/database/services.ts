@@ -1,7 +1,7 @@
 // src/database/services.ts
 import { openDatabase } from './db';
 import { 
-    Account, Transaction, AccountType, TransactionType, Category, 
+    Account, Transaction, AccountType, TransactionType, Category, CategorySortMode,
     ScheduledPayment, PendingApproval, BudgetPeriod, CategoryBudget, 
     CategoryBudgetProgress, BudgetPeriodSummary 
 } from '../types/database';
@@ -711,6 +711,144 @@ export const getCategories = async (): Promise<Category[]> => {
         const db = await openDatabase();
         return await db.getAllAsync<Category>('SELECT * FROM categories ORDER BY name ASC');
     } catch (error) { return []; }
+};
+
+export const CATEGORY_SORT_MODE_KEY = '@category_sort_mode';
+export const CATEGORY_CUSTOM_ORDER_KEY = '@category_custom_order';
+
+export const getCategorySortMode = async (): Promise<CategorySortMode> => {
+    try {
+        const saved = await AsyncStorage.getItem(CATEGORY_SORT_MODE_KEY);
+        if (saved === 'CUSTOM' || saved === 'MOST_EXPENSE' || saved === 'MOST_TRANSACTIONS') {
+            return saved as CategorySortMode;
+        }
+        return 'ALPHABETICAL'; // Default is alphabetical order
+    } catch {
+        return 'ALPHABETICAL';
+    }
+};
+
+export const setCategorySortMode = async (mode: CategorySortMode): Promise<void> => {
+    try {
+        await AsyncStorage.setItem(CATEGORY_SORT_MODE_KEY, mode);
+    } catch (e) {
+        console.error('Failed to set category sort mode:', e);
+    }
+};
+
+export const getCategoryCustomOrder = async (): Promise<number[]> => {
+    try {
+        const saved = await AsyncStorage.getItem(CATEGORY_CUSTOM_ORDER_KEY);
+        if (!saved) return [];
+        return JSON.parse(saved);
+    } catch {
+        return [];
+    }
+};
+
+export const setCategoryCustomOrder = async (orderIds: number[]): Promise<void> => {
+    try {
+        await AsyncStorage.setItem(CATEGORY_CUSTOM_ORDER_KEY, JSON.stringify(orderIds));
+    } catch (e) {
+        console.error('Failed to set category custom order:', e);
+    }
+};
+
+export const getCategoryUsageStats = async (): Promise<Map<number, { totalExpense: number; transactionCount: number }>> => {
+    try {
+        const db = await openDatabase();
+        const rows = await db.getAllAsync<{ category_id: number; total_expense: number; tx_count: number }>(`
+            SELECT category_id, 
+                   COALESCE(SUM(amount), 0) AS total_expense, 
+                   COUNT(id) AS tx_count 
+            FROM transactions 
+            WHERE type = 'EXPENSE' AND category_id IS NOT NULL 
+            GROUP BY category_id
+        `);
+        const statsMap = new Map<number, { totalExpense: number; transactionCount: number }>();
+        for (const r of rows) {
+            statsMap.set(r.category_id, {
+                totalExpense: Number(r.total_expense) || 0,
+                transactionCount: Number(r.tx_count) || 0,
+            });
+        }
+        return statsMap;
+    } catch (error) {
+        console.error('Failed to fetch category usage stats:', error);
+        return new Map();
+    }
+};
+
+export const sortCategoriesList = (
+    categories: Category[],
+    mode: CategorySortMode,
+    customOrder: number[] = [],
+    statsMap: Map<number, { totalExpense: number; transactionCount: number }> = new Map()
+): Category[] => {
+    const list: Category[] = categories.map(cat => {
+        const stat = statsMap.get(cat.id);
+        return {
+            ...cat,
+            totalExpense: stat?.totalExpense ?? 0,
+            transactionCount: stat?.transactionCount ?? 0,
+        };
+    });
+
+    if (mode === 'ALPHABETICAL') {
+        return list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+    }
+
+    if (mode === 'CUSTOM') {
+        return list.sort((a, b) => {
+            const indexA = customOrder.indexOf(a.id);
+            const indexB = customOrder.indexOf(b.id);
+            if (indexA !== -1 && indexB !== -1) {
+                return indexA - indexB;
+            }
+            if (indexA !== -1) return -1;
+            if (indexB !== -1) return 1;
+            return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+        });
+    }
+
+    if (mode === 'MOST_EXPENSE') {
+        return list.sort((a, b) => {
+            const expA = a.totalExpense ?? 0;
+            const expB = b.totalExpense ?? 0;
+            if (expB !== expA) {
+                return expB - expA; // Highest expense spent first
+            }
+            return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+        });
+    }
+
+    if (mode === 'MOST_TRANSACTIONS') {
+        return list.sort((a, b) => {
+            const countA = a.transactionCount ?? 0;
+            const countB = b.transactionCount ?? 0;
+            if (countB !== countA) {
+                return countB - countA; // Most transaction occurrences first
+            }
+            return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+        });
+    }
+
+    return list;
+};
+
+export const getCategoriesOrdered = async (forcedMode?: CategorySortMode): Promise<Category[]> => {
+    try {
+        const [categories, sortMode, customOrder, statsMap] = await Promise.all([
+            getCategories(),
+            forcedMode || getCategorySortMode(),
+            getCategoryCustomOrder(),
+            getCategoryUsageStats(),
+        ]);
+        return sortCategoriesList(categories, sortMode, customOrder, statsMap);
+    } catch (error) {
+        console.error('Failed to get ordered categories:', error);
+        return getCategories();
+    }
 };
 
 export const addCategory = async (name: string, icon?: string, color?: string): Promise<number> => {

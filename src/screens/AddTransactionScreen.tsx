@@ -7,8 +7,8 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { addTransaction, updateTransaction, getAccounts, getCategories, addIouTransaction, updateIouTransaction } from '../database/services';
-import { Account, TransactionType, Category } from '../types/database';
+import { addTransaction, updateTransaction, getAccounts, getCategoriesOrdered, getCategorySortMode, addIouTransaction, updateIouTransaction } from '../database/services';
+import { Account, TransactionType, Category, CategorySortMode } from '../types/database';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -46,6 +46,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
+    const [categorySortMode, setCategorySortMode] = useState<CategorySortMode>('ALPHABETICAL');
     const [showDatePicker, setShowDatePicker] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [isLoadingData, setIsLoadingData] = useState(true);
@@ -136,13 +137,17 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             const loadDataOnce = async () => {
                 setIsLoadingData(true);
                 try {
-                    const [fetchedAccounts, fetchedCategories, savedAccMode] = await Promise.all([
+                    const [fetchedAccounts, fetchedCategories, savedAccMode, savedSortMode] = await Promise.all([
                         getAccounts(),
-                        getCategories(),
-                        AsyncStorage.getItem('@account_system_mode')
+                        getCategoriesOrdered(),
+                        AsyncStorage.getItem('@account_system_mode'),
+                        getCategorySortMode()
                     ]);
                     if (savedAccMode === 'SINGLE' || savedAccMode === 'MULTIPLE') {
                         setAccountSystemMode(savedAccMode);
+                    }
+                    if (savedSortMode) {
+                        setCategorySortMode(savedSortMode);
                     }
                     
                     const sortedAccounts = await sortAccounts(fetchedAccounts);
@@ -924,7 +929,40 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                 : '(Optional)'}
                         </Text>
                     </Text>
-                    <Button mode="text" compact onPress={() => navigateSafely('AddCategory')} textColor={colors.primary} disabled={isSaving}>+ New</Button>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        <TouchableOpacity
+                            onPress={() => navigateSafely('ManageCategories')}
+                            style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                paddingHorizontal: 8,
+                                paddingVertical: 4,
+                                borderRadius: 12,
+                                backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)',
+                                marginRight: 6
+                            }}
+                            accessibilityRole="button"
+                            accessibilityLabel={t('manageCategories.sortMode')}
+                        >
+                            <MaterialCommunityIcons 
+                                name={
+                                    categorySortMode === 'MOST_EXPENSE' ? 'cash-multiple' :
+                                    categorySortMode === 'MOST_TRANSACTIONS' ? 'chart-bar' :
+                                    categorySortMode === 'CUSTOM' ? 'format-list-numbered' : 'sort-alphabetical-ascending'
+                                } 
+                                size={14} 
+                                color={colors.primary} 
+                                style={{ marginRight: 4 }}
+                            />
+                            <Text style={{ fontSize: 11, color: colors.primary, fontWeight: '600' }}>
+                                {categorySortMode === 'MOST_EXPENSE' ? t('manageCategories.sortByExpense') :
+                                 categorySortMode === 'MOST_TRANSACTIONS' ? t('manageCategories.sortByTransactions') :
+                                 categorySortMode === 'CUSTOM' ? t('manageCategories.sortByPriority') :
+                                 t('manageCategories.sortByAlphabetical')}
+                            </Text>
+                        </TouchableOpacity>
+                        <Button mode="text" compact onPress={() => navigateSafely('AddCategory')} textColor={colors.primary} disabled={isSaving}>+ New</Button>
+                    </View>
                 </View>
                 {isIouMode && type === 'INCOME' && (
                     <Text style={{ fontSize: 11, color: isDark ? '#fbbf24' : '#b45309', marginBottom: 8, fontStyle: 'italic' }}>

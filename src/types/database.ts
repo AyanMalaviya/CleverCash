@@ -11,11 +11,15 @@ export interface Account {
     currency: string;
 }
 
+export type CategorySortMode = 'ALPHABETICAL' | 'CUSTOM' | 'MOST_EXPENSE' | 'MOST_TRANSACTIONS';
+
 export interface Category {
     id: number;
     name: string;
     icon?: string | null;
     color?: string | null;
+    totalExpense?: number;
+    transactionCount?: number;
 }
 
 export interface Transaction {

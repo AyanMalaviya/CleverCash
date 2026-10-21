@@ -457,6 +457,22 @@ const hi: TranslationKeys = {
 
   // ─── Manage Categories ───────────────────────────────────
   manageCategories: {
+    sortMode: 'क्रमबद्ध करें',
+    sortByAlphabetical: 'A से Z',
+    sortByPriority: 'प्राथमिकता',
+    sortByExpense: 'खर्च अनुसार',
+    sortByTransactions: 'उपयोग अनुसार',
+    priorityBadge: 'प्राथमिकता #{{rank}}',
+    spentAmount: 'खर्च: {{amount}}',
+    usedCount: '{{count}} बार उपयोग',
+    moveUp: 'ऊपर ले जाएं',
+    moveDown: 'नीचे ले जाएं',
+    changePriority: 'प्राथमिकता बदलें',
+    priorityPromptTitle: 'प्राथमिकता क्रम सेट करें',
+    priorityPromptDesc: '{{name}} के लिए प्राथमिकता संख्या दर्ज करें (1 = सबसे ऊपर):',
+    priorityUpdated: 'प्राथमिकता अपडेट हो गई',
+    autoSortedNotice: 'आपके खर्चों के आधार पर श्रेणियां स्वचालित रूप से अपडेट होती हैं।',
+    currentOrder: 'वर्तमान क्रम',
     title: 'कैटेगरी',
     addCategory: 'कैटेगरी जोड़ें',
     editCategory: 'कैटेगरी एडिट करें',

@@ -1,28 +1,47 @@
 // src/screens/ManageCategoriesScreen.tsx
 import React, { useState, useCallback, useMemo } from 'react';
-import { View, StyleSheet, ScrollView, Alert, Keyboard, Platform } from 'react-native';
+import { View, StyleSheet, Alert, Keyboard, Platform, TouchableOpacity } from 'react-native';
 import { Card, Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, ActivityIndicator } from 'react-native-paper';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import { getCategories, updateCategory, deleteCategory } from '../database/services';
-import { Category } from '../types/database';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import DraggableFlatList, { ScaleDecorator, RenderItemParams } from 'react-native-draggable-flatlist';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { 
+    getCategories, 
+    updateCategory, 
+    deleteCategory, 
+    getCategorySortMode, 
+    setCategorySortMode, 
+    getCategoryCustomOrder, 
+    setCategoryCustomOrder, 
+    getCategoryUsageStats, 
+    sortCategoriesList 
+} from '../database/services';
+import { Category, CategorySortMode } from '../types/database';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { isCustomIcon, saveCustomCategoryIcon } from '../utils/categoryIcon';
 import { CategoryIcon } from '../components/CategoryIcon';
 
 export default function ManageCategoriesScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
+    const { formatAmount } = useCurrency();
     const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
+    const [rawCategories, setRawCategories] = useState<Category[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
+    const [sortMode, setSortMode] = useState<CategorySortMode>('ALPHABETICAL');
+    const [customOrder, setCustomOrder] = useState<number[]>([]);
+    const [usageStats, setUsageStats] = useState<Map<number, { totalExpense: number; transactionCount: number }>>(new Map());
     const [isLoading, setIsLoading] = useState(true);
     
-    // UI State for Editing
+    // UI State for Editing Category
     const [isDialogVisible, setIsDialogVisible] = useState(false);
     const [editingCategory, setEditingCategory] = useState<Category | null>(null);
     const [editName, setEditName] = useState('');
@@ -30,26 +49,106 @@ export default function ManageCategoriesScreen({ navigation }: any) {
     const [editColor, setEditColor] = useState<string>('#6366f1');
     const [isProcessing, setIsProcessing] = useState(false);
 
+    // UI State for Priority Rank Dialog
+    const [isPriorityDialogVisible, setIsPriorityDialogVisible] = useState(false);
+    const [priorityTargetCategory, setPriorityTargetCategory] = useState<Category | null>(null);
+    const [priorityInput, setPriorityInput] = useState<string>('1');
+
+    const loadData = useCallback(async () => {
+        try {
+            const [fetchedCategories, savedMode, savedOrder, fetchedStats] = await Promise.all([
+                getCategories(),
+                getCategorySortMode(),
+                getCategoryCustomOrder(),
+                getCategoryUsageStats(),
+            ]);
+
+            setRawCategories(fetchedCategories);
+            setSortMode(savedMode);
+            setCustomOrder(savedOrder);
+            setUsageStats(fetchedStats);
+
+            const sorted = sortCategoriesList(fetchedCategories, savedMode, savedOrder, fetchedStats);
+            setCategories(sorted);
+        } catch (e) {
+            console.error('Failed to load categories:', e);
+        } finally {
+            setIsLoading(false);
+        }
+    }, []);
+
     useFocusEffect(
         useCallback(() => {
-            let isActive = true;
-            const loadData = async () => {
-                try {
-                    const fetched = await getCategories();
-                    if (isActive) setCategories(fetched);
-                } finally {
-                    if (isActive) setIsLoading(false);
-                }
-            };
             loadData();
-            return () => { isActive = false; };
-        }, [])
+        }, [loadData])
     );
 
     const refreshData = useCallback(async () => {
-        const fetched = await getCategories();
-        setCategories(fetched);
+        await loadData();
+    }, [loadData]);
+
+    const handleSortModeChange = async (newMode: CategorySortMode) => {
+        setSortMode(newMode);
+        const sorted = sortCategoriesList(rawCategories, newMode, customOrder, usageStats);
+        setCategories(sorted);
+        await setCategorySortMode(newMode);
+    };
+
+    // --- DRAG AND DROP REORDERING ---
+    const handleDragEnd = useCallback(async (newData: Category[]) => {
+        setCategories(newData); // Update UI Instantly
+        const orderedIds = newData.map(cat => cat.id);
+        setCustomOrder(orderedIds);
+        setSortMode('CUSTOM');
+        try {
+            await Promise.all([
+                setCategoryCustomOrder(orderedIds),
+                setCategorySortMode('CUSTOM'),
+            ]);
+        } catch (e) {
+            console.error('Failed to save category order after drag:', e);
+        }
     }, []);
+
+    const openPriorityDialog = (category: Category, currentRank: number) => {
+        setPriorityTargetCategory(category);
+        setPriorityInput(String(currentRank));
+        setIsPriorityDialogVisible(true);
+    };
+
+    const handleSavePriority = async () => {
+        if (!priorityTargetCategory) return;
+        const rankNum = parseInt(priorityInput, 10);
+        if (isNaN(rankNum) || rankNum < 1 || rankNum > categories.length) {
+            Alert.alert(
+                t('manageCategories.priorityPromptTitle'),
+                `Please enter a number between 1 and ${categories.length}.`
+            );
+            return;
+        }
+
+        const targetIndex = rankNum - 1;
+        const currentIndex = categories.findIndex(c => c.id === priorityTargetCategory.id);
+        if (currentIndex === -1 || currentIndex === targetIndex) {
+            setIsPriorityDialogVisible(false);
+            return;
+        }
+
+        const newCategories = [...categories];
+        const [removed] = newCategories.splice(currentIndex, 1);
+        newCategories.splice(targetIndex, 0, removed);
+
+        const newOrderIds = newCategories.map(c => c.id);
+        setCategories(newCategories);
+        setCustomOrder(newOrderIds);
+        setSortMode('CUSTOM');
+        setIsPriorityDialogVisible(false);
+
+        await Promise.all([
+            setCategoryCustomOrder(newOrderIds),
+            setCategorySortMode('CUSTOM'),
+        ]);
+    };
 
     const openEditDialog = useCallback((category: Category) => {
         setEditingCategory(category);
@@ -136,45 +235,206 @@ export default function ManageCategoriesScreen({ navigation }: any) {
 
     const isEditCustom = isCustomIcon(editIcon);
 
+    const sortOptions: { mode: CategorySortMode; label: string; icon: string }[] = [
+        { mode: 'ALPHABETICAL', label: t('manageCategories.sortByAlphabetical'), icon: 'sort-alphabetical-ascending' },
+        { mode: 'CUSTOM', label: t('manageCategories.sortByPriority'), icon: 'format-list-numbered' },
+        { mode: 'MOST_EXPENSE', label: t('manageCategories.sortByExpense'), icon: 'cash-multiple' },
+        { mode: 'MOST_TRANSACTIONS', label: t('manageCategories.sortByTransactions'), icon: 'chart-bar' },
+    ];
+
+    const renderCategoryItem = ({ item, drag, isActive, getIndex }: RenderItemParams<Category>) => {
+        const index = getIndex ? (getIndex() ?? 0) : categories.findIndex(c => c.id === item.id);
+        const rank = index + 1;
+        const spent = item.totalExpense ?? 0;
+        const count = item.transactionCount ?? 0;
+
+        return (
+            <ScaleDecorator>
+                <View style={[styles.categoryRow, isActive && styles.activeItem]}>
+                    {/* Drag Grip Handle — Exactly like ManageAccountsScreen */}
+                    <TouchableOpacity 
+                        onLongPress={drag} 
+                        delayLongPress={100}
+                        style={styles.dragHandle}
+                        activeOpacity={0.7}
+                        accessibilityLabel="Drag to reorder"
+                    >
+                        <MaterialCommunityIcons 
+                            name="drag-horizontal" 
+                            size={24} 
+                            color={isActive ? (isDark ? '#818cf8' : colors.primary) : colors.textMuted} 
+                        />
+                    </TouchableOpacity>
+
+                    {/* Category Icon */}
+                    <View style={[styles.iconBox, { backgroundColor: (item.color || colors.primary) + (isDark ? '35' : '18') }]}>
+                        <CategoryIcon icon={item.icon} size={22} color={item.color || colors.primary} />
+                    </View>
+
+                    {/* Category Info */}
+                    <View style={styles.textContainer}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Text style={[styles.categoryName, { color: colors.text }]} numberOfLines={1}>
+                                {item.name}
+                            </Text>
+                            {isCustomIcon(item.icon) && (
+                                <Text style={{ fontSize: 9, color: colors.primary, fontWeight: '700' }}>
+                                    {t('manageCategories.customIconBadge')}
+                                </Text>
+                            )}
+                        </View>
+
+                        {/* Subtitle / Dynamic Stats Badge */}
+                        <View style={styles.statsRow}>
+                            {sortMode === 'CUSTOM' ? (
+                                <TouchableOpacity 
+                                    onPress={() => openPriorityDialog(item, rank)}
+                                    style={[styles.priorityPill, { backgroundColor: colors.primary + '18', borderColor: colors.primary + '40' }]}
+                                    activeOpacity={0.6}
+                                >
+                                    <MaterialCommunityIcons name="format-list-numbered" size={11} color={colors.primary} style={{ marginRight: 3 }} />
+                                    <Text style={[styles.priorityPillText, { color: colors.primary }]}>
+                                        {t('manageCategories.priorityBadge', { rank })}
+                                    </Text>
+                                </TouchableOpacity>
+                            ) : sortMode === 'MOST_EXPENSE' ? (
+                                <Text style={[styles.statsText, { color: colors.textSecondary }]}>
+                                    <Text style={{ fontWeight: '700', color: colors.text }}>{formatAmount(spent)}</Text> • {t('manageCategories.usedCount', { count })}
+                                </Text>
+                            ) : sortMode === 'MOST_TRANSACTIONS' ? (
+                                <Text style={[styles.statsText, { color: colors.textSecondary }]}>
+                                    <Text style={{ fontWeight: '700', color: colors.text }}>{t('manageCategories.usedCount', { count })}</Text> • {formatAmount(spent)}
+                                </Text>
+                            ) : (
+                                <TouchableOpacity 
+                                    onPress={() => openPriorityDialog(item, rank)}
+                                    style={{ flexDirection: 'row', alignItems: 'center' }}
+                                    activeOpacity={0.7}
+                                >
+                                    <Text style={[styles.statsText, { color: colors.textSecondary }]}>
+                                        {spent > 0 || count > 0 
+                                            ? `${formatAmount(spent)} • ${t('manageCategories.usedCount', { count })}` 
+                                            : `#${rank} • ${t('manageCategories.changePriority')}`}
+                                    </Text>
+                                </TouchableOpacity>
+                            )}
+                        </View>
+                    </View>
+
+                    {/* Actions */}
+                    <View style={styles.actionRow}>
+                        <IconButton 
+                            icon="pencil-outline" 
+                            iconColor={colors.primary} 
+                            size={20} 
+                            style={styles.compactIconButton}
+                            onPress={() => openEditDialog(item)} 
+                            disabled={isProcessing} 
+                        />
+                        <IconButton 
+                            icon="trash-can-outline" 
+                            iconColor={colors.error} 
+                            size={20} 
+                            style={styles.compactIconButton}
+                            onPress={() => handleDelete(item.id)} 
+                            disabled={isProcessing} 
+                        />
+                    </View>
+                </View>
+                {index !== categories.length - 1 && <Divider style={{ marginLeft: 68, backgroundColor: colors.divider }} />}
+            </ScaleDecorator>
+        );
+    };
+
     return (
-        <View style={styles.container}>
-            <ScrollView 
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 80 }}
-            >
-                <Card style={styles.card}>
-                    {categories.length === 0 ? (
-                        <Card.Content>
-                            <Text variant="bodyMedium" style={styles.noDataText}>{t('manageCategories.noCategories')}</Text>
-                        </Card.Content>
-                    ) : (
-                        categories.map((cat, index) => (
-                            <View key={cat.id}>
-                                <View style={styles.categoryRow}>
-                                    <View style={[styles.iconBox, { backgroundColor: (cat.color || colors.primary) + (isDark ? '35' : '18') }]}>
-                                        <CategoryIcon icon={cat.icon} size={22} color={cat.color || colors.primary} />
-                                    </View>
-                                    <View style={{ flex: 1, justifyContent: 'center' }}>
-                                        <Text style={[styles.categoryName, { color: colors.text }]} numberOfLines={1}>
-                                            {cat.name}
-                                        </Text>
-                                        {isCustomIcon(cat.icon) && (
-                                            <Text style={{ fontSize: 10, color: colors.textSecondary, fontWeight: '700' }}>
-                                                {t('manageCategories.customIconBadge')}
-                                            </Text>
-                                        )}
-                                    </View>
-                                    <View style={styles.actionRow}>
-                                        <IconButton icon="pencil-outline" iconColor={colors.primary} size={20} onPress={() => openEditDialog(cat)} disabled={isProcessing} />
-                                        <IconButton icon="trash-can-outline" iconColor={colors.error} size={20} onPress={() => handleDelete(cat.id)} disabled={isProcessing} />
-                                    </View>
-                                </View>
-                                {index < categories.length - 1 && <Divider style={{ backgroundColor: colors.divider }} />}
-                            </View>
-                        ))
-                    )}
-                </Card>
-            </ScrollView>
+        <GestureHandlerRootView style={styles.container}>
+            {/* ── TOP SORT SELECTOR BAR ── */}
+            <View style={styles.sortHeaderCard}>
+                <View style={styles.sortTitleRow}>
+                    <MaterialCommunityIcons name="sort" size={16} color={colors.primary} />
+                    <Text style={[styles.sortHeaderTitle, { color: colors.textSecondary }]}>
+                        {t('manageCategories.sortMode').toUpperCase()}
+                    </Text>
+                </View>
+
+                <View style={styles.sortPillsRow}>
+                    {sortOptions.map(opt => {
+                        const isSelected = sortMode === opt.mode;
+                        return (
+                            <TouchableOpacity
+                                key={opt.mode}
+                                onPress={() => handleSortModeChange(opt.mode)}
+                                style={[
+                                    styles.sortPill,
+                                    {
+                                        backgroundColor: isSelected 
+                                            ? colors.primary 
+                                            : (isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)'),
+                                        borderColor: isSelected ? colors.primary : colors.border,
+                                    }
+                                ]}
+                                activeOpacity={0.7}
+                                accessibilityRole="button"
+                                accessibilityState={{ selected: isSelected }}
+                            >
+                                <MaterialCommunityIcons
+                                    name={opt.icon as any}
+                                    size={14}
+                                    color={isSelected ? colors.onPrimary : colors.text}
+                                    style={{ marginRight: 4 }}
+                                />
+                                <Text
+                                    style={[
+                                        styles.sortPillText,
+                                        {
+                                            color: isSelected ? colors.onPrimary : colors.text,
+                                            fontWeight: isSelected ? '700' : '500',
+                                        }
+                                    ]}
+                                >
+                                    {opt.label}
+                                </Text>
+                            </TouchableOpacity>
+                        );
+                    })}
+                </View>
+
+                {/* Mode Explanation Notice */}
+                <View style={[styles.modeNoticeBox, { backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)' }]}>
+                    <MaterialCommunityIcons 
+                        name={sortMode === 'CUSTOM' ? 'information-outline' : 'lightning-bolt-outline'} 
+                        size={14} 
+                        color={colors.primary} 
+                        style={{ marginRight: 6, marginTop: 1 }}
+                    />
+                    <Text style={[styles.modeNoticeText, { color: colors.textSecondary }]}>
+                        {sortMode === 'ALPHABETICAL' && `${t('manageCategories.sortByAlphabetical')}: Default alphabetical sorting when adding expenses. Long-press drag handle to customize priority.`}
+                        {sortMode === 'CUSTOM' && `${t('manageCategories.sortByPriority')}: Hold and drag handle to rearrange, or tap priority badge to set rank.`}
+                        {sortMode === 'MOST_EXPENSE' && `${t('manageCategories.sortByExpense')}: ${t('manageCategories.autoSortedNotice')} Dragging any item switches to custom priority.`}
+                        {sortMode === 'MOST_TRANSACTIONS' && `${t('manageCategories.sortByTransactions')}: ${t('manageCategories.autoSortedNotice')} Dragging any item switches to custom priority.`}
+                    </Text>
+                </View>
+            </View>
+
+            {/* ── DRAGGABLE CATEGORIES LIST ── */}
+            <Card style={styles.card}>
+                {categories.length === 0 ? (
+                    <Card.Content>
+                        <Text variant="bodyMedium" style={styles.noDataText}>{t('manageCategories.noCategories')}</Text>
+                    </Card.Content>
+                ) : (
+                    <View style={{ flex: 1 }}>
+                        <DraggableFlatList
+                            data={categories}
+                            onDragEnd={({ data }) => handleDragEnd(data)}
+                            keyExtractor={(item) => item.id.toString()}
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 80 }}
+                            renderItem={renderCategoryItem}
+                        />
+                    </View>
+                )}
+            </Card>
 
             <FAB 
                 icon="plus" 
@@ -184,6 +444,7 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                 color={colors.onPrimary}
             />
 
+            {/* ── EDIT CATEGORY DIALOG ── */}
             <Portal>
                 <Dialog visible={isDialogVisible} onDismiss={() => !isProcessing && setIsDialogVisible(false)} style={styles.dialogCard}>
                     <Dialog.Title style={{ color: colors.text, fontWeight: 'bold' }}>{t('manageCategories.editCategory')}</Dialog.Title>
@@ -248,21 +509,196 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                         <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSaveEdit} loading={isProcessing} disabled={isProcessing}>{t('common.save')}</Button>
                     </Dialog.Actions>
                 </Dialog>
+
+                {/* ── SET PRIORITY RANK DIALOG ── */}
+                <Dialog visible={isPriorityDialogVisible} onDismiss={() => setIsPriorityDialogVisible(false)} style={styles.dialogCard}>
+                    <Dialog.Title style={{ color: colors.text, fontWeight: 'bold' }}>
+                        {t('manageCategories.priorityPromptTitle')}
+                    </Dialog.Title>
+                    <Dialog.Content>
+                        <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 16 }}>
+                            {t('manageCategories.priorityPromptDesc', { name: priorityTargetCategory?.name || '' })}
+                        </Text>
+                        <PaperInput
+                            mode="outlined"
+                            label="Priority Rank"
+                            value={priorityInput}
+                            onChangeText={setPriorityInput}
+                            keyboardType="numeric"
+                            placeholder={`1 - ${categories.length}`}
+                            textColor={colors.text}
+                            outlineColor={colors.border}
+                            activeOutlineColor={colors.primary}
+                            style={{ backgroundColor: colors.surfaceVariant }}
+                            autoFocus
+                        />
+                        <Text style={{ color: colors.textMuted, fontSize: 11, marginTop: 8 }}>
+                            Rank 1 puts this category at the very top when adding expenses.
+                        </Text>
+                    </Dialog.Content>
+                    <Dialog.Actions>
+                        <Button onPress={() => setIsPriorityDialogVisible(false)} textColor={colors.textSecondary}>
+                            {t('common.cancel')}
+                        </Button>
+                        <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSavePriority}>
+                            {t('common.save')}
+                        </Button>
+                    </Dialog.Actions>
+                </Dialog>
             </Portal>
-        </View>
+        </GestureHandlerRootView>
     );
 }
 
 const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    card: { margin: 16, backgroundColor: colors.card, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder, borderRadius: 16 },
-    categoryRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 12 },
-    iconBox: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
-    categoryName: { fontSize: 15, fontWeight: '700' },
-    noDataText: { color: colors.textMuted, fontStyle: 'italic', textAlign: 'center', marginVertical: 20 },
-    actionRow: { flexDirection: 'row', alignItems: 'center' },
-    fab: { position: 'absolute', margin: 16, right: 0, backgroundColor: colors.primary },
-    dialogCard: { backgroundColor: colors.card, borderRadius: 20, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
+    sortHeaderCard: {
+        marginHorizontal: 16,
+        marginTop: 12,
+        marginBottom: 8,
+        padding: 12,
+        backgroundColor: colors.card,
+        borderRadius: 16,
+        borderWidth: isDark ? 1 : 0,
+        borderColor: colors.cardBorder,
+    },
+    sortTitleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginBottom: 10,
+    },
+    sortHeaderTitle: {
+        fontSize: 11,
+        fontWeight: '700',
+        letterSpacing: 0.8,
+    },
+    sortPillsRow: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 8,
+    },
+    sortPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 20,
+        borderWidth: 1,
+    },
+    sortPillText: {
+        fontSize: 12,
+    },
+    modeNoticeBox: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        marginTop: 10,
+        padding: 8,
+        borderRadius: 8,
+    },
+    modeNoticeText: {
+        fontSize: 11,
+        lineHeight: 16,
+        flex: 1,
+    },
+    card: { 
+        flex: 1,
+        marginHorizontal: 16, 
+        marginBottom: 16,
+        backgroundColor: colors.card, 
+        borderWidth: isDark ? 1 : 0, 
+        borderColor: colors.cardBorder, 
+        borderRadius: 20,
+        overflow: 'hidden',
+        elevation: 1,
+    },
+    categoryRow: { 
+        flexDirection: 'row', 
+        alignItems: 'center', 
+        paddingVertical: 10, 
+        paddingHorizontal: 8,
+        backgroundColor: colors.card,
+    },
+    activeItem: { 
+        backgroundColor: colors.surfaceVariant, 
+        elevation: 4,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.15,
+        shadowRadius: 4,
+    },
+    dragHandle: { 
+        paddingRight: 8, 
+        paddingLeft: 4,
+        paddingVertical: 8, 
+        justifyContent: 'center',
+    },
+    iconBox: { 
+        width: 40, 
+        height: 40, 
+        borderRadius: 20, 
+        alignItems: 'center', 
+        justifyContent: 'center', 
+        marginRight: 10,
+    },
+    textContainer: { 
+        flex: 1, 
+        justifyContent: 'center', 
+        marginRight: 4,
+    },
+    categoryName: { 
+        fontSize: 15, 
+        fontWeight: '700',
+    },
+    statsRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginTop: 2,
+    },
+    statsText: {
+        fontSize: 11,
+    },
+    priorityPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 10,
+        borderWidth: 1,
+        alignSelf: 'flex-start',
+    },
+    priorityPillText: {
+        fontSize: 10,
+        fontWeight: '700',
+    },
+    noDataText: { 
+        color: colors.textMuted, 
+        fontStyle: 'italic', 
+        textAlign: 'center', 
+        marginVertical: 20, 
+    },
+    actionRow: { 
+        flexDirection: 'row', 
+        alignItems: 'center',
+    },
+    compactIconButton: {
+        margin: 0,
+        padding: 0,
+        width: 32,
+        height: 32,
+    },
+    fab: { 
+        position: 'absolute', 
+        margin: 16, 
+        right: 0, 
+        backgroundColor: colors.primary, 
+    },
+    dialogCard: { 
+        backgroundColor: colors.card, 
+        borderRadius: 20, 
+        borderWidth: isDark ? 1 : 0, 
+        borderColor: colors.border, 
+    },
     dialogIconBox: {
         flexDirection: 'row',
         alignItems: 'center',
