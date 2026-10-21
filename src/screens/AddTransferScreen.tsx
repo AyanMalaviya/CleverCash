@@ -405,8 +405,17 @@ export default function AddTransferScreen({ route, navigation }: any) {
                                         <Chip 
                                             key={acc.id} selected={isSelected} disabled={isDisabled}
                                             onPress={() => { Keyboard.dismiss(); setFromAccountId(acc.id); }} 
-                                            style={[styles.gridChip, { backgroundColor: colors.chipBg }, isSelected && { backgroundColor: colors.error }]} 
-                                            showSelectedOverlay textStyle={[styles.chipText, { color: isSelected ? '#fff' : colors.chipText }, isSelected && { fontWeight: 'bold' }]}
+                                            style={[
+                                                styles.gridChip, 
+                                                { backgroundColor: colors.chipBg }, 
+                                                isSelected && { 
+                                                    backgroundColor: isDark ? '#dc2626' : colors.error,
+                                                    borderColor: isDark ? '#f87171' : colors.error,
+                                                    borderWidth: 1,
+                                                }
+                                            ]} 
+                                            showSelectedOverlay 
+                                            textStyle={[styles.chipText, { color: isSelected ? '#ffffff' : colors.chipText }, isSelected && { fontWeight: 'bold' }]}
                                         >
                                             {acc.name}
                                         </Chip>
@@ -450,8 +459,17 @@ export default function AddTransferScreen({ route, navigation }: any) {
                                         <Chip 
                                             key={acc.id} selected={isSelected} disabled={isDisabled}
                                             onPress={() => { Keyboard.dismiss(); setToAccountId(acc.id); }} 
-                                            style={[styles.gridChip, { backgroundColor: colors.chipBg }, isSelected && { backgroundColor: colors.success }]} 
-                                            showSelectedOverlay textStyle={[styles.chipText, { color: isSelected ? '#fff' : colors.chipText }, isSelected && { fontWeight: 'bold' }]}
+                                            style={[
+                                                styles.gridChip, 
+                                                { backgroundColor: colors.chipBg }, 
+                                                isSelected && { 
+                                                    backgroundColor: isDark ? '#059669' : colors.success,
+                                                    borderColor: isDark ? '#34d399' : colors.success,
+                                                    borderWidth: 1,
+                                                }
+                                            ]} 
+                                            showSelectedOverlay 
+                                            textStyle={[styles.chipText, { color: isSelected ? '#ffffff' : colors.chipText }, isSelected && { fontWeight: 'bold' }]}
                                         >
                                             {acc.name}
                                         </Chip>

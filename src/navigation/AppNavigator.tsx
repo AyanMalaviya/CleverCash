@@ -263,7 +263,7 @@ function CustomDrawerContent(props: any) {
             ) : (
                 <View style={[styles.drawerHeader, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <View style={[styles.drawerLogoWrapper, { backgroundColor: '#ffffff', borderColor: isDark ? 'rgba(255, 255, 255, 0.18)' : '#e2e8f0', marginBottom: 0, justifyContent: 'center', alignItems: 'center' }]}>
+                        <View style={[styles.drawerLogoWrapper, { backgroundColor: colors.logoBg, borderColor: colors.logoBorder, marginBottom: 0, justifyContent: 'center', alignItems: 'center' }]}>
                             <Image
                                 source={require('../assets/images/logo-navbar.png')}
                                 style={{ width: '92%', height: '92%' }}
@@ -588,7 +588,7 @@ function CustomDrawerContent(props: any) {
 
 // ─── 3. DRAWER NAVIGATOR ─────────────────────────────────────────
 function DrawerNavigator() {
-    const { colors, isDark } = useAppTheme();
+    const { colors, isDark, themeMode } = useAppTheme();
     const { t, currentLanguage, setLanguage } = useLanguage();
     return (
         <Drawer.Navigator
@@ -607,7 +607,7 @@ function DrawerNavigator() {
                             <TouchableOpacity onPress={() => navigation.toggleDrawer()} style={{ marginRight: 12 }}>
                                 <MaterialCommunityIcons name="menu" size={28} color={colors.headerText} />
                             </TouchableOpacity>
-                            <View style={{ width: 44, height: 44, borderRadius: 14, marginRight: 12, overflow: 'hidden', borderWidth: 1, borderColor: isDark ? 'rgba(255, 255, 255, 0.18)' : '#e2e8f0', backgroundColor: '#ffffff', elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.15, shadowRadius: 3, justifyContent: 'center', alignItems: 'center' }}>
+                            <View style={{ width: 44, height: 44, borderRadius: 14, marginRight: 12, overflow: 'hidden', borderWidth: 1, borderColor: colors.logoBorder, backgroundColor: colors.logoBg, elevation: themeMode === 'MIDNIGHT' ? 0 : 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: themeMode === 'MIDNIGHT' ? 0 : 0.15, shadowRadius: 3, justifyContent: 'center', alignItems: 'center' }}>
                                 <Image source={require('../assets/images/logo-navbar.png')} style={{ width: '92%', height: '92%' }} resizeMode="contain" />
                             </View>
                             <View>

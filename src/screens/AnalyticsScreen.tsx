@@ -2202,17 +2202,20 @@ export default function AnalyticsScreen({ navigation }: any) {
                         <>
                             <Text variant="labelMedium" style={{ color: colors.textSecondary, marginBottom: 8, fontWeight: '700' }}>ACCOUNT FILTER</Text>
                             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
-                                {['ALL', 'BANK', 'CASH'].map((type) => (
-                                    <Chip 
-                                        key={type} 
-                                        selected={accountFilter === type} 
-                                        onPress={() => setAccountFilter(type as AccountFilter)}
-                                        style={[styles.filterChip, accountFilter === type && { backgroundColor: colors.primary, borderColor: colors.primary }]}
-                                        textStyle={[styles.filterChipText, accountFilter === type && { color: colors.onPrimary, fontWeight: '800' }]}
-                                    >
-                                        {type === 'ALL' ? 'All Accounts' : type.charAt(0) + type.slice(1).toLowerCase()}
-                                    </Chip>
-                                ))}
+                                {['ALL', 'BANK', 'CASH'].map((type) => {
+                                    const isSelected = accountFilter === type;
+                                    return (
+                                        <Chip 
+                                            key={type} 
+                                            selected={isSelected} 
+                                            onPress={() => setAccountFilter(type as AccountFilter)}
+                                            style={[styles.filterChip, isSelected && { backgroundColor: isDark ? '#6366f1' : colors.primary, borderColor: isDark ? '#818cf8' : colors.primary }]}
+                                            textStyle={[styles.filterChipText, isSelected && { color: '#ffffff', fontWeight: '800' }]}
+                                        >
+                                            {type === 'ALL' ? 'All Accounts' : type.charAt(0) + type.slice(1).toLowerCase()}
+                                        </Chip>
+                                    );
+                                })}
                                 {accountFilter.startsWith('ID:') && (() => {
                                     const accId = parseInt(accountFilter.replace('ID:', ''), 10);
                                     const acc = accountsMap.get(accId);
@@ -2220,8 +2223,8 @@ export default function AnalyticsScreen({ navigation }: any) {
                                         <Chip 
                                             selected 
                                             onPress={() => setAccountFilter('ALL')} 
-                                            style={[styles.filterChip, { backgroundColor: colors.primary, borderColor: colors.primary }]} 
-                                            textStyle={[styles.filterChipText, { color: colors.onPrimary }]}
+                                            style={[styles.filterChip, { backgroundColor: isDark ? '#6366f1' : colors.primary, borderColor: isDark ? '#818cf8' : colors.primary }]} 
+                                            textStyle={[styles.filterChipText, { color: '#ffffff', fontWeight: '800' }]}
                                         >
                                             {acc.name} (Active)
                                         </Chip>

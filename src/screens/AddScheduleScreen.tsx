@@ -292,11 +292,18 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                                 key={acc.id}
                                 selected={isSelected}
                                 onPress={() => { Keyboard.dismiss(); setSelectedAccountId(acc.id); }}
-                                style={[{ backgroundColor: colors.chipBg }, isSelected && { backgroundColor: colors.primary }]}
+                                style={[
+                                    { backgroundColor: colors.chipBg },
+                                    isSelected && {
+                                        backgroundColor: isDark ? '#6366f1' : colors.primary,
+                                        borderColor: isDark ? '#818cf8' : colors.primary,
+                                        borderWidth: 1,
+                                    }
+                                ]}
                                 showSelectedOverlay
                                 disabled={isSaving}
-                                icon={() => <MaterialCommunityIcons name={acc.type === 'BANK' ? 'bank' : 'cash'} size={16} color={isSelected ? colors.onPrimary : colors.textSecondary} />}
-                                textStyle={isSelected ? { color: colors.onPrimary, fontWeight: 'bold' } : { color: colors.chipText }}
+                                icon={() => <MaterialCommunityIcons name={acc.type === 'BANK' ? 'bank' : 'cash'} size={16} color={isSelected ? '#ffffff' : colors.textSecondary} />}
+                                textStyle={isSelected ? { color: '#ffffff', fontWeight: 'bold' } : { color: colors.chipText }}
                             >
                                 {acc.name}
                             </Chip>

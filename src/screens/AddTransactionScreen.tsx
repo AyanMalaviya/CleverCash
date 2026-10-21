@@ -19,7 +19,7 @@ import CategoryIcon from '../components/CategoryIcon';
 import AppIcon3D from '../components/AppIcon3D';
 
 export default function AddTransactionScreen({ route, navigation }: any) {
-    const { colors, isDark } = useAppTheme();
+    const { colors, isDark, themeMode } = useAppTheme();
     const { formatAmount, currencySymbol } = useCurrency();
     const { t } = useLanguage();
     const insets = useSafeAreaInsets();
@@ -667,8 +667,8 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                                         }}
                                                         style={[
                                                             styles.accountSelectRow,
-                                                            { backgroundColor: isDark ? colors.surfaceElevated : '#f9fafb', borderColor: colors.border },
-                                                            isSelected && { borderColor: colors.error, backgroundColor: colors.error + (isDark ? '25' : '10') }
+                                                            { backgroundColor: isDark ? (themeMode === 'MIDNIGHT' ? '#121212' : colors.surfaceElevated) : '#f9fafb', borderColor: isDark ? (themeMode === 'MIDNIGHT' ? '#27272a' : colors.border) : colors.border },
+                                                            isSelected && { borderColor: isDark ? '#f87171' : colors.error, backgroundColor: isDark ? 'rgba(239, 68, 68, 0.22)' : (colors.error + '10') }
                                                         ]}
                                                     >
                                                         <AppIcon3D 
@@ -681,19 +681,19 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                                                     {acc.name}
                                                                 </Text>
                                                                 {isDefault && (
-                                                                    <View style={[styles.defaultBadge, { backgroundColor: isDark ? colors.surfaceVariant : '#fee2e2' }]}>
-                                                                        <Text style={[styles.defaultBadgeText, { color: colors.error, fontSize: 9 }]}>Default</Text>
+                                                                    <View style={[styles.defaultBadge, { backgroundColor: isDark ? '#27272a' : '#fee2e2' }]}>
+                                                                        <Text style={[styles.defaultBadgeText, { color: isDark ? '#fca5a5' : colors.error, fontSize: 9 }]}>Default</Text>
                                                                     </View>
                                                                 )}
                                                             </View>
-                                                            <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 1 }}>
+                                                            <Text style={{ fontSize: 11, color: isSelected && isDark ? '#fca5a5' : colors.textSecondary, marginTop: 1 }}>
                                                                 {acc.type} • Balance: {formatAmount(acc.balance)}
                                                             </Text>
                                                         </View>
                                                         <MaterialCommunityIcons 
                                                             name={isSelected ? "radiobox-marked" : "radiobox-blank"} 
                                                             size={20} 
-                                                            color={isSelected ? colors.error : colors.textMuted} 
+                                                            color={isSelected ? (isDark ? '#f87171' : colors.error) : colors.textMuted} 
                                                         />
                                                     </TouchableOpacity>
                                                 );
@@ -716,7 +716,15 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                     <Chip 
                                         key={acc.id} selected={isSelected} 
                                         onPress={() => { Keyboard.dismiss(); setIouSourceAccountId(acc.id); }} 
-                                        style={[styles.gridChip, { backgroundColor: colors.chipBg }, isSelected && { backgroundColor: colors.error }]} 
+                                        style={[
+                                            styles.gridChip, 
+                                            { backgroundColor: colors.chipBg }, 
+                                            isSelected && { 
+                                                backgroundColor: isDark ? '#dc2626' : colors.error,
+                                                borderColor: isDark ? '#f87171' : colors.error,
+                                                borderWidth: 1,
+                                            }
+                                        ]} 
                                         showSelectedOverlay
                                         icon={() => (
                                             <AppIcon3D 
@@ -724,10 +732,10 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                                 size="xsmall" 
                                             />
                                         )}
-                                        textStyle={[styles.chipText, { color: isSelected ? '#fff' : colors.chipText }, isSelected && { fontWeight: 'bold' }]}
+                                        textStyle={[styles.chipText, { color: isSelected ? '#ffffff' : colors.chipText }, isSelected && { fontWeight: 'bold' }]}
                                         disabled={isSaving}
                                     >
-                                        {acc.name} <Text style={{ fontSize: 11, opacity: isSelected ? 0.9 : 0.7 }}>{formatAmount(acc.balance)}</Text>
+                                        {acc.name} <Text style={{ fontSize: 11, fontWeight: '600', color: isSelected ? '#fee2e2' : colors.textSecondary, opacity: isSelected ? 1 : 0.8 }}>{formatAmount(acc.balance)}</Text>
                                     </Chip>
                                 );
                             })}
@@ -776,12 +784,12 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                                     Personal Account
                                                 </Text>
                                                 {activeAccount?.id === defaultAccount?.id ? (
-                                                    <View style={[styles.defaultBadge, { backgroundColor: isDark ? colors.surfaceElevated : '#ede7f6' }]}>
-                                                        <Text style={[styles.defaultBadgeText, { color: colors.primary }]}>Default</Text>
+                                                    <View style={[styles.defaultBadge, { backgroundColor: isDark ? (themeMode === 'MIDNIGHT' ? '#18181b' : colors.surfaceElevated) : '#ede7f6', borderWidth: isDark ? 1 : 0, borderColor: isDark ? colors.border : 'transparent' }]}>
+                                                        <Text style={[styles.defaultBadgeText, { color: isDark ? '#a5b4fc' : colors.primary }]}>Default</Text>
                                                     </View>
                                                 ) : (
-                                                    <View style={[styles.defaultBadge, { backgroundColor: isDark ? colors.surfaceElevated : '#e0f2fe' }]}>
-                                                        <Text style={[styles.defaultBadgeText, { color: colors.primary }]}>Selected</Text>
+                                                    <View style={[styles.defaultBadge, { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.25)' : '#e0f2fe', borderWidth: isDark ? 1 : 0, borderColor: isDark ? '#6366f1' : 'transparent' }]}>
+                                                        <Text style={[styles.defaultBadgeText, { color: isDark ? '#818cf8' : colors.primary, fontWeight: 'bold' }]}>Selected</Text>
                                                     </View>
                                                 )}
                                             </View>
@@ -799,18 +807,18 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                         <TouchableOpacity
                                             activeOpacity={0.7}
                                             onPress={() => setShowSingleAccountSelector(prev => !prev)}
-                                            style={[styles.changeAccountBtn, { borderColor: colors.border, backgroundColor: isDark ? colors.surfaceElevated : '#ffffff' }]}
+                                            style={[styles.changeAccountBtn, { borderColor: isDark ? '#6366f1' : colors.border, backgroundColor: isDark ? (themeMode === 'MIDNIGHT' ? '#121212' : colors.surfaceElevated) : '#ffffff' }]}
                                             accessibilityRole="button"
                                             accessibilityLabel="Change payment account"
                                         >
                                             <AppIcon3D name="swap" size="xsmall" />
-                                            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>
+                                            <Text style={{ fontSize: 11, fontWeight: '700', color: isDark ? '#a5b4fc' : colors.primary }}>
                                                 {showSingleAccountSelector ? 'Done' : 'Change'}
                                             </Text>
                                             <MaterialCommunityIcons 
                                                 name={showSingleAccountSelector ? "chevron-up" : "menu-down"} 
                                                 size={16} 
-                                                color={colors.primary} 
+                                                color={isDark ? '#a5b4fc' : colors.primary} 
                                             />
                                         </TouchableOpacity>
                                     )}
@@ -818,7 +826,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
 
                                 {/* EXPANDED ACCOUNT SELECTOR */}
                                 {realAccounts.length > 1 && showSingleAccountSelector && (
-                                    <View style={[styles.accountSelectorTray, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                                    <View style={[styles.accountSelectorTray, { backgroundColor: colors.card, borderColor: isDark ? (themeMode === 'MIDNIGHT' ? '#27272a' : colors.border) : colors.border }]}>
                                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, paddingHorizontal: 4 }}>
                                             <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary, letterSpacing: 0.5, textTransform: 'uppercase' }}>
                                                 Choose account to {type === 'EXPENSE' ? 'pay from' : 'deposit into'}:
@@ -840,8 +848,8 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                                         }}
                                                         style={[
                                                             styles.accountSelectRow,
-                                                            { backgroundColor: isDark ? colors.surfaceElevated : '#f9fafb', borderColor: colors.border },
-                                                            isSelected && { borderColor: colors.primary, backgroundColor: colors.primary + (isDark ? '25' : '10') }
+                                                            { backgroundColor: isDark ? (themeMode === 'MIDNIGHT' ? '#121212' : colors.surfaceElevated) : '#f9fafb', borderColor: isDark ? (themeMode === 'MIDNIGHT' ? '#27272a' : colors.border) : colors.border },
+                                                            isSelected && { borderColor: isDark ? '#818cf8' : colors.primary, backgroundColor: isDark ? 'rgba(99, 102, 241, 0.25)' : (colors.primary + '10') }
                                                         ]}
                                                     >
                                                         <AppIcon3D 
@@ -854,19 +862,19 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                                                     {acc.name}
                                                                 </Text>
                                                                 {isDefault && (
-                                                                    <View style={[styles.defaultBadge, { backgroundColor: isDark ? colors.surfaceVariant : '#ede7f6' }]}>
-                                                                        <Text style={[styles.defaultBadgeText, { color: colors.primary, fontSize: 9 }]}>Default</Text>
+                                                                    <View style={[styles.defaultBadge, { backgroundColor: isDark ? '#27272a' : '#ede7f6' }]}>
+                                                                        <Text style={[styles.defaultBadgeText, { color: isDark ? '#a5b4fc' : colors.primary, fontSize: 9 }]}>Default</Text>
                                                                     </View>
                                                                 )}
                                                             </View>
-                                                            <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 1 }}>
+                                                            <Text style={{ fontSize: 11, color: isSelected && isDark ? '#c7d2fe' : colors.textSecondary, marginTop: 1 }}>
                                                                 {acc.type} • Balance: {formatAmount(acc.balance)}
                                                             </Text>
                                                         </View>
                                                         <MaterialCommunityIcons 
                                                             name={isSelected ? "radiobox-marked" : "radiobox-blank"} 
                                                             size={20} 
-                                                            color={isSelected ? colors.primary : colors.textMuted} 
+                                                            color={isSelected ? (isDark ? '#818cf8' : colors.primary) : colors.textMuted} 
                                                         />
                                                     </TouchableOpacity>
                                                 );
@@ -890,7 +898,15 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                         <Chip 
                                             key={acc.id} selected={isSelected} 
                                             onPress={() => { Keyboard.dismiss(); setSelectedAccountId(acc.id); }} 
-                                            style={[styles.gridChip, { backgroundColor: colors.chipBg }, isSelected && { backgroundColor: colors.primary }]} 
+                                            style={[
+                                                styles.gridChip, 
+                                                { backgroundColor: colors.chipBg }, 
+                                                isSelected && { 
+                                                    backgroundColor: isDark ? '#6366f1' : colors.primary,
+                                                    borderColor: isDark ? '#818cf8' : colors.primary,
+                                                    borderWidth: 1,
+                                                }
+                                            ]} 
                                             showSelectedOverlay
                                             icon={() => (
                                                 <AppIcon3D 
@@ -898,10 +914,14 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                                     size="xsmall" 
                                                 />
                                             )}
-                                            textStyle={[styles.chipText, { color: isSelected ? colors.onPrimary : colors.chipText }, isSelected && { fontWeight: 'bold' }]}
+                                            textStyle={[
+                                                styles.chipText, 
+                                                { color: isSelected ? '#ffffff' : colors.chipText }, 
+                                                isSelected && { fontWeight: 'bold' }
+                                            ]}
                                             disabled={isSaving}
                                         >
-                                            {acc.name} <Text style={{ fontSize: 11, opacity: isSelected ? 0.9 : 0.7 }}>{formatAmount(acc.balance)}</Text>
+                                            {acc.name} <Text style={{ fontSize: 11, fontWeight: '600', color: isSelected ? (isDark ? '#e0e7ff' : '#f0f0ff') : colors.textSecondary, opacity: isSelected ? 1 : 0.8 }}>{formatAmount(acc.balance)}</Text>
                                         </Chip>
                                     );
                                 })}

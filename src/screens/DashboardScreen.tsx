@@ -1,6 +1,6 @@
 // src/screens/DashboardScreen.tsx
 import React, { useState, useCallback, useMemo, useEffect, useRef } from "react";
-import { View, StyleSheet, ScrollView, Alert, RefreshControl, Image, TouchableOpacity, Modal, Pressable, BackHandler, ToastAndroid, Platform } from "react-native";
+import { View, StyleSheet, ScrollView, Alert, RefreshControl, Image, TouchableOpacity, Modal, Pressable, BackHandler, ToastAndroid, Platform, TextInput, Linking, AppState, AppStateStatus } from "react-native";
 import { Text, Card, FAB, Button, List, Divider, IconButton, Switch, Chip, ActivityIndicator, TextInput as PaperInput } from "react-native-paper";
 import { useFocusEffect } from "@react-navigation/native";
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -9,7 +9,7 @@ import DraggableFlatList, { ScaleDecorator } from 'react-native-draggable-flatli
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { 
-    getAccounts, getAllTransactions, deleteTransaction, getCategories,
+    getAccounts, getAllTransactions, deleteTransaction, getCategories, addTransaction,
     processScheduledPayments, getPendingApprovals, approvePendingPayment, rejectPendingPayment,
     parseTxDate, getTransactionsByAccount, addAccount
 } from '../database/services';
@@ -27,6 +27,24 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Notifications from 'expo-notifications';
 import { isNotificationWarningDisabled, setNotificationWarningDisabled } from '../services/QuickActionService';
 import { setBudgetAlertsEnabled } from '../services/BudgetAlertService';
+import { 
+    getUpiPaymentUrl, 
+    validateUpiId, 
+    getUpiValidationStatus,
+    getRecentUpiPayees, 
+    saveRecentUpiPayee, 
+    POPULAR_UPI_HANDLES, 
+    UPI_APPS, 
+    RecentUpiPayee, 
+    launchUpiAppDirect,
+    launchUpiPaymentWithApp,
+    ParsedUpiData,
+    PendingUpiPayment,
+    savePendingUpiPayment,
+    getPendingUpiPayment,
+    clearPendingUpiPayment
+} from '../services/UpiService';
+import { UpiQrScannerModal } from '../components/UpiQrScannerModal';
 
 type TimeFilter = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 type AccountFilter = "ALL" | "CASH" | "BANK" | string;
@@ -420,7 +438,161 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
   fullScreenModalBackground: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.9)', justifyContent: 'center', alignItems: 'center' },
   fullScreenImage: { width: '100%', height: '80%' },
   closeModalArea: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 },
-  closeModalButton: { position: 'absolute', top: 40, right: 20, backgroundColor: 'rgba(255,255,255,0.2)' }
+  closeModalButton: { position: 'absolute', top: 40, right: 20, backgroundColor: 'rgba(255,255,255,0.2)' },
+
+  // --- QUICK ACTIONS & UPI MODAL STYLES ---
+  quickActionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: isDark ? colors.surfaceElevated : '#ffffff',
+    borderWidth: 1,
+    borderColor: isDark ? colors.border : '#e2e8f0',
+    marginBottom: 10,
+  },
+  quickActionIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 14,
+  },
+  quickActionTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  quickActionDesc: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  quickActionBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    marginLeft: 8,
+  },
+  quickActionBadgeText: {
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+  },
+  upiInputBox: {
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: isDark ? colors.border : '#d1d5db',
+    backgroundColor: isDark ? colors.surfaceElevated : '#f9fafb',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: colors.text,
+  },
+  upiHandleChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: isDark ? 'rgba(99, 102, 241, 0.2)' : '#e0e7ff',
+    borderWidth: 1,
+    borderColor: isDark ? 'rgba(129, 140, 248, 0.4)' : '#c7d2fe',
+    marginRight: 6,
+  },
+  upiHandleChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: isDark ? '#a5b4fc' : '#4338ca',
+  },
+  upiRecentChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: isDark ? colors.surfaceElevated : '#f3f4f6',
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginRight: 8,
+    gap: 5,
+  },
+  upiAmountInput: {
+    fontSize: 26,
+    fontWeight: '900',
+    color: colors.text,
+    letterSpacing: -0.5,
+    paddingVertical: 4,
+    flex: 1,
+  },
+  quickAmountBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: isDark ? colors.surfaceVariant : '#f3f4f6',
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginRight: 6,
+  },
+  quickAmountBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  upiSubmitBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    borderRadius: 14,
+    backgroundColor: '#10b981',
+    gap: 8,
+    marginTop: 14,
+    elevation: 2,
+  },
+  upiSubmitBtnText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  scanQrTopBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.18)' : '#ecfdf5',
+    borderWidth: 1.5,
+    borderColor: isDark ? '#10b981' : '#34d399',
+    gap: 8,
+    marginBottom: 16,
+  },
+  scanQrTopBtnText: {
+    color: isDark ? '#34d399' : '#059669',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  upiValidationBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 6,
+    gap: 5,
+  },
+  unverifiedCard: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    borderRadius: 16,
+    backgroundColor: isDark ? colors.surfaceElevated : '#ffffff',
+    borderWidth: 1.5,
+    borderColor: '#10b981',
+    padding: 14,
+    elevation: 8,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    zIndex: 999,
+  }
 });
 
 const TransactionRow = React.memo(function TransactionRow({
@@ -658,6 +830,21 @@ export default function DashboardScreen({ navigation }: any) {
   const [isIouModalVisible, setIsIouModalVisible] = useState(false);
   const [isIouLoading, setIsIouLoading] = useState(false);
 
+  // --- Quick Actions & UPI Modal States ---
+  const [isQuickActionsVisible, setIsQuickActionsVisible] = useState(false);
+  const [isUpiModalVisible, setIsUpiModalVisible] = useState(false);
+  const [upiPayeeId, setUpiPayeeId] = useState('');
+  const [upiPayeeName, setUpiPayeeName] = useState('');
+  const [upiAmount, setUpiAmount] = useState('');
+  const [upiNote, setUpiNote] = useState('');
+  const [upiSelectedAccountId, setUpiSelectedAccountId] = useState<number | null>(null);
+  const [upiSelectedCategoryId, setUpiSelectedCategoryId] = useState<number | null>(null);
+  const [isProcessingUpi, setIsProcessingUpi] = useState(false);
+  const [recentUpiPayeesList, setRecentUpiPayeesList] = useState<RecentUpiPayee[]>([]);
+  const [isQrScannerVisible, setIsQrScannerVisible] = useState(false);
+  const [unverifiedTx, setUnverifiedTx] = useState<{ id: number; amount: number; payee: string } | null>(null);
+  const [pendingConfirmation, setPendingConfirmation] = useState<PendingUpiPayment | null>(null);
+
   // --- Performance: Windowing & O(1) Maps ---
   const [prevFilterKey, setPrevFilterKey] = useState('');
   const [visibleTxLimit, setVisibleTxLimit] = useState(35);
@@ -691,6 +878,29 @@ export default function DashboardScreen({ navigation }: any) {
           isMounted.current = false;
           timeoutRefs.current.forEach(clearTimeout);
       };
+  }, []);
+
+  useEffect(() => {
+    const checkPendingPayment = async () => {
+      try {
+        const pending = await getPendingUpiPayment();
+        if (pending && isMounted.current) {
+          setPendingConfirmation(pending);
+        }
+      } catch {}
+    };
+
+    const subscription = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
+      if (nextAppState === 'active') {
+        checkPendingPayment();
+      }
+    });
+
+    checkPendingPayment();
+
+    return () => {
+      subscription.remove();
+    };
   }, []);
 
   useFocusEffect(
@@ -972,9 +1182,298 @@ export default function DashboardScreen({ navigation }: any) {
               setSelectedDate(new Date()); 
           }
           loadDashboardData();
+          getPendingUpiPayment().then(pending => {
+              if (pending && isMounted.current) {
+                  setPendingConfirmation(pending);
+              }
+          }).catch(() => {});
       }
     }, [loadDashboardData, timeFilter])
   );
+
+  const handleOpenScanner = useCallback(() => {
+    setIsQuickActionsVisible(false);
+    setIsUpiModalVisible(false);
+    setIsQrScannerVisible(true);
+  }, []);
+
+  const handleQrScanSuccess = useCallback((data: ParsedUpiData) => {
+    if (data.upiId) {
+      setUpiPayeeId(data.upiId);
+    }
+    if (data.name) {
+      setUpiPayeeName(data.name);
+    }
+    if (data.amount && !isNaN(data.amount) && data.amount > 0) {
+      setUpiAmount(String(data.amount));
+    }
+    if (data.note) {
+      setUpiNote(data.note);
+    }
+
+    // Auto-select active account if not selected
+    if (!upiSelectedAccountId) {
+      const nonIouAccounts = accounts.filter(a => a.type !== 'IOU');
+      const defaultAcc = nonIouAccounts.find(a => a.type === 'BANK') || nonIouAccounts[0];
+      if (defaultAcc) setUpiSelectedAccountId(defaultAcc.id);
+    }
+    if (!upiSelectedCategoryId && categories.length > 0) {
+      setUpiSelectedCategoryId(categories[0].id);
+    }
+
+    setIsQrScannerVisible(false);
+    setIsUpiModalVisible(true);
+  }, [accounts, categories, upiSelectedAccountId, upiSelectedCategoryId]);
+
+  const handleOpenUpiModal = useCallback(async () => {
+    setIsQuickActionsVisible(false);
+    // Find active bank or cash account (excluding IOU)
+    const nonIouAccounts = accounts.filter(a => a.type !== 'IOU');
+    const defaultAcc = nonIouAccounts.find(a => a.type === 'BANK') || nonIouAccounts[0];
+    if (defaultAcc) {
+      setUpiSelectedAccountId(defaultAcc.id);
+    }
+    // Find first category
+    if (categories.length > 0) {
+      setUpiSelectedCategoryId(categories[0].id);
+    }
+    try {
+      const payees = await getRecentUpiPayees();
+      setRecentUpiPayeesList(payees);
+    } catch {
+      // ignore
+    }
+    setIsUpiModalVisible(true);
+  }, [accounts, categories]);
+
+  const handleApplyUpiHandle = useCallback((handle: string) => {
+    setUpiPayeeId(prev => {
+      const clean = prev.trim();
+      if (!clean) return handle;
+      if (clean.includes('@')) {
+        const base = clean.split('@')[0];
+        return `${base}${handle}`;
+      }
+      return `${clean}${handle}`;
+    });
+  }, []);
+
+  const handleSelectRecentPayee = useCallback((payee: RecentUpiPayee) => {
+    setUpiPayeeId(payee.upiId);
+    if (payee.name) {
+      setUpiPayeeName(payee.name);
+    }
+  }, []);
+
+  const handleAddQuickAmount = useCallback((delta: number) => {
+    setUpiAmount(prev => {
+      const current = parseFloat(prev) || 0;
+      return String(current + delta);
+    });
+  }, []);
+
+  const handleExecuteUpiPayment = useCallback(async () => {
+    const numAmount = parseFloat(upiAmount);
+    if (isNaN(numAmount) || numAmount <= 0) {
+      Alert.alert(t('common.error') || 'Error', t('dashboard.invalidAmount') || 'Please enter an amount greater than 0');
+      return;
+    }
+    if (!upiSelectedAccountId) {
+      Alert.alert(t('common.error') || 'Error', t('dashboard.noAccountSelected') || 'Please select an account to pay from');
+      return;
+    }
+
+    const cleanUpi = upiPayeeId.trim();
+    const hasUpiId = cleanUpi.length > 0;
+
+    if (hasUpiId) {
+      const status = getUpiValidationStatus(cleanUpi);
+      if (status === 'missing_handle') {
+        Alert.alert(
+          'Missing Bank Handle',
+          `Your UPI ID seems to be missing a bank handle. Please tap one of the shortcuts below (such as ${cleanUpi}@okhdfcbank or ${cleanUpi}@paytm).`
+        );
+        return;
+      }
+    }
+
+    setIsProcessingUpi(true);
+    try {
+      const selectedAcc = accounts.find(a => a.id === upiSelectedAccountId);
+      const selectedCat = categories.find(c => c.id === upiSelectedCategoryId);
+      const cleanName = upiPayeeName.trim() || (hasUpiId ? cleanUpi.split('@')[0] : 'UPI Payment');
+      const cleanNote = upiNote.trim() || 'CleverCash Payment';
+
+      // 1. Save to pending confirmation in AsyncStorage (DO NOT insert into SQLite yet!)
+      await savePendingUpiPayment({
+        amount: numAmount,
+        accountId: upiSelectedAccountId,
+        accountName: selectedAcc?.name || 'Bank',
+        categoryId: upiSelectedCategoryId,
+        categoryName: selectedCat?.name || 'Expense',
+        payeeName: cleanName,
+        upiId: cleanUpi,
+        note: cleanNote,
+        timestamp: Date.now()
+      });
+
+      if (hasUpiId) {
+        await saveRecentUpiPayee(cleanUpi, cleanName);
+      }
+
+      // 2. Close modal
+      setIsUpiModalVisible(false);
+      setUpiPayeeId('');
+      setUpiPayeeName('');
+      setUpiAmount('');
+      setUpiNote('');
+
+      // 3. Launch UPI payment intent or app
+      if (hasUpiId) {
+        const launched = await launchUpiPaymentWithApp(cleanUpi, cleanName, numAmount, cleanNote);
+        if (!launched) {
+          Alert.alert(
+            'Cannot Open UPI',
+            'No UPI app could process this link. You can still confirm and record this transaction if paid outside.',
+            [
+              { text: 'Cancel', style: 'cancel', onPress: () => clearPendingUpiPayment() },
+              { 
+                text: 'Record in Ledger', 
+                style: 'default',
+                onPress: async () => {
+                  const pending = await getPendingUpiPayment();
+                  if (pending) setPendingConfirmation(pending);
+                }
+              }
+            ]
+          );
+        }
+      } else {
+        await launchUpiAppDirect('generic');
+      }
+
+      if (Platform.OS === 'android') {
+        ToastAndroid.show('Opening UPI app... Confirm payment when you return.', ToastAndroid.SHORT);
+      }
+    } catch (e: any) {
+      Alert.alert('Payment Error', e.message || 'Failed to process payment');
+    } finally {
+      if (isMounted.current) setIsProcessingUpi(false);
+    }
+  }, [upiAmount, upiSelectedAccountId, upiPayeeId, upiPayeeName, upiNote, upiSelectedCategoryId, accounts, categories, t]);
+
+  const handleLaunchDirectUpiApp = useCallback(async (appId: 'gpay' | 'phonepe' | 'paytm' | 'bhim' | 'generic') => {
+    const numAmount = parseFloat(upiAmount);
+    const hasAmountAndAccount = !isNaN(numAmount) && numAmount > 0 && upiSelectedAccountId;
+    const cleanUpi = upiPayeeId.trim();
+
+    if (hasAmountAndAccount) {
+      const selectedAcc = accounts.find(a => a.id === upiSelectedAccountId);
+      const selectedCat = categories.find(c => c.id === upiSelectedCategoryId);
+      const cleanName = upiPayeeName.trim() || (cleanUpi ? cleanUpi.split('@')[0] : 'UPI Payment');
+      const cleanNote = upiNote.trim() || 'CleverCash Payment';
+
+      // Save pending confirmation
+      await savePendingUpiPayment({
+        amount: numAmount,
+        accountId: upiSelectedAccountId,
+        accountName: selectedAcc?.name || 'Bank',
+        categoryId: upiSelectedCategoryId,
+        categoryName: selectedCat?.name || 'Expense',
+        payeeName: cleanName,
+        upiId: cleanUpi,
+        note: cleanNote,
+        timestamp: Date.now()
+      });
+
+      setIsUpiModalVisible(false);
+      setUpiPayeeId('');
+      setUpiPayeeName('');
+      setUpiAmount('');
+      setUpiNote('');
+
+      if (cleanUpi) {
+        await launchUpiPaymentWithApp(cleanUpi, cleanName, numAmount, cleanNote, appId);
+      } else {
+        await launchUpiAppDirect(appId);
+      }
+    } else {
+      await launchUpiAppDirect(appId);
+    }
+  }, [upiAmount, upiSelectedAccountId, upiPayeeId, upiPayeeName, upiNote, upiSelectedCategoryId, accounts, categories]);
+
+  const handleConfirmAndSavePendingPayment = useCallback(async () => {
+    if (!pendingConfirmation) return;
+    try {
+      const txTitle = pendingConfirmation.payeeName;
+      const txNotes = pendingConfirmation.upiId 
+        ? (pendingConfirmation.note ? `UPI: ${pendingConfirmation.note} (${pendingConfirmation.upiId})` : `UPI to ${pendingConfirmation.upiId}`)
+        : (pendingConfirmation.note ? `UPI: ${pendingConfirmation.note}` : 'UPI Payment');
+
+      await addTransaction(
+        pendingConfirmation.amount,
+        'EXPENSE',
+        pendingConfirmation.accountId,
+        txTitle,
+        pendingConfirmation.categoryId,
+        txNotes,
+        null,
+        new Date().toISOString()
+      );
+
+      await clearPendingUpiPayment();
+      setPendingConfirmation(null);
+      await loadDashboardData();
+
+      if (Platform.OS === 'android') {
+        ToastAndroid.show(t('dashboard.paymentConfirmedToast') || `₹${pendingConfirmation.amount} added to ledger!`, ToastAndroid.SHORT);
+      }
+    } catch (err: any) {
+      Alert.alert('Error', err.message || 'Failed to save transaction');
+    }
+  }, [pendingConfirmation, t, loadDashboardData]);
+
+  const handleDiscardPendingPayment = useCallback(async () => {
+    await clearPendingUpiPayment();
+    setPendingConfirmation(null);
+    if (Platform.OS === 'android') {
+      ToastAndroid.show(t('dashboard.paymentDiscardedToast') || 'Payment discarded. Ledger remains unchanged.', ToastAndroid.SHORT);
+    }
+  }, [t]);
+
+  const handleEditPendingPayment = useCallback(async () => {
+    if (!pendingConfirmation) return;
+    const payment = { ...pendingConfirmation };
+    await clearPendingUpiPayment();
+    setPendingConfirmation(null);
+
+    setUpiAmount(String(payment.amount));
+    setUpiSelectedAccountId(payment.accountId);
+    if (payment.categoryId) setUpiSelectedCategoryId(payment.categoryId);
+    setUpiPayeeName(payment.payeeName);
+    if (payment.upiId) setUpiPayeeId(payment.upiId);
+    if (payment.note) setUpiNote(payment.note);
+
+    setIsUpiModalVisible(true);
+  }, [pendingConfirmation]);
+
+  const handleUndoUnverifiedTx = useCallback(async () => {
+    if (!unverifiedTx) return;
+    try {
+      await deleteTransaction(unverifiedTx.id);
+      setUnverifiedTx(null);
+      await loadDashboardData();
+      if (Platform.OS === 'android') {
+        ToastAndroid.show('Expense deleted from ledger', ToastAndroid.SHORT);
+      }
+    } catch {
+      // ignore
+    }
+  }, [unverifiedTx, loadDashboardData]);
+
+  const handleConfirmUnverifiedTx = useCallback(() => {
+    setUnverifiedTx(null);
+  }, []);
 
   const handleApprove = async (id: number) => {
       try {
@@ -2259,10 +2758,760 @@ export default function DashboardScreen({ navigation }: any) {
             borderColor: isDark ? 'rgba(255, 255, 255, 0.25)' : 'transparent',
           }
         ]} 
-        onPress={() => navigation.navigate("AddTransaction")} 
-        accessibilityLabel="Add Transaction"
-      />    
+        onPress={() => setIsQuickActionsVisible(true)} 
+        onLongPress={() => navigation.navigate("AddTransaction")}
+        accessibilityLabel="Add Transaction or Pay via UPI"
+      />
+
+      {/* QUICK ACTIONS BOTTOM SHEET MODAL */}
+      <Modal
+        visible={isQuickActionsVisible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setIsQuickActionsVisible(false)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setIsQuickActionsVisible(false)} />
+        <View style={[styles.bottomSheetContainer, { paddingBottom: Math.max(insets.bottom, 24) }]}>
+          <View style={styles.modalHandleBar} />
+          
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
+            <View>
+              <Text variant="titleMedium" style={{ fontWeight: '900', color: colors.text, fontSize: 18 }}>
+                {t('dashboard.quickActionsTitle') || 'Quick Actions'}
+              </Text>
+              <Text variant="bodySmall" style={{ color: colors.textSecondary, marginTop: 2 }}>
+                {t('dashboard.quickActionsSubtitle') || 'Choose an action to proceed'}
+              </Text>
+            </View>
+            <IconButton
+              icon="close"
+              size={20}
+              iconColor={colors.textSecondary}
+              style={{ margin: 0 }}
+              onPress={() => setIsQuickActionsVisible(false)}
+            />
+          </View>
+
+          {/* OPTION 0: SCAN UPI QR CODE */}
+          <TouchableOpacity
+            activeOpacity={0.7}
+            style={[
+              styles.quickActionCard,
+              { borderColor: isDark ? 'rgba(16, 185, 129, 0.4)' : '#6ee7b7' }
+            ]}
+            onPress={handleOpenScanner}
+          >
+            <View style={[styles.quickActionIconBox, { backgroundColor: '#10b981' }]}>
+              <MaterialCommunityIcons name="qrcode-scan" size={24} color="#ffffff" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={styles.quickActionTitle}>
+                  {t('dashboard.scanQrCode') || 'Scan UPI QR Code'}
+                </Text>
+                <View style={[styles.quickActionBadge, { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.25)' : '#d1fae5' }]}>
+                  <Text style={[styles.quickActionBadgeText, { color: isDark ? '#34d399' : '#059669' }]}>
+                    CAMERA
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.quickActionDesc}>
+                {t('dashboard.scanQrCodeDesc') || 'Scan BharatPe, Paytm, GPay, or any standee'}
+              </Text>
+            </View>
+            <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />
+          </TouchableOpacity>
+
+          {/* OPTION 1: PAY VIA UPI */}
+          <TouchableOpacity
+            activeOpacity={0.7}
+            style={[
+              styles.quickActionCard,
+              { borderColor: isDark ? 'rgba(16, 185, 129, 0.35)' : '#a7f3d0' }
+            ]}
+            onPress={handleOpenUpiModal}
+          >
+            <View style={[styles.quickActionIconBox, { backgroundColor: '#10b981' }]}>
+              <MaterialCommunityIcons name="lightning-bolt" size={24} color="#ffffff" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={styles.quickActionTitle}>
+                  {t('dashboard.payViaUpi') || 'Pay via UPI'}
+                </Text>
+                <View style={[styles.quickActionBadge, { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.25)' : '#d1fae5' }]}>
+                  <Text style={[styles.quickActionBadgeText, { color: isDark ? '#34d399' : '#059669' }]}>
+                    INSTANT
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.quickActionDesc}>
+                {t('dashboard.payViaUpiDesc') || 'Launch UPI app & record expense to ledger'}
+              </Text>
+            </View>
+            <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />
+          </TouchableOpacity>
+
+          {/* OPTION 2: ADD TRANSACTION */}
+          <TouchableOpacity
+            activeOpacity={0.7}
+            style={styles.quickActionCard}
+            onPress={() => {
+              setIsQuickActionsVisible(false);
+              navigation.navigate('AddTransaction');
+            }}
+          >
+            <View style={[styles.quickActionIconBox, { backgroundColor: isDark ? '#6366f1' : colors.primary }]}>
+              <MaterialCommunityIcons name="plus-circle-outline" size={24} color="#ffffff" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.quickActionTitle}>
+                {t('dashboard.addTransactionOption') || 'Add Transaction'}
+              </Text>
+              <Text style={styles.quickActionDesc}>
+                {t('dashboard.addTransactionOptionDesc') || 'Manual expense, income, or IOU entry'}
+              </Text>
+            </View>
+            <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />
+          </TouchableOpacity>
+
+          {/* OPTION 3: TRANSFER FUNDS */}
+          <TouchableOpacity
+            activeOpacity={0.7}
+            style={styles.quickActionCard}
+            onPress={() => {
+              setIsQuickActionsVisible(false);
+              navigation.navigate('AddTransfer');
+            }}
+          >
+            <View style={[styles.quickActionIconBox, { backgroundColor: '#8b5cf6' }]}>
+              <MaterialCommunityIcons name="swap-horizontal" size={24} color="#ffffff" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.quickActionTitle}>
+                {t('dashboard.transferOption') || 'Transfer Funds'}
+              </Text>
+              <Text style={styles.quickActionDesc}>
+                {t('dashboard.transferOptionDesc') || 'Move money between your accounts'}
+              </Text>
+            </View>
+            <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />
+          </TouchableOpacity>
+        </View>
+      </Modal>
+
+      {/* PAY VIA UPI BOTTOM SHEET / MODAL */}
+      <Modal
+        visible={isUpiModalVisible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => {
+          if (!isProcessingUpi) setIsUpiModalVisible(false);
+        }}
+      >
+        <Pressable 
+          style={styles.modalBackdrop} 
+          onPress={() => {
+            if (!isProcessingUpi) setIsUpiModalVisible(false);
+          }} 
+        />
+        <View style={[styles.bottomSheetContainer, { maxHeight: '92%', paddingBottom: Math.max(insets.bottom, 16) }]}>
+          <View style={styles.modalHandleBar} />
+
+          {/* HEADER */}
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center', justifyContent: 'center' }}>
+                <MaterialCommunityIcons name="lightning-bolt" size={22} color="#ffffff" />
+              </View>
+              <View>
+                <Text variant="titleMedium" style={{ fontWeight: '900', color: colors.text, fontSize: 17 }}>
+                  {t('dashboard.upiModalTitle') || 'Pay via UPI'}
+                </Text>
+                <Text variant="bodySmall" style={{ color: colors.textSecondary, fontSize: 11 }}>
+                  {t('dashboard.upiModalSubtitle') || 'Initiate payment & record to ledger'}
+                </Text>
+              </View>
+            </View>
+            <IconButton
+              icon="close"
+              size={20}
+              iconColor={colors.textSecondary}
+              style={{ margin: 0 }}
+              disabled={isProcessingUpi}
+              onPress={() => setIsUpiModalVisible(false)}
+            />
+          </View>
+
+          <ScrollView 
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingBottom: 16 }}
+          >
+            {/* TOP SCAN QR SHORTCUT */}
+            <TouchableOpacity
+              activeOpacity={0.7}
+              style={styles.scanQrTopBtn}
+              onPress={handleOpenScanner}
+            >
+              <MaterialCommunityIcons name="qrcode-scan" size={20} color={isDark ? '#34d399' : '#059669'} />
+              <Text style={styles.scanQrTopBtnText}>
+                {t('dashboard.scanQrBtn') || 'Scan Any UPI QR Code'}
+              </Text>
+            </TouchableOpacity>
+            {/* RECENT PAYEES (if any) */}
+            {recentUpiPayeesList.length > 0 && (
+              <View style={{ marginBottom: 14 }}>
+                <Text style={{ fontSize: 11, fontWeight: '800', color: colors.textSecondary, letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 6 }}>
+                  {t('dashboard.recentPayees') || 'Recent Payees'}
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexDirection: 'row' }}>
+                  {recentUpiPayeesList.map((payee) => (
+                    <TouchableOpacity
+                      key={payee.upiId}
+                      activeOpacity={0.7}
+                      style={[
+                        styles.upiRecentChip,
+                        upiPayeeId.toLowerCase() === payee.upiId.toLowerCase() && {
+                          borderColor: isDark ? '#818cf8' : colors.primary,
+                          backgroundColor: isDark ? 'rgba(99, 102, 241, 0.25)' : '#e0e7ff',
+                        }
+                      ]}
+                      onPress={() => handleSelectRecentPayee(payee)}
+                    >
+                      <MaterialCommunityIcons name="account-arrow-right-outline" size={14} color={colors.primary} />
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }} numberOfLines={1}>
+                        {payee.name || payee.upiId.split('@')[0]}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+
+            {/* PAYEE UPI ID / VPA */}
+            <View style={{ marginBottom: 12 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>
+                  {t('dashboard.upiIdLabel') || 'Payee UPI ID / VPA'}
+                </Text>
+                <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                  (Optional if scanning)
+                </Text>
+              </View>
+              <TextInput
+                value={upiPayeeId}
+                onChangeText={setUpiPayeeId}
+                placeholder={t('dashboard.upiIdPlaceholder') || 'e.g. merchant@upi or 9876543210@paytm (or leave blank)'}
+                placeholderTextColor={colors.textMuted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={styles.upiInputBox}
+              />
+
+              {/* Validation Status Feedback */}
+              {(() => {
+                const status = getUpiValidationStatus(upiPayeeId);
+                if (status === 'valid') {
+                  return (
+                    <View style={styles.upiValidationBox}>
+                      <MaterialCommunityIcons name="check-circle" size={14} color="#10b981" />
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#10b981' }}>
+                        {t('dashboard.validUpi') || 'Valid UPI ID format'}
+                      </Text>
+                    </View>
+                  );
+                }
+                if (status === 'missing_handle') {
+                  return (
+                    <View style={styles.upiValidationBox}>
+                      <MaterialCommunityIcons name="information" size={14} color="#f59e0b" />
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: '#f59e0b' }}>
+                        {t('dashboard.missingHandleTip') || 'Tap a bank handle below to complete'}
+                      </Text>
+                    </View>
+                  );
+                }
+                if (status === 'invalid') {
+                  return (
+                    <View style={styles.upiValidationBox}>
+                      <MaterialCommunityIcons name="alert-circle-outline" size={14} color="#ef4444" />
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: '#ef4444' }}>
+                        {t('dashboard.invalidUpiFormat') || 'Check for spaces or typos'}
+                      </Text>
+                    </View>
+                  );
+                }
+                return (
+                  <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 4 }}>
+                    {t('dashboard.upiOptionalHint') || 'Optional if scanning QR or opening app directly'}
+                  </Text>
+                );
+              })()}
+              
+              {/* Popular UPI Handles */}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexDirection: 'row', marginTop: 6 }}>
+                {POPULAR_UPI_HANDLES.map((handle) => (
+                  <TouchableOpacity
+                    key={handle}
+                    activeOpacity={0.7}
+                    style={styles.upiHandleChip}
+                    onPress={() => handleApplyUpiHandle(handle)}
+                  >
+                    <Text style={styles.upiHandleChipText}>{handle}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+
+            {/* PAYEE NAME (OPTIONAL) */}
+            <View style={{ marginBottom: 12 }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text, marginBottom: 6 }}>
+                {t('dashboard.payeeNameLabel') || 'Payee Name (Optional)'}
+              </Text>
+              <TextInput
+                value={upiPayeeName}
+                onChangeText={setUpiPayeeName}
+                placeholder={t('dashboard.payeeNamePlaceholder') || 'e.g. Grocery Store, Rahul'}
+                placeholderTextColor={colors.textMuted}
+                style={styles.upiInputBox}
+              />
+            </View>
+
+            {/* AMOUNT */}
+            <View style={{ marginBottom: 14 }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text, marginBottom: 6 }}>
+                {t('dashboard.amountLabel') || 'Amount'} *
+              </Text>
+              <View style={[
+                styles.upiInputBox, 
+                { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 }
+              ]}>
+                <Text style={{ fontSize: 24, fontWeight: '900', color: '#10b981', marginRight: 6 }}>
+                  ₹
+                </Text>
+                <TextInput
+                  value={upiAmount}
+                  onChangeText={setUpiAmount}
+                  placeholder="0.00"
+                  placeholderTextColor={colors.textMuted}
+                  keyboardType="decimal-pad"
+                  style={styles.upiAmountInput}
+                />
+              </View>
+
+              {/* Quick Amount Add Pills */}
+              <View style={{ flexDirection: 'row', marginTop: 8, flexWrap: 'wrap', gap: 6 }}>
+                {[50, 100, 200, 500, 1000].map((amt) => (
+                  <TouchableOpacity
+                    key={amt}
+                    activeOpacity={0.7}
+                    style={styles.quickAmountBtn}
+                    onPress={() => handleAddQuickAmount(amt)}
+                  >
+                    <Text style={styles.quickAmountBtnText}>+₹{amt}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+
+            {/* DEBITED FROM ACCOUNT */}
+            <View style={{ marginBottom: 14 }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text, marginBottom: 6 }}>
+                {t('dashboard.paidFromAccount') || 'Paid From Account'} *
+              </Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexDirection: 'row' }}>
+                {accounts.filter(a => a.type !== 'IOU').map((acc) => {
+                  const isSelected = upiSelectedAccountId === acc.id;
+                  return (
+                    <TouchableOpacity
+                      key={acc.id}
+                      activeOpacity={0.8}
+                      onPress={() => setUpiSelectedAccountId(acc.id)}
+                      style={[
+                        {
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          paddingHorizontal: 12,
+                          paddingVertical: 8,
+                          borderRadius: 12,
+                          marginRight: 8,
+                          borderWidth: 1.5,
+                          gap: 6,
+                        },
+                        isSelected ? {
+                          backgroundColor: isDark ? '#6366f1' : colors.primary,
+                          borderColor: isDark ? '#818cf8' : colors.primary,
+                        } : {
+                          backgroundColor: isDark ? colors.surfaceElevated : '#ffffff',
+                          borderColor: colors.border,
+                        }
+                      ]}
+                    >
+                      <MaterialCommunityIcons 
+                        name={acc.type === 'CASH' ? 'cash' : 'bank'} 
+                        size={16} 
+                        color={isSelected ? '#ffffff' : (isDark ? colors.text : colors.textSecondary)} 
+                      />
+                      <Text style={{
+                        fontSize: 12,
+                        fontWeight: '800',
+                        color: isSelected ? '#ffffff' : colors.text
+                      }}>
+                        {acc.name}
+                      </Text>
+                      <Text style={{
+                        fontSize: 11,
+                        fontWeight: '700',
+                        color: isSelected ? (isDark ? '#e0e7ff' : '#f0f0ff') : colors.textSecondary
+                      }}>
+                        ({formatAmount(acc.balance)})
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+
+            {/* CATEGORY */}
+            <View style={{ marginBottom: 14 }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text, marginBottom: 6 }}>
+                {t('dashboard.categoryLabel') || 'Category'}
+              </Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexDirection: 'row' }}>
+                {categories.map((cat) => {
+                  const isSelected = upiSelectedCategoryId === cat.id;
+                  return (
+                    <TouchableOpacity
+                      key={cat.id}
+                      activeOpacity={0.8}
+                      onPress={() => setUpiSelectedCategoryId(cat.id)}
+                      style={[
+                        {
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          paddingHorizontal: 10,
+                          paddingVertical: 7,
+                          borderRadius: 10,
+                          marginRight: 8,
+                          borderWidth: 1,
+                          gap: 6,
+                        },
+                        isSelected ? {
+                          backgroundColor: isDark ? '#6366f1' : colors.primary,
+                          borderColor: isDark ? '#818cf8' : colors.primary,
+                        } : {
+                          backgroundColor: isDark ? colors.surfaceElevated : '#ffffff',
+                          borderColor: colors.border,
+                        }
+                      ]}
+                    >
+                      <CategoryIcon 
+                        icon={cat.icon || 'tag'} 
+                        color={isSelected ? '#ffffff' : (cat.color || colors.primary)} 
+                        size={14} 
+                      />
+                      <Text style={{
+                        fontSize: 12,
+                        fontWeight: '700',
+                        color: isSelected ? '#ffffff' : colors.text
+                      }}>
+                        {cat.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+
+            {/* NOTE / REMARKS */}
+            <View style={{ marginBottom: 14 }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text, marginBottom: 6 }}>
+                {t('dashboard.noteLabel') || 'Note / Remarks'}
+              </Text>
+              <TextInput
+                value={upiNote}
+                onChangeText={setUpiNote}
+                placeholder={t('dashboard.notePlaceholder') || 'e.g. Groceries, chai, lunch'}
+                placeholderTextColor={colors.textMuted}
+                style={styles.upiInputBox}
+              />
+            </View>
+
+            {/* DIRECT RECORD NOTICE */}
+            <View style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              padding: 10,
+              borderRadius: 10,
+              backgroundColor: isDark ? 'rgba(16, 185, 129, 0.12)' : '#ecfdf5',
+              borderWidth: 1,
+              borderColor: isDark ? 'rgba(16, 185, 129, 0.25)' : '#a7f3d0',
+              marginBottom: 16,
+              gap: 8,
+            }}>
+              <MaterialCommunityIcons name="check-decagram" size={18} color="#10b981" />
+              <Text style={{ flex: 1, fontSize: 11, color: isDark ? '#d1fae5' : '#065f46', lineHeight: 15 }}>
+                {t('dashboard.upiRecordNotice') || 'Will automatically record an expense in your account ledger once payment is launched.'}
+              </Text>
+            </View>
+
+            {/* SUBMIT BUTTON */}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              disabled={isProcessingUpi}
+              style={[
+                styles.upiSubmitBtn,
+                isProcessingUpi && { opacity: 0.7 }
+              ]}
+              onPress={handleExecuteUpiPayment}
+            >
+              {isProcessingUpi ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <>
+                  <MaterialCommunityIcons name="lightning-bolt" size={20} color="#ffffff" />
+                  <Text style={styles.upiSubmitBtnText}>
+                    {upiPayeeId.trim() 
+                      ? (t('dashboard.payAndRecordBtn') || 'Pay via UPI & Save to Ledger')
+                      : (t('dashboard.openAppAndSave') || 'Open UPI App & Save to Ledger')}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+
+            {/* QUICK DIRECT APP LAUNCHERS */}
+            <View style={{ marginTop: 20, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.border }}>
+              <Text style={{ fontSize: 11, fontWeight: '800', color: colors.textSecondary, letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 10 }}>
+                {t('dashboard.openUpiAppDirectly') || 'Or launch installed app directly:'}
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'space-between' }}>
+                {UPI_APPS.map((app) => (
+                  <TouchableOpacity
+                    key={app.id}
+                    activeOpacity={0.7}
+                    onPress={() => handleLaunchDirectUpiApp(app.id)}
+                    style={{
+                      flex: 1,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      paddingVertical: 10,
+                      borderRadius: 12,
+                      backgroundColor: isDark ? colors.surfaceElevated : '#f3f4f6',
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                      gap: 4,
+                    }}
+                  >
+                    <MaterialCommunityIcons name={app.icon as any} size={20} color={isDark ? colors.text : colors.primary} />
+                    <Text style={{ fontSize: 10, fontWeight: '800', color: colors.text }} numberOfLines={1}>
+                      {app.name}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          </ScrollView>
+        </View>
+      </Modal>
+
+      {/* UPI QR SCANNER CAMERA MODAL */}
+      <UpiQrScannerModal
+        key={isQrScannerVisible ? 1 : 0}
+        visible={isQrScannerVisible}
+        onClose={() => setIsQrScannerVisible(false)}
+        onScanSuccess={handleQrScanSuccess}
+      />
+
+      {/* PAYMENT VERIFICATION / UNDO BANNER */}
+      {unverifiedTx && (
+        <View style={[styles.unverifiedCard, { bottom: Math.max(insets.bottom, 16) + 84 }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+              <MaterialCommunityIcons name="clock-outline" size={18} color="#10b981" />
+              <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }}>
+                {t('dashboard.paymentVerifyTitle') || 'Did your payment succeed?'}
+              </Text>
+            </View>
+          </View>
+          <Text style={{ fontSize: 12, color: colors.textSecondary, marginBottom: 12 }}>
+            ₹{unverifiedTx.amount} logged for {unverifiedTx.payee}. If payment canceled or UPI ID invalid, undo now.
+          </Text>
+          <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'flex-end' }}>
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={handleUndoUnverifiedTx}
+              style={{
+                paddingHorizontal: 12,
+                paddingVertical: 7,
+                borderRadius: 8,
+                backgroundColor: isDark ? 'rgba(239, 68, 68, 0.2)' : '#fee2e2',
+                borderWidth: 1,
+                borderColor: isDark ? '#ef4444' : '#fca5a5',
+              }}
+            >
+              <Text style={{ color: '#ef4444', fontSize: 12, fontWeight: '700' }}>
+                {t('dashboard.deleteFromLedger') || 'Undo / Delete'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={handleConfirmUnverifiedTx}
+              style={{
+                paddingHorizontal: 14,
+                paddingVertical: 7,
+                borderRadius: 8,
+                backgroundColor: '#10b981',
+              }}
+            >
+              <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '800' }}>
+                {t('dashboard.keepInLedger') || 'Confirm'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
       
+      {/* UPI PAYMENT RETURN CONFIRMATION MODAL */}
+      <Modal
+        visible={pendingConfirmation !== null}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={handleDiscardPendingPayment}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={handleDiscardPendingPayment} />
+        <View style={[styles.bottomSheetContainer, { paddingBottom: Math.max(insets.bottom, 24) }]}>
+          <View style={styles.modalHandleBar} />
+
+          <View style={{ alignItems: 'center', marginBottom: 16 }}>
+            <View style={{
+              width: 52,
+              height: 52,
+              borderRadius: 26,
+              backgroundColor: isDark ? 'rgba(16, 185, 129, 0.2)' : '#d1fae5',
+              alignItems: 'center',
+              justifyContent: 'center',
+              marginBottom: 10,
+            }}>
+              <MaterialCommunityIcons name="shield-check-outline" size={28} color="#10b981" />
+            </View>
+            <Text variant="titleMedium" style={{ fontWeight: '900', color: colors.text, fontSize: 18, textAlign: 'center' }}>
+              {t('dashboard.confirmPaymentTitle') || 'Confirm UPI Payment'}
+            </Text>
+            <Text variant="bodySmall" style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 3 }}>
+              {t('dashboard.confirmPaymentSubtitle') || 'Did your payment succeed in your UPI app?'}
+            </Text>
+          </View>
+
+          {pendingConfirmation && (
+            <View style={{
+              backgroundColor: isDark ? colors.surfaceElevated : '#f8fafc',
+              borderRadius: 16,
+              padding: 16,
+              borderWidth: 1,
+              borderColor: colors.border,
+              marginBottom: 20,
+            }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textSecondary }}>Amount</Text>
+                <Text style={{ fontSize: 26, fontWeight: '900', color: '#10b981' }}>
+                  ₹{pendingConfirmation.amount}
+                </Text>
+              </View>
+
+              <View style={{ height: 1, backgroundColor: colors.border, marginBottom: 12 }} />
+
+              <View style={{ gap: 8 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={{ fontSize: 12, color: colors.textSecondary }}>Payee</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
+                    {pendingConfirmation.payeeName}
+                  </Text>
+                </View>
+                {pendingConfirmation.upiId ? (
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text style={{ fontSize: 12, color: colors.textSecondary }}>UPI ID</Text>
+                    <Text style={{ fontSize: 12, color: colors.textMuted }}>
+                      {pendingConfirmation.upiId}
+                    </Text>
+                  </View>
+                ) : null}
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={{ fontSize: 12, color: colors.textSecondary }}>Account</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
+                    {pendingConfirmation.accountName}
+                  </Text>
+                </View>
+                {pendingConfirmation.categoryName ? (
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <Text style={{ fontSize: 12, color: colors.textSecondary }}>Category</Text>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
+                      {pendingConfirmation.categoryName}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            </View>
+          )}
+
+          {/* ACTION BUTTONS */}
+          <View style={{ gap: 10 }}>
+            {/* YES: ADD TO LEDGER */}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingVertical: 14,
+                borderRadius: 14,
+                backgroundColor: '#10b981',
+                gap: 8,
+              }}
+              onPress={handleConfirmAndSavePendingPayment}
+            >
+              <MaterialCommunityIcons name="check-bold" size={18} color="#ffffff" />
+              <Text style={{ color: '#ffffff', fontSize: 15, fontWeight: '800' }}>
+                {t('dashboard.confirmYes') || 'Yes, Add to Ledger'}
+              </Text>
+            </TouchableOpacity>
+
+            {/* NO: FAILED / CANCELED */}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingVertical: 12,
+                borderRadius: 14,
+                backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : '#fee2e2',
+                borderWidth: 1,
+                borderColor: isDark ? 'rgba(239, 68, 68, 0.4)' : '#fca5a5',
+                gap: 8,
+              }}
+              onPress={handleDiscardPendingPayment}
+            >
+              <MaterialCommunityIcons name="close-circle-outline" size={18} color="#ef4444" />
+              <Text style={{ color: '#ef4444', fontSize: 14, fontWeight: '700' }}>
+                {t('dashboard.confirmNo') || 'No, Payment Failed / Canceled'}
+              </Text>
+            </TouchableOpacity>
+
+            {/* EDIT DETAILS */}
+            <TouchableOpacity
+              activeOpacity={0.7}
+              style={{ alignItems: 'center', paddingVertical: 6 }}
+              onPress={handleEditPendingPayment}
+            >
+              <Text style={{ color: colors.primary, fontSize: 13, fontWeight: '700' }}>
+                {t('dashboard.confirmEdit') || 'Edit Details'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
       {/* EDIT LAYOUT MODAL */}
       <Modal visible={isEditingLayout} animationType="fade" transparent={true} onRequestClose={() => setIsEditingLayout(false)}>
         <GestureHandlerRootView style={{ flex: 1 }}>
@@ -3054,18 +4303,21 @@ export default function DashboardScreen({ navigation }: any) {
                 <>
                     <Text variant="labelMedium" style={{ color: colors.textSecondary, marginBottom: 8 }}>ACCOUNT FILTER</Text>
                     <View style={{ flexDirection: 'row', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
-                        {['ALL', 'BANK', 'CASH'].map((type) => (
-                            <Chip key={type} selected={accountFilter === type} onPress={() => setAccountFilter(type as AccountFilter)}
-                                style={[styles.filterChip, accountFilter === type && { backgroundColor: colors.primary, borderColor: colors.primary }]}
-                                textStyle={[styles.filterChipText, accountFilter === type && { color: colors.onPrimary, fontWeight: '800' }]}>
-                                {type.charAt(0) + type.slice(1).toLowerCase()}
-                            </Chip>
-                        ))}
+                        {['ALL', 'BANK', 'CASH'].map((type) => {
+                            const isSelected = accountFilter === type;
+                            return (
+                                <Chip key={type} selected={isSelected} onPress={() => setAccountFilter(type as AccountFilter)}
+                                    style={[styles.filterChip, isSelected && { backgroundColor: isDark ? '#6366f1' : colors.primary, borderColor: isDark ? '#818cf8' : colors.primary }]}
+                                    textStyle={[styles.filterChipText, isSelected && { color: '#ffffff', fontWeight: '800' }]}>
+                                    {type.charAt(0) + type.slice(1).toLowerCase()}
+                                </Chip>
+                            );
+                        })}
                         {accountFilter.startsWith('ID:') && (() => {
                             const accId = parseInt(accountFilter.replace('ID:', ''), 10);
                             const acc = accountsMap.get(accId);
                             return acc ? (
-                                <Chip selected onPress={() => setAccountFilter('ALL')} style={[styles.filterChip, { backgroundColor: colors.primary, borderColor: colors.primary }]} textStyle={[styles.filterChipText, { color: colors.onPrimary, fontWeight: '800' }]}>
+                                <Chip selected onPress={() => setAccountFilter('ALL')} style={[styles.filterChip, { backgroundColor: isDark ? '#6366f1' : colors.primary, borderColor: isDark ? '#818cf8' : colors.primary }]} textStyle={[styles.filterChipText, { color: '#ffffff', fontWeight: '800' }]}>
                                     {acc.name} (Active)
                                 </Chip>
                             ) : null;

@@ -68,6 +68,8 @@ export interface AppColors {
     headerBorder: string;
     drawerBg: string;
     drawerItemBg: string;
+    logoBg: string;
+    logoBorder: string;
 }
 
 export const lightColors: AppColors = {
@@ -123,6 +125,8 @@ export const lightColors: AppColors = {
     headerBorder: '#e5e7eb',
     drawerBg: '#ffffff',
     drawerItemBg: '#f9fafb',
+    logoBg: '#ffffff',
+    logoBorder: '#e2e8f0',
 };
 
 export const darkColors: AppColors = {
@@ -178,6 +182,8 @@ export const darkColors: AppColors = {
     headerBorder: '#262626',
     drawerBg: '#181818',
     drawerItemBg: '#242424',
+    logoBg: '#ffffff',
+    logoBorder: 'rgba(255, 255, 255, 0.18)',
 };
 
 export const midnightColors: AppColors = {
@@ -233,6 +239,8 @@ export const midnightColors: AppColors = {
     headerBorder: '#1c1c1e',
     drawerBg: '#050505',
     drawerItemBg: '#111111',
+    logoBg: '#000000',
+    logoBorder: '#27272a',
 };
 
 export const paperLightTheme: MD3Theme = {
