@@ -30,17 +30,18 @@ export const POPULAR_UPI_HANDLES = [
 ];
 
 export interface UpiAppOption {
-    id: 'generic' | 'gpay' | 'phonepe' | 'paytm' | 'bhim';
+    id: 'generic' | 'gpay' | 'phonepe' | 'paytm' | 'payzapp' | 'bhim';
     name: string;
     icon: string;
     packageName?: string;
 }
 
 export const UPI_APPS: UpiAppOption[] = [
-    { id: 'generic', name: 'Any UPI App', icon: 'lightning-bolt' },
+    { id: 'generic', name: 'Any UPI', icon: 'lightning-bolt' },
     { id: 'gpay', name: 'Google Pay', icon: 'google', packageName: 'com.google.android.apps.nbu.paisa.user' },
     { id: 'phonepe', name: 'PhonePe', icon: 'cellphone-wireless', packageName: 'com.phonepe.app' },
     { id: 'paytm', name: 'Paytm', icon: 'wallet-outline', packageName: 'net.one97.paytm' },
+    { id: 'payzapp', name: 'PayZapp', icon: 'bank', packageName: 'com.hdfc.payzapp' },
 ];
 
 /**
@@ -120,12 +121,27 @@ export const parseUpiQrCode = (qrData: string): ParsedUpiData | null => {
  * Constructs standard NPCI UPI payment deep link:
  * upi://pay?pa=<vpa>&pn=<name>&am=<amount>&cu=INR&tn=<note>
  */
-export const getUpiPaymentUrl = (upiId: string, name: string, amount: number, note?: string): string => {
+export const getUpiPaymentUrl = (
+    upiId: string, 
+    name: string, 
+    amount: number, 
+    note?: string,
+    transactionRef?: string
+): string => {
     const cleanUpi = (upiId || '').trim();
-    const cleanName = encodeURIComponent((name || 'Merchant').trim());
+    // Strictly clean alphanumeric name (max 50 chars)
+    const rawName = (name || 'Merchant').trim().replace(/[^a-zA-Z0-9 ]/g, '').slice(0, 50) || 'Merchant';
+    const cleanName = encodeURIComponent(rawName);
     const cleanAmount = (amount || 0).toFixed(2);
-    const cleanNote = encodeURIComponent((note || 'CleverCash Payment').trim());
-    return `upi://pay?pa=${cleanUpi}&pn=${cleanName}&am=${cleanAmount}&cu=INR&tn=${cleanNote}`;
+    
+    // Clean alphanumeric note without colons/parentheses that break PayZapp / bank app regex
+    const rawNote = (note || 'CleverCash Payment').trim().replace(/[^a-zA-Z0-9 ]/g, '').slice(0, 50) || 'Payment';
+    const cleanNote = encodeURIComponent(rawNote);
+
+    // Strictly alphanumeric unique reference ID (mandatory for PayZapp and bank switches to avoid 'Payment failed')
+    const cleanTr = (transactionRef || ('CC' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).substring(2, 7).toUpperCase())).slice(0, 32);
+
+    return `upi://pay?pa=${cleanUpi}&pn=${cleanName}&am=${cleanAmount}&cu=INR&tn=${cleanNote}&tr=${cleanTr}&mode=02`;
 };
 
 /**
@@ -249,23 +265,27 @@ export const clearPendingUpiPayment = async (): Promise<void> => {
  * Launches a specific UPI app or opens native app chooser directly WITHOUT requiring any UPI ID.
  * Perfect when the user wants to scan a QR code using Google Pay / PhonePe / Paytm directly!
  */
-export const launchUpiAppDirect = async (appId: 'gpay' | 'phonepe' | 'paytm' | 'bhim' | 'generic'): Promise<boolean> => {
+export const launchUpiAppDirect = async (appId: 'gpay' | 'phonepe' | 'paytm' | 'payzapp' | 'bhim' | 'generic'): Promise<boolean> => {
     if (Platform.OS === 'android') {
-        const packageMap: Record<string, string> = {
+        const packageMap: Record<string, string | string[]> = {
             gpay: 'com.google.android.apps.nbu.paisa.user',
             phonepe: 'com.phonepe.app',
             paytm: 'net.one97.paytm',
+            payzapp: ['com.hdfc.payzapp', 'com.hdfcbank.payzapp'],
             bhim: 'in.org.npci.upiapp',
         };
-        const pkg = packageMap[appId];
-        if (pkg) {
-            // Android Launcher Intent: opens the app's main view without requiring any parameters
+        const pkgEntry = packageMap[appId];
+        const packages = Array.isArray(pkgEntry) ? pkgEntry : (pkgEntry ? [pkgEntry] : []);
+        for (const pkg of packages) {
             const intentUrl = `intent:#Intent;package=${pkg};action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end`;
             try {
-                await Linking.openURL(intentUrl);
-                return true;
+                const canOpen = await Linking.canOpenURL(intentUrl).catch(() => true);
+                if (canOpen) {
+                    await Linking.openURL(intentUrl);
+                    return true;
+                }
             } catch {
-                // fallback to scheme
+                // Try next package variant
             }
         }
     }
@@ -275,6 +295,7 @@ export const launchUpiAppDirect = async (appId: 'gpay' | 'phonepe' | 'paytm' | '
         gpay: 'tez://',
         phonepe: 'phonepe://',
         paytm: 'paytmmp://',
+        payzapp: 'upi://pay',
         bhim: 'upi://pay',
         generic: 'upi://pay',
     };
@@ -288,7 +309,6 @@ export const launchUpiAppDirect = async (appId: 'gpay' | 'phonepe' | 'paytm' | '
         await Linking.openURL(scheme);
         return true;
     } catch {
-        // As a last resort, try generic UPI
         try {
             await Linking.openURL('upi://pay');
             return true;
@@ -306,32 +326,40 @@ export const launchUpiPaymentWithApp = async (
     name: string, 
     amount: number, 
     note?: string,
-    targetApp: 'gpay' | 'phonepe' | 'paytm' | 'bhim' | 'generic' = 'generic'
+    targetApp: 'gpay' | 'phonepe' | 'paytm' | 'payzapp' | 'bhim' | 'generic' = 'generic'
 ): Promise<boolean> => {
     const cleanUpi = (upiId || '').trim();
-    const cleanName = encodeURIComponent((name || 'Merchant').trim());
+    const rawName = (name || 'Merchant').trim().replace(/[^a-zA-Z0-9 ]/g, '').slice(0, 50) || 'Merchant';
+    const cleanName = encodeURIComponent(rawName);
     const cleanAmount = (amount || 0).toFixed(2);
-    const cleanNote = encodeURIComponent((note || 'CleverCash Payment').trim());
+    const rawNote = (note || 'CleverCash Payment').trim().replace(/[^a-zA-Z0-9 ]/g, '').slice(0, 50) || 'Payment';
+    const cleanNote = encodeURIComponent(rawNote);
+    const cleanTr = ('CC' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).substring(2, 7).toUpperCase()).slice(0, 32);
     
-    // Standard NPCI URI
-    const standardUpiUrl = `upi://pay?pa=${cleanUpi}&pn=${cleanName}&am=${cleanAmount}&cu=INR&tn=${cleanNote}`;
+    // Standard NPCI URI with mandatory tr (Transaction Reference ID) and mode=02 for PayZapp / bank apps
+    const standardUpiUrl = `upi://pay?pa=${cleanUpi}&pn=${cleanName}&am=${cleanAmount}&cu=INR&tn=${cleanNote}&tr=${cleanTr}&mode=02`;
     
     if (Platform.OS === 'android' && targetApp !== 'generic') {
-        const packageMap: Record<string, string> = {
+        const packageMap: Record<string, string | string[]> = {
             gpay: 'com.google.android.apps.nbu.paisa.user',
             phonepe: 'com.phonepe.app',
             paytm: 'net.one97.paytm',
+            payzapp: ['com.hdfc.payzapp', 'com.hdfcbank.payzapp'],
             bhim: 'in.org.npci.upiapp',
         };
-        const pkg = packageMap[targetApp];
-        if (pkg) {
-            // Android intent directed to that specific package with standard UPI data
-            const intentUrl = `intent://pay?pa=${cleanUpi}&pn=${cleanName}&am=${cleanAmount}&cu=INR&tn=${cleanNote}#Intent;scheme=upi;package=${pkg};end`;
+        const pkgEntry = packageMap[targetApp];
+        const packages = Array.isArray(pkgEntry) ? pkgEntry : (pkgEntry ? [pkgEntry] : []);
+        
+        for (const pkg of packages) {
+            const intentUrl = `intent://pay?pa=${cleanUpi}&pn=${cleanName}&am=${cleanAmount}&cu=INR&tn=${cleanNote}&tr=${cleanTr}&mode=02#Intent;scheme=upi;package=${pkg};end`;
             try {
-                await Linking.openURL(intentUrl);
-                return true;
+                const canOpen = await Linking.canOpenURL(intentUrl).catch(() => true);
+                if (canOpen) {
+                    await Linking.openURL(intentUrl);
+                    return true;
+                }
             } catch {
-                // Fallback to standard openURL
+                // Try next package variant
             }
         }
     }

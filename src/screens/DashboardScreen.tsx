@@ -1362,7 +1362,7 @@ export default function DashboardScreen({ navigation }: any) {
     }
   }, [upiAmount, upiSelectedAccountId, upiPayeeId, upiPayeeName, upiNote, upiSelectedCategoryId, accounts, categories, t]);
 
-  const handleLaunchDirectUpiApp = useCallback(async (appId: 'gpay' | 'phonepe' | 'paytm' | 'bhim' | 'generic') => {
+  const handleLaunchDirectUpiApp = useCallback(async (appId: 'gpay' | 'phonepe' | 'paytm' | 'payzapp' | 'bhim' | 'generic') => {
     const numAmount = parseFloat(upiAmount);
     const hasAmountAndAccount = !isNaN(numAmount) && numAmount > 0 && upiSelectedAccountId;
     const cleanUpi = upiPayeeId.trim();
@@ -3285,14 +3285,15 @@ export default function DashboardScreen({ navigation }: any) {
               <Text style={{ fontSize: 11, fontWeight: '800', color: colors.textSecondary, letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 10 }}>
                 {t('dashboard.openUpiAppDirectly') || 'Or launch installed app directly:'}
               </Text>
-              <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'space-between' }}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 4 }}>
                 {UPI_APPS.map((app) => (
                   <TouchableOpacity
                     key={app.id}
                     activeOpacity={0.7}
                     onPress={() => handleLaunchDirectUpiApp(app.id)}
                     style={{
-                      flex: 1,
+                      minWidth: 74,
+                      paddingHorizontal: 10,
                       alignItems: 'center',
                       justifyContent: 'center',
                       paddingVertical: 10,
@@ -3309,7 +3310,7 @@ export default function DashboardScreen({ navigation }: any) {
                     </Text>
                   </TouchableOpacity>
                 ))}
-              </View>
+              </ScrollView>
             </View>
           </ScrollView>
         </View>

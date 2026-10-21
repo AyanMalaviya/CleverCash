@@ -10,6 +10,7 @@ import { PaperProvider, Text } from 'react-native-paper';
 import { isAppLockEnabled, initializeSecuritySettings, enablePrivacyMode, disablePrivacyMode } from './src/services/SecurityLockService';
 import { checkAndRunAutoBackup } from './src/services/AutoBackupService';
 import AppLockOverlay from './src/components/AppLockOverlay';
+import { AppStartupLoadingScreen } from './src/components/AppStartupLoadingScreen';
 import { setupThemedAlert } from './src/services/ThemedAlertService';
 import ThemedAlertModal from './src/components/ThemedAlertModal';
 import { sendBugReportEmail } from './src/services/ErrorReporterService';
@@ -392,21 +393,8 @@ const RootHarness = () => {
         };
     }, [isDbReady]);
 
-    if (error) {
-        return (
-            <View style={styles.centerContainer}>
-                <Text style={styles.errorText}>Critical Error: {error.message}</Text>
-            </View>
-        );
-    }
-
-    if (!isDbReady) {
-        return (
-            <View style={styles.centerContainer}>
-                <ActivityIndicator size="large" color="#6200ee" />
-                <Text style={styles.loadingText}>Initializing local database...</Text>
-            </View>
-        );
+    if (error || !isDbReady) {
+        return <AppStartupLoadingScreen error={error} />;
     }
 
     return (
