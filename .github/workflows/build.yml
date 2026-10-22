@@ -28,20 +28,40 @@ jobs:
           haskell: true
           large-packages: true
           docker-images: true
-          swap-storage: true
+          swap-storage: false # Keep swap to prevent Linux OOM-killer termination
+
+      - name: Setup Swap Space
+        run: |
+          if [ ! -f /swapfile ]; then
+            sudo fallocate -l 4G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=4096
+            sudo chmod 600 /swapfile
+            sudo mkswap /swapfile
+            sudo swapon /swapfile
+          fi
+          free -h
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: 'npm' # This works perfectly because package-lock.json exists in your repo
+          cache: 'npm'
 
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
           java-version: '17'
-          # Removed cache: 'gradle' because Expo generates the android/ folder dynamically
+
+      - name: Configure Gradle Memory & Build Properties
+        run: |
+          mkdir -p ~/.gradle
+          cat << 'EOF' > ~/.gradle/gradle.properties
+          org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -XX:+HeapDumpOnOutOfMemoryError
+          org.gradle.parallel=true
+          org.gradle.daemon=false
+          android.useAndroidX=true
+          android.enableJetifier=true
+          EOF
 
       - name: Setup Expo & EAS
         uses: expo/expo-github-action@v8
@@ -56,6 +76,7 @@ jobs:
       - name: Build Android APK
         env:
           EXPO_LOCAL_BUILD_SKIP_DOCKER: 1
+          GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dandroid.lint.checkDependencies=false -Dorg.gradle.daemon=false"
         run: eas build --platform android --profile ${{ github.event.inputs.build_profile }} --local --non-interactive --output CleverCash.apk
 
       - name: Upload APK File
