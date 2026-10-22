@@ -8,6 +8,7 @@ import {
     subscribeToAuthState,
     getSavedUserProfile,
 } from '../services/AuthService';
+import { identifyPostHogUser, resetPostHogUser } from '../config/posthog';
 
 interface AuthContextType {
     user: UserProfile | null;
@@ -53,6 +54,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         return () => unsubscribe();
     }, []);
 
+    useEffect(() => {
+        if (user?.uid) {
+            identifyPostHogUser(user);
+        }
+    }, [user]);
+
     const signIn = useCallback(async (): Promise<UserProfile | null> => {
         setIsSigningIn(true);
         try {
@@ -71,6 +78,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         try {
             await signOutUser();
             setUser(null);
+            resetPostHogUser();
         } finally {
             setIsLoading(false);
         }

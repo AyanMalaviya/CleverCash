@@ -441,7 +441,7 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                 style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} 
                 onPress={() => navigation.navigate('AddCategory')} 
                 label={t('manageCategories.addCategory')} 
-                color={colors.onPrimary}
+                color={colors.fabIcon}
             />
 
             {/* ── EDIT CATEGORY DIALOG ── */}
@@ -691,7 +691,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         position: 'absolute', 
         margin: 16, 
         right: 0, 
-        backgroundColor: colors.primary, 
+        backgroundColor: colors.fabBg, 
     },
     dialogCard: { 
         backgroundColor: colors.card, 

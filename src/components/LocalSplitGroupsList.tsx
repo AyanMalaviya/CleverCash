@@ -2,19 +2,28 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     View, StyleSheet, ScrollView, TouchableOpacity, Alert,
-    Modal, TextInput, Platform, ToastAndroid,
+    Modal, TextInput, Platform, ToastAndroid, KeyboardAvoidingView,
+    Share, Pressable,
 } from 'react-native';
-import { Text, FAB, Button, IconButton, ActivityIndicator } from 'react-native-paper';
+import { Text, FAB, Button, IconButton, ActivityIndicator, Card } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import {
     LocalSplitGroup,
     getLocalGroups,
     createLocalGroup,
+    recordLocalSettlement,
+    getAllLocalAggregatedDebts,
+    AggregatedLocalDebtItem,
 } from '../services/LocalSplitService';
 import { LocalSplitGroupDetailView } from './LocalSplitGroupDetailView';
 import { getUserUpiId } from '../services/AuthService';
+import { launchUpiPaymentWithApp } from '../services/UpiService';
+import { UpiQrDisplayModal } from './UpiQrDisplayModal';
+import { useAuth } from '../context/AuthContext';
 
 const POPULAR_EMOJIS = ['🏖️', '🍕', '🏠', '🚗', '✈️', '💼', '🍻', '☕', '🎬', '🧗', '🎉', '⚽', '🍔', '🎁', '🛒', '👥'];
 
@@ -25,17 +34,44 @@ interface LocalSplitGroupsListProps {
 export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ userUpiId }) => {
     const { colors, isDark } = useAppTheme();
     const { formatAmount } = useCurrency();
+    const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const [loading, setLoading] = useState(true);
     const [groups, setGroups] = useState<LocalSplitGroup[]>([]);
     const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
+    const [detailInitialTab, setDetailInitialTab] = useState<'expenses' | 'balances' | 'settle'>('expenses');
+
+    // Aggregated debts breakdown state
+    const [allAggregatedDebts, setAllAggregatedDebts] = useState<AggregatedLocalDebtItem[]>([]);
+    const [showDebtBreakdownModal, setShowDebtBreakdownModal] = useState(false);
+    const [debtBreakdownType, setDebtBreakdownType] = useState<'owe' | 'owed'>('owe');
+
+    // QR display modal for receiving offline debts
+    const [qrModalData, setQrModalData] = useState<{
+        visible: boolean;
+        upiId: string;
+        amount: number;
+        payeeName: string;
+    }>({
+        visible: false,
+        upiId: '',
+        amount: 0,
+        payeeName: '',
+    });
+
+    const { user } = useAuth();
+    const defaultUserName = useMemo(() => {
+        if (user?.displayName && user.displayName.toLowerCase() !== 'you') return user.displayName;
+        if (user?.email) return user.email.split('@')[0];
+        return '';
+    }, [user]);
 
     // Create Group Modal
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [groupName, setGroupName] = useState('');
     const [selectedEmoji, setSelectedEmoji] = useState('🏖️');
-    const [yourName, setYourName] = useState('You');
+    const [yourName, setYourName] = useState(() => defaultUserName);
     const [upiIdInput, setUpiIdInput] = useState('');
     const [friendInput, setFriendInput] = useState('');
     const [friendsList, setFriendsList] = useState<string[]>([]);
@@ -44,6 +80,8 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
         try {
             const data = await getLocalGroups();
             setGroups(data);
+            const { debts } = await getAllLocalAggregatedDebts();
+            setAllAggregatedDebts(debts);
         } catch (e) {
             console.warn('Failed to load local split groups:', e);
         } finally {
@@ -70,13 +108,15 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
     const summary = useMemo(() => {
         let totalReceivable = 0;
         let totalPayable = 0;
-        for (const g of groups) {
-            const net = g.your_net_balance || 0;
-            if (net > 0) totalReceivable += net;
-            else if (net < 0) totalPayable += Math.abs(net);
+        for (const d of allAggregatedDebts) {
+            if (d.direction === 'OWED_TO_YOU') totalReceivable += d.amount;
+            else if (d.direction === 'YOU_OWE') totalPayable += d.amount;
         }
-        return { totalReceivable, totalPayable };
-    }, [groups]);
+        return {
+            totalReceivable: Math.round(totalReceivable * 100) / 100,
+            totalPayable: Math.round(totalPayable * 100) / 100,
+        };
+    }, [allAggregatedDebts]);
 
     const handleAddFriendChip = () => {
         const trimmed = friendInput.trim();
@@ -99,13 +139,19 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
             return;
         }
 
+        const cleanYourName = yourName.trim();
+        if (!cleanYourName) {
+            Alert.alert('Your Name Required', 'Please enter your name so group members can identify you.');
+            return;
+        }
+
         try {
             const newId = await createLocalGroup(
                 groupName.trim(),
                 selectedEmoji,
                 'INR',
                 friendsList,
-                yourName.trim() || 'You',
+                cleanYourName,
                 upiIdInput.trim() || undefined
             );
 
@@ -116,10 +162,101 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
             if (Platform.OS === 'android') ToastAndroid.show('Group created! 🎉', ToastAndroid.SHORT);
 
             await loadGroups();
+            setDetailInitialTab('expenses');
             setSelectedGroupId(newId);
         } catch (e: any) {
             Alert.alert('Error', e.message || 'Failed to create group.');
         }
+    };
+
+    // ─── Actions from Debt Breakdown ──────────────────────────────────
+    const handlePayViaUpi = async (item: AggregatedLocalDebtItem) => {
+        if (!item.otherUpiId) {
+            Alert.alert('No UPI ID', `${item.otherMemberName} does not have a UPI ID saved.`);
+            return;
+        }
+        try {
+            await launchUpiPaymentWithApp(item.otherUpiId, item.otherMemberName, item.amount, `${item.groupName} Settlement`);
+        } catch (e: any) {
+            Alert.alert('Payment Error', e.message || 'Failed to open UPI payment app.');
+        }
+    };
+
+    const handleQuickSettleDebt = (item: AggregatedLocalDebtItem) => {
+        const isPaying = item.direction === 'YOU_OWE';
+        const title = isPaying ? 'Record Settlement' : 'Record Payment Received';
+        const message = isPaying
+            ? `Record that you paid ${formatAmount(item.amount)} to ${item.otherMemberName}?`
+            : `Did ${item.otherMemberName} pay you ${formatAmount(item.amount)}?`;
+
+        Alert.alert(title, message, [
+            { text: 'Cancel', style: 'cancel' },
+            {
+                text: isPaying ? 'Confirm Paid' : 'Confirm Received',
+                onPress: async () => {
+                    try {
+                        await recordLocalSettlement(
+                            item.groupId,
+                            item.debt.fromMemberId,
+                            item.debt.toMemberId,
+                            item.amount,
+                            item.otherUpiId ? 'UPI' : 'CASH',
+                            'Settled from Offline Debt Breakdown'
+                        );
+                        await loadGroups();
+                        if (Platform.OS === 'android') {
+                            ToastAndroid.show(isPaying ? 'Settlement recorded! 💸' : 'Payment received! 🎉', ToastAndroid.SHORT);
+                        }
+                    } catch (e: any) {
+                        Alert.alert('Error', e.message || 'Failed to record settlement.');
+                    }
+                },
+            },
+        ]);
+    };
+
+    const handleShareWhatsAppReminder = async (item: AggregatedLocalDebtItem) => {
+        try {
+            const upiToShare = userUpiId || upiIdInput;
+            let msg = `*${item.groupName}* — Friendly Payment Reminder\n\n`;
+            msg += `Hey ${item.otherMemberName}! Just a friendly settlement reminder from CleverCash.\n`;
+            msg += `Your pending share: *${formatAmount(item.amount)}*\n`;
+            if (upiToShare) {
+                msg += `\nYou can settle via UPI to: *${upiToShare}*\n`;
+            }
+            msg += `\n_Tracked with CleverCash CleverSplit_ ✨`;
+
+            await Share.share({
+                title: `${item.groupName} Reminder`,
+                message: msg,
+            });
+        } catch (e) {
+            console.warn('Share reminder error:', e);
+        }
+    };
+
+    const handleOpenQr = (item: AggregatedLocalDebtItem) => {
+        const upi = userUpiId || upiIdInput;
+        if (!upi) {
+            Alert.alert(
+                'UPI ID Missing',
+                'Please set your UPI ID in CleverCash settings so your friend can scan your QR code to pay.',
+                [{ text: 'OK' }]
+            );
+            return;
+        }
+        setQrModalData({
+            visible: true,
+            upiId: upi,
+            amount: item.amount,
+            payeeName: defaultUserName || 'You',
+        });
+    };
+
+    const handleOpenGroupFromBreakdown = (groupId: number) => {
+        setShowDebtBreakdownModal(false);
+        setDetailInitialTab('settle');
+        setSelectedGroupId(groupId);
     };
 
     // If a group is currently opened, display its full detail view
@@ -129,43 +266,63 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                 groupId={selectedGroupId}
                 onBack={() => {
                     setSelectedGroupId(null);
+                    setDetailInitialTab('expenses');
                     loadGroups();
                 }}
                 userUpiId={upiIdInput || userUpiId}
+                initialTab={detailInitialTab}
             />
         );
     }
 
     return (
         <View style={styles.container}>
-            {/* Header Banner */}
+            {/* Header Section */}
             <View style={styles.header}>
-                <View style={styles.headerPill}>
-                    <MaterialCommunityIcons name="shield-check" size={14} color="#10b981" />
-                    <Text style={styles.headerPillText}>100% OFFLINE & LOCAL</Text>
-                </View>
-                <Text style={styles.headerTitle}>CleverSplit • Manage for All</Text>
-                <Text style={styles.headerSubtitle}>
-                    {"Manage group trips, flatmates & shared bills entirely on your phone. Your friends don't need to download any app!"}
-                </Text>
+                <Text style={styles.screenSubtitle}>OFFLINE EXPENSES & SETTLEMENTS</Text>
+                <Text style={styles.headerTitle}>Active Groups</Text>
             </View>
 
-            {/* Overall Balance Summary Bar */}
+            {/* Overall Balance Summary Bar (Tap for Breakdown) */}
             {groups.length > 0 ? (
                 <View style={styles.overviewBar}>
-                    <View style={styles.overviewCard}>
-                        <Text style={styles.overviewLabel}>YOU ARE OWED</Text>
-                        <Text style={[styles.overviewValue, { color: '#10b981' }]}>
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        onPress={() => {
+                            setDebtBreakdownType('owed');
+                            setShowDebtBreakdownModal(true);
+                        }}
+                        style={styles.overviewCard}
+                    >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 2 }}>
+                            <MaterialCommunityIcons name="arrow-bottom-left" size={13} color="#10b981" />
+                            <Text style={styles.overviewLabel}>YOU ARE OWED</Text>
+                        </View>
+                        <Text style={[styles.overviewValue, { color: summary.totalReceivable > 0 ? '#10b981' : colors.text }]}>
                             +{formatAmount(summary.totalReceivable)}
                         </Text>
-                    </View>
+                        <Text style={styles.breakdownHint}>Tap for breakdown →</Text>
+                    </TouchableOpacity>
+
                     <View style={styles.overviewDivider} />
-                    <View style={styles.overviewCard}>
-                        <Text style={styles.overviewLabel}>YOU OWE</Text>
-                        <Text style={[styles.overviewValue, { color: summary.totalPayable > 0 ? '#ef4444' : colors.textSecondary }]}>
+
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        onPress={() => {
+                            setDebtBreakdownType('owe');
+                            setShowDebtBreakdownModal(true);
+                        }}
+                        style={styles.overviewCard}
+                    >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 2 }}>
+                            <MaterialCommunityIcons name="arrow-top-right" size={13} color={colors.error} />
+                            <Text style={styles.overviewLabel}>YOU OWE</Text>
+                        </View>
+                        <Text style={[styles.overviewValue, { color: summary.totalPayable > 0 ? colors.error : colors.text }]}>
                             {summary.totalPayable > 0 ? `-${formatAmount(summary.totalPayable)}` : formatAmount(0)}
                         </Text>
-                    </View>
+                        <Text style={styles.breakdownHint}>Tap for breakdown →</Text>
+                    </TouchableOpacity>
                 </View>
             ) : null}
 
@@ -179,17 +336,15 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                     <View style={styles.emptyIconCircle}>
                         <MaterialCommunityIcons name="account-group" size={48} color={colors.primary} />
                     </View>
-                    <Text style={styles.emptyTitle}>No Local Groups Yet</Text>
-                    <Text style={styles.emptySubtitle}>
-                        {"Start a group for a trip, house rent, or dinner party. Add your friends' names and track who paid what with zero setup for them."}
-                    </Text>
+                    <Text style={styles.emptyTitle}>No Groups Yet</Text>
+                    <Text style={styles.emptySubtitle}>Create an offline group to track shared expenses and friend IOU debts.</Text>
                     <Button
                         mode="contained"
                         icon="plus"
                         onPress={() => setShowCreateModal(true)}
                         style={styles.createBtn}
                     >
-                        Create Your First Group
+                        Create Group
                     </Button>
                 </View>
             ) : (
@@ -215,25 +370,24 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                                 </View>
                                 <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
                                     {net > 0.01 ? (
-                                        <View style={[styles.statusBadge, { backgroundColor: isDark ? '#132e22' : '#ecfdf5' }]}>
-                                            <Text style={[styles.statusBadgeText, { color: '#10b981' }]}>
+                                        <View style={[styles.badgePill, { backgroundColor: isDark ? '#132e22' : '#ecfdf5' }]}>
+                                            <MaterialCommunityIcons name="arrow-bottom-left" size={13} color="#10b981" />
+                                            <Text style={[styles.badgePillText, { color: '#10b981' }]}>
                                                 +{formatAmount(net)}
                                             </Text>
                                         </View>
                                     ) : net < -0.01 ? (
-                                        <View style={[styles.statusBadge, { backgroundColor: isDark ? '#3b1c1c' : '#fef2f2' }]}>
-                                            <Text style={[styles.statusBadgeText, { color: '#ef4444' }]}>
+                                        <View style={[styles.badgePill, { backgroundColor: isDark ? '#3b1c1c' : '#fef2f2' }]}>
+                                            <MaterialCommunityIcons name="arrow-top-right" size={13} color="#ef4444" />
+                                            <Text style={[styles.badgePillText, { color: '#ef4444' }]}>
                                                 -{formatAmount(Math.abs(net))}
                                             </Text>
                                         </View>
                                     ) : (
-                                        <View style={[styles.statusBadge, { backgroundColor: isDark ? '#272732' : '#f1f5f9' }]}>
-                                            <Text style={[styles.statusBadgeText, { color: colors.textSecondary }]}>
-                                                Settled
-                                            </Text>
-                                        </View>
+                                        <Text style={{ fontSize: 11, color: colors.textSecondary, fontWeight: '700' }}>
+                                            Settled
+                                        </Text>
                                     )}
-                                    <MaterialCommunityIcons name="chevron-right" size={18} color={colors.textSecondary} style={{ marginTop: 4 }} />
                                 </View>
                             </TouchableOpacity>
                         );
@@ -241,91 +395,94 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                 </ScrollView>
             )}
 
-            {/* FAB */}
-            {groups.length > 0 ? (
-                <FAB
-                    icon="plus"
-                    label="New Group"
-                    style={[styles.fab, { backgroundColor: colors.primary }]}
-                    color="#ffffff"
-                    onPress={() => setShowCreateModal(true)}
-                />
-            ) : null}
+            {/* Floating Action Button: Create New Group */}
+            <FAB
+                icon="plus"
+                label="New Group"
+                style={[styles.fab, { backgroundColor: colors.fabBg }]}
+                color={colors.fabIcon}
+                onPress={() => setShowCreateModal(true)}
+            />
 
-            {/* ─── CREATE GROUP MODAL ───────────────────────────────── */}
+            {/* ══════════════════════════════════════════════════════ */}
+            {/* ─── MODAL 1: CREATE GROUP ───────────────────────── */}
+            {/* ══════════════════════════════════════════════════════ */}
             <Modal
                 visible={showCreateModal}
-                transparent
                 animationType="slide"
+                transparent
                 onRequestClose={() => setShowCreateModal(false)}
             >
-                <View style={styles.modalOverlay}>
-                    <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                    style={styles.modalOverlay}
+                >
+                    <View style={styles.modalContent}>
                         <View style={styles.modalHeader}>
-                            <Text style={styles.modalTitle}>New Split Group / Trip</Text>
-                            <IconButton icon="close" size={20} onPress={() => setShowCreateModal(false)} />
+                            <Text style={styles.modalTitle}>New Offline Split Group</Text>
+                            <IconButton icon="close" size={22} onPress={() => setShowCreateModal(false)} />
                         </View>
 
-                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 20 }}>
-                            {/* Group Name & Emoji Picker */}
-                            <Text style={styles.inputLabel}>GROUP / EVENT NAME</Text>
+                        <KeyboardAwareScrollView showsVerticalScrollIndicator={false} extraScrollHeight={30}>
+                            {/* Group Name */}
+                            <Text style={styles.fieldLabel}>GROUP / TRIP NAME</Text>
                             <TextInput
-                                style={[styles.textInput, { color: colors.text, borderColor: colors.border }]}
-                                placeholder="e.g. Goa Vacation, Flat 302, Friday Dinner"
-                                placeholderTextColor={colors.textSecondary}
+                                style={styles.input}
+                                placeholder="e.g. Goa Trip, Flatmates, Dinner"
+                                placeholderTextColor={colors.textMuted}
                                 value={groupName}
                                 onChangeText={setGroupName}
+                                autoFocus
                             />
 
-                            <Text style={styles.inputLabel}>CHOOSE AN ICON</Text>
+                            {/* Group Icon Emoji */}
+                            <Text style={styles.fieldLabel}>CHOOSE GROUP EMOJI</Text>
                             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
-                                <View style={{ flexDirection: 'row', gap: 8 }}>
-                                    {POPULAR_EMOJIS.map(emoji => (
-                                        <TouchableOpacity
-                                            key={emoji}
-                                            onPress={() => setSelectedEmoji(emoji)}
-                                            style={[
-                                                styles.emojiPill,
-                                                selectedEmoji === emoji && { borderColor: colors.primary, backgroundColor: isDark ? '#272732' : '#ede9fe' },
-                                            ]}
-                                        >
-                                            <Text style={{ fontSize: 22 }}>{emoji}</Text>
-                                        </TouchableOpacity>
-                                    ))}
-                                </View>
+                                {POPULAR_EMOJIS.map(emoji => (
+                                    <TouchableOpacity
+                                        key={emoji}
+                                        onPress={() => setSelectedEmoji(emoji)}
+                                        style={[
+                                            styles.emojiPill,
+                                            selectedEmoji === emoji && { borderColor: colors.primary, borderWidth: 2 },
+                                        ]}
+                                    >
+                                        <Text style={{ fontSize: 24 }}>{emoji}</Text>
+                                    </TouchableOpacity>
+                                ))}
                             </ScrollView>
 
-                            {/* User details */}
-                            <Text style={styles.inputLabel}>YOUR DISPLAY NAME</Text>
+                            {/* Your Name */}
+                            <Text style={styles.fieldLabel}>YOUR DISPLAY NAME</Text>
                             <TextInput
-                                style={[styles.textInput, { color: colors.text, borderColor: colors.border }]}
-                                placeholder="You"
-                                placeholderTextColor={colors.textSecondary}
+                                style={styles.input}
+                                placeholder="e.g. You (or your first name)"
+                                placeholderTextColor={colors.textMuted}
                                 value={yourName}
                                 onChangeText={setYourName}
                             />
 
-                            <Text style={styles.inputLabel}>YOUR UPI ID (FOR FRIENDS TO PAY YOU)</Text>
+                            {/* Your UPI ID */}
+                            <Text style={styles.fieldLabel}>YOUR UPI ID (OPTIONAL)</Text>
                             <TextInput
-                                style={[styles.textInput, { color: colors.text, borderColor: colors.border }]}
-                                placeholder="e.g. yourname@okhdfcbank"
-                                placeholderTextColor={colors.textSecondary}
+                                style={styles.input}
+                                placeholder="e.g. yourname@oksbi for QR settlement"
+                                placeholderTextColor={colors.textMuted}
                                 value={upiIdInput}
                                 onChangeText={setUpiIdInput}
                                 autoCapitalize="none"
                             />
 
-                            {/* Add Friends Section */}
-                            <Text style={styles.inputLabel}>ADD FRIENDS (NO APP NEEDED FOR THEM)</Text>
+                            {/* Add Friends */}
+                            <Text style={styles.fieldLabel}>ADD FRIENDS (NAMES)</Text>
                             <View style={styles.friendInputRow}>
                                 <TextInput
-                                    style={[styles.friendTextInput, { color: colors.text, borderColor: colors.border }]}
-                                    placeholder="Type friend's name (e.g. Rahul)"
-                                    placeholderTextColor={colors.textSecondary}
+                                    style={[styles.input, { flex: 1, marginBottom: 0 }]}
+                                    placeholder="Friend's name (e.g. Priya, Rohit)"
+                                    placeholderTextColor={colors.textMuted}
                                     value={friendInput}
                                     onChangeText={setFriendInput}
                                     onSubmitEditing={handleAddFriendChip}
-                                    returnKeyType="done"
                                 />
                                 <TouchableOpacity
                                     activeOpacity={0.8}
@@ -339,7 +496,7 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                             {/* Friend Chips */}
                             <View style={styles.chipsWrap}>
                                 <View style={styles.chipPermanent}>
-                                    <Text style={styles.chipTextPermanent}>{yourName || 'You'} (Organizer)</Text>
+                                    <Text style={styles.chipTextPermanent}>{yourName || 'You'}</Text>
                                 </View>
                                 {friendsList.map((friend, idx) => (
                                     <View key={idx} style={styles.friendChip}>
@@ -358,10 +515,210 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                             >
                                 Create Group
                             </Button>
+                        </KeyboardAwareScrollView>
+                    </View>
+                </KeyboardAvoidingView>
+            </Modal>
+
+            {/* ══════════════════════════════════════════════════════ */}
+            {/* ─── MODAL 2: DEBT BREAKDOWN (YOU OWE / YOU ARE OWED) ── */}
+            {/* ══════════════════════════════════════════════════════ */}
+            <Modal
+                visible={showDebtBreakdownModal}
+                animationType="slide"
+                transparent
+                onRequestClose={() => setShowDebtBreakdownModal(false)}
+            >
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                    style={styles.modalAvoidContainer}
+                >
+                    <Pressable style={styles.modalBackdrop} onPress={() => setShowDebtBreakdownModal(false)} />
+                    <View style={[styles.bottomSheetTall, { paddingBottom: Math.max(insets.bottom, 24) }]}>
+                        <View style={styles.handleBar} />
+
+                        {/* Breakdown Header */}
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                                <View style={{
+                                    width: 42,
+                                    height: 42,
+                                    borderRadius: 21,
+                                    backgroundColor: debtBreakdownType === 'owe' ? (isDark ? '#450a0a' : '#ffebee') : (isDark ? '#052e16' : '#ecfdf5'),
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                }}>
+                                    <MaterialCommunityIcons
+                                        name={debtBreakdownType === 'owe' ? 'arrow-top-right' : 'arrow-bottom-left'}
+                                        size={22}
+                                        color={debtBreakdownType === 'owe' ? colors.error : colors.success}
+                                    />
+                                </View>
+                                <View>
+                                    <Text variant="titleMedium" style={{ fontWeight: '900', color: colors.text }}>
+                                        {debtBreakdownType === 'owe' ? 'Debts You Owe' : "Money You're Owed"}
+                                    </Text>
+                                    <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                                        {debtBreakdownType === 'owe'
+                                            ? `Total: -${formatAmount(summary.totalPayable)}`
+                                            : `Total: +${formatAmount(summary.totalReceivable)}`}
+                                    </Text>
+                                </View>
+                            </View>
+                            <TouchableOpacity onPress={() => setShowDebtBreakdownModal(false)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+                                <MaterialCommunityIcons name="close" size={22} color={colors.textSecondary} />
+                            </TouchableOpacity>
+                        </View>
+
+                        {/* Debts List */}
+                        <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
+                            {(() => {
+                                const targetDirection = debtBreakdownType === 'owe' ? 'YOU_OWE' : 'OWED_TO_YOU';
+                                const filteredDebts = allAggregatedDebts.filter(d => d.direction === targetDirection);
+
+                                if (filteredDebts.length === 0) {
+                                    return (
+                                        <Card style={[styles.emptyExpenseCard, { marginVertical: 20 }]}>
+                                            <View style={{ padding: 28, alignItems: 'center' }}>
+                                                <View style={[styles.emptyExpenseIconCircle, { backgroundColor: isDark ? '#052e16' : '#ecfdf5' }]}>
+                                                    <MaterialCommunityIcons name="check-decagram-outline" size={40} color={colors.success} />
+                                                </View>
+                                                <Text variant="titleMedium" style={{ fontWeight: '800', color: colors.text, marginBottom: 6, textAlign: 'center' }}>
+                                                    {debtBreakdownType === 'owe' ? 'No Outstanding Debts! 🎉' : 'All Settled Up! 🎉'}
+                                                </Text>
+                                                <Text variant="bodySmall" style={{ textAlign: 'center', color: colors.textSecondary, lineHeight: 18 }}>
+                                                    {debtBreakdownType === 'owe'
+                                                        ? "You don't owe anyone any money across your offline groups."
+                                                        : "No group members owe you any money right now."}
+                                                </Text>
+                                            </View>
+                                        </Card>
+                                    );
+                                }
+
+                                return (
+                                    <View style={{ gap: 10, paddingVertical: 4 }}>
+                                        {filteredDebts.map((item, idx) => (
+                                            <Card key={`${item.groupId}_${item.otherMemberId}_${idx}`} style={styles.debtCard}>
+                                                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                                                    <View style={{ flex: 1 }}>
+                                                        <Text style={{ fontSize: 15, fontWeight: '800', color: colors.text }}>
+                                                            {item.otherMemberName}
+                                                        </Text>
+                                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                                                            <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                                                                {item.groupEmoji} {item.groupName}
+                                                            </Text>
+                                                            {item.otherUpiId ? (
+                                                                <View style={{ backgroundColor: isDark ? '#2e1065' : '#f3e8ff', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                                                                    <Text style={{ fontSize: 10, color: '#9333ea', fontWeight: '700' }}>
+                                                                        UPI: {item.otherUpiId}
+                                                                    </Text>
+                                                                </View>
+                                                            ) : null}
+                                                        </View>
+                                                    </View>
+
+                                                    <Text style={{ fontSize: 18, fontWeight: '900', color: debtBreakdownType === 'owe' ? colors.error : colors.success }}>
+                                                        {formatAmount(item.amount)}
+                                                    </Text>
+                                                </View>
+
+                                                {/* Action Buttons */}
+                                                <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+                                                    {debtBreakdownType === 'owe' ? (
+                                                        <>
+                                                            {item.otherUpiId ? (
+                                                                <TouchableOpacity
+                                                                    style={[styles.upiButton, { flex: 1 }]}
+                                                                    onPress={() => handlePayViaUpi(item)}
+                                                                    activeOpacity={0.8}
+                                                                >
+                                                                    <MaterialCommunityIcons name="lightning-bolt" size={16} color="#ffffff" />
+                                                                    <Text style={styles.upiButtonText}>Pay via UPI</Text>
+                                                                </TouchableOpacity>
+                                                            ) : null}
+
+                                                            <TouchableOpacity
+                                                                style={[styles.settleBalanceBtn, { flex: 1, backgroundColor: colors.primary }]}
+                                                                onPress={() => handleQuickSettleDebt(item)}
+                                                                activeOpacity={0.8}
+                                                            >
+                                                                <MaterialCommunityIcons name="handshake-outline" size={16} color="#ffffff" />
+                                                                <Text style={styles.settleBalanceBtnText}>Mark Paid</Text>
+                                                            </TouchableOpacity>
+
+                                                            <TouchableOpacity
+                                                                style={styles.debtOpenGroupBtn}
+                                                                onPress={() => handleOpenGroupFromBreakdown(item.groupId)}
+                                                                activeOpacity={0.7}
+                                                            >
+                                                                <MaterialCommunityIcons name="arrow-right" size={16} color={colors.textSecondary} />
+                                                            </TouchableOpacity>
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <TouchableOpacity
+                                                                style={[styles.debtSecondaryBtn, { flex: 1 }]}
+                                                                onPress={() => handleOpenQr(item)}
+                                                                activeOpacity={0.8}
+                                                            >
+                                                                <MaterialCommunityIcons name="qrcode-scan" size={15} color={colors.primary} />
+                                                                <Text style={[styles.debtSecondaryBtnText, { color: colors.primary, fontWeight: '800' }]}>
+                                                                    Show QR
+                                                                </Text>
+                                                            </TouchableOpacity>
+
+                                                            <TouchableOpacity
+                                                                style={[styles.debtSecondaryBtn, { flex: 1 }]}
+                                                                onPress={() => handleShareWhatsAppReminder(item)}
+                                                                activeOpacity={0.8}
+                                                            >
+                                                                <MaterialCommunityIcons name="whatsapp" size={15} color="#25D366" />
+                                                                <Text style={[styles.debtSecondaryBtnText, { color: '#25D366', fontWeight: '800' }]}>
+                                                                    Remind
+                                                                </Text>
+                                                            </TouchableOpacity>
+
+                                                            <TouchableOpacity
+                                                                style={[styles.settleBalanceBtn, { flex: 1, backgroundColor: colors.success }]}
+                                                                onPress={() => handleQuickSettleDebt(item)}
+                                                                activeOpacity={0.8}
+                                                            >
+                                                                <MaterialCommunityIcons name="check-circle-outline" size={16} color="#ffffff" />
+                                                                <Text style={styles.settleBalanceBtnText}>Received</Text>
+                                                            </TouchableOpacity>
+
+                                                            <TouchableOpacity
+                                                                style={styles.debtOpenGroupBtn}
+                                                                onPress={() => handleOpenGroupFromBreakdown(item.groupId)}
+                                                                activeOpacity={0.7}
+                                                            >
+                                                                <MaterialCommunityIcons name="arrow-right" size={16} color={colors.textSecondary} />
+                                                            </TouchableOpacity>
+                                                        </>
+                                                    )}
+                                                </View>
+                                            </Card>
+                                        ))}
+                                    </View>
+                                );
+                            })()}
                         </ScrollView>
                     </View>
-                </View>
+                </KeyboardAvoidingView>
             </Modal>
+
+            {/* ══════════════════════════════════════════════════════ */}
+            {/* ─── MODAL 3: UPI QR CODE DISPLAY MODAL ───────────── */}
+            {/* ══════════════════════════════════════════════════════ */}
+            <UpiQrDisplayModal
+                visible={qrModalData.visible}
+                upiId={qrModalData.upiId}
+                amount={qrModalData.amount}
+                payeeName={qrModalData.payeeName}
+                onClose={() => setQrModalData(prev => ({ ...prev, visible: false }))}
+            />
         </View>
     );
 };
@@ -376,33 +733,18 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         paddingTop: 12,
         paddingBottom: 8,
     },
-    headerPill: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        alignSelf: 'flex-start',
-        backgroundColor: isDark ? '#132e22' : '#ecfdf5',
-        paddingHorizontal: 8,
-        paddingVertical: 3,
-        borderRadius: 8,
-        marginBottom: 6,
-    },
-    headerPillText: {
-        fontSize: 10,
-        fontWeight: '900',
-        color: '#10b981',
-        letterSpacing: 0.8,
+    screenSubtitle: {
+        fontSize: 11,
+        color: colors.textSecondary,
+        fontWeight: '800',
+        letterSpacing: 1,
+        textTransform: 'uppercase',
+        marginBottom: 2,
     },
     headerTitle: {
         fontSize: 22,
         fontWeight: '900',
         color: colors.text,
-    },
-    headerSubtitle: {
-        fontSize: 12,
-        color: colors.textSecondary,
-        marginTop: 4,
-        lineHeight: 17,
     },
     overviewBar: {
         flexDirection: 'row',
@@ -431,6 +773,12 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         fontSize: 18,
         fontWeight: '900',
     },
+    breakdownHint: {
+        fontSize: 10,
+        fontWeight: '700',
+        color: colors.textSecondary,
+        marginTop: 3,
+    },
     overviewDivider: {
         width: 1,
         backgroundColor: colors.border,
@@ -447,12 +795,13 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         letterSpacing: 0.8,
         color: colors.textSecondary,
         marginBottom: 10,
+        marginTop: 6,
     },
     groupCard: {
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: colors.card,
-        borderRadius: 18,
+        borderRadius: 16,
         padding: 14,
         marginBottom: 10,
         borderWidth: isDark ? 1 : 0,
@@ -463,48 +812,50 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         width: 48,
         height: 48,
         borderRadius: 24,
+        backgroundColor: isDark ? '#1a1a24' : '#f1f5f9',
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: isDark ? '#272732' : '#f1f5f9',
     },
     groupCardTitle: {
-        fontSize: 15,
+        fontSize: 16,
         fontWeight: '800',
         color: colors.text,
+        marginBottom: 2,
     },
     groupCardSubtitle: {
         fontSize: 12,
         color: colors.textSecondary,
-        marginTop: 2,
     },
-    statusBadge: {
+    badgePill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 3,
         paddingHorizontal: 8,
         paddingVertical: 4,
-        borderRadius: 10,
+        borderRadius: 8,
     },
-    statusBadgeText: {
-        fontSize: 12,
-        fontWeight: '800',
+    badgePillText: {
+        fontSize: 13,
+        fontWeight: '900',
     },
     emptyContainer: {
         flex: 1,
-        alignItems: 'center',
         justifyContent: 'center',
-        paddingHorizontal: 28,
-        paddingBottom: 40,
+        alignItems: 'center',
+        paddingHorizontal: 32,
     },
     emptyIconCircle: {
         width: 80,
         height: 80,
         borderRadius: 40,
-        backgroundColor: isDark ? colors.surfaceVariant : '#ede9fe',
+        backgroundColor: isDark ? '#1a1a24' : '#f1f5f9',
         alignItems: 'center',
         justifyContent: 'center',
         marginBottom: 16,
     },
     emptyTitle: {
-        fontSize: 20,
-        fontWeight: '900',
+        fontSize: 18,
+        fontWeight: '800',
         color: colors.text,
         marginBottom: 6,
     },
@@ -512,79 +863,79 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         fontSize: 13,
         color: colors.textSecondary,
         textAlign: 'center',
-        lineHeight: 19,
         marginBottom: 20,
+        lineHeight: 18,
     },
     createBtn: {
-        backgroundColor: colors.primary,
         borderRadius: 14,
-        paddingHorizontal: 12,
+        paddingHorizontal: 8,
     },
     fab: {
         position: 'absolute',
-        bottom: 24,
-        right: 24,
-        borderRadius: 28,
-        elevation: 6,
+        right: 16,
+        bottom: 16,
+        borderRadius: 14,
     },
+
+    // Modal styles
     modalOverlay: {
         flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.6)',
+        backgroundColor: 'rgba(0,0,0,0.5)',
         justifyContent: 'flex-end',
     },
-    modalCard: {
-        maxHeight: '90%',
+    modalContent: {
+        backgroundColor: colors.card,
         borderTopLeftRadius: 24,
         borderTopRightRadius: 24,
         padding: 20,
+        maxHeight: '90%',
     },
     modalHeader: {
         flexDirection: 'row',
-        alignItems: 'center',
         justifyContent: 'space-between',
-        marginBottom: 12,
+        alignItems: 'center',
+        marginBottom: 14,
     },
     modalTitle: {
         fontSize: 18,
         fontWeight: '900',
+        color: colors.text,
     },
-    inputLabel: {
-        fontSize: 10,
+    fieldLabel: {
+        fontSize: 11,
         fontWeight: '800',
-        letterSpacing: 0.8,
         color: colors.textSecondary,
+        letterSpacing: 0.8,
         marginBottom: 6,
-        marginTop: 8,
+        marginTop: 10,
     },
-    textInput: {
-        borderWidth: 1,
+    input: {
+        backgroundColor: isDark ? '#1a1a24' : '#f8fafc',
         borderRadius: 12,
         paddingHorizontal: 14,
-        paddingVertical: 10,
+        paddingVertical: 12,
         fontSize: 14,
-        marginBottom: 6,
+        color: colors.text,
+        borderWidth: 1,
+        borderColor: colors.border,
+        marginBottom: 10,
     },
     emojiPill: {
         width: 44,
         height: 44,
-        borderRadius: 12,
-        borderWidth: 1,
-        borderColor: colors.border,
+        borderRadius: 22,
+        backgroundColor: isDark ? '#1a1a24' : '#f8fafc',
         alignItems: 'center',
         justifyContent: 'center',
+        marginRight: 8,
+        borderWidth: 1,
+        borderColor: colors.border,
     },
     friendInputRow: {
         flexDirection: 'row',
+        alignItems: 'center',
         gap: 8,
         marginBottom: 10,
-    },
-    friendTextInput: {
-        flex: 1,
-        borderWidth: 1,
-        borderRadius: 12,
-        paddingHorizontal: 14,
-        paddingVertical: 10,
-        fontSize: 14,
     },
     addFriendBtn: {
         width: 44,
@@ -596,32 +947,136 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     chipsWrap: {
         flexDirection: 'row',
         flexWrap: 'wrap',
-        gap: 8,
-        marginTop: 4,
+        gap: 6,
+        marginBottom: 10,
     },
     chipPermanent: {
-        backgroundColor: isDark ? '#2d2d3d' : '#ede9fe',
+        backgroundColor: isDark ? '#132e22' : '#ecfdf5',
+        borderRadius: 8,
         paddingHorizontal: 10,
         paddingVertical: 6,
-        borderRadius: 10,
     },
     chipTextPermanent: {
         fontSize: 12,
-        fontWeight: '700',
-        color: colors.primary,
+        fontWeight: '800',
+        color: '#10b981',
     },
     friendChip: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 6,
-        backgroundColor: isDark ? '#272732' : '#f1f5f9',
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-        borderRadius: 10,
+        gap: 4,
+        backgroundColor: isDark ? '#1a1a24' : '#f1f5f9',
+        borderRadius: 8,
+        paddingLeft: 10,
+        paddingRight: 6,
+        paddingVertical: 4,
     },
     friendChipText: {
         fontSize: 12,
-        fontWeight: '600',
+        fontWeight: '700',
         color: colors.text,
+    },
+
+    // Debt Breakdown Modal
+    modalAvoidContainer: {
+        flex: 1,
+        justifyContent: 'flex-end',
+    },
+    modalBackdrop: {
+        ...StyleSheet.absoluteFill,
+        backgroundColor: 'rgba(0,0,0,0.5)',
+    },
+    bottomSheetTall: {
+        backgroundColor: colors.card,
+        borderTopLeftRadius: 24,
+        borderTopRightRadius: 24,
+        paddingHorizontal: 20,
+        paddingTop: 12,
+        maxHeight: '85%',
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    handleBar: {
+        width: 36,
+        height: 4,
+        borderRadius: 2,
+        backgroundColor: colors.border,
+        alignSelf: 'center',
+        marginBottom: 12,
+    },
+    debtCard: {
+        backgroundColor: isDark ? colors.surfaceElevated : colors.surface,
+        borderRadius: 16,
+        padding: 14,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    upiButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        backgroundColor: '#6366f1',
+        paddingVertical: 10,
+        paddingHorizontal: 12,
+        borderRadius: 10,
+    },
+    upiButtonText: {
+        color: '#ffffff',
+        fontSize: 12,
+        fontWeight: '800',
+    },
+    settleBalanceBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        paddingVertical: 10,
+        paddingHorizontal: 12,
+        borderRadius: 10,
+    },
+    settleBalanceBtnText: {
+        color: '#ffffff',
+        fontSize: 12,
+        fontWeight: '800',
+    },
+    debtSecondaryBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        backgroundColor: isDark ? '#1e1b4b' : '#eff6ff',
+        paddingVertical: 10,
+        paddingHorizontal: 12,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: isDark ? '#3730a3' : '#bfdbfe',
+    },
+    debtSecondaryBtnText: {
+        fontSize: 12,
+    },
+    debtOpenGroupBtn: {
+        width: 38,
+        height: 38,
+        borderRadius: 10,
+        backgroundColor: isDark ? '#1a1a24' : '#f1f5f9',
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    emptyExpenseCard: {
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.card,
+    },
+    emptyExpenseIconCircle: {
+        width: 60,
+        height: 60,
+        borderRadius: 30,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: 12,
     },
 });

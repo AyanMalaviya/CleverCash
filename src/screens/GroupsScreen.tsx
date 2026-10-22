@@ -12,7 +12,9 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { collection, getDocs } from '@react-native-firebase/firestore';
 import { getDb } from '../config/firebase';
+import * as ImagePicker from 'expo-image-picker';
 import CategoryIcon from '../components/CategoryIcon';
+import { isCustomIcon, compressCategoryIconForFirestore } from '../utils/categoryIcon';
 import { LocalSplitGroupsList } from '../components/LocalSplitGroupsList';
 import { AppIcon3D } from '../components/AppIcon3D';
 
@@ -32,7 +34,7 @@ import {
     isFirestorePermissionDeniedError,
     onFirestorePermissionDenied,
     isUserGroupAdmin, kickGroupMember, banGroupMember,
-    unbanGroupMember, setMemberAdminRole, updateGroupSettings,
+    unbanGroupMember, setMemberAdminRole, updateGroupSettings, addMemberToGroup, formatCloudGroupSettlementSummary,
 } from '../services/GroupService';
 import { saveUserUpiId, getUserUpiId } from '../services/AuthService';
 import {
@@ -44,6 +46,7 @@ import { useAuth } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { formatTxDateTime } from '../utils/dateUtils';
+import { formatWhatsAppExpenseShare } from '../services/LocalSplitService';
 import { pickAndCompressReceipt } from '../services/ReceiptImageService';
 import {
     sanitizeText,
@@ -53,6 +56,14 @@ import {
     ReportReason,
     loadReportedImagesCache,
 } from '../services/ContentSafetyService';
+
+
+export const formatGroupMemberName = (displayName?: string | null, isCurrentUser?: boolean): string => {
+    const clean = (displayName || '').trim() || 'Member';
+    if (!isCurrentUser) return clean;
+    if (clean.toLowerCase() === 'you') return 'You';
+    return `${clean} (You)`;
+};
 
 // ─── Group categories matching main app ───────────────────────────
 export interface GroupCategoryDef {
@@ -95,12 +106,26 @@ const LEGACY_EMOJI_MAP: Record<string, { name: string; icon: keyof typeof Materi
     '💰': { name: 'Miscellaneous', icon: 'cash-multiple', color: '#059669' },
 };
 
-export const getCategoryMeta = (catNameOrEmoji: string): { name: string; icon: keyof typeof MaterialCommunityIcons.glyphMap; color: string } => {
+export const getCategoryMeta = (
+    catNameOrEmoji: string,
+    customIcon?: string | null,
+    customColor?: string | null
+): { name: string; icon: string; color: string } => {
+    if (customIcon) {
+        return {
+            name: catNameOrEmoji || 'Custom',
+            icon: customIcon,
+            color: customColor || '#6366f1',
+        };
+    }
     if (!catNameOrEmoji) return { name: 'Miscellaneous', icon: 'dots-horizontal-circle-outline', color: '#9e9e9e' };
     const found = GROUP_CATEGORIES.find(c => c.name.toLowerCase() === catNameOrEmoji.toLowerCase());
-    if (found) return found;
-    if (LEGACY_EMOJI_MAP[catNameOrEmoji]) return LEGACY_EMOJI_MAP[catNameOrEmoji];
-    return { name: catNameOrEmoji, icon: 'tag-outline', color: '#6366f1' };
+    if (found) return { ...found, color: customColor || found.color };
+    if (LEGACY_EMOJI_MAP[catNameOrEmoji]) {
+        const legacy = LEGACY_EMOJI_MAP[catNameOrEmoji];
+        return { ...legacy, color: customColor || legacy.color };
+    }
+    return { name: catNameOrEmoji, icon: customIcon || 'tag-outline', color: customColor || '#6366f1' };
 };
 
 // ─── Emoji palette for group avatars ──────────────────────────────
@@ -338,7 +363,7 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
     },
 
     // FAB
-    fab: { position: 'absolute', margin: 16, right: 0, bottom: 0, backgroundColor: isDark ? '#6366f1' : colors.primary, borderRadius: 12 },
+    fab: { position: 'absolute', margin: 16, right: 0, bottom: 0, backgroundColor: colors.fabBg, borderRadius: 12 },
 
     // Modals
     modalAvoidContainer: { flex: 1, justifyContent: 'flex-end' },
@@ -1380,7 +1405,7 @@ const GroupExpenseItem = React.memo(function GroupExpenseItem({
   const { formatAmount } = useCurrency();
   const styles = useMemo(() => createGroupsStyles(colors, isDark), [colors, isDark]);
 
-  const catMeta = getCategoryMeta(expense.category);
+  const catMeta = getCategoryMeta(expense.category, expense.categoryIcon, expense.categoryColor);
   const isMyExpense = expense.paidBy === currentUserId;
   const mySplit = expense.splits.find((s) => s.uid === currentUserId);
   const iOweSomething = !isMyExpense && mySplit && !mySplit.isPaid;
@@ -1522,7 +1547,15 @@ export default function GroupsScreen() {
     const currentUserId = user?.uid || getCurrentUserId();
 
     // ─── State ───────────────────────────────────────────────────
-    const [splitMode, setSplitMode] = useState<'LOCAL' | 'CLOUD'>('LOCAL');
+    const [splitMode, setSplitMode] = useState<'LOCAL' | 'CLOUD'>('CLOUD');
+
+    // Always reset to Online (primary & default) when tab is tapped
+    useEffect(() => {
+        const unsub = navigation.addListener('tabPress', () => {
+            setSplitMode('CLOUD');
+        });
+        return unsub;
+    }, [navigation]);
     const [groups, setGroups] = useState<Group[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -1531,6 +1564,12 @@ export default function GroupsScreen() {
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [showJoinModal, setShowJoinModal] = useState(false);
     const [newGroupName, setNewGroupName] = useState('');
+    const defaultCreatorName = useMemo(() => {
+        if (user?.displayName && user.displayName.toLowerCase() !== 'you') return user.displayName;
+        if (user?.email) return user.email.split('@')[0];
+        return '';
+    }, [user]);
+    const [creatorName, setCreatorName] = useState(() => defaultCreatorName);
     const [selectedEmoji, setSelectedEmoji] = useState('👥');
     const [joinCode, setJoinCode] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -1578,6 +1617,47 @@ export default function GroupsScreen() {
 
     // Expense receipt & image viewer modal
     const [expenseReceiptImage, setExpenseReceiptImage] = useState<string | null>(null);
+    // Inline Add Member from Add Expense Modal
+    const [showInlineAddMemberModal, setShowInlineAddMemberModal] = useState<'payer' | 'split' | null>(null);
+    const [inlineMemberName, setInlineMemberName] = useState('');
+    const [inlineMemberUpi, setInlineMemberUpi] = useState('');
+    const [isAddingInlineMember, setIsAddingInlineMember] = useState(false);
+
+    const handleSaveInlineMember = async () => {
+        if (!selectedGroup) return;
+        const cleanName = inlineMemberName.trim();
+        if (!cleanName) {
+            Alert.alert('Required', 'Please enter member name.');
+            return;
+        }
+        setIsAddingInlineMember(true);
+        try {
+            const newMember = await addMemberToGroup(
+                selectedGroup.id,
+                cleanName,
+                inlineMemberUpi.trim() || undefined,
+                user ? { uid: user.uid, displayName: user.displayName || 'You', email: user.email || '' } : undefined
+            );
+            setSelectedGroup(prev => prev ? {
+                ...prev,
+                members: [...(prev.members || []), newMember],
+                memberUids: [...(prev.memberUids || []), newMember.uid],
+            } : null);
+            setSelectedSplitMembers(prev => [...prev, newMember.uid]);
+            if (showInlineAddMemberModal === 'payer') {
+                setSelectedExpensePayerUid(newMember.uid);
+            }
+            setInlineMemberName('');
+            setInlineMemberUpi('');
+            setShowInlineAddMemberModal(null);
+            toast(`Added ${cleanName} to group!`);
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to add member.');
+        } finally {
+            setIsAddingInlineMember(false);
+        }
+    };
+
     const [fullScreenImageUri, setFullScreenImageUri] = useState<string | null>(null);
     const [showFullScreenImage, setShowFullScreenImage] = useState(false);
     const [isPickingImage, setIsPickingImage] = useState(false);
@@ -1678,6 +1758,8 @@ export default function GroupsScreen() {
     const [expenseTitle, setExpenseTitle] = useState('');
     const [expenseAmount, setExpenseAmount] = useState('');
     const [expenseCategory, setExpenseCategory] = useState(GROUP_CATEGORIES[0].name);
+    const [expenseCategoryIcon, setExpenseCategoryIcon] = useState<string | null>(GROUP_CATEGORIES[0].icon);
+    const [expenseCategoryColor, setExpenseCategoryColor] = useState<string | null>(GROUP_CATEGORIES[0].color);
     const [expenseNote, setExpenseNote] = useState('');
     const [selectedSplitMembers, setSelectedSplitMembers] = useState<string[]>([]);
     const [selectedExpensePayerUid, setSelectedExpensePayerUid] = useState<string>('');
@@ -2097,12 +2179,19 @@ export default function GroupsScreen() {
             Alert.alert('Oops', 'Give your group a name!');
             return;
         }
+
+        const cleanCreatorName = creatorName.trim() || defaultCreatorName || '';
+        if (!cleanCreatorName || cleanCreatorName.toLowerCase() === 'you') {
+            Alert.alert('Your Name Required', 'Please enter your name so group members can identify you.');
+            return;
+        }
+
         setIsSubmitting(true);
         try {
             const created = await createGroup(
                 newGroupName.trim(),
                 selectedEmoji,
-                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+                user ? { uid: user.uid, displayName: cleanCreatorName, email: user.email || '' } : undefined
             );
             if (isMounted.current) {
                 setGroups(prev => [created, ...prev.filter(g => g.id !== created.id)]);
@@ -2222,6 +2311,33 @@ export default function GroupsScreen() {
         }
     };
 
+    const handlePickCustomExpenseIcon = async () => {
+        try {
+            const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+            if (status !== 'granted') {
+                Alert.alert('Permission Required', 'Camera roll permission is required to choose a custom icon.');
+                return;
+            }
+            const result = await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                allowsEditing: true,
+                aspect: [1, 1],
+                quality: 0.7,
+            });
+            if (!result.canceled && result.assets && result.assets.length > 0) {
+                const rawUri = result.assets[0].uri;
+                const compressed = await compressCategoryIconForFirestore(rawUri);
+                setExpenseCategoryIcon(compressed);
+                setExpenseCategoryColor(colors.primary);
+                if (!expenseCategory || expenseCategory === 'Miscellaneous') {
+                    setExpenseCategory('Custom');
+                }
+            }
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to select custom icon.');
+        }
+    };
+
     const handleAddExpense = async () => {
         if (!user?.uid) {
             Alert.alert('Google Sign-In Required', 'CleverSplit strictly requires a verified Google account to record and split expenses.');
@@ -2258,6 +2374,8 @@ export default function GroupsScreen() {
                         amount,
                         splitAmong: membersToSplit,
                         category: expenseCategory,
+                        categoryIcon: expenseCategoryIcon || undefined,
+                        categoryColor: expenseCategoryColor || undefined,
                         note: expenseNote || undefined,
                         paidByUser: payerMember ? { uid: payerMember.uid, displayName: payerMember.displayName, email: payerMember.email || '' } : undefined,
                         receiptImage: expenseReceiptImage,
@@ -2281,7 +2399,9 @@ export default function GroupsScreen() {
                     expenseNote || undefined,
                     payerMember ? { uid: payerMember.uid, displayName: payerMember.displayName, email: payerMember.email || '' } : undefined,
                     expenseReceiptImage || undefined,
-                    user ? { uid: user.uid, displayName: user.displayName || 'You', email: user.email || '' } : undefined
+                    user ? { uid: user.uid, displayName: user.displayName || 'You', email: user.email || '' } : undefined,
+                    expenseCategoryIcon || undefined,
+                    expenseCategoryColor || undefined
                 );
                 setShowAddExpense(false);
                 resetExpenseForm();
@@ -2665,6 +2785,41 @@ export default function GroupsScreen() {
         }
     };
 
+    // WhatsApp Share Handlers (Clean format, ZERO personal info)
+    const handleShareExpenseWhatsApp = async (exp: GroupExpense) => {
+        try {
+            const splitsData = exp.splits.map(s => ({
+                name: s.displayName,
+                amount: s.amount,
+                isPaid: s.isPaid,
+            }));
+            const text = formatWhatsAppExpenseShare(
+                selectedGroup?.name || 'Group',
+                exp.title,
+                exp.amount,
+                exp.paidByName,
+                currencySymbol,
+                splitsData,
+                exp.category
+            );
+            await Share.share({ message: text });
+        } catch { /* cancelled */ }
+    };
+
+    const handleShareCloudSettlementWhatsApp = async () => {
+        if (!selectedGroup) return;
+        try {
+            const totalSpent = groupExpenses.reduce((sum, e) => sum + (e.isSettlement ? 0 : e.amount), 0);
+            const text = formatCloudGroupSettlementSummary(
+                selectedGroup.name,
+                currencySymbol,
+                totalSpent,
+                groupBalances
+            );
+            await Share.share({ message: text });
+        } catch { /* cancelled */ }
+    };
+
     const handleShareInvite = async (group: Group) => {
         try {
             await Share.share({
@@ -2683,6 +2838,8 @@ export default function GroupsScreen() {
         setExpenseTitle('');
         setExpenseAmount('');
         setExpenseCategory(GROUP_CATEGORIES[0].name);
+        setExpenseCategoryIcon(GROUP_CATEGORIES[0].icon);
+        setExpenseCategoryColor(GROUP_CATEGORIES[0].color);
         setExpenseNote('');
         setSelectedSplitMembers([]);
         setSelectedExpensePayerUid(currentUserId || '');
@@ -2725,11 +2882,16 @@ export default function GroupsScreen() {
         setSelectedSplitMembers(selectedGroup.memberUids);
         setSelectedExpensePayerUid(currentUserId || selectedGroup.members[0]?.uid || '');
         setExpenseCategory(GROUP_CATEGORIES[0].name);
+        setExpenseCategoryIcon(GROUP_CATEGORIES[0].icon);
+        setExpenseCategoryColor(GROUP_CATEGORIES[0].color);
         setExpenseReceiptImage(null);
+        if (personalCategories.length === 0) {
+            getCategories().then(setPersonalCategories).catch(() => {});
+        }
         setShowAddExpense(true);
-    }, [selectedGroup, currentUserId, isCurrentUserAdmin]);
+    }, [selectedGroup, currentUserId, isCurrentUserAdmin, personalCategories.length]);
 
-    const handleStartEditExpense = useCallback((expense: GroupExpense) => {
+    const handleStartEditExpense = (expense: GroupExpense) => {
         if (!selectedGroup) return;
         if (selectedGroup.settings?.onlyAdminCanEditExpense && !isCurrentUserAdmin) {
             Alert.alert('Permission Restricted', 'Only group admins are permitted to edit expenses in this group.');
@@ -2739,13 +2901,15 @@ export default function GroupsScreen() {
         setExpenseTitle(expense.title);
         setExpenseAmount(expense.amount.toString());
         setExpenseCategory(expense.category);
+        setExpenseCategoryIcon(expense.categoryIcon || null);
+        setExpenseCategoryColor(expense.categoryColor || null);
         setExpenseNote(expense.note || '');
         setSelectedExpensePayerUid(expense.paidBy);
         setSelectedSplitMembers(expense.splits.map(s => s.uid));
         setExpenseReceiptImage(expense.receiptImage || null);
         setShowExpenseDetailModal(false);
         setShowAddExpense(true);
-    }, [selectedGroup, isCurrentUserAdmin]);
+    };
 
     // ─── Admin Member & Permissions Handlers ─────────────────────
     const handlePromoteAdmin = async (member: GroupMember) => {
@@ -2912,28 +3076,14 @@ export default function GroupsScreen() {
     }, []);
 
     const expDetail = selectedExpenseForDetail;
-    const expDetailCatMeta = useMemo(() => expDetail ? getCategoryMeta(expDetail.category) : null, [expDetail]);
+    const expDetailCatMeta = useMemo(() => expDetail ? getCategoryMeta(expDetail.category, expDetail.categoryIcon, expDetail.categoryColor) : null, [expDetail]);
     const isMyExpDetail = expDetail ? expDetail.paidBy === currentUserId : false;
     const mySplitDetail = useMemo(() => expDetail ? expDetail.splits.find(s => s.uid === currentUserId) : null, [expDetail, currentUserId]);
 
     // ─── Top Mode Switcher Component ─────────────────────────────
     const renderModeSwitcher = () => (
         <View style={styles.topModeBar}>
-            <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => setSplitMode('LOCAL')}
-                style={[styles.topModePill, splitMode === 'LOCAL' && styles.topModePillActive]}
-            >
-                <MaterialCommunityIcons
-                    name="account-group"
-                    size={16}
-                    color={splitMode === 'LOCAL' ? colors.primary : colors.textSecondary}
-                />
-                <Text style={[styles.topModePillText, splitMode === 'LOCAL' && styles.topModePillTextActive]}>
-                    Manage for All (Offline)
-                </Text>
-            </TouchableOpacity>
-
+            {/* Online (Firebase Cloud Sync) - Left side */}
             <TouchableOpacity
                 activeOpacity={0.8}
                 onPress={() => setSplitMode('CLOUD')}
@@ -2945,7 +3095,23 @@ export default function GroupsScreen() {
                     color={splitMode === 'CLOUD' ? colors.primary : colors.textSecondary}
                 />
                 <Text style={[styles.topModePillText, splitMode === 'CLOUD' && styles.topModePillTextActive]}>
-                    Cloud Sync
+                    Online
+                </Text>
+            </TouchableOpacity>
+
+            {/* Offline (Local on Device) - Right side */}
+            <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setSplitMode('LOCAL')}
+                style={[styles.topModePill, splitMode === 'LOCAL' && styles.topModePillActive]}
+            >
+                <MaterialCommunityIcons
+                    name="cloud-off-outline"
+                    size={16}
+                    color={splitMode === 'LOCAL' ? colors.primary : colors.textSecondary}
+                />
+                <Text style={[styles.topModePillText, splitMode === 'LOCAL' && styles.topModePillTextActive]}>
+                    Offline
                 </Text>
             </TouchableOpacity>
         </View>
@@ -3288,7 +3454,7 @@ export default function GroupsScreen() {
             {groups.length > 0 && (
                 <FAB 
                     icon="plus" 
-                    color="#ffffff" 
+                    color={colors.fabIcon} 
                     style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} 
                     onPress={() => setShowCreateModal(true)}
                 />
@@ -3313,7 +3479,17 @@ export default function GroupsScreen() {
                             <View style={styles.handleBar} />
                             <Text variant="titleMedium" style={styles.modalTitle}>Create Group</Text>
 
-                            <Text style={styles.inputLabel}>GROUP NAME</Text>
+                            <Text style={styles.inputLabel}>YOUR NAME (IN THIS GROUP)</Text>
+                            <TextInput
+                                style={styles.textInput}
+                                placeholder="e.g. Rahul, Priya"
+                                placeholderTextColor={colors.textMuted}
+                                value={creatorName}
+                                onChangeText={setCreatorName}
+                                maxLength={30}
+                            />
+
+                            <Text style={[styles.inputLabel, { marginTop: 12 }]}>GROUP NAME</Text>
                             <TextInput
                                 style={styles.textInput}
                                 placeholder="e.g. Goa Trip, Flatmates..."
@@ -3321,7 +3497,6 @@ export default function GroupsScreen() {
                                 value={newGroupName}
                                 onChangeText={setNewGroupName}
                                 maxLength={40}
-                                autoFocus
                             />
 
                             <Text style={[styles.inputLabel, { marginTop: 16 }]}>PICK AN ICON</Text>
@@ -3658,7 +3833,16 @@ export default function GroupsScreen() {
                                         </View>
                                     )}
 
-                                    <Text style={styles.sectionLabel}>OUTSTANDING SETTLEMENTS</Text>
+                                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                                        <Text style={styles.sectionLabel}>OUTSTANDING SETTLEMENTS</Text>
+                                        <TouchableOpacity
+                                            onPress={handleShareCloudSettlementWhatsApp}
+                                            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#25D36622', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}
+                                        >
+                                            <MaterialCommunityIcons name="whatsapp" size={14} color="#25D366" />
+                                            <Text style={{ fontSize: 12, fontWeight: '700', color: '#25D366' }}>Share</Text>
+                                        </TouchableOpacity>
+                                    </View>
 
                                     {groupBalances.length === 0 ? (
                                         <Card style={styles.emptyExpenseCard}>
@@ -3818,7 +4002,7 @@ export default function GroupsScreen() {
                                                         </View>
                                                         <View>
                                                             <Text style={styles.standingMemberName}>
-                                                                {m.uid === currentUserId ? `${m.displayName} (You)` : m.displayName}
+                                                                {formatGroupMemberName(m.displayName, m.uid === currentUserId)}
                                                             </Text>
                                                             <Text style={styles.standingMemberSub}>
                                                                 Paid {formatCurrency(m.totalPaid)} • Share {formatCurrency(m.totalShare)}
@@ -3978,7 +4162,7 @@ export default function GroupsScreen() {
                                                         <View style={{ flex: 1 }}>
                                                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                                                                 <Text style={styles.memberSpendingName} numberOfLines={1}>
-                                                                    {isUser ? `${member.displayName} (You)` : member.displayName}
+                                                                    {formatGroupMemberName(member.displayName, isUser)}
                                                                 </Text>
                                                                 {isUser && (
                                                                     <View style={styles.youBadge}>
@@ -4113,7 +4297,7 @@ export default function GroupsScreen() {
                         {/* Add Expense FAB */}
                         <FAB 
                             icon="plus" 
-                            color="#ffffff" 
+                            color={colors.fabIcon} 
                             style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} 
                             onPress={openAddExpense} 
                         />
@@ -4149,10 +4333,20 @@ export default function GroupsScreen() {
                                 {/* Top Hero: Icon, Category Pill, Title, Amount */}
                                 <View style={{ alignItems: 'center', marginBottom: 16 }}>
                                     <View style={[styles.detailHeroIconCircle, { backgroundColor: expDetailCatMeta.color + (isDark ? '30' : '18') }]}>
-                                        <MaterialCommunityIcons name={expDetail.isSettlement ? 'handshake-outline' : expDetailCatMeta.icon} size={30} color={expDetail.isSettlement ? '#10b981' : expDetailCatMeta.color} />
+                                        {expDetail.isSettlement ? (
+                                            <MaterialCommunityIcons name="handshake-outline" size={30} color="#10b981" />
+                                        ) : (
+                                            <CategoryIcon icon={expDetailCatMeta.icon} size={30} color={expDetailCatMeta.color} />
+                                        )}
                                     </View>
                                     <View style={[styles.categoryBadgePill, { backgroundColor: (expDetail.isSettlement ? '#10b981' : expDetailCatMeta.color) + (isDark ? '25' : '15') }]}>
-                                        <MaterialCommunityIcons name={expDetail.isSettlement ? 'handshake-outline' : expDetailCatMeta.icon} size={12} color={expDetail.isSettlement ? '#10b981' : expDetailCatMeta.color} style={{ marginRight: 4 }} />
+                                        {expDetail.isSettlement ? (
+                                            <MaterialCommunityIcons name="handshake-outline" size={12} color="#10b981" style={{ marginRight: 4 }} />
+                                        ) : (
+                                            <View style={{ marginRight: 4 }}>
+                                                <CategoryIcon icon={expDetailCatMeta.icon} size={12} color={expDetailCatMeta.color} />
+                                            </View>
+                                        )}
                                         <Text style={[styles.categoryBadgeText, { color: expDetail.isSettlement ? '#10b981' : expDetailCatMeta.color }]}>
                                             {expDetail.isSettlement ? 'Settlement' : expDetailCatMeta.name}
                                         </Text>
@@ -4288,7 +4482,7 @@ export default function GroupsScreen() {
                                                 </Text>
                                             </View>
                                             <Text style={[styles.detailValue, { fontWeight: '700' }]}>
-                                                {isMyExpDetail ? `${expDetail.paidByName} (You)` : expDetail.paidByName}
+                                                {formatGroupMemberName(expDetail.paidByName, isMyExpDetail)}
                                             </Text>
                                         </View>
                                     </View>
@@ -4405,7 +4599,7 @@ export default function GroupsScreen() {
                                                             </View>
                                                             <View style={{ flex: 1 }}>
                                                                 <Text style={[styles.detailSplitName, isYou && { fontWeight: '800', color: colors.primary }]}>
-                                                                    {isYou ? `${split.displayName} (You)` : split.displayName}
+                                                                    {formatGroupMemberName(split.displayName, isYou)}
                                                                 </Text>
                                                                 <Text style={styles.detailSplitRole}>
                                                                     {expDetail.isSettlement
@@ -4577,12 +4771,45 @@ export default function GroupsScreen() {
                             <Text style={[styles.inputLabel, { marginTop: 12 }]}>CATEGORY</Text>
                             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
                                 <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 2 }}>
+                                    {/* Custom Icon upload button */}
+                                    <TouchableOpacity
+                                        onPress={handlePickCustomExpenseIcon}
+                                        style={[
+                                            styles.categorySelectChip,
+                                            expenseCategoryIcon && isCustomIcon(expenseCategoryIcon) && {
+                                                backgroundColor: colors.primary + (isDark ? '35' : '18'),
+                                                borderColor: colors.primary,
+                                            },
+                                        ]}
+                                    >
+                                        <View style={[styles.catIconCircleSmall, { backgroundColor: colors.primary + (isDark ? '40' : '20') }]}>
+                                            {expenseCategoryIcon && isCustomIcon(expenseCategoryIcon) ? (
+                                                <CategoryIcon icon={expenseCategoryIcon} size={15} color={colors.primary} />
+                                            ) : (
+                                                <MaterialCommunityIcons name="image-plus" size={15} color={colors.primary} />
+                                            )}
+                                        </View>
+                                        <Text
+                                            style={[
+                                                styles.categorySelectChipText,
+                                                expenseCategoryIcon && isCustomIcon(expenseCategoryIcon) && { color: colors.primary, fontWeight: '800' },
+                                            ]}
+                                        >
+                                            {expenseCategoryIcon && isCustomIcon(expenseCategoryIcon) ? (expenseCategory || 'Custom') : '+ Custom Icon'}
+                                        </Text>
+                                    </TouchableOpacity>
+
+                                    {/* Built-in Group Categories */}
                                     {GROUP_CATEGORIES.map(cat => {
-                                        const isSelected = expenseCategory === cat.name;
+                                        const isSelected = expenseCategory === cat.name && (!expenseCategoryIcon || !isCustomIcon(expenseCategoryIcon));
                                         return (
                                             <TouchableOpacity
                                                 key={cat.name}
-                                                onPress={() => setExpenseCategory(cat.name)}
+                                                onPress={() => {
+                                                    setExpenseCategory(cat.name);
+                                                    setExpenseCategoryIcon(cat.icon || null);
+                                                    setExpenseCategoryColor(cat.color || null);
+                                                }}
                                                 style={[
                                                     styles.categorySelectChip,
                                                     isSelected && {
@@ -4605,6 +4832,42 @@ export default function GroupsScreen() {
                                             </TouchableOpacity>
                                         );
                                     })}
+
+                                    {/* User's custom personal categories if any */}
+                                    {personalCategories
+                                        .filter(pc => isCustomIcon(pc.icon) || !GROUP_CATEGORIES.some(gc => gc.name.toLowerCase() === pc.name.toLowerCase()))
+                                        .map(cat => {
+                                            const isSelected = expenseCategory === cat.name && expenseCategoryIcon === cat.icon;
+                                            return (
+                                                <TouchableOpacity
+                                                    key={`personal_${cat.id}_${cat.name}`}
+                                                    onPress={() => {
+                                                        setExpenseCategory(cat.name);
+                                                        setExpenseCategoryIcon(cat.icon || null);
+                                                        setExpenseCategoryColor(cat.color || null);
+                                                    }}
+                                                    style={[
+                                                        styles.categorySelectChip,
+                                                        isSelected && {
+                                                            backgroundColor: (cat.color || colors.primary) + (isDark ? '35' : '18'),
+                                                            borderColor: cat.color || colors.primary,
+                                                        },
+                                                    ]}
+                                                >
+                                                    <View style={[styles.catIconCircleSmall, { backgroundColor: (cat.color || colors.primary) + (isDark ? '40' : '20') }]}>
+                                                        <CategoryIcon icon={cat.icon} size={15} color={cat.color || colors.primary} />
+                                                    </View>
+                                                    <Text
+                                                        style={[
+                                                            styles.categorySelectChipText,
+                                                            isSelected && { color: cat.color || colors.primary, fontWeight: '800' },
+                                                        ]}
+                                                    >
+                                                        {cat.name}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            );
+                                        })}
                                 </View>
                             </ScrollView>
 
@@ -4732,6 +4995,54 @@ export default function GroupsScreen() {
                             >
                                 {editingExpense ? 'Save Changes' : 'Add Expense'}
                             </Button>
+
+                            {/* Inline Add Member Modal */}
+                            <Modal
+                                visible={!!showInlineAddMemberModal}
+                                transparent
+                                animationType="fade"
+                                onRequestClose={() => setShowInlineAddMemberModal(null)}
+                            >
+                                <View style={[styles.centerModalAvoidContainer, { backgroundColor: 'rgba(0,0,0,0.6)' }]}>
+                                    <View style={[styles.centerJoinCard, { backgroundColor: isDark ? colors.surfaceElevated : colors.surface, marginHorizontal: 24, padding: 20, borderRadius: 16, width: '90%', maxWidth: 360 }]}>
+                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                                            <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>Add Group Member</Text>
+                                            <IconButton icon="close" size={20} onPress={() => setShowInlineAddMemberModal(null)} />
+                                        </View>
+
+                                        <Text style={styles.inputLabel}>MEMBER NAME</Text>
+                                        <TextInput
+                                            style={styles.textInput}
+                                            placeholder="e.g. Rahul, Priya"
+                                            placeholderTextColor={colors.textMuted}
+                                            value={inlineMemberName}
+                                            onChangeText={setInlineMemberName}
+                                            autoFocus
+                                        />
+
+                                        <Text style={[styles.inputLabel, { marginTop: 12 }]}>UPI ID (OPTIONAL)</Text>
+                                        <TextInput
+                                            style={styles.textInput}
+                                            placeholder="e.g. friend@okhdfcbank"
+                                            placeholderTextColor={colors.textMuted}
+                                            value={inlineMemberUpi}
+                                            onChangeText={setInlineMemberUpi}
+                                            autoCapitalize="none"
+                                        />
+
+                                        <Button
+                                            mode="contained"
+                                            loading={isAddingInlineMember}
+                                            disabled={isAddingInlineMember || !inlineMemberName.trim()}
+                                            onPress={handleSaveInlineMember}
+                                            style={[styles.primaryBtn, { marginTop: 16 }]}
+                                        >
+                                            Add & Select
+                                        </Button>
+                                    </View>
+                                </View>
+                            </Modal>
+
                         </KeyboardAwareScrollView>
                     </View>
                 </KeyboardAvoidingView>
@@ -4814,7 +5125,7 @@ export default function GroupsScreen() {
                                             </View>
                                             <View style={{ flex: 1 }}>
                                                 <Text style={{ fontSize: 14, fontWeight: '600', color: colors.text }}>
-                                                    {member.uid === currentUserId ? `${member.displayName} (You)` : member.displayName}
+                                                    {formatGroupMemberName(member.displayName, member.uid === currentUserId)}
                                                 </Text>
                                                 <Text style={{ fontSize: 11, color: colors.textSecondary }}>{member.email}</Text>
                                             </View>

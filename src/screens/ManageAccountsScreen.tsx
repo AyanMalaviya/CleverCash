@@ -524,7 +524,7 @@ export default function ManageAccountsScreen({ navigation }: any) {
                 )}
             </Card>
 
-            <FAB icon="plus" style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} onPress={() => navigation.navigate('AddAccount')} label="Add Account" color={colors.onPrimary} />
+            <FAB icon="plus" style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} onPress={() => navigation.navigate('AddAccount')} label="Add Account" color={colors.fabIcon} />
 
             {isDialogVisible && editingAccount && (
                 <EditAccountDialog 
@@ -605,5 +605,5 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     rollbackSubtitle: { fontSize: 11, color: colors.textSecondary, lineHeight: 15 },
     deleteExplanationText: { fontSize: 11, color: colors.textMuted, lineHeight: 16, marginTop: 4 },
 
-    fab: { position: 'absolute', margin: 16, right: 0, bottom: 0, backgroundColor: colors.primary, borderRadius: 16 }
+    fab: { position: 'absolute', margin: 16, right: 0, bottom: 0, backgroundColor: colors.fabBg, borderRadius: 16 }
 });

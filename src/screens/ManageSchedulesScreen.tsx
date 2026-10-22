@@ -138,7 +138,7 @@ export default function ManageSchedulesScreen({ navigation }: any) {
 
             <FAB
                 icon="plus"
-                color={colors.onPrimary}
+                color={colors.fabIcon}
                 style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]}
                 onPress={() => navigation.navigate('AddSchedule')}
                 label={t('schedules.addNew')}
@@ -153,5 +153,5 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     noDataText: { color: colors.textMuted, fontStyle: 'italic', textAlign: 'center', marginVertical: 20 },
     rightAction: { flexDirection: 'row', alignItems: 'center' },
     amount: { fontWeight: 'bold', fontSize: 16, marginRight: 8 },
-    fab: { position: 'absolute', margin: 16, right: 0, bottom: 0, backgroundColor: colors.primary } 
+    fab: { position: 'absolute', margin: 16, right: 0, bottom: 0, backgroundColor: colors.fabBg } 
 });

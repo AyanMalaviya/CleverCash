@@ -2760,12 +2760,12 @@ export default function DashboardScreen({ navigation, route }: any) {
       
       <FAB 
         icon="plus" 
-        color="#ffffff" 
+        color={colors.fabIcon} 
         style={[
           styles.fab, 
           { 
             bottom: Math.max(insets.bottom, 16),
-            backgroundColor: isDark ? '#6366f1' : colors.primary,
+            backgroundColor: colors.fabBg,
             borderWidth: isDark ? 1 : 0,
             borderColor: isDark ? 'rgba(255, 255, 255, 0.25)' : 'transparent',
           }

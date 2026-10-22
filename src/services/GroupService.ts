@@ -1,3 +1,4 @@
+import { isCustomIcon, compressCategoryIconForFirestore } from '../utils/categoryIcon';
 // src/services/GroupService.ts
 import {
     collection,
@@ -132,6 +133,8 @@ export interface GroupExpense {
     createdByName?: string;
     splits: ExpenseSplit[];
     category: string;
+    categoryIcon?: string;
+    categoryColor?: string;
     createdAt: number;
     note?: string;
     receiptImage?: string;
@@ -596,6 +599,81 @@ export const leaveGroup = async (
 };
 
 // ─── Admin Member & Settings Management ─────────────────────────
+
+export const addMemberToGroup = async (
+    groupId: string,
+    displayName: string,
+    upiId?: string,
+    actingUser?: { uid: string; displayName: string; email: string }
+): Promise<GroupMember> => {
+    const db = getRequiredDb();
+    const user = getCurrentUser(actingUser);
+    const groupRef = doc(db, 'groups', groupId);
+    const snap = await getDoc(groupRef);
+    if (!snap.exists()) throw new Error('Group not found.');
+    const group = snap.data() as Group;
+
+    if (group.settings?.allowMemberInvite === false && !isUserGroupAdmin(group, user.uid)) {
+        throw new Error('Only group admins are permitted to add members.');
+    }
+
+    const cleanName = sanitizeText(displayName.trim());
+    if (!cleanName) throw new Error('Member name cannot be empty.');
+
+    const exists = (group.members || []).some(
+        m => m.displayName.trim().toLowerCase() === cleanName.toLowerCase()
+    );
+    if (exists) {
+        throw new Error(`A member named "${cleanName}" is already in this group.`);
+    }
+
+    const tempUid = `member_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const newMember: GroupMember = {
+        uid: tempUid,
+        displayName: cleanName,
+        email: '',
+        joinedAt: Date.now(),
+        upiId: upiId?.trim() || null,
+        role: 'member',
+    };
+
+    const updatedMembers = [...(group.members || []), newMember];
+    const updatedUids = [...(group.memberUids || []), tempUid];
+
+    await updateDoc(groupRef, {
+        members: updatedMembers,
+        memberUids: updatedUids,
+        updatedAt: serverTimestamp(),
+    });
+
+    return newMember;
+};
+
+/**
+ * Formats a clean WhatsApp settlement summary for Cloud Groups.
+ * Contains only total spend and who owes whom — no personal email or user IDs.
+ */
+export const formatCloudGroupSettlementSummary = (
+    groupName: string,
+    currencySymbol: string,
+    totalSpent: number,
+    balances: MemberBalance[]
+): string => {
+    let msg = `*${groupName} — Split Summary*\n`;
+    msg += `Total Group Spend: ${currencySymbol}${totalSpent.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\n\n`;
+
+    if (!balances.length) {
+        msg += `All settled up! Nobody owes anything.`;
+    } else {
+        msg += `*Who Owes Whom:*\n`;
+        for (const b of balances) {
+            msg += `• *${b.fromName}* owes *${b.toName}*: ${currencySymbol}${b.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\n`;
+        }
+        msg += `\nAll other balances are settled.`;
+    }
+
+    return msg;
+};
 
 export const kickGroupMember = async (
     groupId: string,
@@ -1176,7 +1254,9 @@ export const addGroupExpense = async (
     note?: string,
     paidByUser?: { uid: string; displayName: string; email: string },
     receiptImage?: string,
-    createdByUser?: { uid: string; displayName: string; email: string }
+    createdByUser?: { uid: string; displayName: string; email: string },
+    categoryIcon?: string,
+    categoryColor?: string
 ): Promise<GroupExpense> => {
     const db = getRequiredDb();
     const user = getCurrentUser(paidByUser);
@@ -1191,6 +1271,11 @@ export const addGroupExpense = async (
         isPaid: member.uid === user.uid,
     }));
 
+    let processedCategoryIcon = categoryIcon;
+    if (processedCategoryIcon && isCustomIcon(processedCategoryIcon)) {
+        processedCategoryIcon = await compressCategoryIconForFirestore(processedCategoryIcon);
+    }
+
     const expenseData = {
         groupId,
         title: sanitizeText(title.trim()),
@@ -1203,6 +1288,8 @@ export const addGroupExpense = async (
         } : {}),
         splits,
         category,
+        ...(processedCategoryIcon ? { categoryIcon: processedCategoryIcon } : {}),
+        ...(categoryColor ? { categoryColor } : {}),
         createdAt: serverTimestamp(),
         ...(note ? { note: sanitizeText(note.trim()) } : {}),
         ...(receiptImage ? { receiptImage } : {}),
@@ -1225,6 +1312,8 @@ export const updateGroupExpense = async (
         title: string;
         amount: number;
         category: string;
+        categoryIcon?: string;
+        categoryColor?: string;
         splitAmong: GroupMember[];
         note?: string;
         paidByUser?: { uid: string; displayName: string; email: string };
@@ -1270,10 +1359,17 @@ export const updateGroupExpense = async (
         isPaid: member.uid === payer.uid ? true : (oldSplitsMap.get(member.uid) ?? false),
     }));
 
+    let processedCategoryIcon = updates.categoryIcon;
+    if (processedCategoryIcon && isCustomIcon(processedCategoryIcon)) {
+        processedCategoryIcon = await compressCategoryIconForFirestore(processedCategoryIcon);
+    }
+
     const expenseUpdates: any = {
         title: sanitizeText(updates.title.trim()),
         amount: updates.amount,
         category: updates.category,
+        ...(processedCategoryIcon !== undefined ? { categoryIcon: processedCategoryIcon } : {}),
+        ...(updates.categoryColor !== undefined ? { categoryColor: updates.categoryColor } : {}),
         paidBy: payer.uid,
         paidByName: payer.displayName,
         splits: newSplits,

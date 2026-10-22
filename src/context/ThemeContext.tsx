@@ -32,6 +32,8 @@ export interface AppColors {
     primaryLight: string;
     primaryDark: string;
     onPrimary: string;
+    fabBg: string;
+    fabIcon: string;
     
     // Status colors
     success: string;
@@ -92,6 +94,8 @@ export const lightColors: AppColors = {
     primaryLight: '#f0e6ff',
     primaryDark: '#3700b3',
     onPrimary: '#ffffff',
+    fabBg: '#6200ee',
+    fabIcon: '#ffffff',
     
     success: '#059669',
     successLight: '#e8f5e9',
@@ -145,10 +149,12 @@ export const darkColors: AppColors = {
     textSecondary: '#9ca3af',
     textMuted: '#94a3b8',
     
-    primary: '#bb86fc',
+    primary: '#6366f1',
     primaryLight: '#2e1c4a',
-    primaryDark: '#cf6679',
-    onPrimary: '#000000',
+    primaryDark: '#4338ca',
+    onPrimary: '#ffffff',
+    fabBg: '#6366f1',
+    fabIcon: '#ffffff',
     
     success: '#34d399',
     successLight: '#052e16',
@@ -176,7 +182,7 @@ export const darkColors: AppColors = {
     
     tabBarBg: '#181818',
     tabBarBorder: '#262626',
-    tabBarActive: '#bb86fc',
+    tabBarActive: '#818cf8',
     tabBarInactive: '#94a3b8',
     headerBg: '#121212',
     headerText: '#f9fafb',
@@ -202,10 +208,12 @@ export const midnightColors: AppColors = {
     textSecondary: '#a1a1aa',
     textMuted: '#a1a1aa',
     
-    primary: '#e4e4e7',
-    primaryLight: '#27272a',
-    primaryDark: '#a1a1aa',
-    onPrimary: '#000000',
+    primary: '#6366f1',
+    primaryLight: '#1e1b4b',
+    primaryDark: '#4338ca',
+    onPrimary: '#ffffff',
+    fabBg: '#6366f1',
+    fabIcon: '#ffffff',
     
     success: '#4ade80',
     successLight: '#052e16',
@@ -250,6 +258,8 @@ export const paperLightTheme: MD3Theme = {
         ...MD3LightTheme.colors,
         primary: lightColors.primary,
         onPrimary: lightColors.onPrimary,
+        primaryContainer: lightColors.primary,
+        onPrimaryContainer: lightColors.onPrimary,
         background: lightColors.background,
         surface: lightColors.surface,
         onSurface: lightColors.text,
@@ -267,6 +277,8 @@ export const paperDarkTheme: MD3Theme = {
         ...MD3DarkTheme.colors,
         primary: darkColors.primary,
         onPrimary: darkColors.onPrimary,
+        primaryContainer: darkColors.primary,
+        onPrimaryContainer: darkColors.onPrimary,
         background: darkColors.background,
         surface: darkColors.surface,
         onSurface: darkColors.text,
@@ -284,6 +296,8 @@ export const paperMidnightTheme: MD3Theme = {
         ...MD3DarkTheme.colors,
         primary: midnightColors.primary,
         onPrimary: midnightColors.onPrimary,
+        primaryContainer: midnightColors.primary,
+        onPrimaryContainer: midnightColors.onPrimary,
         background: midnightColors.background,
         surface: midnightColors.surface,
         onSurface: midnightColors.text,

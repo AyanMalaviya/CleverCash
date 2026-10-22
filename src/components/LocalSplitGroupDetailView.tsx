@@ -2,14 +2,18 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     View, StyleSheet, ScrollView, TouchableOpacity, Alert,
-    Modal, TextInput, Share, Platform, ToastAndroid,
+    Modal, TextInput, Share, Platform, ToastAndroid, KeyboardAvoidingView,
 } from 'react-native';
 import { Text, FAB, Button, IconButton, Switch, ActivityIndicator } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { formatTxDateTime } from '../utils/dateUtils';
+import * as ImagePicker from 'expo-image-picker';
 import CategoryIcon from './CategoryIcon';
+import { isCustomIcon, compressCategoryIconForFirestore } from '../utils/categoryIcon';
+import { getCategoryMeta } from '../screens/GroupsScreen';
 import { UpiQrDisplayModal } from './UpiQrDisplayModal';
 import {
     LocalSplitGroup, LocalSplitMember, LocalSplitExpense,
@@ -20,21 +24,32 @@ import {
     deleteLocalExpense, recordLocalSettlement,
     addLocalMember, deleteLocalGroup,
     formatWhatsAppSettlementSummary,
+    formatWhatsAppExpenseShare,
 } from '../services/LocalSplitService';
 import { getAccounts, getCategories } from '../database/services';
 import { Account, Category } from '../types/database';
 import { launchUpiPaymentWithApp } from '../services/UpiService';
 
+
+export const formatMemberLabel = (name?: string | null, isYou?: boolean | number): string => {
+    const clean = (name || '').trim() || 'Member';
+    if (!isYou) return clean;
+    if (clean.toLowerCase() === 'you') return 'You';
+    return `${clean} (You)`;
+};
+
 interface LocalSplitGroupDetailViewProps {
     groupId: number;
     onBack: () => void;
     userUpiId?: string | null;
+    initialTab?: 'expenses' | 'balances' | 'settle';
 }
 
 export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps> = ({
     groupId,
     onBack,
     userUpiId,
+    initialTab,
 }) => {
     const { colors, isDark } = useAppTheme();
     const { formatAmount, currencySymbol } = useCurrency();
@@ -51,7 +66,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
     const [yourBalance, setYourBalance] = useState(0);
 
     // Active sub-tab: 'expenses' | 'balances' | 'settle'
-    const [activeTab, setActiveTab] = useState<'expenses' | 'balances' | 'settle'>('expenses');
+    const [activeTab, setActiveTab] = useState<'expenses' | 'balances' | 'settle'>(initialTab || 'expenses');
 
     // Modals
     const [showAddExpenseModal, setShowAddExpenseModal] = useState(false);
@@ -123,8 +138,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                 group?.name || 'Group',
                 currencySymbol,
                 totalSpent,
-                simplifiedDebts,
-                userUpiId || youMember?.upi_id
+                simplifiedDebts
             );
             await Share.share({
                 title: `${group?.name} Settlement Summary`,
@@ -133,6 +147,26 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
         } catch (e) {
             console.warn('Share error:', e);
         }
+    };
+
+    const handleShareSingleExpense = async (exp: LocalSplitExpense) => {
+        try {
+            const splitsData = (exp.splits || []).map(s => ({
+                name: s.member_name || 'Member',
+                amount: s.owed_amount,
+                isPaid: false,
+            }));
+            const text = formatWhatsAppExpenseShare(
+                group?.name || 'Group',
+                exp.title,
+                exp.amount,
+                exp.paid_by_member_name || 'Member',
+                currencySymbol,
+                splitsData,
+                exp.category
+            );
+            await Share.share({ message: text });
+        } catch { /* cancelled */ }
     };
 
     // Fast-settle button press from debt card
@@ -163,7 +197,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
         });
     };
 
-    // Pay via UPI app directly
+    // Pay UPI app directly
     const handlePayViaUpiApp = async (debt: LocalSimplifiedDebt) => {
         if (!debt.toUpiId) {
             Alert.alert('No UPI ID', `${debt.toMemberName} does not have a UPI ID saved.`);
@@ -253,7 +287,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                             {group?.name || 'Local Split Group'}
                         </Text>
                         <Text style={styles.topBarSubtitle}>
-                            {members.length} friends • Manage for all
+                            {members.length} friends • Offline Ledger
                         </Text>
                     </View>
                 </View>
@@ -271,27 +305,31 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                 />
             </View>
 
-            {/* Hero Summary Card */}
-            <View style={styles.heroCard}>
+            {/* Hero Summary Card (Tap to view Settle balances) */}
+            <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setActiveTab('settle')}
+                style={styles.heroCard}
+            >
                 <View style={styles.heroRow}>
                     <View>
-                        <Text style={styles.heroLabel}>TOTAL GROUP SPENT</Text>
+                        <Text style={styles.heroLabel}>TOTAL SPENT</Text>
                         <Text style={styles.heroSpentValue}>{formatAmount(totalSpent)}</Text>
                     </View>
                     <View style={{ alignItems: 'flex-end' }}>
-                        <Text style={styles.heroLabel}>YOUR NET POSITION</Text>
+                        <Text style={styles.heroLabel}>YOUR NET</Text>
                         {yourBalance > 0.01 ? (
                             <View style={[styles.balancePill, { backgroundColor: isDark ? '#132e22' : '#ecfdf5' }]}>
                                 <MaterialCommunityIcons name="arrow-bottom-left" size={14} color="#10b981" />
                                 <Text style={[styles.balancePillText, { color: '#10b981' }]}>
-                                    +{formatAmount(yourBalance)} to receive
+                                    +{formatAmount(yourBalance)}
                                 </Text>
                             </View>
                         ) : yourBalance < -0.01 ? (
                             <View style={[styles.balancePill, { backgroundColor: isDark ? '#3b1c1c' : '#fef2f2' }]}>
                                 <MaterialCommunityIcons name="arrow-top-right" size={14} color="#ef4444" />
                                 <Text style={[styles.balancePillText, { color: '#ef4444' }]}>
-                                    -{formatAmount(Math.abs(yourBalance))} you owe
+                                    -{formatAmount(Math.abs(yourBalance))}
                                 </Text>
                             </View>
                         ) : (
@@ -302,9 +340,12 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                 </Text>
                             </View>
                         )}
+                        <Text style={{ fontSize: 10, color: colors.textSecondary, fontWeight: '700', marginTop: 3 }}>
+                            Tap for settle →
+                        </Text>
                     </View>
                 </View>
-            </View>
+            </TouchableOpacity>
 
             {/* Segmented Sub-Tab Switcher */}
             <View style={styles.tabSwitcher}>
@@ -350,13 +391,13 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                     <MaterialCommunityIcons
                         name="handshake-outline"
                         size={16}
-                        color={activeTab === 'settle' ? '#10b981' : '#059669'}
+                        color={activeTab === 'settle' ? colors.primary : colors.textSecondary}
                     />
                     <Text style={[
                         styles.tabButtonText,
-                        activeTab === 'settle' ? { color: '#10b981', fontWeight: '800' } : { color: '#059669' },
+                        activeTab === 'settle' && styles.tabButtonTextActive,
                     ]}>
-                        Show Friends 📱
+                        Settle
                     </Text>
                 </TouchableOpacity>
             </View>
@@ -372,9 +413,9 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                     {expenses.length === 0 ? (
                         <View style={styles.emptyState}>
                             <MaterialCommunityIcons name="receipt-text-outline" size={54} color={colors.border} />
-                            <Text style={styles.emptyTitle}>No Expenses Added Yet</Text>
+                            <Text style={styles.emptyTitle}>No Expenses Yet</Text>
                             <Text style={styles.emptySubtitle}>
-                                Tap the + button to add the first bill. You can split equally or by custom amounts.
+                                Tap + to add an expense.
                             </Text>
                         </View>
                     ) : (
@@ -382,7 +423,21 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                             <View key={exp.id} style={styles.expenseCard}>
                                 <View style={styles.expenseHeaderRow}>
                                     <View style={styles.expenseLeft}>
-                                        <CategoryIcon icon={exp.category} size={20} color={colors.primary} />
+                                        {(() => {
+                                            const meta = getCategoryMeta(exp.category || 'Food & Dining', exp.category_icon, exp.category_color);
+                                            return (
+                                                <View style={{
+                                                    width: 36,
+                                                    height: 36,
+                                                    borderRadius: 18,
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    backgroundColor: (meta.color || colors.primary) + (isDark ? '30' : '18'),
+                                                }}>
+                                                    <CategoryIcon icon={meta.icon} size={20} color={meta.color || colors.primary} />
+                                                </View>
+                                            );
+                                        })()}
                                         <View style={{ flex: 1, marginLeft: 10 }}>
                                             <Text style={styles.expenseTitle}>{exp.title}</Text>
                                             <Text style={styles.expenseMeta}>
@@ -400,11 +455,18 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                         ) : null}
                                     </View>
                                     <IconButton
+                                        icon="whatsapp"
+                                        size={18}
+                                        iconColor="#25D366"
+                                        onPress={() => handleShareSingleExpense(exp)}
+                                        style={{ margin: 0 }}
+                                    />
+                                    <IconButton
                                         icon="delete-outline"
                                         size={18}
                                         iconColor={colors.textSecondary}
                                         onPress={() => handleDeleteExpense(exp)}
-                                        style={{ margin: 0, marginLeft: 4 }}
+                                        style={{ margin: 0 }}
                                     />
                                 </View>
 
@@ -470,22 +532,13 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                         textColor={colors.primary}
                         style={{ marginTop: 16, borderColor: colors.border, borderRadius: 14 }}
                     >
-                        Add Another Friend
+                        Add Member
                     </Button>
                 </ScrollView>
             ) : (
                 /* ─── TAB 3: SHOW FRIENDS / SETTLE (THE PRESENTATION MODE) ─ */
                 <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-                    {/* Across the table Presentation Banner */}
-                    <View style={styles.presentationHero}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                            <MaterialCommunityIcons name="cellphone-sound" size={22} color="#10b981" />
-                            <Text style={styles.presentationHeroTitle}>Show This Screen to Friends</Text>
-                        </View>
-                        <Text style={styles.presentationHeroDesc}>
-                            High-contrast summary ready to read across the table. Show your UPI QR or tap to settle on the spot.
-                        </Text>
-                    </View>
+
 
                     {simplifiedDebts.length === 0 ? (
                         <View style={[styles.emptyState, { marginTop: 40 }]}>
@@ -522,11 +575,11 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                             </Text>
                                             {isReceiving ? (
                                                 <Text style={{ fontSize: 11, color: '#10b981', fontWeight: '700', marginTop: 2 }}>
-                                                    👇 FRIEND OWES YOU — TAP SHOW QR
+                                                    Owes you
                                                 </Text>
                                             ) : isPaying ? (
-                                                <Text style={{ fontSize: 11, color: '#f59e0b', fontWeight: '700', marginTop: 2 }}>
-                                                    YOU OWE THIS AMOUNT
+                                                <Text style={{ fontSize: 11, color: '#ef4444', fontWeight: '700', marginTop: 2 }}>
+                                                    You owe
                                                 </Text>
                                             ) : null}
                                         </View>
@@ -544,7 +597,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                                 style={[styles.debtActionButton, { backgroundColor: '#10b981' }]}
                                             >
                                                 <MaterialCommunityIcons name="qrcode-scan" size={16} color="#ffffff" />
-                                                <Text style={styles.debtActionTextLight}>Show My UPI QR</Text>
+                                                <Text style={styles.debtActionTextLight}>Show QR</Text>
                                             </TouchableOpacity>
                                         ) : isPaying && debt.toUpiId ? (
                                             <TouchableOpacity
@@ -580,7 +633,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                         style={styles.whatsAppShareBtn}
                     >
                         <MaterialCommunityIcons name="whatsapp" size={24} color="#ffffff" />
-                        <Text style={styles.whatsAppShareBtnText}>Share Summary to WhatsApp Group</Text>
+                        <Text style={styles.whatsAppShareBtnText}>Share on WhatsApp</Text>
                     </TouchableOpacity>
                 </ScrollView>
             )}
@@ -590,8 +643,8 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                 <FAB
                     icon="plus"
                     label="Add Expense"
-                    style={[styles.fab, { backgroundColor: colors.primary }]}
-                    color="#ffffff"
+                    style={[styles.fab, { backgroundColor: colors.fabBg }]}
+                    color={colors.fabIcon}
                     onPress={() => setShowAddExpenseModal(true)}
                 />
             ) : null}
@@ -622,54 +675,68 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                 animationType="slide"
                 onRequestClose={() => setShowSettlementModal(false)}
             >
-                <View style={styles.modalOverlay}>
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                    style={styles.modalOverlay}
+                >
                     <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
                         <View style={styles.modalHeader}>
                             <Text style={styles.modalTitle}>Record Settlement</Text>
                             <IconButton icon="close" size={20} onPress={() => setShowSettlementModal(false)} />
                         </View>
 
-                        <Text style={styles.inputLabel}>AMOUNT SETTLED</Text>
-                        <TextInput
-                            style={[styles.textInput, { color: colors.text, borderColor: colors.border }]}
-                            keyboardType="numeric"
-                            value={settleAmount}
-                            onChangeText={setSettleAmount}
-                            placeholder="0.00"
-                            placeholderTextColor={colors.textSecondary}
-                        />
-
-                        <Text style={styles.inputLabel}>PAYMENT METHOD</Text>
-                        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
-                            {(['CASH', 'UPI', 'OTHER'] as const).map(m => (
-                                <TouchableOpacity
-                                    key={m}
-                                    activeOpacity={0.8}
-                                    onPress={() => setSettleMethod(m)}
-                                    style={[
-                                        styles.methodPill,
-                                        settleMethod === m && { backgroundColor: colors.primary },
-                                    ]}
-                                >
-                                    <Text style={[
-                                        styles.methodPillText,
-                                        settleMethod === m ? { color: '#ffffff', fontWeight: '800' } : { color: colors.textSecondary },
-                                    ]}>
-                                        {m}
-                                    </Text>
-                                </TouchableOpacity>
-                            ))}
-                        </View>
-
-                        <Button
-                            mode="contained"
-                            onPress={handleSubmitSettlement}
-                            style={{ backgroundColor: colors.primary, borderRadius: 14, marginTop: 8 }}
+                        <KeyboardAwareScrollView
+                            showsVerticalScrollIndicator={false}
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 80}
+                            keyboardShouldPersistTaps="handled"
+                            contentContainerStyle={{ paddingBottom: 20 }}
                         >
-                            Confirm Settlement
-                        </Button>
+                            <Text style={styles.inputLabel}>AMOUNT SETTLED</Text>
+                            <TextInput
+                                style={[styles.textInput, { color: colors.text, borderColor: colors.border }]}
+                                keyboardType="numeric"
+                                value={settleAmount}
+                                onChangeText={setSettleAmount}
+                                placeholder="0.00"
+                                placeholderTextColor={colors.textSecondary}
+                            />
+
+                            <Text style={styles.inputLabel}>PAYMENT METHOD</Text>
+                            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
+                                {(['CASH', 'UPI', 'OTHER'] as const).map(m => (
+                                    <TouchableOpacity
+                                        key={m}
+                                        activeOpacity={0.8}
+                                        onPress={() => setSettleMethod(m)}
+                                        style={[
+                                            styles.methodPill,
+                                            settleMethod === m && { backgroundColor: colors.primary },
+                                        ]}
+                                    >
+                                        <Text style={[
+                                            styles.methodPillText,
+                                            settleMethod === m ? { color: '#ffffff', fontWeight: '800' } : { color: colors.textSecondary },
+                                        ]}>
+                                            {m}
+                                        </Text>
+                                    </TouchableOpacity>
+                                ))}
+                            </View>
+
+                            <Button
+                                mode="contained"
+                                onPress={handleSubmitSettlement}
+                                style={{ backgroundColor: colors.primary, borderRadius: 14, marginTop: 8 }}
+                            >
+                                Confirm Settlement
+                            </Button>
+    
+
+
+                    </KeyboardAwareScrollView>
                     </View>
-                </View>
+                </KeyboardAvoidingView>
             </Modal>
 
             {/* ─── MODAL 4: UPI QR CODE DISPLAY ──────────────────────── */}
@@ -695,6 +762,7 @@ interface AddExpenseModalProps {
     personalAccounts: Account[];
     personalCategories: Category[];
     onExpenseAdded: () => void;
+    reloadMembers?: () => Promise<void>;
 }
 
 const EXPENSE_CATEGORIES = [
@@ -711,14 +779,18 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     personalAccounts,
     personalCategories,
     onExpenseAdded,
+    reloadMembers,
 }) => {
     const { colors, isDark } = useAppTheme();
     const { currencySymbol } = useCurrency();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
+    const defaultCatMeta = getCategoryMeta('Food & Dining');
     const [title, setTitle] = useState('');
     const [amountStr, setAmountStr] = useState('');
     const [category, setCategory] = useState('Food & Dining');
+    const [categoryIcon, setCategoryIcon] = useState<string | null>(defaultCatMeta.icon);
+    const [categoryColor, setCategoryColor] = useState<string | null>(defaultCatMeta.color);
     const [paidByMemberId, setPaidByMemberId] = useState<number>(() => {
         const you = members.find(m => m.is_you === 1);
         return you ? you.id : (members[0]?.id || 0);
@@ -726,6 +798,39 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     const [splitType, setSplitType] = useState<'EQUAL' | 'EXACT'>('EQUAL');
     const [includedMemberIds, setIncludedMemberIds] = useState<number[]>(() => members.map(m => m.id));
     const [exactAmounts, setExactAmounts] = useState<Record<number, string>>({});
+    // Inline Add Friend states
+    const [showInlineAddMember, setShowInlineAddMember] = useState<'payer' | 'split' | null>(null);
+    const [inlineFriendName, setInlineFriendName] = useState('');
+    const [inlineFriendUpi, setInlineFriendUpi] = useState('');
+    const [isAddingInlineFriend, setIsAddingInlineFriend] = useState(false);
+
+    const handleSaveInlineFriend = async () => {
+        const cleanName = inlineFriendName.trim();
+        if (!cleanName) {
+            Alert.alert('Required', 'Please enter friend\'s name.');
+            return;
+        }
+        setIsAddingInlineFriend(true);
+        try {
+            const newMemberId = await addLocalMember(groupId, cleanName, undefined, inlineFriendUpi.trim() || undefined);
+            if (reloadMembers) {
+                await reloadMembers();
+            }
+            setIncludedMemberIds(prev => [...prev, newMemberId]);
+            if (showInlineAddMember === 'payer') {
+                setPaidByMemberId(newMemberId);
+            }
+            setInlineFriendName('');
+            setInlineFriendUpi('');
+            setShowInlineAddMember(null);
+            if (Platform.OS === 'android') ToastAndroid.show(`Added ${cleanName}! 🎉`, ToastAndroid.SHORT);
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to add friend.');
+        } finally {
+            setIsAddingInlineFriend(false);
+        }
+    };
+
 
     // Personal finance integration
     const [linkPersonal, setLinkPersonal] = useState(false);
@@ -739,6 +844,33 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
             }
         } else {
             setIncludedMemberIds([...includedMemberIds, id]);
+        }
+    };
+
+    const handlePickCustomExpenseIcon = async () => {
+        try {
+            const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+            if (status !== 'granted') {
+                Alert.alert('Permission Required', 'Camera roll permission is required to choose a custom icon.');
+                return;
+            }
+            const result = await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                allowsEditing: true,
+                aspect: [1, 1],
+                quality: 0.7,
+            });
+            if (!result.canceled && result.assets && result.assets.length > 0) {
+                const rawUri = result.assets[0].uri;
+                const compressed = await compressCategoryIconForFirestore(rawUri);
+                setCategoryIcon(compressed);
+                setCategoryColor(colors.primary);
+                if (!category || category === 'Miscellaneous') {
+                    setCategory('Custom');
+                }
+            }
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to select custom icon.');
         }
     };
 
@@ -788,11 +920,14 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
         }
 
         try {
+            const resolvedMeta = getCategoryMeta(category, categoryIcon, categoryColor);
             await addLocalExpense({
                 groupId,
                 title: title.trim(),
                 amount: total,
                 category,
+                categoryIcon: categoryIcon || resolvedMeta.icon,
+                categoryColor: categoryColor || resolvedMeta.color,
                 paidByMemberId,
                 splitType,
                 splits: computedSplits,
@@ -803,6 +938,9 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
             setTitle('');
             setAmountStr('');
+            setCategory('Food & Dining');
+            setCategoryIcon(defaultCatMeta.icon);
+            setCategoryColor(defaultCatMeta.color);
             onClose();
             onExpenseAdded();
             if (Platform.OS === 'android') ToastAndroid.show('Expense logged! 💸', ToastAndroid.SHORT);
@@ -813,19 +951,28 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
     return (
         <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-            <View style={styles.modalOverlay}>
+            <KeyboardAvoidingView
+                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                style={styles.modalOverlay}
+            >
                 <View style={[styles.modalCardLarge, { backgroundColor: colors.card }]}>
                     <View style={styles.modalHeader}>
                         <Text style={styles.modalTitle}>Add Group Expense</Text>
                         <IconButton icon="close" size={20} onPress={onClose} />
                     </View>
 
-                    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 20 }}>
+                    <KeyboardAwareScrollView
+                        showsVerticalScrollIndicator={false}
+                        enableOnAndroid={true}
+                        extraScrollHeight={Platform.OS === 'ios' ? 40 : 80}
+                        keyboardShouldPersistTaps="handled"
+                        contentContainerStyle={{ paddingBottom: 24 }}
+                    >
                         {/* Title & Amount */}
-                        <Text style={styles.inputLabel}>WHAT WAS IT FOR?</Text>
+                        <Text style={styles.inputLabel}>EXPENSE NAME</Text>
                         <TextInput
                             style={[styles.textInput, { color: colors.text, borderColor: colors.border }]}
-                            placeholder="e.g. Dinner, Fuel, Hotel Room"
+                            placeholder="e.g. Dinner, Fuel"
                             placeholderTextColor={colors.textSecondary}
                             value={title}
                             onChangeText={setTitle}
@@ -844,24 +991,100 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                         {/* Category Selector */}
                         <Text style={styles.inputLabel}>CATEGORY</Text>
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 16 }}>
-                            <View style={{ flexDirection: 'row', gap: 8 }}>
-                                {EXPENSE_CATEGORIES.map(cat => (
-                                    <TouchableOpacity
-                                        key={cat}
-                                        onPress={() => setCategory(cat)}
-                                        style={[
-                                            styles.catPill,
-                                            category === cat && { backgroundColor: colors.primary, borderColor: colors.primary },
-                                        ]}
-                                    >
-                                        <Text style={[
-                                            styles.catPillText,
-                                            category === cat ? { color: '#ffffff', fontWeight: '800' } : { color: colors.text },
-                                        ]}>
-                                            {cat}
-                                        </Text>
-                                    </TouchableOpacity>
-                                ))}
+                            <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 2, alignItems: 'center' }}>
+                                {/* + Custom Icon Chip */}
+                                <TouchableOpacity
+                                    onPress={handlePickCustomExpenseIcon}
+                                    style={[
+                                        styles.catPill,
+                                        categoryIcon && isCustomIcon(categoryIcon) && {
+                                            backgroundColor: colors.primary + (isDark ? '35' : '18'),
+                                            borderColor: colors.primary,
+                                        },
+                                        { flexDirection: 'row', alignItems: 'center', gap: 6 },
+                                    ]}
+                                >
+                                    <View style={{
+                                        width: 20,
+                                        height: 20,
+                                        borderRadius: 10,
+                                        backgroundColor: colors.primary + (isDark ? '40' : '20'),
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                    }}>
+                                        {categoryIcon && isCustomIcon(categoryIcon) ? (
+                                            <CategoryIcon icon={categoryIcon} size={14} color={colors.primary} />
+                                        ) : (
+                                            <MaterialCommunityIcons name="image-plus" size={13} color={colors.primary} />
+                                        )}
+                                    </View>
+                                    <Text style={[
+                                        styles.catPillText,
+                                        categoryIcon && isCustomIcon(categoryIcon) ? { color: colors.primary, fontWeight: '800' } : { color: colors.text },
+                                    ]}>
+                                        {categoryIcon && isCustomIcon(categoryIcon) ? (category || 'Custom') : '+ Custom Icon'}
+                                    </Text>
+                                </TouchableOpacity>
+
+                                {/* Built-in Categories */}
+                                {EXPENSE_CATEGORIES.map(cat => {
+                                    const isSelected = category === cat && (!categoryIcon || !isCustomIcon(categoryIcon));
+                                    return (
+                                        <TouchableOpacity
+                                            key={cat}
+                                            onPress={() => {
+                                                const catMeta = getCategoryMeta(cat);
+                                                setCategory(cat);
+                                                setCategoryIcon(catMeta.icon);
+                                                setCategoryColor(catMeta.color);
+                                            }}
+                                            style={[
+                                                styles.catPill,
+                                                isSelected && { backgroundColor: colors.primary, borderColor: colors.primary },
+                                            ]}
+                                        >
+                                            <Text style={[
+                                                styles.catPillText,
+                                                isSelected ? { color: '#ffffff', fontWeight: '800' } : { color: colors.text },
+                                            ]}>
+                                                {cat}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    );
+                                })}
+
+                                {/* User's Personal Categories with custom icons */}
+                                {personalCategories
+                                    .filter(pc => isCustomIcon(pc.icon) || !EXPENSE_CATEGORIES.some(ec => ec.toLowerCase() === pc.name.toLowerCase()))
+                                    .map(cat => {
+                                        const isSelected = category === cat.name && categoryIcon === cat.icon;
+                                        return (
+                                            <TouchableOpacity
+                                                key={`personal_${cat.id}_${cat.name}`}
+                                                onPress={() => {
+                                                    setCategory(cat.name);
+                                                    setCategoryIcon(cat.icon || null);
+                                                    setCategoryColor(cat.color || null);
+                                                }}
+                                                style={[
+                                                    styles.catPill,
+                                                    isSelected && {
+                                                        backgroundColor: (cat.color || colors.primary) + (isDark ? '35' : '18'),
+                                                        borderColor: cat.color || colors.primary,
+                                                    },
+                                                    { flexDirection: 'row', alignItems: 'center', gap: 6 },
+                                                ]}
+                                            >
+                                                <CategoryIcon icon={cat.icon} size={14} color={cat.color || colors.primary} />
+                                                <Text style={[
+                                                    styles.catPillText,
+                                                    isSelected ? { color: cat.color || colors.primary, fontWeight: '800' } : { color: colors.text },
+                                                ]}>
+                                                    {cat.name}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
                             </View>
                         </ScrollView>
 
@@ -882,10 +1105,17 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                                             styles.memberPillText,
                                             paidByMemberId === m.id ? { color: '#ffffff', fontWeight: '800' } : { color: colors.text },
                                         ]}>
-                                            {m.name} {m.is_you ? '(You)' : ''}
+                                            {formatMemberLabel(m.name, m.is_you)}
                                         </Text>
                                     </TouchableOpacity>
                                 ))}
+                                <TouchableOpacity
+                                    onPress={() => setShowInlineAddMember('payer')}
+                                    style={[styles.catPill, { borderStyle: 'dashed', borderColor: colors.primary, flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                                >
+                                    <MaterialCommunityIcons name="account-plus-outline" size={14} color={colors.primary} />
+                                    <Text style={[styles.catPillText, { color: colors.primary, fontWeight: '700' }]}>+ Add Friend</Text>
+                                </TouchableOpacity>
                             </View>
                         </ScrollView>
 
@@ -911,7 +1141,16 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                         </View>
 
                         {/* Split with Member Checkboxes */}
-                        <Text style={styles.inputLabel}>INCLUDED IN BILL</Text>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                            <Text style={styles.inputLabel}>INCLUDED IN BILL</Text>
+                            <TouchableOpacity
+                                onPress={() => setShowInlineAddMember('split')}
+                                style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                            >
+                                <MaterialCommunityIcons name="account-plus-outline" size={14} color={colors.primary} />
+                                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.primary }}>+ Add Friend</Text>
+                            </TouchableOpacity>
+                        </View>
                         <View style={{ gap: 8, marginBottom: 16 }}>
                             {members.map(m => {
                                 const isIncluded = includedMemberIds.includes(m.id);
@@ -930,7 +1169,7 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                                             color={isIncluded ? colors.primary : colors.textSecondary}
                                         />
                                         <Text style={{ flex: 1, fontWeight: '700', color: colors.text }}>
-                                            {m.name} {m.is_you ? '(You)' : ''}
+                                            {formatMemberLabel(m.name, m.is_you)}
                                         </Text>
                                         {splitType === 'EXACT' && isIncluded ? (
                                             <TextInput
@@ -1028,9 +1267,55 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                         >
                             Save Expense
                         </Button>
-                    </ScrollView>
+                    {/* Inline Add Friend Modal */}
+                    <Modal
+                        visible={!!showInlineAddMember}
+                        transparent
+                        animationType="fade"
+                        onRequestClose={() => setShowInlineAddMember(null)}
+                    >
+                        <View style={styles.modalOverlay}>
+                            <View style={[styles.modalCard, { backgroundColor: colors.card, maxWidth: 360 }]}>
+                                <View style={styles.modalHeader}>
+                                    <Text style={styles.modalTitle}>Add Friend to Group</Text>
+                                    <IconButton icon="close" size={20} onPress={() => setShowInlineAddMember(null)} />
+                                </View>
+
+                                <Text style={styles.inputLabel}>FRIEND NAME</Text>
+                                <TextInput
+                                    style={[styles.textInput, { color: colors.text, borderColor: colors.border }]}
+                                    placeholder="e.g. Rahul, Priya"
+                                    placeholderTextColor={colors.textSecondary}
+                                    value={inlineFriendName}
+                                    onChangeText={setInlineFriendName}
+                                    autoFocus
+                                />
+
+                                <Text style={styles.inputLabel}>UPI ID (OPTIONAL)</Text>
+                                <TextInput
+                                    style={[styles.textInput, { color: colors.text, borderColor: colors.border }]}
+                                    placeholder="e.g. friend@okhdfcbank"
+                                    placeholderTextColor={colors.textSecondary}
+                                    value={inlineFriendUpi}
+                                    onChangeText={setInlineFriendUpi}
+                                    autoCapitalize="none"
+                                />
+
+                                <Button
+                                    mode="contained"
+                                    loading={isAddingInlineFriend}
+                                    disabled={isAddingInlineFriend || !inlineFriendName.trim()}
+                                    onPress={handleSaveInlineFriend}
+                                    style={{ backgroundColor: colors.primary, borderRadius: 14, marginTop: 12 }}
+                                >
+                                    Add & Select
+                                </Button>
+                            </View>
+                        </View>
+                    </Modal>
+                    </KeyboardAwareScrollView>
                 </View>
-            </View>
+            </KeyboardAvoidingView>
         </Modal>
     );
 };
@@ -1070,41 +1355,52 @@ const AddMemberModal: React.FC<AddMemberModalProps> = ({ visible, onClose, group
 
     return (
         <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-            <View style={styles.modalOverlay}>
+            <KeyboardAvoidingView
+                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                style={styles.modalOverlay}
+            >
                 <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
                     <View style={styles.modalHeader}>
                         <Text style={styles.modalTitle}>Add Friend</Text>
                         <IconButton icon="close" size={20} onPress={onClose} />
                     </View>
 
-                    <Text style={styles.inputLabel}>{"FRIEND'S NAME"}</Text>
-                    <TextInput
-                        style={[styles.textInput, { color: colors.text, borderColor: colors.border }]}
-                        placeholder="e.g. Rahul, Priya, Amit"
-                        placeholderTextColor={colors.textSecondary}
-                        value={name}
-                        onChangeText={setName}
-                    />
-
-                    <Text style={styles.inputLabel}>UPI ID (OPTIONAL - FOR QR PAYMENTS)</Text>
-                    <TextInput
-                        style={[styles.textInput, { color: colors.text, borderColor: colors.border }]}
-                        placeholder="e.g. friend@okhdfcbank"
-                        placeholderTextColor={colors.textSecondary}
-                        value={upiId}
-                        onChangeText={setUpiId}
-                        autoCapitalize="none"
-                    />
-
-                    <Button
-                        mode="contained"
-                        onPress={handleAdd}
-                        style={{ backgroundColor: colors.primary, borderRadius: 14, marginTop: 12 }}
+                    <KeyboardAwareScrollView
+                        showsVerticalScrollIndicator={false}
+                        enableOnAndroid={true}
+                        extraScrollHeight={Platform.OS === 'ios' ? 40 : 80}
+                        keyboardShouldPersistTaps="handled"
+                        contentContainerStyle={{ paddingBottom: 20 }}
                     >
-                        Add to Group
-                    </Button>
+                        <Text style={styles.inputLabel}>MEMBER NAME</Text>
+                        <TextInput
+                            style={[styles.textInput, { color: colors.text, borderColor: colors.border }]}
+                            placeholder="e.g. Rahul"
+                            placeholderTextColor={colors.textSecondary}
+                            value={name}
+                            onChangeText={setName}
+                        />
+
+                        <Text style={styles.inputLabel}>UPI ID (OPTIONAL)</Text>
+                        <TextInput
+                            style={[styles.textInput, { color: colors.text, borderColor: colors.border }]}
+                            placeholder="e.g. friend@okhdfcbank"
+                            placeholderTextColor={colors.textSecondary}
+                            value={upiId}
+                            onChangeText={setUpiId}
+                            autoCapitalize="none"
+                        />
+
+                        <Button
+                            mode="contained"
+                            onPress={handleAdd}
+                            style={{ backgroundColor: colors.primary, borderRadius: 14, marginTop: 12 }}
+                        >
+                            Add to Group
+                        </Button>
+                    </KeyboardAwareScrollView>
                 </View>
-            </View>
+            </KeyboardAvoidingView>
         </Modal>
     );
 };

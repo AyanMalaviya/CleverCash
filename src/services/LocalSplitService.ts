@@ -34,7 +34,11 @@ export interface LocalSplitExpense {
     group_id: number;
     title: string;
     amount: number;
-    category: string;
+    category?: string;
+    categoryIcon?: string;
+    categoryColor?: string;
+    category_icon?: string | null;
+    category_color?: string | null;
     date: string;
     paid_by_member_id: number;
     paid_by_member_name?: string;
@@ -295,7 +299,9 @@ export interface AddExpenseInput {
     groupId: number;
     title: string;
     amount: number;
-    category: string;
+    category?: string;
+    categoryIcon?: string;
+    categoryColor?: string;
     date?: string;
     paidByMemberId: number;
     splitType: 'EQUAL' | 'EXACT' | 'PERCENT';
@@ -315,6 +321,7 @@ export const addLocalExpense = async (input: AddExpenseInput): Promise<number> =
         groupId, title, amount, category, date,
         paidByMemberId, splitType, splits, notes, receiptUri,
         linkPersonalTransaction, personalAccountId, personalLinkMode, personalCategoryId,
+        categoryIcon, categoryColor,
     } = input;
 
     const txDate = date || new Date().toISOString();
@@ -362,11 +369,12 @@ export const addLocalExpense = async (input: AddExpenseInput): Promise<number> =
     // 2. Insert into local_split_expenses
     const result = await db.runAsync(
         `INSERT INTO local_split_expenses (
-            group_id, title, amount, category, date, paid_by_member_id, split_type, notes, receipt_uri, linked_transaction_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            group_id, title, amount, category, date, paid_by_member_id, split_type, notes, receipt_uri, linked_transaction_id, category_icon, category_color
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
-            groupId, title.trim(), amount, category, txDate,
+            groupId, title.trim(), amount, category || 'Miscellaneous', txDate,
             paidByMemberId, splitType, notes?.trim() || null, receiptUri || null, linkedTxId,
+            categoryIcon || null, categoryColor || null,
         ]
     );
     const expenseId = result.lastInsertRowId;
@@ -689,5 +697,101 @@ export const formatWhatsAppSettlementSummary = (
     }
 
     msg += `\n_Managed with CleverCash CleverSplit_ ✨`;
+    return msg;
+};
+
+
+// ─── Aggregated Debt Breakdown Across All Local Groups ────────────
+
+export interface AggregatedLocalDebtItem {
+    groupId: number;
+    groupName: string;
+    groupEmoji: string;
+    otherMemberId: number;
+    otherMemberName: string;
+    otherUpiId?: string | null;
+    amount: number;
+    direction: 'YOU_OWE' | 'OWED_TO_YOU';
+    debt: LocalSimplifiedDebt;
+    group: LocalSplitGroup;
+}
+
+export const getAllLocalAggregatedDebts = async (): Promise<{
+    debts: AggregatedLocalDebtItem[];
+    totalOwe: number;
+    totalOwed: number;
+}> => {
+    const groups = await getLocalGroups();
+    const debts: AggregatedLocalDebtItem[] = [];
+    let totalOwe = 0;
+    let totalOwed = 0;
+
+    for (const g of groups) {
+        const { simplifiedDebts } = await calculateLocalGroupBalances(g.id);
+        for (const d of simplifiedDebts) {
+            if (d.fromIsYou && !d.toIsYou) {
+                debts.push({
+                    groupId: g.id,
+                    groupName: g.name,
+                    groupEmoji: g.emoji || '👥',
+                    otherMemberId: d.toMemberId,
+                    otherMemberName: d.toMemberName,
+                    otherUpiId: d.toUpiId || null,
+                    amount: d.amount,
+                    direction: 'YOU_OWE',
+                    debt: d,
+                    group: g,
+                });
+                totalOwe += d.amount;
+            } else if (d.toIsYou && !d.fromIsYou) {
+                debts.push({
+                    groupId: g.id,
+                    groupName: g.name,
+                    groupEmoji: g.emoji || '👥',
+                    otherMemberId: d.fromMemberId,
+                    otherMemberName: d.fromMemberName,
+                    otherUpiId: d.toUpiId || null,
+                    amount: d.amount,
+                    direction: 'OWED_TO_YOU',
+                    debt: d,
+                    group: g,
+                });
+                totalOwed += d.amount;
+            }
+        }
+    }
+
+    return {
+        debts,
+        totalOwe: Math.round(totalOwe * 100) / 100,
+        totalOwed: Math.round(totalOwed * 100) / 100,
+    };
+};
+
+/**
+ * Generates a clean WhatsApp breakdown for an individual expense.
+ * Lists only the expense amount, payer, and member shares.
+ */
+export const formatWhatsAppExpenseShare = (
+    groupName: string,
+    title: string,
+    amount: number,
+    paidByName: string,
+    currencySymbol: string,
+    splits: { name: string; amount: number; isPaid?: boolean }[],
+    category?: string
+): string => {
+    let msg = `*${groupName}* — Expense Logged\n\n`;
+    msg += `*${title}*\n`;
+    msg += `Amount: ${currencySymbol}${amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\n`;
+    msg += `Paid by: ${paidByName}\n`;
+    if (category && category !== 'Miscellaneous') {
+        msg += `Category: ${category}\n`;
+    }
+    msg += `\n*Shares Breakdown:*\n`;
+    for (const s of splits) {
+        const status = s.isPaid ? ' (Paid)' : '';
+        msg += `• ${s.name}: ${currencySymbol}${s.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${status}\n`;
+    }
     return msg;
 };

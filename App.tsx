@@ -6,10 +6,6 @@ import { getScheduledPayments, setupDefaultCategories, getPendingApprovals, appr
 import * as SplashScreen from 'expo-splash-screen';
 import * as SystemUI from 'expo-system-ui';
 
-// Keep native splash visible until theme is ready
-SplashScreen.preventAutoHideAsync().catch(() => {});
-SystemUI.setBackgroundColorAsync('#000000').catch(() => {});
-
 import * as Notifications from 'expo-notifications';
 import * as QuickActions from 'expo-quick-actions';
 import { Platform } from 'react-native';
@@ -23,9 +19,6 @@ import { AppStartupLoadingScreen } from './src/components/AppStartupLoadingScree
 import { setupThemedAlert } from './src/services/ThemedAlertService';
 import ThemedAlertModal from './src/components/ThemedAlertModal';
 import { sendBugReportEmail } from './src/services/ErrorReporterService';
-
-setupThemedAlert();
-
 import { setupNotificationCategories, scheduleDelayNotification } from './src/services/NotificationService';
 import { checkAppUpdate } from './src/services/UpdateService';
 import {
@@ -44,6 +37,10 @@ import { LanguageProvider } from './src/context/LanguageContext';
 import { formatCurrencyAmount } from './src/services/CurrencyService';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { subscribeToMyGroupNotifications } from './src/services/GroupService';
+// Keep native splash visible until theme is ready
+SplashScreen.preventAutoHideAsync().catch(() => {});
+SystemUI.setBackgroundColorAsync('#000000').catch(() => {});
+setupThemedAlert();
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -54,19 +51,19 @@ Notifications.setNotificationHandler({
   }),
 });
 
-interface PostHogErrorBoundaryProps {
+interface RootErrorBoundaryProps {
     children: ReactNode;
 }
 
-interface PostHogErrorBoundaryState {
+interface RootErrorBoundaryState {
     hasError: boolean;
     error: Error | null;
 }
 
-class PostHogErrorBoundary extends Component<PostHogErrorBoundaryProps, PostHogErrorBoundaryState> {
-    state: PostHogErrorBoundaryState = { hasError: false, error: null };
+class RootErrorBoundary extends Component<RootErrorBoundaryProps, RootErrorBoundaryState> {
+    state: RootErrorBoundaryState = { hasError: false, error: null };
 
-    static getDerivedStateFromError(error: Error): PostHogErrorBoundaryState {
+    static getDerivedStateFromError(error: Error): RootErrorBoundaryState {
         return { hasError: true, error };
     }
 
@@ -418,39 +415,42 @@ const RootHarness = () => {
 
         // 6. Native Phone Home Screen App Shortcuts (Launcher Long-Press Quick Actions)
         const setupHomeScreenShortcuts = async () => {
+            // On Android, launcher shortcuts (scan_upi, add_expense, add_transfer) are statically
+            // defined in res/xml/shortcuts.xml via the withAndroidShortcuts plugin.
+            // Android's ShortcutManager rejects manipulating manifest shortcut IDs via dynamic APIs.
+            if (Platform.OS === 'android') {
+                return;
+            }
+
             try {
-                // Ensure native Activity is fully attached on Android before invoking ShortcutManager
-                setTimeout(async () => {
-                    try {
-                        await QuickActions.setItems([
-                            {
-                                id: 'scan_upi',
-                                title: 'Scan UPI QR',
-                                subtitle: 'Point camera at any QR code',
-                                icon: 'upi_icon',
-                                params: { action: 'SCAN_UPI' },
-                            },
-                            {
-                                id: 'add_expense',
-                                title: 'Add Expense',
-                                subtitle: 'Log daily spending',
-                                icon: 'add_expense_icon',
-                                params: { action: 'ADD_EXPENSE' },
-                            },
-                            {
-                                id: 'add_transfer',
-                                title: 'Transfer',
-                                subtitle: 'Between accounts',
-                                icon: Platform.OS === 'ios' ? 'shuffle' : undefined,
-                                params: { action: 'ADD_TRANSFER' },
-                            },
-                        ]);
-                    } catch (innerErr) {
-                        console.warn('QuickActions.setItems error:', innerErr);
-                    }
-                }, 400);
-            } catch (err) {
-                console.warn('Failed to register home screen launcher shortcuts:', err);
+                const supported = await QuickActions.isSupported();
+                if (supported) {
+                    await QuickActions.setItems([
+                        {
+                            id: 'scan_upi',
+                            title: 'Scan UPI QR',
+                            subtitle: 'Point camera at any QR code',
+                            icon: 'upi_icon',
+                            params: { action: 'SCAN_UPI' },
+                        },
+                        {
+                            id: 'add_expense',
+                            title: 'Add Expense',
+                            subtitle: 'Log daily spending',
+                            icon: 'add_expense_icon',
+                            params: { action: 'ADD_EXPENSE' },
+                        },
+                        {
+                            id: 'add_transfer',
+                            title: 'Transfer',
+                            subtitle: 'Between accounts',
+                            icon: 'shuffle',
+                            params: { action: 'ADD_TRANSFER' },
+                        },
+                    ]);
+                }
+            } catch {
+                // Silently ignore if not supported or restricted by system
             }
         };
         setupHomeScreenShortcuts();
@@ -533,7 +533,7 @@ function AppRoot() {
 export default function App() {
     return (
         <SafeAreaProvider style={{ flex: 1, backgroundColor: '#000000' }}>
-            <PostHogErrorBoundary>
+            <RootErrorBoundary>
                 <ThemeProvider>
                     <CurrencyProvider>
                         <LanguageProvider>
@@ -545,7 +545,7 @@ export default function App() {
                         </LanguageProvider>
                     </CurrencyProvider>
                 </ThemeProvider>
-            </PostHogErrorBoundary>
+            </RootErrorBoundary>
         </SafeAreaProvider>
     );
 }

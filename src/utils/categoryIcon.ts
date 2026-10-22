@@ -72,3 +72,66 @@ export const saveCustomCategoryIcon = async (sourceUri: string): Promise<string>
     return `custom:${fileName}`;
 };
 
+/**
+ * Strict size limit for custom category icons saved to Firestore documents.
+ * 40 KB limit ensures compact documents well below Firestore's 1 MB quota.
+ */
+export const MAX_FIRESTORE_CUSTOM_ICON_BYTES = 40 * 1024;
+
+/**
+ * Resizes and compresses a custom category icon down to a compact base64 JPEG
+ * strictly for storage in Firestore.
+ */
+export const compressCategoryIconForFirestore = async (uri: string): Promise<string> => {
+    if (!uri) return '';
+
+    // If it's already a compressed data URI under the limit, return as is
+    if (uri.startsWith('data:') && uri.length <= MAX_FIRESTORE_CUSTOM_ICON_BYTES) {
+        return uri;
+    }
+
+    // Resolve local custom:<file> path if needed
+    const resolvedUri = getCategoryIconUri(uri) || uri;
+
+    let ImageManipulator: typeof import('expo-image-manipulator') | null = null;
+    try {
+        ImageManipulator = require('expo-image-manipulator');
+    } catch {
+        console.warn('[categoryIcon] expo-image-manipulator not linked.');
+    }
+
+    if (!ImageManipulator || !ImageManipulator.manipulateAsync) {
+        return resolvedUri;
+    }
+
+    try {
+        // Pass 1: Resize to 128x128 square icon, 0.7 JPEG
+        const result = await ImageManipulator.manipulateAsync(
+            resolvedUri,
+            [{ resize: { width: 128, height: 128 } }],
+            { compress: 0.7, format: ImageManipulator.SaveFormat.JPEG, base64: true }
+        );
+
+        let base64 = result.base64 || '';
+
+        // Pass 2: If base64 length exceeds MAX_FIRESTORE_CUSTOM_ICON_BYTES (40 KB), compress to 80x80 @ 0.5
+        if (base64.length > MAX_FIRESTORE_CUSTOM_ICON_BYTES) {
+            const secondPass = await ImageManipulator.manipulateAsync(
+                result.uri,
+                [{ resize: { width: 80, height: 80 } }],
+                { compress: 0.5, format: ImageManipulator.SaveFormat.JPEG, base64: true }
+            );
+            if (secondPass.base64) {
+                base64 = secondPass.base64;
+            }
+        }
+
+        if (!base64) return resolvedUri;
+        return `data:image/jpeg;base64,${base64}`;
+    } catch (e) {
+        console.warn('Failed to compress category icon for Firestore:', e);
+        return resolvedUri;
+    }
+};
+
+

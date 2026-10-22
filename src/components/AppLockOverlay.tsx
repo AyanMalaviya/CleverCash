@@ -296,10 +296,11 @@ const styles = StyleSheet.create({
     },
     hiddenInput: {
         position: 'absolute',
-        top: -100,
-        opacity: 0,
+        bottom: 0,
+        left: 0,
+        right: 0,
+        opacity: 0.01,
         height: 1,
-        width: 1,
     },
     bioButton: {
         flexDirection: 'row',

@@ -144,6 +144,8 @@ export const initializeDatabase = async () => {
                 title TEXT NOT NULL,
                 amount REAL NOT NULL,
                 category TEXT DEFAULT 'Food & Dining',
+                category_icon TEXT,
+                category_color TEXT,
                 date DATETIME DEFAULT CURRENT_TIMESTAMP,
                 paid_by_member_id INTEGER NOT NULL,
                 split_type TEXT DEFAULT 'EQUAL',
@@ -236,6 +238,8 @@ export const initializeDatabase = async () => {
                     title TEXT NOT NULL,
                     amount REAL NOT NULL,
                     category TEXT DEFAULT 'Food & Dining',
+                    category_icon TEXT,
+                    category_color TEXT,
                     date DATETIME DEFAULT CURRENT_TIMESTAMP,
                     paid_by_member_id INTEGER NOT NULL,
                     split_type TEXT DEFAULT 'EQUAL',
@@ -274,6 +278,14 @@ export const initializeDatabase = async () => {
         } catch (e) {
             console.warn("Migration local split tables error:", e);
         }
+
+        // Migration to add category_icon and category_color to local_split_expenses
+        try {
+            await db.execAsync(`ALTER TABLE local_split_expenses ADD COLUMN category_icon TEXT;`);
+        } catch {}
+        try {
+            await db.execAsync(`ALTER TABLE local_split_expenses ADD COLUMN category_color TEXT;`);
+        } catch {}
 
         // Migration to update accounts table CHECK constraint to include 'IOU' on existing databases
         try {
