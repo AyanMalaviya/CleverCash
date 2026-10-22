@@ -1,6 +1,6 @@
 // App.tsx
 import React, { Component, ErrorInfo, ReactNode, useEffect, useState } from 'react';
-import { StatusBar, View, ActivityIndicator, StyleSheet, Alert, Linking, AppState, AppStateStatus, TouchableOpacity } from 'react-native'; 
+import { StatusBar, View, StyleSheet, Alert, Linking, AppState, AppStateStatus, TouchableOpacity, Platform } from 'react-native'; 
 // --- FIXED IMPORT: Added processScheduledPayments ---
 import { getScheduledPayments, setupDefaultCategories, getPendingApprovals, approvePendingPayment, processScheduledPayments } from './src/database/services';
 import * as SplashScreen from 'expo-splash-screen';
@@ -8,7 +8,6 @@ import * as SystemUI from 'expo-system-ui';
 
 import * as Notifications from 'expo-notifications';
 import * as QuickActions from 'expo-quick-actions';
-import { Platform } from 'react-native';
 import { DatabaseProvider, useDatabase } from './src/context/DatabaseContext';
 import AppNavigator, { navigate } from './src/navigation/AppNavigator';
 import { PaperProvider, Text } from 'react-native-paper';
@@ -17,7 +16,7 @@ import { checkAndRunAutoBackup } from './src/services/AutoBackupService';
 import AppLockOverlay from './src/components/AppLockOverlay';
 import { AppStartupLoadingScreen } from './src/components/AppStartupLoadingScreen';
 import { setupThemedAlert } from './src/services/ThemedAlertService';
-import ThemedAlertModal from './src/components/ThemedAlertModal';
+import { ThemedAlertModal } from './src/components/ThemedAlertModal';
 import { sendBugReportEmail } from './src/services/ErrorReporterService';
 import { setupNotificationCategories, scheduleDelayNotification } from './src/services/NotificationService';
 import { checkAppUpdate } from './src/services/UpdateService';
@@ -29,7 +28,6 @@ import {
     isNotificationWarningDisabled,
     setNotificationWarningDisabled,
 } from './src/services/QuickActionService';
-import * as Application from 'expo-application';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider, useAppTheme } from './src/context/ThemeContext';
 import { CurrencyProvider } from './src/context/CurrencyContext';
@@ -553,5 +551,4 @@ export default function App() {
 const styles = StyleSheet.create({
     centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#000000', padding: 20 },
     errorText: { color: '#B00020', fontWeight: 'bold', fontSize: 16 },
-    loadingText: { marginTop: 16, fontSize: 16, color: '#666' }
 });

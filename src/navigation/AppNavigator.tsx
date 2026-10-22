@@ -740,9 +740,13 @@ function DrawerNavigator() {
 
 export const globalNavigationRef = createNavigationContainerRef<any>();
 
+let pendingNavigation: { name: string; params?: any } | null = null;
+
 export function navigate(name: string, params?: any) {
     if (globalNavigationRef.isReady()) {
         globalNavigationRef.navigate(name, params);
+    } else {
+        pendingNavigation = { name, params };
     }
 }
 
@@ -786,6 +790,12 @@ export default function AppNavigator() {
         <NavigationContainer
             ref={globalNavigationRef}
             theme={navTheme}
+            onReady={() => {
+                if (pendingNavigation) {
+                    globalNavigationRef.navigate(pendingNavigation.name, pendingNavigation.params);
+                    pendingNavigation = null;
+                }
+            }}
         >
             {posthog ? (
                 <PostHogProvider client={posthog} autocapture={{ captureScreens: false, captureTouches: false }}>
