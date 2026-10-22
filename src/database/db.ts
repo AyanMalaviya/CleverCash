@@ -113,6 +113,70 @@ export const initializeDatabase = async () => {
                 UNIQUE(category_id, period),
                 FOREIGN KEY(category_id) REFERENCES categories(id) ON DELETE CASCADE
             );
+
+            -- CleverSplit: Local / Offline Groups & IOU Ledger (Manage for All)
+            CREATE TABLE IF NOT EXISTS local_split_groups (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                emoji TEXT DEFAULT '👥',
+                currency TEXT DEFAULT 'INR',
+                notes TEXT,
+                is_archived INTEGER DEFAULT 0,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS local_split_members (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                group_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                is_you INTEGER DEFAULT 0,
+                phone TEXT,
+                upi_id TEXT,
+                avatar_color TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(group_id) REFERENCES local_split_groups(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS local_split_expenses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                group_id INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                amount REAL NOT NULL,
+                category TEXT DEFAULT 'Food & Dining',
+                date DATETIME DEFAULT CURRENT_TIMESTAMP,
+                paid_by_member_id INTEGER NOT NULL,
+                split_type TEXT DEFAULT 'EQUAL',
+                notes TEXT,
+                receipt_uri TEXT,
+                linked_transaction_id INTEGER,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(group_id) REFERENCES local_split_groups(id) ON DELETE CASCADE,
+                FOREIGN KEY(paid_by_member_id) REFERENCES local_split_members(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS local_split_expense_splits (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                expense_id INTEGER NOT NULL,
+                member_id INTEGER NOT NULL,
+                owed_amount REAL NOT NULL,
+                FOREIGN KEY(expense_id) REFERENCES local_split_expenses(id) ON DELETE CASCADE,
+                FOREIGN KEY(member_id) REFERENCES local_split_members(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS local_split_settlements (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                group_id INTEGER NOT NULL,
+                payer_member_id INTEGER NOT NULL,
+                payee_member_id INTEGER NOT NULL,
+                amount REAL NOT NULL,
+                method TEXT DEFAULT 'CASH',
+                notes TEXT,
+                settled_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(group_id) REFERENCES local_split_groups(id) ON DELETE CASCADE,
+                FOREIGN KEY(payer_member_id) REFERENCES local_split_members(id) ON DELETE CASCADE,
+                FOREIGN KEY(payee_member_id) REFERENCES local_split_members(id) ON DELETE CASCADE
+            );
         `);
         
         // Migration to add image_uri to existing databases without losing data
@@ -138,6 +202,77 @@ export const initializeDatabase = async () => {
             `);
         } catch (e) {
             // Table already exists
+        }
+
+        // Migration to ensure CleverSplit local tables exist on existing databases
+        try {
+            await db.execAsync(`
+                CREATE TABLE IF NOT EXISTS local_split_groups (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    emoji TEXT DEFAULT '👥',
+                    currency TEXT DEFAULT 'INR',
+                    notes TEXT,
+                    is_archived INTEGER DEFAULT 0,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+
+                CREATE TABLE IF NOT EXISTS local_split_members (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    group_id INTEGER NOT NULL,
+                    name TEXT NOT NULL,
+                    is_you INTEGER DEFAULT 0,
+                    phone TEXT,
+                    upi_id TEXT,
+                    avatar_color TEXT,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY(group_id) REFERENCES local_split_groups(id) ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS local_split_expenses (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    group_id INTEGER NOT NULL,
+                    title TEXT NOT NULL,
+                    amount REAL NOT NULL,
+                    category TEXT DEFAULT 'Food & Dining',
+                    date DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    paid_by_member_id INTEGER NOT NULL,
+                    split_type TEXT DEFAULT 'EQUAL',
+                    notes TEXT,
+                    receipt_uri TEXT,
+                    linked_transaction_id INTEGER,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY(group_id) REFERENCES local_split_groups(id) ON DELETE CASCADE,
+                    FOREIGN KEY(paid_by_member_id) REFERENCES local_split_members(id) ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS local_split_expense_splits (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    expense_id INTEGER NOT NULL,
+                    member_id INTEGER NOT NULL,
+                    owed_amount REAL NOT NULL,
+                    FOREIGN KEY(expense_id) REFERENCES local_split_expenses(id) ON DELETE CASCADE,
+                    FOREIGN KEY(member_id) REFERENCES local_split_members(id) ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS local_split_settlements (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    group_id INTEGER NOT NULL,
+                    payer_member_id INTEGER NOT NULL,
+                    payee_member_id INTEGER NOT NULL,
+                    amount REAL NOT NULL,
+                    method TEXT DEFAULT 'CASH',
+                    notes TEXT,
+                    settled_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY(group_id) REFERENCES local_split_groups(id) ON DELETE CASCADE,
+                    FOREIGN KEY(payer_member_id) REFERENCES local_split_members(id) ON DELETE CASCADE,
+                    FOREIGN KEY(payee_member_id) REFERENCES local_split_members(id) ON DELETE CASCADE
+                );
+            `);
+            console.log("Migration: CleverSplit local tables checked/created.");
+        } catch (e) {
+            console.warn("Migration local split tables error:", e);
         }
 
         // Migration to update accounts table CHECK constraint to include 'IOU' on existing databases

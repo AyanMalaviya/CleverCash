@@ -81,6 +81,14 @@ export const hasBiometricsEnrolled = async (): Promise<boolean> => {
     }
 };
 
+export const getSupportedBiometricTypes = async (): Promise<LocalAuthentication.AuthenticationType[]> => {
+    try {
+        return await LocalAuthentication.supportedAuthenticationTypesAsync();
+    } catch {
+        return [];
+    }
+};
+
 export const triggerBiometricAuth = async (): Promise<boolean> => {
     try {
         const enrolled = await hasBiometricsEnrolled();
@@ -88,6 +96,7 @@ export const triggerBiometricAuth = async (): Promise<boolean> => {
 
         const result = await LocalAuthentication.authenticateAsync({
             promptMessage: 'Unlock CleverCash',
+            cancelLabel: 'Use PIN',
             fallbackLabel: 'Use PIN',
             disableDeviceFallback: true,
         });

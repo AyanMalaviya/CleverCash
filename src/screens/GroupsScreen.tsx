@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { collection, getDocs } from '@react-native-firebase/firestore';
 import { getDb } from '../config/firebase';
 import CategoryIcon from '../components/CategoryIcon';
+import { LocalSplitGroupsList } from '../components/LocalSplitGroupsList';
 import { AppIcon3D } from '../components/AppIcon3D';
 
 import {
@@ -112,6 +113,44 @@ const showToast = (msg: string) => {
 
 const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
+    topModeBar: {
+        flexDirection: 'row',
+        marginHorizontal: 16,
+        marginTop: 10,
+        marginBottom: 6,
+        backgroundColor: isDark ? '#1a1a24' : '#f1f5f9',
+        borderRadius: 14,
+        padding: 4,
+        gap: 4,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    topModePill: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 9,
+        borderRadius: 10,
+        gap: 6,
+    },
+    topModePillActive: {
+        backgroundColor: colors.card,
+        elevation: 2,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.15,
+        shadowRadius: 3,
+    },
+    topModePillText: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: colors.textSecondary,
+    },
+    topModePillTextActive: {
+        color: colors.primary,
+        fontWeight: '900',
+    },
 
     // Header
     headerSection: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 },
@@ -1483,6 +1522,7 @@ export default function GroupsScreen() {
     const currentUserId = user?.uid || getCurrentUserId();
 
     // ─── State ───────────────────────────────────────────────────
+    const [splitMode, setSplitMode] = useState<'LOCAL' | 'CLOUD'>('LOCAL');
     const [groups, setGroups] = useState<Group[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -2876,19 +2916,68 @@ export default function GroupsScreen() {
     const isMyExpDetail = expDetail ? expDetail.paidBy === currentUserId : false;
     const mySplitDetail = useMemo(() => expDetail ? expDetail.splits.find(s => s.uid === currentUserId) : null, [expDetail, currentUserId]);
 
-    // ─── Loading ─────────────────────────────────────────────────
-    if (isLoading) {
+    // ─── Top Mode Switcher Component ─────────────────────────────
+    const renderModeSwitcher = () => (
+        <View style={styles.topModeBar}>
+            <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setSplitMode('LOCAL')}
+                style={[styles.topModePill, splitMode === 'LOCAL' && styles.topModePillActive]}
+            >
+                <MaterialCommunityIcons
+                    name="account-group"
+                    size={16}
+                    color={splitMode === 'LOCAL' ? colors.primary : colors.textSecondary}
+                />
+                <Text style={[styles.topModePillText, splitMode === 'LOCAL' && styles.topModePillTextActive]}>
+                    Manage for All (Offline)
+                </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setSplitMode('CLOUD')}
+                style={[styles.topModePill, splitMode === 'CLOUD' && styles.topModePillActive]}
+            >
+                <MaterialCommunityIcons
+                    name="cloud-sync-outline"
+                    size={16}
+                    color={splitMode === 'CLOUD' ? colors.primary : colors.textSecondary}
+                />
+                <Text style={[styles.topModePillText, splitMode === 'CLOUD' && styles.topModePillTextActive]}>
+                    Cloud Sync
+                </Text>
+            </TouchableOpacity>
+        </View>
+    );
+
+    // ─── LOCAL MODE: MANAGE FOR ALL (100% OFFLINE) ───────────────
+    if (splitMode === 'LOCAL') {
         return (
-            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
-                <ActivityIndicator size="large" color={colors.primary} />
+            <View style={styles.container}>
+                {renderModeSwitcher()}
+                <LocalSplitGroupsList userUpiId={myUpiId} />
             </View>
         );
     }
 
-    // ─── Unauthenticated / Google Login Screen ───────────────────
+    // ─── Loading (Cloud Mode) ────────────────────────────────────
+    if (isLoading) {
+        return (
+            <View style={styles.container}>
+                {renderModeSwitcher()}
+                <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+                    <ActivityIndicator size="large" color={colors.primary} />
+                </View>
+            </View>
+        );
+    }
+
+    // ─── Unauthenticated / Google Login Screen (Cloud Mode) ──────
     if (!user) {
         return (
             <View style={styles.container}>
+                {renderModeSwitcher()}
                 <ScrollView contentContainerStyle={styles.authScrollContent} showsVerticalScrollIndicator={false}>
                     {/* Header */}
                     <View style={styles.headerSection}>
@@ -3000,9 +3089,10 @@ export default function GroupsScreen() {
         );
     }
 
-    // ─── RENDER ──────────────────────────────────────────────────
+    // ─── RENDER (Authenticated Cloud Mode) ──────────────────────
     return (
         <View style={styles.container}>
+            {renderModeSwitcher()}
             <ScrollView
                 showsVerticalScrollIndicator={false}
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />}

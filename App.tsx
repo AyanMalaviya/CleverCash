@@ -182,7 +182,7 @@ const RootHarness = () => {
         checkInitialLock();
 
         const appStateSubscription = AppState.addEventListener('change', async (nextAppState: AppStateStatus) => {
-            if (nextAppState === 'background' || nextAppState === 'inactive') {
+            if (nextAppState === 'background') {
                 const enabled = await isAppLockEnabled();
                 if (enabled) {
                     setIsLocked(true);
