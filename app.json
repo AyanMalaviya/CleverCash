@@ -3,7 +3,7 @@
     "name": "CleverCash",
     "slug": "clevercash",
     "scheme": "clevercash",
-    "version": "1.0.4",
+    "version": "1.1.4",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -28,7 +28,14 @@
         "USE_EXACT_ALARM",
         "POST_NOTIFICATIONS",
         "VIBRATE",
-        "CAMERA"
+        "CAMERA",
+        "SCHEDULE_EXACT_ALARM",
+        "USE_EXACT_ALARM",
+        "POST_NOTIFICATIONS",
+        "VIBRATE",
+        "CAMERA",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
       ]
     },
     "ios": {
@@ -75,21 +82,27 @@
               "title": "Scan UPI QR",
               "subtitle": "Point camera at any QR code",
               "icon": "upi_icon",
-              "params": { "action": "SCAN_UPI" }
+              "params": {
+                "action": "SCAN_UPI"
+              }
             },
             {
               "id": "add_expense",
               "title": "Add Expense",
               "subtitle": "Log daily spending",
               "icon": "add_expense_icon",
-              "params": { "action": "ADD_EXPENSE" }
+              "params": {
+                "action": "ADD_EXPENSE"
+              }
             },
             {
               "id": "add_transfer",
               "title": "Transfer",
               "subtitle": "Between accounts",
               "icon": "shuffle",
-              "params": { "action": "ADD_TRANSFER" }
+              "params": {
+                "action": "ADD_TRANSFER"
+              }
             }
           ]
         }
@@ -125,6 +138,12 @@
         "projectId": "96aa53ac-d278-4634-ba2b-cca329afd709"
       }
     },
-    "owner": "ayanmalaviya"
+    "owner": "ayanmalaviya",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/96aa53ac-d278-4634-ba2b-cca329afd709"
+    }
   }
 }
