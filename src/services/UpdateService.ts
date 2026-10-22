@@ -1,7 +1,7 @@
 // src/services/UpdateService.ts
 import { Alert, Linking } from 'react-native';
 import * as Application from 'expo-application';
-import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 
 export interface VersionInfo {
     latestVersion: string;
@@ -93,7 +93,53 @@ export const isDevelopmentApp = (): boolean => {
 export const isDevelopmentOrPreviewApp = isDevelopmentApp;
 
 /**
+ * Checks for Over-The-Air (EAS OTA) JavaScript updates.
+ * If an update is available:
+ * - If manual=true: prompts the user to download and immediately restart.
+ * - If manual=false: downloads silently in background for the next cold restart.
+ */
+export const checkOTAUpdate = async (manual: boolean = false): Promise<boolean> => {
+    if (!Updates.isEnabled) {
+        return false;
+    }
+    try {
+        const update = await Updates.checkForUpdateAsync();
+        if (update.isAvailable) {
+            if (manual) {
+                Alert.alert(
+                    'Instant Update Found! 🚀',
+                    'A new update is available. Would you like to download and restart the app to apply it now?',
+                    [
+                        { text: 'Later', style: 'cancel' },
+                        {
+                            text: 'Restart Now',
+                            onPress: async () => {
+                                try {
+                                    await Updates.fetchUpdateAsync();
+                                    await Updates.reloadAsync();
+                                } catch (e: any) {
+                                    Alert.alert('Update Failed', e?.message || 'Failed to download update.');
+                                }
+                            },
+                        },
+                    ]
+                );
+            } else {
+                await Updates.fetchUpdateAsync();
+            }
+            return true;
+        }
+    } catch (e) {
+        if (manual) {
+            console.warn('[Updates] Failed to check for EAS update:', e);
+        }
+    }
+    return false;
+};
+
+/**
  * Checks for updates and optionally prompts the user with an alert.
+ * First checks for Over-The-Air (EAS) updates if enabled; falls back to version.json APK check.
  * Automatic startup prompts are disabled in local __DEV__ (Metro hot-reload) mode,
  * but manual checks in Settings or Drawer always run.
  */
@@ -103,6 +149,14 @@ export const checkAppUpdate = async (manual: boolean = false): Promise<UpdateChe
     // Disable automatic startup update prompts only in active Metro dev (__DEV__) mode
     if (!manual && __DEV__) {
         return { updateAvailable: false, currentVersion, info: null };
+    }
+
+    // Check EAS OTA first
+    if (Updates.isEnabled) {
+        const otaAvailable = await checkOTAUpdate(manual);
+        if (otaAvailable) {
+            return { updateAvailable: true, currentVersion, info: null };
+        }
     }
 
     try {

@@ -29,13 +29,7 @@
         "POST_NOTIFICATIONS",
         "VIBRATE",
         "CAMERA",
-        "SCHEDULE_EXACT_ALARM",
-        "USE_EXACT_ALARM",
-        "POST_NOTIFICATIONS",
-        "VIBRATE",
-        "CAMERA",
-        "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO"
+        "RECORD_AUDIO"
       ]
     },
     "ios": {
