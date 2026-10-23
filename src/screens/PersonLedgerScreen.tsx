@@ -1,0 +1,1188 @@
+// src/screens/PersonLedgerScreen.tsx
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import {
+    View,
+    Text,
+    StyleSheet,
+    TouchableOpacity,
+    ScrollView,
+    TextInput,
+    Share,
+    Alert,
+    ActivityIndicator,
+    Modal,
+    KeyboardAvoidingView,
+    Platform,
+    TouchableWithoutFeedback,
+    Keyboard,
+} from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Button, Card, Divider } from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
+
+import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { useCurrency } from '../context/CurrencyContext';
+import { useDatabase } from '../context/DatabaseContext';
+
+import { Account, Transaction, Category } from '../types/database';
+import { getAccounts, getTransactionsByAccount, getCategories, addPocketMoneyTransaction } from '../database/services';
+import { getUserUpiId } from '../services/AuthService';
+import AppIcon3D from '../components/AppIcon3D';
+import { UpiQrDisplayModal } from '../components/UpiQrDisplayModal';
+import { ExportStatementModal } from '../components/ExportStatementModal';
+
+type LedgerFilter = 'ALL' | 'LENT' | 'BORROWED' | 'POCKET_MONEY' | 'SETTLED';
+
+export default function PersonLedgerScreen({ navigation, route }: any) {
+    const { colors, isDark } = useAppTheme();
+    const { formatAmount } = useCurrency();
+    const insets = useSafeAreaInsets();
+    const { isDbReady } = useDatabase();
+
+    const accountId = Number(route?.params?.accountId);
+
+    const [account, setAccount] = useState<Account | null>(null);
+    const [realAccounts, setRealAccounts] = useState<Account[]>([]);
+    const [transactions, setTransactions] = useState<Transaction[]>([]);
+    const [categoriesMap, setCategoriesMap] = useState<Map<number, Category>>(new Map());
+    const [isLoading, setIsLoading] = useState(true);
+
+    // Filters and search
+    const [filter, setFilter] = useState<LedgerFilter>('ALL');
+    const [searchQuery, setSearchQuery] = useState('');
+
+    // QR Code Modal State
+    const [qrModalVisible, setQrModalVisible] = useState(false);
+    const [userUpiId, setUserUpiId] = useState('');
+
+    // Export Statement Modal State
+    const [exportModalVisible, setExportModalVisible] = useState(false);
+
+    // Pocket Money Modal State
+    const [pocketMoneyModalVisible, setPocketMoneyModalVisible] = useState(false);
+    const [pocketAmount, setPocketAmount] = useState('');
+    const [pocketTitle, setPocketTitle] = useState('');
+    const [pocketTargetAccountId, setPocketTargetAccountId] = useState<number | null>(null);
+    const [isSavingPocket, setIsSavingPocket] = useState(false);
+
+    const isMounted = useRef(true);
+    const hasLoadedRef = useRef(false);
+
+    useEffect(() => {
+        isMounted.current = true;
+        getUserUpiId().then(u => {
+            if (u && isMounted.current) setUserUpiId(u);
+        });
+        return () => {
+            isMounted.current = false;
+        };
+    }, []);
+
+    // ── Load Account & Transactions ──────────────────────────────────────
+    const loadLedgerData = useCallback(async (showLoader = false) => {
+        if (!isDbReady || !accountId) return;
+        if (showLoader) setIsLoading(true);
+
+        try {
+            const [allAccs, txs, cats] = await Promise.all([
+                getAccounts(),
+                getTransactionsByAccount(accountId),
+                getCategories(),
+            ]);
+
+            if (!isMounted.current) return;
+
+            const targetAcc = allAccs.find(a => a.id === accountId) || null;
+            const reals = allAccs.filter(a => a.type === 'BANK' || a.type === 'CASH' || a.type === 'CREDIT');
+            const cMap = new Map<number, Category>();
+            cats.forEach(c => cMap.set(c.id, c));
+
+            setAccount(targetAcc);
+            setRealAccounts(reals);
+            setTransactions(txs);
+            setCategoriesMap(cMap);
+
+            if (reals.length > 0 && !pocketTargetAccountId) {
+                const def = reals.find(a => a.type === 'BANK') || reals[0];
+                setPocketTargetAccountId(def.id);
+            }
+        } catch (error) {
+            console.error('Failed to load person ledger:', error);
+        } finally {
+            if (isMounted.current && showLoader) setIsLoading(false);
+        }
+    }, [isDbReady, accountId, pocketTargetAccountId]);
+
+    useFocusEffect(
+        useCallback(() => {
+            const first = !hasLoadedRef.current;
+            loadLedgerData(first);
+            hasLoadedRef.current = true;
+        }, [loadLedgerData])
+    );
+
+    // ── Metrics Calculation ──────────────────────────────────────────────
+    const metrics = useMemo(() => {
+        let totalLent = 0;
+        let totalBorrowed = 0;
+        let totalPocketMoney = 0;
+        let countLent = 0;
+        let countBorrowed = 0;
+        let countPocketMoney = 0;
+
+        transactions.forEach(tx => {
+            if (tx.type === 'TRANSFER' && tx.to_account_id === accountId) {
+                totalLent += tx.amount;
+                countLent += 1;
+            } else if (tx.type === 'EXPENSE' && tx.account_id === accountId) {
+                totalBorrowed += tx.amount;
+                countBorrowed += 1;
+            } else if (tx.type === 'INCOME' && tx.to_account_id === accountId) {
+                totalPocketMoney += tx.amount;
+                countPocketMoney += 1;
+            }
+        });
+
+        const pendingBalance = account?.balance || 0;
+        return {
+            totalLent,
+            totalBorrowed,
+            totalPocketMoney,
+            countLent,
+            countBorrowed,
+            countPocketMoney,
+            pendingBalance,
+        };
+    }, [transactions, account, accountId]);
+
+    // ── Filtered Transactions ────────────────────────────────────────────
+    const filteredTransactions = useMemo(() => {
+        let list = transactions.filter(tx => {
+            if (searchQuery.trim().length > 0) {
+                const q = searchQuery.toLowerCase().trim();
+                const titleMatch = tx.title.toLowerCase().includes(q);
+                const notesMatch = tx.notes ? tx.notes.toLowerCase().includes(q) : false;
+                if (!titleMatch && !notesMatch) return false;
+            }
+
+            const isTransferToIou = tx.type === 'TRANSFER' && tx.to_account_id === accountId;
+            const isExpenseOnIou = tx.type === 'EXPENSE' && tx.account_id === accountId;
+            const isSettlement = tx.type === 'TRANSFER' && tx.account_id === accountId;
+            const isPocketMoney = tx.type === 'INCOME' && tx.to_account_id === accountId;
+
+            if (filter === 'LENT') return isTransferToIou;
+            if (filter === 'BORROWED') return isExpenseOnIou;
+            if (filter === 'POCKET_MONEY') return isPocketMoney;
+            if (filter === 'SETTLED') return isSettlement;
+            return true;
+        });
+
+        return list.sort((a, b) => b.date.localeCompare(a.date));
+    }, [transactions, searchQuery, filter, accountId]);
+
+    // ── Action Handlers ──────────────────────────────────────────────────
+    const handleSettle = useCallback(() => {
+        if (!account) return;
+        const primaryAccount = realAccounts.find(a => a.type === 'BANK') || realAccounts.find(a => a.type === 'CASH') || realAccounts[0];
+        if (!primaryAccount) {
+            Alert.alert('Account Required', 'Please create a Bank or Cash account first to record settlements.');
+            return;
+        }
+
+        const theyOweYou = account.balance > 0;
+        const youOweThem = account.balance < 0;
+        const absBalance = Math.abs(account.balance);
+
+        if (account.balance === 0) {
+            Alert.alert('All Clear! 🎉', `${account.name} has no pending debt (₹0 balance).`);
+            return;
+        }
+
+        const options: { text: string; style?: 'cancel' | 'default' | 'destructive'; onPress?: () => void }[] = [
+            { text: 'Cancel', style: 'cancel' },
+            {
+                text: `Settle Full (${formatAmount(absBalance)})`,
+                onPress: () => {
+                    navigation.navigate('AddTransfer', {
+                        fromAccountId: theyOweYou ? account.id : primaryAccount.id,
+                        toAccountId: theyOweYou ? primaryAccount.id : account.id,
+                        isFromIouMode: theyOweYou,
+                        isToIouMode: youOweThem,
+                        amount: absBalance.toString(),
+                        title: `Settlement: ${account.name}`,
+                        notes: `Full settlement of ${account.name}'s balance`,
+                        settleFull: true,
+                    });
+                },
+            },
+            {
+                text: 'Settle Partial...',
+                onPress: () => {
+                    navigation.navigate('AddTransfer', {
+                        fromAccountId: theyOweYou ? account.id : primaryAccount.id,
+                        toAccountId: theyOweYou ? primaryAccount.id : account.id,
+                        isFromIouMode: theyOweYou,
+                        isToIouMode: youOweThem,
+                        title: `Partial Settlement: ${account.name}`,
+                    });
+                },
+            },
+        ];
+
+        if (theyOweYou) {
+            options.push({
+                text: 'Show My UPI QR Code',
+                onPress: () => {
+                    if (!userUpiId) {
+                        Alert.alert('UPI ID Missing', 'Add your UPI ID in Settings to display your instant payment QR code.');
+                        return;
+                    }
+                    setQrModalVisible(true);
+                },
+            });
+        }
+
+        Alert.alert(
+            theyOweYou ? `Receive Payment from ${account.name}` : `Pay Debt to ${account.name}`,
+            theyOweYou
+                ? `${account.name} owes you ${formatAmount(absBalance)}. Choose settlement option:`
+                : `You owe ${account.name} ${formatAmount(absBalance)}. Choose settlement option:`,
+            options
+        );
+    }, [account, realAccounts, formatAmount, userUpiId, navigation]);
+
+    const handleLendMore = useCallback(() => {
+        if (!account) return;
+        const primaryAccount = realAccounts.find(a => a.type === 'BANK') || realAccounts.find(a => a.type === 'CASH') || realAccounts[0];
+        navigation.navigate('AddTransfer', {
+            fromAccountId: primaryAccount?.id,
+            toAccountId: account.id,
+            isToIouMode: true,
+            title: `Lent to ${account.name}`,
+        });
+    }, [account, realAccounts, navigation]);
+
+    const handleBorrowMore = useCallback(() => {
+        if (!account) return;
+        navigation.navigate('AddTransaction', {
+            iouAccountId: account.id,
+            prefilledType: 'EXPENSE',
+            title: `${account.name} paid for me`,
+        });
+    }, [account, navigation]);
+
+    const handleShareReminder = useCallback(async () => {
+        if (!account) return;
+        try {
+            const theyOweYou = account.balance > 0;
+            const youOweThem = account.balance < 0;
+            const absBalance = Math.abs(account.balance);
+
+            let message = `🤝 *CleverCash Statement with ${account.name}*\n\n`;
+
+            if (theyOweYou) {
+                message += `Hey ${account.name}! Here is a friendly balance update:\n`;
+                message += `• Pending Balance: *${formatAmount(absBalance)}* (Owed to me)\n`;
+                if (userUpiId) {
+                    message += `• Pay via UPI: *${userUpiId}*\n`;
+                    message += `• Instant Payment Link: upi://pay?pa=${encodeURIComponent(userUpiId)}&pn=${encodeURIComponent(account.name)}&am=${absBalance}&cu=INR\n`;
+                }
+            } else if (youOweThem) {
+                message += `Hey ${account.name}! Keeping our accounts crystal clear:\n`;
+                message += `• Current Balance: I owe you *${formatAmount(absBalance)}*.\n`;
+                message += `Please share your UPI ID so I can settle it anytime! 👍\n`;
+            } else {
+                message += `Hey ${account.name}! All our peer balances are completely settled (₹0 balance). 🎉\n`;
+            }
+
+            if (metrics.totalPocketMoney > 0) {
+                message += `\n• Total Pocket Money / Allowance: *${formatAmount(metrics.totalPocketMoney)}*\n`;
+            }
+
+            message += `\n_Tracked securely with CleverCash_`;
+
+            await Share.share({
+                title: `CleverCash Ledger: ${account.name}`,
+                message,
+            });
+        } catch (error) {
+            console.warn('Share error:', error);
+        }
+    }, [account, formatAmount, userUpiId, metrics]);
+
+    // ── Save Pocket Money / Allowance ────────────────────────────────────
+    const handleSavePocketMoney = async () => {
+        if (!account || !pocketTargetAccountId) return;
+        const amt = parseFloat(pocketAmount);
+        if (isNaN(amt) || amt <= 0) {
+            Alert.alert('Invalid Amount', 'Please enter a valid amount.');
+            return;
+        }
+
+        setIsSavingPocket(true);
+        try {
+            await addPocketMoneyTransaction(
+                amt,
+                account.id,
+                pocketTargetAccountId,
+                pocketTitle.trim() || `Pocket Money from ${account.name}`,
+                null,
+                'Recorded as Pocket Money / Allowance'
+            );
+
+            setPocketMoneyModalVisible(false);
+            setPocketAmount('');
+            setPocketTitle('');
+            await loadLedgerData(false);
+            Alert.alert('Saved! 🎉', `${formatAmount(amt)} pocket money recorded into your account.`);
+        } catch (e: any) {
+            console.error('Pocket money save failed:', e);
+            Alert.alert('Error', e.message || 'Could not record pocket money.');
+        } finally {
+            setIsSavingPocket(false);
+        }
+    };
+
+    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+
+    if (isLoading && !account) {
+        return (
+            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+                <ActivityIndicator size="large" color={colors.primary} />
+                <Text style={{ marginTop: 12, color: colors.textSecondary, fontSize: 13 }}>Loading ledger...</Text>
+            </View>
+        );
+    }
+
+    const theyOweYou = (account?.balance || 0) > 0;
+    const youOweThem = (account?.balance || 0) < 0;
+    const isSettled = (account?.balance || 0) === 0;
+    const absPending = Math.abs(account?.balance || 0);
+
+    return (
+        <View style={styles.container}>
+            {/* ── Top Bar ────────────────────────────────────────────────── */}
+            <View style={[styles.headerBar, { paddingTop: insets.top + 8 }]}>
+                <TouchableOpacity
+                    style={styles.backBtn}
+                    onPress={() => navigation.goBack()}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                    <MaterialCommunityIcons name="arrow-left" size={24} color={colors.text} />
+                </TouchableOpacity>
+
+                <View style={styles.headerTitleContainer}>
+                    <Text style={styles.headerTitle} numberOfLines={1}>
+                        {account?.name || 'Party Ledger'}
+                    </Text>
+                    <Text style={styles.headerSubtitle}>
+                        {transactions.length} {transactions.length === 1 ? 'Entry' : 'Entries'} • 2-Column Ledger
+                    </Text>
+                </View>
+
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <TouchableOpacity
+                        style={styles.iconBtn}
+                        onPress={() => setExportModalVisible(true)}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                        <MaterialCommunityIcons name="file-export-outline" size={18} color={colors.primary} />
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        style={styles.iconBtn}
+                        onPress={handleShareReminder}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                        <MaterialCommunityIcons name="whatsapp" size={18} color="#25D366" />
+                    </TouchableOpacity>
+                </View>
+            </View>
+
+            <ScrollView
+                style={{ flex: 1 }}
+                contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
+                showsVerticalScrollIndicator={false}
+            >
+                {/* ── Hero Profile & Balance Summary Card ──────────────────── */}
+                <Card style={styles.heroCard}>
+                    <View style={styles.avatarRow}>
+                        <View style={[styles.avatarCircle, { backgroundColor: isDark ? colors.surfaceVariant : '#f0f4ff' }]}>
+                            <AppIcon3D name="iou" size="medium" />
+                        </View>
+                        <View style={{ flex: 1, marginLeft: 14 }}>
+                            <Text style={styles.heroPersonName} numberOfLines={1}>{account?.name}</Text>
+                            <View style={styles.statusBadgeRow}>
+                                {theyOweYou && (
+                                    <View style={[styles.statusTag, { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.2)' : '#d1fae5' }]}>
+                                        <Text style={[styles.statusTagText, { color: colors.success }]}>
+                                            OWES YOU • {formatAmount(absPending)}
+                                        </Text>
+                                    </View>
+                                )}
+                                {youOweThem && (
+                                    <View style={[styles.statusTag, { backgroundColor: isDark ? 'rgba(244, 63, 94, 0.2)' : '#ffe4e6' }]}>
+                                        <Text style={[styles.statusTagText, { color: colors.error }]}>
+                                            YOU OWE • {formatAmount(absPending)}
+                                        </Text>
+                                    </View>
+                                )}
+                                {isSettled && (
+                                    <View style={[styles.statusTag, { backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9' }]}>
+                                        <Text style={[styles.statusTagText, { color: colors.textSecondary }]}>
+                                            ALL SETTLED • ₹0
+                                        </Text>
+                                    </View>
+                                )}
+                            </View>
+                        </View>
+                    </View>
+
+                    {/* 2-Column Overview (Lent vs Borrowed) */}
+                    <View style={styles.heroColumnsRow}>
+                        <View style={[styles.heroColBox, { borderRightWidth: 1, borderRightColor: colors.border }]}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 2 }}>
+                                <MaterialCommunityIcons name="arrow-top-right" size={14} color={colors.success} />
+                                <Text style={[styles.heroColLabel, { color: colors.success }]}>LENT (You Gave)</Text>
+                            </View>
+                            <Text style={[styles.heroColAmount, { color: colors.success }]}>
+                                {formatAmount(metrics.totalLent)}
+                            </Text>
+                            <Text style={styles.heroColCount}>{metrics.countLent} times</Text>
+                        </View>
+
+                        <View style={styles.heroColBox}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 2 }}>
+                                <MaterialCommunityIcons name="arrow-bottom-left" size={14} color={colors.error} />
+                                <Text style={[styles.heroColLabel, { color: colors.error }]}>BORROWED (You Took)</Text>
+                            </View>
+                            <Text style={[styles.heroColAmount, { color: colors.error }]}>
+                                {formatAmount(metrics.totalBorrowed)}
+                            </Text>
+                            <Text style={styles.heroColCount}>{metrics.countBorrowed} times</Text>
+                        </View>
+                    </View>
+
+                    {/* Pocket Money Banner if present */}
+                    {metrics.totalPocketMoney > 0 && (
+                        <View style={styles.pocketMoneyBanner}>
+                            <MaterialCommunityIcons name="gift-outline" size={16} color={colors.primary} />
+                            <Text style={[styles.pocketMoneyBannerText, { color: colors.primary }]}>
+                                Pocket Money / Allowance Received: {formatAmount(metrics.totalPocketMoney)} ({metrics.countPocketMoney} times)
+                            </Text>
+                        </View>
+                    )}
+                </Card>
+
+                {/* ── Quick Action Buttons Row ────────────────────────────── */}
+                <View style={styles.actionsContainer}>
+                    <TouchableOpacity
+                        style={[styles.actionBtn, { backgroundColor: colors.primary }]}
+                        onPress={handleSettle}
+                        activeOpacity={0.8}
+                    >
+                        <MaterialCommunityIcons name="swap-horizontal" size={16} color={colors.onPrimary} />
+                        <Text style={[styles.actionBtnText, { color: colors.onPrimary }]}>Settle</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        style={[styles.actionBtn, styles.actionBtnOutlined, { borderColor: colors.success }]}
+                        onPress={handleLendMore}
+                        activeOpacity={0.7}
+                    >
+                        <MaterialCommunityIcons name="arrow-top-right" size={16} color={colors.success} />
+                        <Text style={[styles.actionBtnText, { color: colors.success }]}>+ Lend</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        style={[styles.actionBtn, styles.actionBtnOutlined, { borderColor: colors.error }]}
+                        onPress={handleBorrowMore}
+                        activeOpacity={0.7}
+                    >
+                        <MaterialCommunityIcons name="arrow-bottom-left" size={16} color={colors.error} />
+                        <Text style={[styles.actionBtnText, { color: colors.error }]}>- Borrow</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        style={[styles.actionBtn, styles.actionBtnOutlined, { borderColor: '#8b5cf6' }]}
+                        onPress={() => {
+                            setPocketTitle(`Pocket Money from ${account?.name || 'Parents'}`);
+                            setPocketMoneyModalVisible(true);
+                        }}
+                        activeOpacity={0.7}
+                    >
+                        <MaterialCommunityIcons name="gift-outline" size={16} color="#8b5cf6" />
+                        <Text style={[styles.actionBtnText, { color: '#8b5cf6' }]}>+ Pocket Money</Text>
+                    </TouchableOpacity>
+                </View>
+
+                {/* ── Search & Filter Controls ────────────────────────────── */}
+                <View style={styles.controlsSection}>
+                    <View style={styles.searchBox}>
+                        <MaterialCommunityIcons name="magnify" size={18} color={colors.textSecondary} />
+                        <TextInput
+                            style={[styles.searchInput, { color: colors.text }]}
+                            placeholder={`Search ${account?.name}'s ledger...`}
+                            placeholderTextColor={colors.textMuted}
+                            value={searchQuery}
+                            onChangeText={setSearchQuery}
+                            clearButtonMode="while-editing"
+                        />
+                        {searchQuery.length > 0 && (
+                            <TouchableOpacity onPress={() => setSearchQuery('')}>
+                                <MaterialCommunityIcons name="close-circle" size={16} color={colors.textMuted} />
+                            </TouchableOpacity>
+                        )}
+                    </View>
+
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterTabsRow}>
+                        <TouchableOpacity
+                            style={[styles.filterChip, filter === 'ALL' && styles.filterChipActive]}
+                            onPress={() => setFilter('ALL')}
+                        >
+                            <Text style={[styles.filterChipText, filter === 'ALL' && styles.filterChipTextActive]}>
+                                All ({transactions.length})
+                            </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            style={[styles.filterChip, filter === 'LENT' && [styles.filterChipActive, { backgroundColor: colors.success, borderColor: colors.success }]]}
+                            onPress={() => setFilter('LENT')}
+                        >
+                            <Text style={[styles.filterChipText, filter === 'LENT' && styles.filterChipTextActive]}>
+                                Lent ({metrics.countLent})
+                            </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            style={[styles.filterChip, filter === 'BORROWED' && [styles.filterChipActive, { backgroundColor: colors.error, borderColor: colors.error }]]}
+                            onPress={() => setFilter('BORROWED')}
+                        >
+                            <Text style={[styles.filterChipText, filter === 'BORROWED' && styles.filterChipTextActive]}>
+                                Borrowed ({metrics.countBorrowed})
+                            </Text>
+                        </TouchableOpacity>
+
+                        {metrics.countPocketMoney > 0 && (
+                            <TouchableOpacity
+                                style={[styles.filterChip, filter === 'POCKET_MONEY' && [styles.filterChipActive, { backgroundColor: '#8b5cf6', borderColor: '#8b5cf6' }]]}
+                                onPress={() => setFilter('POCKET_MONEY')}
+                            >
+                                <Text style={[styles.filterChipText, filter === 'POCKET_MONEY' && styles.filterChipTextActive]}>
+                                    Pocket Money ({metrics.countPocketMoney})
+                                </Text>
+                            </TouchableOpacity>
+                        )}
+
+                        <TouchableOpacity
+                            style={[styles.filterChip, filter === 'SETTLED' && styles.filterChipActive]}
+                            onPress={() => setFilter('SETTLED')}
+                        >
+                            <Text style={[styles.filterChipText, filter === 'SETTLED' && styles.filterChipTextActive]}>
+                                Settled
+                            </Text>
+                        </TouchableOpacity>
+                    </ScrollView>
+                </View>
+
+                {/* ── 2-Column Ledger List ─────────────────────────────────── */}
+                <View style={styles.ledgerSection}>
+                    <View style={styles.ledgerTableHeader}>
+                        <Text style={[styles.ledgerColHeader, { flex: 2 }]}>DATE & DESCRIPTION</Text>
+                        <Text style={[styles.ledgerColHeader, styles.colLentHeader]}>LENT</Text>
+                        <Text style={[styles.ledgerColHeader, styles.colBorrowedHeader]}>BORROWED / RCVD</Text>
+                    </View>
+
+                    {filteredTransactions.length === 0 ? (
+                        <View style={styles.emptyContainer}>
+                            <MaterialCommunityIcons name="book-open-outline" size={40} color={colors.textMuted} />
+                            <Text style={styles.emptyTitle}>
+                                {searchQuery ? 'No matching records' : 'No Transactions Yet'}
+                            </Text>
+                            <Text style={styles.emptySubtitle}>
+                                {searchQuery
+                                    ? 'Try a different search keyword.'
+                                    : `Use the action buttons above to record money lent, borrowed, or pocket money received from ${account?.name}.`
+                                }
+                            </Text>
+                        </View>
+                    ) : (
+                        <Card style={styles.ledgerCard}>
+                            {filteredTransactions.map((tx, idx) => {
+                                const isTransferToIou = tx.type === 'TRANSFER' && tx.to_account_id === accountId;
+                                const isExpenseOnIou = tx.type === 'EXPENSE' && tx.account_id === accountId;
+                                const isSettlement = tx.type === 'TRANSFER' && tx.account_id === accountId;
+                                const isPocketMoney = tx.type === 'INCOME' && tx.to_account_id === accountId;
+
+                                const txCat = tx.category_id ? categoriesMap.get(tx.category_id) : null;
+
+                                return (
+                                    <View key={tx.id}>
+                                        {idx > 0 && <Divider style={styles.rowDivider} />}
+                                        <View style={styles.txRow}>
+                                            {/* Details Column */}
+                                            <View style={{ flex: 2, marginRight: 8 }}>
+                                                <Text style={styles.txTitle} numberOfLines={1}>{tx.title}</Text>
+                                                <View style={styles.txMetaRow}>
+                                                    <Text style={styles.txDate}>{tx.date.substring(0, 10)}</Text>
+                                                    {isSettlement && (
+                                                        <View style={styles.settlePill}>
+                                                            <Text style={styles.settlePillText}>Settled</Text>
+                                                        </View>
+                                                    )}
+                                                    {isPocketMoney && (
+                                                        <View style={[styles.settlePill, { backgroundColor: isDark ? 'rgba(139, 92, 246, 0.2)' : '#ede9fe' }]}>
+                                                            <Text style={[styles.settlePillText, { color: '#8b5cf6' }]}>Pocket Money</Text>
+                                                        </View>
+                                                    )}
+                                                    {txCat && (
+                                                        <Text style={[styles.txCatName, { color: txCat.color || colors.textSecondary }]} numberOfLines={1}>
+                                                            {txCat.name}
+                                                        </Text>
+                                                    )}
+                                                </View>
+                                                {tx.notes && (
+                                                    <Text style={styles.txNotes} numberOfLines={1}>
+                                                        {tx.notes}
+                                                    </Text>
+                                                )}
+                                            </View>
+
+                                            {/* Lent Column (You Gave) */}
+                                            <View style={styles.colAmountCell}>
+                                                {isTransferToIou ? (
+                                                    <Text style={[styles.txLentAmount, { color: colors.success }]}>
+                                                        {formatAmount(tx.amount)}
+                                                    </Text>
+                                                ) : (
+                                                    <Text style={styles.txDashText}>—</Text>
+                                                )}
+                                            </View>
+
+                                            {/* Borrowed / Received Column */}
+                                            <View style={styles.colAmountCell}>
+                                                {isExpenseOnIou ? (
+                                                    <Text style={[styles.txBorrowedAmount, { color: colors.error }]}>
+                                                        {formatAmount(tx.amount)}
+                                                    </Text>
+                                                ) : isPocketMoney ? (
+                                                    <Text style={[styles.txPocketAmount, { color: '#8b5cf6' }]}>
+                                                        +{formatAmount(tx.amount)}
+                                                    </Text>
+                                                ) : isSettlement ? (
+                                                    <Text style={[styles.txSettledAmount, { color: colors.primary }]}>
+                                                        {formatAmount(tx.amount)}
+                                                    </Text>
+                                                ) : (
+                                                    <Text style={styles.txDashText}>—</Text>
+                                                )}
+                                            </View>
+                                        </View>
+                                    </View>
+                                );
+                            })}
+                        </Card>
+                    )}
+                </View>
+            </ScrollView>
+
+            {/* ── Add Pocket Money Modal ─────────────────────────────────── */}
+            <Modal
+                visible={pocketMoneyModalVisible}
+                animationType="slide"
+                transparent={true}
+                onRequestClose={() => setPocketMoneyModalVisible(false)}
+            >
+                <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+                    <View style={styles.modalOverlay}>
+                        <KeyboardAvoidingView
+                            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                            style={styles.modalCard}
+                        >
+                            <View style={styles.modalHeader}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                    <MaterialCommunityIcons name="gift-outline" size={22} color="#8b5cf6" />
+                                    <Text style={styles.modalTitle}>Receive Pocket Money</Text>
+                                </View>
+                                <TouchableOpacity onPress={() => setPocketMoneyModalVisible(false)}>
+                                    <MaterialCommunityIcons name="close" size={20} color={colors.textSecondary} />
+                                </TouchableOpacity>
+                            </View>
+
+                            <Text style={styles.modalSub}>
+                                Record pocket money or an allowance from {account?.name}. It will be added to your balance as income without creating a debt!
+                            </Text>
+
+                            <Text style={styles.inputLabel}>AMOUNT</Text>
+                            <TextInput
+                                style={[styles.textInput, { fontSize: 20, fontWeight: '700' }]}
+                                placeholder="₹ 0.00"
+                                placeholderTextColor={colors.textMuted}
+                                keyboardType="numeric"
+                                value={pocketAmount}
+                                onChangeText={setPocketAmount}
+                                autoFocus
+                            />
+
+                            <Text style={styles.inputLabel}>NOTE / TITLE</Text>
+                            <TextInput
+                                style={styles.textInput}
+                                placeholder={`e.g. Pocket Money for ${new Date().toLocaleString('default', { month: 'long' })}`}
+                                placeholderTextColor={colors.textMuted}
+                                value={pocketTitle}
+                                onChangeText={setPocketTitle}
+                            />
+
+                            <Text style={styles.inputLabel}>DEPOSIT INTO ACCOUNT</Text>
+                            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 16 }}>
+                                {realAccounts.map(acc => {
+                                    const selected = pocketTargetAccountId === acc.id;
+                                    return (
+                                        <TouchableOpacity
+                                            key={acc.id}
+                                            style={[
+                                                styles.accSelectChip,
+                                                selected && { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.25)' : '#e0e7ff', borderColor: colors.primary }
+                                            ]}
+                                            onPress={() => setPocketTargetAccountId(acc.id)}
+                                        >
+                                            <MaterialCommunityIcons
+                                                name={acc.type === 'BANK' ? "bank-outline" : "cash"}
+                                                size={15}
+                                                color={selected ? colors.primary : colors.textSecondary}
+                                            />
+                                            <Text style={[styles.accSelectChipText, selected && { color: colors.primary, fontWeight: '700' }]}>
+                                                {acc.name}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </ScrollView>
+
+                            <View style={{ flexDirection: 'row', gap: 10 }}>
+                                <Button
+                                    mode="outlined"
+                                    style={{ flex: 1, borderRadius: 12 }}
+                                    onPress={() => setPocketMoneyModalVisible(false)}
+                                >
+                                    Cancel
+                                </Button>
+                                <Button
+                                    mode="contained"
+                                    buttonColor="#8b5cf6"
+                                    textColor="#ffffff"
+                                    loading={isSavingPocket}
+                                    disabled={isSavingPocket}
+                                    style={{ flex: 1, borderRadius: 12 }}
+                                    onPress={handleSavePocketMoney}
+                                >
+                                    Save
+                                </Button>
+                            </View>
+                        </KeyboardAvoidingView>
+                    </View>
+                </TouchableWithoutFeedback>
+            </Modal>
+
+            {/* ── UPI QR Modal ────────────────────────────────────────────── */}
+            <UpiQrDisplayModal
+                visible={qrModalVisible}
+                onClose={() => setQrModalVisible(false)}
+                upiId={userUpiId}
+                payeeName={account?.name || 'Friend'}
+                amount={absPending}
+            />
+
+            {/* ── Export Statement Modal ──────────────────────────────────── */}
+            {account && (
+                <ExportStatementModal
+                    visible={exportModalVisible}
+                    onClose={() => setExportModalVisible(false)}
+                    initialType="PARTY_IOU"
+                    initialPartyAccount={account}
+                />
+            )}
+        </View>
+    );
+}
+
+const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
+    container: {
+        flex: 1,
+        backgroundColor: colors.background,
+    },
+    headerBar: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 16,
+        paddingBottom: 12,
+        backgroundColor: colors.surface,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.border,
+    },
+    backBtn: {
+        padding: 4,
+    },
+    headerTitleContainer: {
+        flex: 1,
+        marginLeft: 12,
+    },
+    headerTitle: {
+        fontSize: 17,
+        fontWeight: '800',
+        color: colors.text,
+    },
+    headerSubtitle: {
+        fontSize: 11,
+        color: colors.textSecondary,
+        marginTop: 1,
+    },
+    iconBtn: {
+        padding: 7,
+        borderRadius: 12,
+        backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc',
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    heroCard: {
+        margin: 16,
+        marginBottom: 10,
+        padding: 16,
+        backgroundColor: colors.surface,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    avatarRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    avatarCircle: {
+        width: 48,
+        height: 48,
+        borderRadius: 24,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    heroPersonName: {
+        fontSize: 18,
+        fontWeight: '800',
+        color: colors.text,
+    },
+    statusBadgeRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginTop: 4,
+    },
+    statusTag: {
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 8,
+    },
+    statusTagText: {
+        fontSize: 11,
+        fontWeight: '800',
+        letterSpacing: 0.3,
+    },
+    heroColumnsRow: {
+        flexDirection: 'row',
+        marginTop: 14,
+        paddingTop: 12,
+        borderTopWidth: 1,
+        borderTopColor: colors.border,
+    },
+    heroColBox: {
+        flex: 1,
+        paddingHorizontal: 8,
+    },
+    heroColLabel: {
+        fontSize: 10,
+        fontWeight: '800',
+        letterSpacing: 0.3,
+    },
+    heroColAmount: {
+        fontSize: 16,
+        fontWeight: '800',
+    },
+    heroColCount: {
+        fontSize: 10,
+        color: colors.textSecondary,
+        marginTop: 2,
+    },
+    pocketMoneyBanner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginTop: 12,
+        paddingTop: 10,
+        borderTopWidth: 1,
+        borderTopColor: colors.border,
+    },
+    pocketMoneyBannerText: {
+        fontSize: 11,
+        fontWeight: '700',
+    },
+    actionsContainer: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        paddingHorizontal: 16,
+        marginBottom: 12,
+    },
+    actionBtn: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 9,
+        paddingHorizontal: 6,
+        borderRadius: 12,
+        gap: 4,
+    },
+    actionBtnOutlined: {
+        backgroundColor: 'transparent',
+        borderWidth: 1,
+    },
+    actionBtnText: {
+        fontSize: 11,
+        fontWeight: '800',
+    },
+    controlsSection: {
+        paddingHorizontal: 16,
+        marginBottom: 12,
+    },
+    searchBox: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: 12,
+        paddingHorizontal: 12,
+        height: 40,
+        marginBottom: 10,
+    },
+    searchInput: {
+        flex: 1,
+        marginLeft: 8,
+        fontSize: 13,
+    },
+    filterTabsRow: {
+        gap: 6,
+    },
+    filterChip: {
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 20,
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    filterChipActive: {
+        backgroundColor: colors.primary,
+        borderColor: colors.primary,
+    },
+    filterChipText: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: colors.textSecondary,
+    },
+    filterChipTextActive: {
+        color: colors.onPrimary,
+    },
+    ledgerSection: {
+        paddingHorizontal: 16,
+    },
+    ledgerTableHeader: {
+        flexDirection: 'row',
+        backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9',
+        paddingHorizontal: 12,
+        paddingVertical: 7,
+        borderRadius: 10,
+        marginBottom: 6,
+    },
+    ledgerColHeader: {
+        fontSize: 10,
+        fontWeight: '800',
+        color: colors.textSecondary,
+        letterSpacing: 0.4,
+    },
+    colLentHeader: {
+        flex: 1,
+        textAlign: 'right',
+        color: colors.success,
+    },
+    colBorrowedHeader: {
+        flex: 1.2,
+        textAlign: 'right',
+        color: colors.error,
+    },
+    ledgerCard: {
+        backgroundColor: colors.surface,
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: colors.border,
+        overflow: 'hidden',
+    },
+    txRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+    },
+    rowDivider: {
+        height: 1,
+    },
+    txTitle: {
+        fontSize: 13,
+        fontWeight: '700',
+        color: colors.text,
+    },
+    txMetaRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginTop: 3,
+    },
+    txDate: {
+        fontSize: 11,
+        color: colors.textSecondary,
+    },
+    txNotes: {
+        fontSize: 10.5,
+        color: colors.textMuted,
+        marginTop: 2,
+        fontStyle: 'italic',
+    },
+    settlePill: {
+        backgroundColor: isDark ? 'rgba(99, 102, 241, 0.2)' : '#e0e7ff',
+        paddingHorizontal: 6,
+        paddingVertical: 1.5,
+        borderRadius: 6,
+    },
+    settlePillText: {
+        fontSize: 9.5,
+        fontWeight: '800',
+        color: colors.primary,
+    },
+    txCatName: {
+        fontSize: 10.5,
+        fontWeight: '600',
+    },
+    colAmountCell: {
+        flex: 1,
+        alignItems: 'flex-end',
+        justifyContent: 'center',
+    },
+    txLentAmount: {
+        fontSize: 12.5,
+        fontWeight: '800',
+    },
+    txBorrowedAmount: {
+        fontSize: 12.5,
+        fontWeight: '800',
+    },
+    txPocketAmount: {
+        fontSize: 12.5,
+        fontWeight: '800',
+    },
+    txSettledAmount: {
+        fontSize: 12.5,
+        fontWeight: '800',
+    },
+    txDashText: {
+        fontSize: 13,
+        color: colors.textMuted,
+    },
+    emptyContainer: {
+        padding: 32,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: colors.surface,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: colors.border,
+        marginTop: 10,
+    },
+    emptyTitle: {
+        fontSize: 15,
+        fontWeight: '800',
+        color: colors.text,
+        marginTop: 10,
+    },
+    emptySubtitle: {
+        fontSize: 12,
+        color: colors.textSecondary,
+        textAlign: 'center',
+        marginTop: 4,
+        lineHeight: 17,
+    },
+    modalOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0,0,0,0.5)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 20,
+    },
+    modalCard: {
+        width: '100%',
+        backgroundColor: colors.surface,
+        borderRadius: 18,
+        padding: 20,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    modalHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginBottom: 8,
+    },
+    modalTitle: {
+        fontSize: 16,
+        fontWeight: '800',
+        color: colors.text,
+    },
+    modalSub: {
+        fontSize: 12,
+        color: colors.textSecondary,
+        marginBottom: 16,
+        lineHeight: 16,
+    },
+    inputLabel: {
+        fontSize: 10.5,
+        fontWeight: '800',
+        color: colors.textSecondary,
+        marginBottom: 6,
+        letterSpacing: 0.4,
+    },
+    textInput: {
+        backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc',
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        color: colors.text,
+        marginBottom: 14,
+        fontSize: 14,
+    },
+    accSelectChip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingHorizontal: 12,
+        paddingVertical: 7,
+        borderRadius: 10,
+        backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9',
+        borderWidth: 1,
+        borderColor: colors.border,
+        marginRight: 8,
+    },
+    accSelectChipText: {
+        fontSize: 12,
+        color: colors.text,
+    },
+});
+

@@ -179,6 +179,36 @@ export const deleteAccount = async (id: number, rollbackOtherAccounts: boolean =
     }
 };
 
+export const addPocketMoneyTransaction = async (
+    amount: number,
+    personAccountId: number,
+    targetAccountId: number,
+    title: string,
+    categoryId?: number | null,
+    notes?: string | null,
+    date?: string | null
+): Promise<number> => {
+    if (!personAccountId || !targetAccountId) throw new Error("Select both the person and your receiving account.");
+    const db = await openDatabase();
+    const safeAmount = isNaN(amount) ? 0 : Number(amount);
+    const finalDate = date || new Date().toISOString();
+
+    await db.execAsync('BEGIN TRANSACTION;');
+    try {
+        const result = await db.runAsync(
+            "INSERT INTO transactions (amount, type, account_id, to_account_id, category_id, title, notes, date) VALUES (?, 'INCOME', ?, ?, ?, ?, ?, ?)",
+            [safeAmount, Number(targetAccountId), Number(personAccountId), categoryId ? Number(categoryId) : null, title?.trim() || 'Pocket Money', notes?.trim() || null, finalDate]
+        );
+        await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [safeAmount, Number(targetAccountId)]);
+        await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
+        return result.lastInsertRowId;
+    } catch (error) {
+        await db.execAsync('ROLLBACK;');
+        throw error;
+    }
+};
+
 export const clearAccountTransactions = async (id: number, rollbackOtherAccounts: boolean = false): Promise<void> => {
     if (!id || isNaN(id)) throw new Error("Invalid account ID.");
     const db = await openDatabase();

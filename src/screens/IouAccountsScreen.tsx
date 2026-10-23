@@ -12,7 +12,7 @@ import {
     ActivityIndicator,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Button, Card, Divider } from 'react-native-paper';
+import { Button, Card } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 
@@ -20,8 +20,8 @@ import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useDatabase } from '../context/DatabaseContext';
 
-import { Account, Transaction, Category } from '../types/database';
-import { getAccounts, getTransactionsByAccount, getCategories } from '../database/services';
+import { Account } from '../types/database';
+import { getAccounts } from '../database/services';
 import { getUserUpiId } from '../services/AuthService';
 import AppIcon3D from '../components/AppIcon3D';
 import { UpiQrDisplayModal } from '../components/UpiQrDisplayModal';
@@ -38,18 +38,12 @@ export default function IouAccountsScreen({ navigation, route }: any) {
 
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [realAccounts, setRealAccounts] = useState<Account[]>([]);
-    const [categoriesMap, setCategoriesMap] = useState<Map<number, Category>>(new Map());
     const [isLoading, setIsLoading] = useState(true);
 
     // Filters and search
     const [activeFilter, setActiveFilter] = useState<IouFilter>('ALL');
     const [searchQuery, setSearchQuery] = useState('');
     const [sortBy, setSortBy] = useState<SortOption>('AMOUNT_DESC');
-
-    // Expanded account states for transaction history
-    const [expandedAccountIds, setExpandedAccountIds] = useState<Set<number>>(new Set());
-    const [accountTransactions, setAccountTransactions] = useState<Map<number, Transaction[]>>(new Map());
-    const [loadingTxAccountIds, setLoadingTxAccountIds] = useState<Set<number>>(new Set());
 
     // QR Code Modal State
     const [qrModalData, setQrModalData] = useState<{ visible: boolean; payeeName: string; amount: number; upiId: string }>({
@@ -66,6 +60,8 @@ export default function IouAccountsScreen({ navigation, route }: any) {
     });
 
     const isMounted = useRef(true);
+    const hasInitialLoadedRef = useRef(false);
+    const handledSelectedAccountIdRef = useRef<number | null>(null);
 
     useEffect(() => {
         isMounted.current = true;
@@ -75,20 +71,15 @@ export default function IouAccountsScreen({ navigation, route }: any) {
     }, []);
 
     // ── Load All Accounts and Categories ─────────────────────────────────
-    const loadData = useCallback(async () => {
+    const loadData = useCallback(async (showFullLoader = false) => {
         if (!isDbReady) return;
-        setIsLoading(true);
+        if (showFullLoader) {
+            setIsLoading(true);
+        }
         try {
-            const [allAccs, cats] = await Promise.all([
-                getAccounts(),
-                getCategories(),
-            ]);
+            const allAccs = await getAccounts();
 
             if (!isMounted.current) return;
-
-            const cMap = new Map<number, Category>();
-            cats.forEach(c => cMap.set(c.id, c));
-            setCategoriesMap(cMap);
 
             const real = allAccs.filter(a => a.type === 'BANK' || a.type === 'CASH' || a.type === 'CREDIT');
             const iouOnly = allAccs.filter(a => a.type === 'IOU');
@@ -98,64 +89,29 @@ export default function IouAccountsScreen({ navigation, route }: any) {
         } catch (error) {
             console.error('Failed to load IOU accounts:', error);
         } finally {
-            if (isMounted.current) setIsLoading(false);
-        }
-    }, [isDbReady]);
-
-    // ── Load Transactions for a Specific Account ─────────────────────────
-    const loadTransactionsForAccount = useCallback(async (accountId: number) => {
-        if (loadingTxAccountIds.has(accountId)) return;
-
-        setLoadingTxAccountIds(prev => new Set(prev).add(accountId));
-        try {
-            const txs = await getTransactionsByAccount(accountId);
-            if (!isMounted.current) return;
-
-            setAccountTransactions(prev => {
-                const next = new Map(prev);
-                next.set(accountId, txs);
-                return next;
-            });
-        } catch (e) {
-            console.error(`Failed to load txs for account ${accountId}:`, e);
-        } finally {
-            if (isMounted.current) {
-                setLoadingTxAccountIds(prev => {
-                    const next = new Set(prev);
-                    next.delete(accountId);
-                    return next;
-                });
+            if (isMounted.current && showFullLoader) {
+                setIsLoading(false);
             }
         }
-    }, [loadingTxAccountIds]);
+    }, [isDbReady]);
 
     const selectedAccountId = route?.params?.selectedAccountId;
 
     useFocusEffect(
         useCallback(() => {
-            loadData();
+            const isInitial = !hasInitialLoadedRef.current;
+            loadData(isInitial);
+            hasInitialLoadedRef.current = true;
+
             if (selectedAccountId) {
                 const targetId = Number(selectedAccountId);
-                setExpandedAccountIds(prev => new Set(prev).add(targetId));
-                loadTransactionsForAccount(targetId);
-            }
-        }, [loadData, selectedAccountId, loadTransactionsForAccount])
-    );
-
-    const toggleExpandAccount = useCallback((accountId: number) => {
-        setExpandedAccountIds(prev => {
-            const next = new Set(prev);
-            if (next.has(accountId)) {
-                next.delete(accountId);
-            } else {
-                next.add(accountId);
-                if (!accountTransactions.has(accountId)) {
-                    loadTransactionsForAccount(accountId);
+                if (handledSelectedAccountIdRef.current !== targetId) {
+                    handledSelectedAccountIdRef.current = targetId;
+                    navigation.navigate('PersonLedger', { accountId: targetId });
                 }
             }
-            return next;
-        });
-    }, [accountTransactions, loadTransactionsForAccount]);
+        }, [loadData, selectedAccountId, navigation])
+    );
 
     // ── Metrics & Calculations ──────────────────────────────────────────
     const metrics = useMemo(() => {
@@ -360,9 +316,9 @@ export default function IouAccountsScreen({ navigation, route }: any) {
                     <MaterialCommunityIcons name="arrow-left" size={24} color={colors.text} />
                 </TouchableOpacity>
                 <View style={{ flex: 1, marginLeft: 10 }}>
-                    <Text style={styles.headerTitle}>IOU & Peer Debts</Text>
+                    <Text style={styles.headerTitle}>People & Ledgers</Text>
                     <Text style={styles.headerSubtitle}>
-                        {accounts.length} {accounts.length === 1 ? 'Person' : 'People'} • 2-Column Ledger
+                        {accounts.length} {accounts.length === 1 ? 'Person' : 'People'} • Debts & Khata
                     </Text>
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -577,31 +533,17 @@ export default function IouAccountsScreen({ navigation, route }: any) {
                 ) : (
                     <View style={{ paddingHorizontal: 16, gap: 14 }}>
                         {filteredAccounts.map(account => {
-                            const isExpanded = expandedAccountIds.has(account.id);
-                            const txs = accountTransactions.get(account.id) || [];
-                            const isTxLoading = loadingTxAccountIds.has(account.id);
                             const theyOweYou = account.balance > 0;
                             const youOweThem = account.balance < 0;
                             const isSettled = account.balance === 0;
 
-                            // Calculate total lent vs borrowed for this specific account
-                            let personTotalLent = 0;
-                            let personTotalBorrowed = 0;
-                            txs.forEach(t => {
-                                if (t.type === 'TRANSFER' && t.to_account_id === account.id) {
-                                    personTotalLent += t.amount;
-                                } else if (t.type === 'EXPENSE' && t.account_id === account.id) {
-                                    personTotalBorrowed += t.amount;
-                                }
-                            });
-
                             return (
                                 <Card key={account.id} style={styles.accountCard}>
-                                    {/* ── Main Card Header ── */}
+                                    {/* ── Main Card Header (Tapping navigates to Full Screen Ledger) ── */}
                                     <TouchableOpacity
                                         style={styles.cardHeaderArea}
                                         activeOpacity={0.7}
-                                        onPress={() => toggleExpandAccount(account.id)}
+                                        onPress={() => navigation.navigate('PersonLedger', { accountId: account.id, accountName: account.name })}
                                     >
                                         <View style={styles.avatarRow}>
                                             <View style={[styles.avatarCircle, { backgroundColor: isDark ? colors.surfaceVariant : '#f0f4ff' }]}>
@@ -633,11 +575,10 @@ export default function IouAccountsScreen({ navigation, route }: any) {
                                                     )}
                                                 </View>
                                             </View>
-                                            <MaterialCommunityIcons
-                                                name={isExpanded ? "chevron-up" : "chevron-down"}
-                                                size={22}
-                                                color={colors.textSecondary}
-                                            />
+                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                                                <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>Ledger</Text>
+                                                <MaterialCommunityIcons name="chevron-right" size={20} color={colors.primary} />
+                                            </View>
                                         </View>
 
                                         {/* ── 2-Column Ledger Overview per Person ── */}
@@ -645,13 +586,13 @@ export default function IouAccountsScreen({ navigation, route }: any) {
                                             <View style={[styles.personColBox, { borderRightWidth: 1, borderRightColor: colors.border }]}>
                                                 <Text style={[styles.personColLabel, { color: colors.success }]}>LENT (You Gave)</Text>
                                                 <Text style={[styles.personColAmount, { color: colors.success }]}>
-                                                    {theyOweYou ? formatAmount(account.balance) : (personTotalLent > 0 ? formatAmount(personTotalLent) : '—')}
+                                                    {theyOweYou ? formatAmount(account.balance) : '—'}
                                                 </Text>
                                             </View>
                                             <View style={styles.personColBox}>
                                                 <Text style={[styles.personColLabel, { color: colors.error }]}>BORROWED (You Took)</Text>
                                                 <Text style={[styles.personColAmount, { color: colors.error }]}>
-                                                    {youOweThem ? formatAmount(Math.abs(account.balance)) : (personTotalBorrowed > 0 ? formatAmount(personTotalBorrowed) : '—')}
+                                                    {youOweThem ? formatAmount(Math.abs(account.balance)) : '—'}
                                                 </Text>
                                             </View>
                                         </View>
@@ -696,113 +637,16 @@ export default function IouAccountsScreen({ navigation, route }: any) {
                                         </TouchableOpacity>
                                     </View>
 
-                                    {/* ── Expandable 2-Column Transaction History ── */}
-                                    {isExpanded && (
-                                        <View style={styles.expandedSection}>
-                                            <Divider style={[styles.divider, { marginVertical: 10 }]} />
-                                            
-                                            <View style={styles.txHeaderRow}>
-                                                <Text style={styles.txTableHeaderTitle}>
-                                                    TRANSACTIONS ({txs.length})
-                                                </Text>
-                                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                                                    <TouchableOpacity
-                                                        style={{
-                                                            flexDirection: 'row',
-                                                            alignItems: 'center',
-                                                            gap: 4,
-                                                            backgroundColor: isDark ? colors.surfaceVariant : '#eff6ff',
-                                                            paddingHorizontal: 8,
-                                                            paddingVertical: 3,
-                                                            borderRadius: 8,
-                                                            borderWidth: 1,
-                                                            borderColor: isDark ? colors.border : '#bfdbfe',
-                                                        }}
-                                                        onPress={() => setExportModalData({ visible: true, partyAccount: account })}
-                                                    >
-                                                        <MaterialCommunityIcons name="file-document-outline" size={13} color={colors.primary} />
-                                                        <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>Statement</Text>
-                                                    </TouchableOpacity>
-                                                    <TouchableOpacity onPress={() => loadTransactionsForAccount(account.id)}>
-                                                        <MaterialCommunityIcons name="refresh" size={16} color={colors.primary} />
-                                                    </TouchableOpacity>
-                                                </View>
-                                            </View>
-
-                                            {/* 2-Column Ledger Header */}
-                                            <View style={styles.ledgerTableHeader}>
-                                                <Text style={[styles.ledgerColHeader, { flex: 2 }]}>DATE & DESCRIPTION</Text>
-                                                <Text style={[styles.ledgerColHeader, styles.colLentHeader]}>LENT</Text>
-                                                <Text style={[styles.ledgerColHeader, styles.colBorrowedHeader]}>BORROWED</Text>
-                                            </View>
-
-                                            {isTxLoading ? (
-                                                <View style={{ paddingVertical: 20, alignItems: 'center' }}>
-                                                    <ActivityIndicator size="small" color={colors.primary} />
-                                                </View>
-                                            ) : txs.length === 0 ? (
-                                                <View style={styles.noTxBox}>
-                                                    <Text style={styles.noTxText}>No transactions recorded for {account.name} yet.</Text>
-                                                </View>
-                                            ) : (
-                                                txs.map(tx => {
-                                                    const isTransferToIou = tx.type === 'TRANSFER' && tx.to_account_id === account.id;
-                                                    const isExpenseOnIou = tx.type === 'EXPENSE' && tx.account_id === account.id;
-                                                    const isSettlement = tx.type === 'TRANSFER' && tx.account_id === account.id;
-
-                                                    const txCat = tx.category_id ? categoriesMap.get(tx.category_id) : null;
-
-                                                    return (
-                                                        <View key={tx.id} style={styles.txRow}>
-                                                            {/* Details Column */}
-                                                            <View style={{ flex: 2, marginRight: 8 }}>
-                                                                <Text style={styles.txTitle} numberOfLines={1}>{tx.title}</Text>
-                                                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
-                                                                    <Text style={styles.txDate}>{tx.date.substring(0, 10)}</Text>
-                                                                    {isSettlement && (
-                                                                        <View style={styles.settlePill}>
-                                                                            <Text style={styles.settlePillText}>Settled</Text>
-                                                                        </View>
-                                                                    )}
-                                                                    {txCat && (
-                                                                        <Text style={[styles.txCatName, { color: txCat.color || colors.textSecondary }]} numberOfLines={1}>
-                                                                            {txCat.name}
-                                                                        </Text>
-                                                                    )}
-                                                                </View>
-                                                            </View>
-
-                                                            {/* Lent Column (I Paid for Them) */}
-                                                            <View style={styles.colAmountCell}>
-                                                                {isTransferToIou ? (
-                                                                    <Text style={[styles.txLentAmount, { color: colors.success }]}>
-                                                                        {formatAmount(tx.amount)}
-                                                                    </Text>
-                                                                ) : (
-                                                                    <Text style={styles.txDashText}>—</Text>
-                                                                )}
-                                                            </View>
-
-                                                            {/* Borrowed Column (They Paid for Me) */}
-                                                            <View style={styles.colAmountCell}>
-                                                                {isExpenseOnIou ? (
-                                                                    <Text style={[styles.txBorrowedAmount, { color: colors.error }]}>
-                                                                        {formatAmount(tx.amount)}
-                                                                    </Text>
-                                                                ) : isSettlement ? (
-                                                                    <Text style={[styles.txSettledAmount, { color: colors.primary }]}>
-                                                                        {formatAmount(tx.amount)}
-                                                                    </Text>
-                                                                ) : (
-                                                                    <Text style={styles.txDashText}>—</Text>
-                                                                )}
-                                                            </View>
-                                                        </View>
-                                                    );
-                                                })
-                                            )}
-                                        </View>
-                                    )}
+                                    {/* ── View Full Ledger Link ── */}
+                                    <TouchableOpacity
+                                        style={styles.viewFullLedgerRow}
+                                        onPress={() => navigation.navigate('PersonLedger', { accountId: account.id, accountName: account.name })}
+                                        activeOpacity={0.7}
+                                    >
+                                        <MaterialCommunityIcons name="book-open-page-variant-outline" size={13} color={colors.primary} />
+                                        <Text style={[styles.viewFullLedgerText, { color: colors.primary }]}>View Full 2-Column Ledger & History</Text>
+                                        <MaterialCommunityIcons name="arrow-right" size={13} color={colors.primary} />
+                                    </TouchableOpacity>
                                 </Card>
                             );
                         })}
@@ -1200,5 +1044,19 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         color: colors.textSecondary,
         textAlign: 'center',
         lineHeight: 18,
+    },
+    viewFullLedgerRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 9,
+        borderTopWidth: 1,
+        borderTopColor: colors.border,
+        marginTop: 4,
+        gap: 4,
+    },
+    viewFullLedgerText: {
+        fontSize: 11,
+        fontWeight: '800',
     },
 });

@@ -2604,7 +2604,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                     <MaterialCommunityIcons name="account-group-outline" size={13} color={colors.textSecondary} />
                     <Text style={{ fontSize: 10.5, fontWeight: '800', color: colors.textSecondary, letterSpacing: 0.5, textTransform: 'uppercase' }}>
-                        PEOPLE & DEBTS ({iouAccounts.length})
+                        PEOPLE & LEDGERS ({iouAccounts.length})
                     </Text>
                 </View>
                 <TouchableOpacity 
@@ -2627,25 +2627,27 @@ export default function DashboardScreen({ navigation, route }: any) {
                         style={{ flex: 1, minWidth: 0 }}
                     />
                 ))}
-                <TouchableOpacity
-                    style={[
-                        styles.iouPill,
-                        {
-                            backgroundColor: isDark ? colors.surfaceVariant : '#f0f4ff',
-                            borderColor: isDark ? 'rgba(99, 102, 241, 0.4)' : '#c7d2fe',
-                            paddingHorizontal: 10,
-                            flexShrink: 0,
-                        }
-                    ]}
-                    activeOpacity={0.7}
-                    onPress={() => navigation.navigate('IouAccounts')}
-                >
-                    <MaterialCommunityIcons name="format-list-bulleted" size={13} color={colors.primary} />
-                    <Text style={[styles.iouPillText, { color: colors.primary, fontWeight: '800', maxWidth: undefined, flexShrink: 0 }]}>
-                        {remainingCount > 0 ? `+${remainingCount} More` : 'All'}
-                    </Text>
-                    <MaterialCommunityIcons name="chevron-right" size={13} color={colors.primary} />
-                </TouchableOpacity>
+                {remainingCount > 0 && (
+                    <TouchableOpacity
+                        style={[
+                            styles.iouPill,
+                            {
+                                backgroundColor: isDark ? colors.surfaceVariant : '#f0f4ff',
+                                borderColor: isDark ? 'rgba(99, 102, 241, 0.4)' : '#c7d2fe',
+                                paddingHorizontal: 10,
+                                flexShrink: 0,
+                            }
+                        ]}
+                        activeOpacity={0.7}
+                        onPress={() => navigation.navigate('IouAccounts')}
+                    >
+                        <MaterialCommunityIcons name="format-list-bulleted" size={13} color={colors.primary} />
+                        <Text style={[styles.iouPillText, { color: colors.primary, fontWeight: '800', maxWidth: undefined, flexShrink: 0 }]}>
+                            {`+${remainingCount} More`}
+                        </Text>
+                        <MaterialCommunityIcons name="chevron-right" size={13} color={colors.primary} />
+                    </TouchableOpacity>
+                )}
             </View>
         </View>
       );
@@ -4967,7 +4969,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                   setIsIouModalVisible(false);
                   const navTimer = setTimeout(() => {
                     if (isMounted.current) {
-                      navigation.navigate('IouAccounts', { selectedAccountId: targetId });
+                      navigation.navigate('PersonLedger', { accountId: targetId });
                     }
                   }, 120);
                   timeoutRefs.current.push(navTimer);

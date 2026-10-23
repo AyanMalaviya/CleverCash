@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
 import { initializeDatabase } from '../database/db';
 import { processScheduledPayments, setupDefaultCategories } from '../database/services'; // FIXED IMPORT
 
@@ -30,8 +30,10 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setupDatabase();
     }, []);
 
+    const contextValue = useMemo(() => ({ isDbReady, error }), [isDbReady, error]);
+
     return (
-        <DatabaseContext.Provider value={{ isDbReady, error }}>
+        <DatabaseContext.Provider value={contextValue}>
             {children}
         </DatabaseContext.Provider>
     );

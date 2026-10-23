@@ -38,6 +38,7 @@ import HelpScreen from '../screens/HelpScreen';
 import PrivacyTermsScreen from '../screens/PrivacyTermsScreen';
 import ManageBudgetsScreen from '../screens/ManageBudgetsScreen';
 import IouAccountsScreen from '../screens/IouAccountsScreen';
+import PersonLedgerScreen from '../screens/PersonLedgerScreen';
 import { ExportStatementModal } from '../components/ExportStatementModal';
 
 const Stack = createNativeStackNavigator();
@@ -800,6 +801,7 @@ export default function AppNavigator() {
             <Stack.Screen name="AddTransfer" component={AddTransferScreen} options={{ title: t('transfer.title') }} />
             <Stack.Screen name="ManageBudgets" component={ManageBudgetsScreen} options={{ title: t('manageBudgets.title') }} />
             <Stack.Screen name="IouAccounts" component={IouAccountsScreen} options={{ headerShown: false }} />
+            <Stack.Screen name="PersonLedger" component={PersonLedgerScreen} options={{ headerShown: false }} />
 
             {/* Modular Settings screens */}
             <Stack.Screen name="AppearanceSettings" component={AppearanceSettingsScreen} options={{ title: t('appearance.title') }} />

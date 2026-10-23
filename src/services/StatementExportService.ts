@@ -1,6 +1,8 @@
 // src/services/StatementExportService.ts
-import { cacheDirectory, writeAsStringAsync, EncodingType } from 'expo-file-system/legacy';
+import { cacheDirectory, documentDirectory, writeAsStringAsync, EncodingType } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
+import * as XLSX from 'xlsx';
+import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import { Account, Transaction, Category } from '../types/database';
 
 export type StatementType = 'ACCOUNT_STATEMENT' | 'PARTY_IOU' | 'EXPENSE_SHEET' | 'BALANCE_SHEET';
@@ -12,16 +14,6 @@ export interface DateRange {
     endDate: Date;
     label: string;
 }
-
-// ── Lazy Loaders for Heavy Libraries ────────────────────────────────────
-
-const getXlsx = async () => {
-    return await import('xlsx');
-};
-
-const getPdfLib = async () => {
-    return await import('pdf-lib');
-};
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
@@ -95,7 +87,6 @@ const exportExcelWorkbook = async (
     sheetName: string,
     aoaData: (string | number)[][]
 ): Promise<string> => {
-    const XLSX = await getXlsx();
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet(aoaData);
 
@@ -112,7 +103,8 @@ const exportExcelWorkbook = async (
     XLSX.utils.book_append_sheet(wb, ws, sheetName.substring(0, 31));
     const base64 = XLSX.write(wb, { type: 'base64', bookType: 'xlsx' });
 
-    const cleanBase = cacheDirectory || '';
+    const baseDir = cacheDirectory || documentDirectory || '';
+    const cleanBase = baseDir.endsWith('/') ? baseDir : `${baseDir}/`;
     const fileUri = `${cleanBase}${fileName}_${Date.now()}.xlsx`;
     await writeAsStringAsync(fileUri, base64, { encoding: EncodingType.Base64 });
 
@@ -141,7 +133,6 @@ const exportPdfDocument = async (
     columns: PdfTableColumn[],
     rows: (string | number)[][]
 ): Promise<string> => {
-    const { PDFDocument, rgb, StandardFonts } = await getPdfLib();
     const pdfDoc = await PDFDocument.create();
     const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
     const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
@@ -298,8 +289,9 @@ const exportPdfDocument = async (
         rgb(0.5, 0.5, 0.6)
     );
 
-    const base64 = await pdfDoc.saveAsBase64();
-    const cleanBase = cacheDirectory || '';
+    const base64 = await pdfDoc.saveAsBase64({ dataUri: false });
+    const baseDir = cacheDirectory || documentDirectory || '';
+    const cleanBase = baseDir.endsWith('/') ? baseDir : `${baseDir}/`;
     const fileUri = `${cleanBase}${fileName}_${Date.now()}.pdf`;
     await writeAsStringAsync(fileUri, base64, { encoding: EncodingType.Base64 });
 
@@ -498,6 +490,7 @@ export const exportPartyIouStatement = async (params: {
 
     let totalLent = 0;
     let totalBorrowed = 0;
+    let totalPocketMoney = 0;
     let runningBalance = 0;
 
     const ledgerRows: {
@@ -512,9 +505,11 @@ export const exportPartyIouStatement = async (params: {
         const isTransferToIou = tx.type === 'TRANSFER' && tx.to_account_id === partyAccount.id;
         const isExpenseOnIou = tx.type === 'EXPENSE' && tx.account_id === partyAccount.id;
         const isSettlement = tx.type === 'TRANSFER' && tx.account_id === partyAccount.id;
+        const isPocketMoney = tx.type === 'INCOME' && tx.to_account_id === partyAccount.id;
 
         let lentAmt = 0;
         let borrowedAmt = 0;
+        let labelSuffix = '';
 
         if (isTransferToIou) {
             lentAmt = tx.amount;
@@ -527,11 +522,16 @@ export const exportPartyIouStatement = async (params: {
         } else if (isSettlement) {
             borrowedAmt = tx.amount;
             runningBalance -= tx.amount;
+            labelSuffix = ' (Settlement)';
+        } else if (isPocketMoney) {
+            borrowedAmt = tx.amount;
+            totalPocketMoney += tx.amount;
+            labelSuffix = ' (Pocket Money)';
         }
 
         ledgerRows.push({
             date: tx.date.substring(0, 10),
-            description: tx.title + (isSettlement ? ' (Settlement)' : ''),
+            description: tx.title + labelSuffix,
             lent: lentAmt > 0 ? formatCurr(lentAmt, currencySymbol) : '-',
             borrowed: borrowedAmt > 0 ? formatCurr(borrowedAmt, currencySymbol) : '-',
             balance: `${runningBalance >= 0 ? '+' : ''}${formatCurr(runningBalance, currencySymbol)}`,
@@ -554,7 +554,8 @@ export const exportPartyIouStatement = async (params: {
             ['Period:', periodLabel],
             ['Current Net Balance:', netStatus],
             ['Total Lent (You Paid):', formatCurr(totalLent, currencySymbol)],
-            ['Total Borrowed / Received:', formatCurr(totalBorrowed, currencySymbol)],
+            ['Total Borrowed / Paid:', formatCurr(totalBorrowed, currencySymbol)],
+            ...(totalPocketMoney > 0 ? [['Total Pocket Money / Allowance:', formatCurr(totalPocketMoney, currencySymbol)]] : []),
             ['Generated On:', new Date().toLocaleString()],
             [],
             ['Date', 'Description', 'Lent (Debit)', 'Borrowed / Paid (Credit)', 'Running Balance'],
@@ -579,6 +580,13 @@ export const exportPartyIouStatement = async (params: {
 
         const pdfRows = ledgerRows.map(r => [r.date, r.description, r.lent, r.borrowed, r.balance]);
 
+        const summaryBoxes = [
+            { label: 'Total Lent', value: formatCurr(totalLent, currencySymbol) },
+            { label: 'Total Borrowed', value: formatCurr(totalBorrowed, currencySymbol) },
+            ...(totalPocketMoney > 0 ? [{ label: 'Pocket Money', value: formatCurr(totalPocketMoney, currencySymbol) }] : []),
+            { label: 'Net Balance', value: formatCurr(partyAccount.balance, currencySymbol) },
+        ];
+
         return exportPdfDocument(
             `IOU_Statement_${sanitizedPartyName}`,
             `Party Statement - ${partyAccount.name}`,
@@ -588,11 +596,7 @@ export const exportPartyIouStatement = async (params: {
                 `Generated On: ${new Date().toLocaleString()}`,
                 `Total Transactions: ${ledgerRows.length}`,
             ],
-            [
-                { label: 'Total Lent', value: formatCurr(totalLent, currencySymbol) },
-                { label: 'Total Borrowed', value: formatCurr(totalBorrowed, currencySymbol) },
-                { label: 'Net Balance', value: formatCurr(partyAccount.balance, currencySymbol) },
-            ],
+            summaryBoxes,
             columns,
             pdfRows
         );

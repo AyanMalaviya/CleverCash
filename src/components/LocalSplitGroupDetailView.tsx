@@ -13,7 +13,7 @@ import { formatTxDateTime } from '../utils/dateUtils';
 import * as ImagePicker from 'expo-image-picker';
 import CategoryIcon from './CategoryIcon';
 import { isCustomIcon, compressCategoryIconForFirestore } from '../utils/categoryIcon';
-import { getCategoryMeta } from '../screens/GroupsScreen';
+import { getCategoryMeta } from '../utils/groupCategories';
 import { UpiQrDisplayModal } from './UpiQrDisplayModal';
 import {
     LocalSplitGroup, LocalSplitMember, LocalSplitExpense,
