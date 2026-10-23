@@ -10,7 +10,7 @@ import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 
-export default function AddAccountScreen({ navigation }: any) {
+export default function AddAccountScreen({ navigation, route }: any) {
     const { colors, isDark } = useAppTheme();
     const { currencySymbol } = useCurrency();
     const { t } = useLanguage();
@@ -19,7 +19,7 @@ export default function AddAccountScreen({ navigation }: any) {
 
     const [name, setName] = useState('');
     const [balance, setBalance] = useState('');
-    const [type, setType] = useState<AccountType>('CASH');
+    const [type, setType] = useState<AccountType>(route?.params?.initialType || 'CASH');
     const [isSaving, setIsSaving] = useState(false);
 
     // --- TS FIX: Safely types the timeout regardless of environment ---

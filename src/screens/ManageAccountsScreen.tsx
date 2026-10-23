@@ -20,6 +20,7 @@ import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { AppIcon3D } from '../components/AppIcon3D';
+import { ExportStatementModal } from '../components/ExportStatementModal';
 
 const EditAccountDialog = React.memo(function EditAccountDialog({ 
     visible, account, onDismiss, onSave, onDeleteRequest 
@@ -311,6 +312,8 @@ export default function ManageAccountsScreen({ navigation }: any) {
     const [accountToDelete, setAccountToDelete] = useState<Account | null>(null);
 
     const [isDeleteAccountDataVisible, setIsDeleteAccountDataVisible] = useState(false);
+    const [isExportModalVisible, setIsExportModalVisible] = useState(false);
+    const [exportAccount, setExportAccount] = useState<Account | null>(null);
     const [isProcessing, setIsProcessing] = useState(false);
 
     // --- OPTIMIZATION: Track mounted state ---
@@ -501,6 +504,17 @@ export default function ManageAccountsScreen({ navigation }: any) {
                                             </View>
 
                                             <View style={styles.actionRow}>
+                                                <IconButton 
+                                                    icon="file-document-outline" 
+                                                    iconColor={colors.primary} 
+                                                    size={20} 
+                                                    onPress={() => {
+                                                        setExportAccount(item);
+                                                        setIsExportModalVisible(true);
+                                                    }} 
+                                                    disabled={isProcessing} 
+                                                    style={{ margin: 0 }} 
+                                                />
                                                 <IconButton icon="pencil-outline" iconColor={colors.primary} size={20} onPress={() => openEditDialog(item)} disabled={isProcessing} style={{ margin: 0 }} />
                                                 <IconButton 
                                                     icon="trash-can-outline" 
@@ -561,6 +575,16 @@ export default function ManageAccountsScreen({ navigation }: any) {
                     onComplete={loadData}
                 />
             )}
+
+            <ExportStatementModal
+                visible={isExportModalVisible}
+                onClose={() => {
+                    setIsExportModalVisible(false);
+                    setExportAccount(null);
+                }}
+                initialType="ACCOUNT_STATEMENT"
+                initialAccount={exportAccount}
+            />
         </GestureHandlerRootView>
     );
 }

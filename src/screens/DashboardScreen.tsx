@@ -745,9 +745,11 @@ const TransactionRow = React.memo(function TransactionRow({
 const IouPillItem = React.memo(function IouPillItem({
   iou,
   onPress,
+  style,
 }: {
   iou: Account;
   onPress: (iou: Account) => void;
+  style?: any;
 }) {
   const { colors, isDark } = useAppTheme();
   const { formatAmount } = useCurrency();
@@ -755,12 +757,12 @@ const IouPillItem = React.memo(function IouPillItem({
   const theyOweYou = iou.balance > 0;
   return (
     <TouchableOpacity
-      style={styles.iouPill}
+      style={[styles.iouPill, style]}
       activeOpacity={0.7}
       onPress={() => onPress(iou)}
     >
       <AppIcon3D name="iou" size="xsmall" />
-      <Text style={styles.iouPillText} numberOfLines={1}>
+      <Text style={[styles.iouPillText, { flex: 1, maxWidth: undefined }]} numberOfLines={1} ellipsizeMode="tail">
         {iou.name}
       </Text>
       <Text
@@ -768,10 +770,10 @@ const IouPillItem = React.memo(function IouPillItem({
           styles.iouPillAmount,
           { color: theyOweYou ? colors.success : colors.error },
         ]}
+        numberOfLines={1}
       >
         {theyOweYou ? '+' : ''}{formatAmount(iou.balance)}
       </Text>
-      <MaterialCommunityIcons name="arrow-top-right" size={12} color={colors.textMuted} style={{ marginLeft: 2 }} />
     </TouchableOpacity>
   );
 });
@@ -1532,6 +1534,8 @@ export default function DashboardScreen({ navigation, route }: any) {
               if (a.balance > 0) theyOwe += a.balance;
           }
       });
+      // Sort by highest amount (+ or -) descending
+      ious.sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance));
       return { cashBalance: cash, bankBalance: bank, iouAccounts: ious, creditBalance: credit, totalYouOwe: youOwe, totalTheyOwe: theyOwe };
   }, [accounts]);
 
@@ -2590,6 +2594,10 @@ export default function DashboardScreen({ navigation, route }: any) {
 
   const renderIOUs = () => {
       if (iouAccounts.length === 0) return null;
+      const MAX_PILLS = 2;
+      const displayedIous = iouAccounts.slice(0, MAX_PILLS);
+      const remainingCount = iouAccounts.length - displayedIous.length;
+
       return (
           <View style={{ marginBottom: 12 }} key="IOUS">
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, marginBottom: 6 }}>
@@ -2599,12 +2607,46 @@ export default function DashboardScreen({ navigation, route }: any) {
                         PEOPLE & DEBTS ({iouAccounts.length})
                     </Text>
                 </View>
+                <TouchableOpacity 
+                    onPress={() => navigation.navigate('IouAccounts')} 
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
+                >
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: colors.primary }}>
+                        VIEW ALL
+                    </Text>
+                    <MaterialCommunityIcons name="chevron-right" size={14} color={colors.primary} />
+                </TouchableOpacity>
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
-                {iouAccounts.map(iou => (
-                    <IouPillItem key={iou.id} iou={iou} onPress={handleOpenIouModal} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 }}>
+                {displayedIous.map(iou => (
+                    <IouPillItem 
+                        key={iou.id} 
+                        iou={iou} 
+                        onPress={handleOpenIouModal} 
+                        style={{ flex: 1, minWidth: 0 }}
+                    />
                 ))}
-            </ScrollView>
+                <TouchableOpacity
+                    style={[
+                        styles.iouPill,
+                        {
+                            backgroundColor: isDark ? colors.surfaceVariant : '#f0f4ff',
+                            borderColor: isDark ? 'rgba(99, 102, 241, 0.4)' : '#c7d2fe',
+                            paddingHorizontal: 10,
+                            flexShrink: 0,
+                        }
+                    ]}
+                    activeOpacity={0.7}
+                    onPress={() => navigation.navigate('IouAccounts')}
+                >
+                    <MaterialCommunityIcons name="format-list-bulleted" size={13} color={colors.primary} />
+                    <Text style={[styles.iouPillText, { color: colors.primary, fontWeight: '800', maxWidth: undefined, flexShrink: 0 }]}>
+                        {remainingCount > 0 ? `+${remainingCount} More` : 'All'}
+                    </Text>
+                    <MaterialCommunityIcons name="chevron-right" size={13} color={colors.primary} />
+                </TouchableOpacity>
+            </View>
         </View>
       );
   };
@@ -4916,9 +4958,28 @@ export default function DashboardScreen({ navigation, route }: any) {
               </ScrollView>
 
               <Button 
+                mode="outlined" 
+                textColor={colors.primary} 
+                icon="book-open-page-variant-outline"
+                style={{ marginTop: 10, borderColor: colors.primary, borderRadius: 12 }} 
+                onPress={() => {
+                  const targetId = selectedIouAccount.id;
+                  setIsIouModalVisible(false);
+                  const navTimer = setTimeout(() => {
+                    if (isMounted.current) {
+                      navigation.navigate('IouAccounts', { selectedAccountId: targetId });
+                    }
+                  }, 120);
+                  timeoutRefs.current.push(navTimer);
+                }}
+              >
+                Open Full 2-Column Ledger & Details
+              </Button>
+
+              <Button 
                 mode="text" 
                 textColor={colors.textSecondary} 
-                style={{ marginTop: 8 }} 
+                style={{ marginTop: 4 }} 
                 onPress={() => setIsIouModalVisible(false)}
               >
                 Close

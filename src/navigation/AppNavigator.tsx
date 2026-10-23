@@ -37,6 +37,8 @@ import AddTransferScreen from '../screens/AddTransferScreen';
 import HelpScreen from '../screens/HelpScreen';
 import PrivacyTermsScreen from '../screens/PrivacyTermsScreen';
 import ManageBudgetsScreen from '../screens/ManageBudgetsScreen';
+import IouAccountsScreen from '../screens/IouAccountsScreen';
+import { ExportStatementModal } from '../components/ExportStatementModal';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -154,6 +156,7 @@ function CustomDrawerContent(props: any) {
     const insets = useSafeAreaInsets();
     const { user, signIn, signOut, switchAccount, isSigningIn } = useAuth();
     const [profileModalVisible, setProfileModalVisible] = useState(false);
+    const [exportModalVisible, setExportModalVisible] = useState(false);
     const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
     const [availableUpdate, setAvailableUpdate] = useState<VersionInfo | null>(null);
 
@@ -388,8 +391,23 @@ function CustomDrawerContent(props: any) {
                         icon3d="budget"
                         title={t('drawer.categoryBudgets')}
                         subtitle={t('drawer.categoryBudgetsSub')}
-                        showDivider={false}
                         onPress={() => navigation.navigate('ManageBudgets')}
+                    />
+                    <DrawerItemRow
+                        icon3d="iou"
+                        title="IOU & Peer Debts"
+                        subtitle="Lend & borrow ledger"
+                        onPress={() => navigation.navigate('IouAccounts')}
+                    />
+                    <DrawerItemRow
+                        icon3d="transfer"
+                        title="Export Statements"
+                        subtitle="PDF & Excel reports"
+                        showDivider={false}
+                        onPress={() => {
+                            navigation.closeDrawer();
+                            setExportModalVisible(true);
+                        }}
                     />
                 </View>
             </View>
@@ -574,6 +592,12 @@ function CustomDrawerContent(props: any) {
                     </TouchableOpacity>
                 </View>
             </Modal>
+
+            {/* Export Statement Modal */}
+            <ExportStatementModal
+                visible={exportModalVisible}
+                onClose={() => setExportModalVisible(false)}
+            />
 
             {/* ── Polished Footer ── */}
             <View style={[styles.drawerFooter, { borderTopColor: colors.divider }]}>
@@ -775,6 +799,7 @@ export default function AppNavigator() {
             <Stack.Screen name="AddSchedule" component={AddScheduleScreen} options={{ title: t('schedules.addSchedule'), presentation: 'modal' }} />
             <Stack.Screen name="AddTransfer" component={AddTransferScreen} options={{ title: t('transfer.title') }} />
             <Stack.Screen name="ManageBudgets" component={ManageBudgetsScreen} options={{ title: t('manageBudgets.title') }} />
+            <Stack.Screen name="IouAccounts" component={IouAccountsScreen} options={{ headerShown: false }} />
 
             {/* Modular Settings screens */}
             <Stack.Screen name="AppearanceSettings" component={AppearanceSettingsScreen} options={{ title: t('appearance.title') }} />
