@@ -1,6 +1,6 @@
 {
   "id": "/split",
-  "name": "CleverSplit — Free Group Bill Splitter | Shared Expenses",
+  "name": "CleverSplit \u2014 Free Group Bill Splitter | Shared Expenses",
   "short_name": "CleverSplit",
   "description": "Free group bill splitter with unlimited shared expenses, smart debt simplification, two-way settlement confirmation, and instant UPI payments.",
   "start_url": "/split?source=pwa",
@@ -10,6 +10,18 @@
   "background_color": "#07080d",
   "theme_color": "#07080d",
   "icons": [
+    {
+      "src": "/assets/favicon-48.png",
+      "sizes": "48x48",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/favicon-96.png",
+      "sizes": "96x96",
+      "type": "image/png",
+      "purpose": "any"
+    },
     {
       "src": "/assets/icon-192.png",
       "sizes": "192x192",

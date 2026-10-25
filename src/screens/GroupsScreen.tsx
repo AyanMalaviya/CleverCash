@@ -2666,7 +2666,7 @@ export default function GroupsScreen() {
 
 
     // ─── Add to Personal CleverCash Expenses ─────────────────────
-    const openAddToPersonalModal = useCallback(async (params: {
+    const openAddToPersonalModal = async (params: {
         title: string;
         amount: number;
         categoryName?: string;
@@ -2702,7 +2702,7 @@ export default function GroupsScreen() {
         setPersonalExpenseAmount(params.amount > 0 ? params.amount.toFixed(2) : '');
         setPersonalExpenseNote(params.note || '');
         setShowAddToPersonalModal(true);
-    }, [personalAccounts, personalCategories]);
+    };
 
     const handleSavePersonalExpense = async () => {
         const amt = parseFloat(personalExpenseAmount);
