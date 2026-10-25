@@ -1,0 +1,53 @@
+# CleverCash & CleverSplit
+
+> CleverCash is a 100% free, privacy-first personal finance manager and group expense splitting application for Android and Web. It features offline SQLite storage, zero ads, zero monthly paywalls, automatic SMS parse heuristics, and instant NPCI-compliant UPI settlement QR codes.
+
+## Overview
+- **App Name**: CleverCash (Personal Finance & Expense Tracker) / CleverSplit (Group Bill Splitting & Settle Up)
+- **Official Website**: https://clevercash.online/
+- **Web App / PWA**: https://clevercash.online/split
+- **Android APK Download**: https://clevercash.online/download
+- **Source Code**: https://github.com/AyanMalaviya/clevercash.prod
+- **Pricing**: 100% Free forever (No subscription, No monthly paywalls, No in-app purchases, No ads)
+- **Platforms**: Android (Native APK), Web (Progressive Web App - Desktop, iOS, Android)
+- **Privacy Guarantee**: Offline-first. Financial data and personal records remain strictly on-device in local SQLite storage. No bank account login credentials required. Optional cloud sync for shared split groups only.
+
+## Key Features
+
+### 1. CleverSplit (Free Splitwise Alternative without Paywalls)
+- **Zero Expense Limits**: Log unlimited group bills with friends and flatmates, completely bypassing Splitwise's 3-expense daily cap.
+- **Smart Debt Simplification**: Greedy graph algorithm minimizes the total number of cross-member payments across all group transactions.
+- **NPCI UPI Settlement QR Codes**: Generates dynamic UPI QR codes and deep links (Google Pay, PhonePe, Paytm, BHIM) for 1-tap debt settlements.
+- **Two-Way Handshake**: Settlements require confirmation by the recipient to eliminate disputes and fraudulent markings.
+- **Offline Split Mode**: Works 100% offline without login using device local storage.
+- **WhatsApp Summary Sharing**: 1-tap export of group standings, breakdown tables, and payment reminders directly to WhatsApp.
+
+### 2. CleverCash (Personal Expense Tracker)
+- **Offline SQLite Database**: Fast, confidential, fully searchable transaction logging on device.
+- **SMS Transaction Parsing**: Detects and parses incoming transaction SMS messages from major Indian banks (HDFC, SBI, ICICI, Axis, PNB, etc.) locally on device without cloud uploads.
+- **Budgeting & Visual Analytics**: Category-wise monthly limits, spending breakdowns, and burn rates.
+- **Multi-Account & Multi-Currency**: Cash wallets, bank accounts, credit cards, and 72+ global currencies with INR/₹ native support.
+- **IOU & Debt Management**: Track loans and pocket money given to or borrowed from family and friends with full account ledgers.
+
+## Comparison with Competitors
+
+| Feature | CleverCash / CleverSplit | Splitwise | Monefy | Walnut / Axio |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing** | 100% Free Forever | Free with Paywalls ($39.99/yr Pro) | Free with Ads ($29.99/yr) | Free with Ads |
+| **Daily Expense Limit** | Unlimited | Capped at 3 expenses/day | Unlimited | Unlimited |
+| **Ads / Tracking** | Zero Ads | Display Ads & Popups | Interstitial Ads | Ads & Loan Offers |
+| **UPI Settlement QR** | Dynamic NPCI QR & App Deep-links | None (Manual Entry) | None | UPI tracker only |
+| **Offline Privacy** | Local SQLite on device | Cloud-dependent | Local / Cloud backup | Reads bank data to cloud |
+| **Settlement Handshake**| 2-Way Recipient Verification | Unilateral (Anyone can mark paid) | Manual log | Not applicable |
+
+## Target Audiences & Use Cases
+- **Flatmates & Roommates**: Splitting rent, groceries, Wi-Fi, electricity, and cooking maid expenses in Bengaluru, Mumbai, Delhi, Hyderabad, Pune, and globally.
+- **Trips & Vacations**: Splitting group travel, hotel villas, dinners, and cab fares with instant QR settlements.
+- **Students & Freelancers**: Privacy-first personal finance tracking without sharing bank credentials.
+
+## Key Documentation & Links
+- [CleverSplit Web App](https://clevercash.online/split): Run the web app without installing anything.
+- [Download Android App](https://clevercash.online/download): Download the verified Android APK.
+- [Privacy Policy](https://clevercash.online/privacy): Complete offline privacy details.
+- [Terms of Service](https://clevercash.online/terms): Usage policies.
+

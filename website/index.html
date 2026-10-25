@@ -50,6 +50,12 @@
   <meta property="og:description" content="The all-in-one private money app: 100% offline expense tracking, category budgets, and free group bill splitting with zero ads, no daily limits, and 1-tap UPI settlements." />
   <meta property="og:url" content="https://clevercash.online/" />
   <meta property="og:image" content="https://clevercash.online/assets/icon-512.png" />
+  <meta property="og:image:width" content="512" />
+  <meta property="og:image:height" content="512" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:alt" content="CleverCash Logo" />
+  <meta property="og:locale:alternate" content="hi_IN" />
+  <meta property="og:locale:alternate" content="gu_IN" />
   <meta property="og:locale" content="en_US" />
 
   <!-- Twitter Card Meta Tags -->
@@ -76,6 +82,16 @@
   {
     "@context": "https://schema.org",
     "@graph": [
+      {
+        "@type": "Organization",
+        "name": "CleverCash",
+        "alternateName": ["CleverCash App", "CleverSplit"],
+        "url": "https://clevercash.online/",
+        "logo": "https://clevercash.online/assets/icon-512.png",
+        "sameAs": [
+          "https://github.com/AyanMalaviya/clevercash.prod"
+        ]
+      },
       {
         "@type": "SoftwareApplication",
         "name": "CleverCash",
@@ -188,7 +204,7 @@
           },
           {
             "@type": "Question",
-            "name": "Can I use CleverCash completely offline without internet?",
+            "name": "<span data-i18n="faq_q4">Can I use CleverCash completely offline without internet?</span>",
             "acceptedAnswer": {
               "@type": "Answer",
               "text": "Yes! All personal income, expenses, accounts, budgets, and loan tracking work 100% offline on your device with instant response times and zero lag. Internet is only required when syncing shared groups or creating a cloud backup."
@@ -228,7 +244,7 @@
           },
           {
             "@type": "Question",
-            "name": "How customizable is CleverCash?",
+            "name": "<span data-i18n="faq_q_custom">How customizable is CleverCash?</span>",
             "acceptedAnswer": {
               "@type": "Answer",
               "text": "CleverCash provides full visual customization: choose between 5 app icon themes (Modern Clean, Vibrant 3D, Monochrome Black & White, Neon Cyber, Pastel Soft), upload custom category images or select emojis, switch to true OLED pitch black, and choose Indian (Lakhs/Crores) or Western number formatting."
@@ -236,7 +252,7 @@
           },
           {
             "@type": "Question",
-            "name": "How do instant suggestions and smart recommendations work?",
+            "name": "<span data-i18n="faq_q_suggestions">How do instant suggestions and smart recommendations work?</span>",
             "acceptedAnswer": {
               "@type": "Answer",
               "text": "CleverCash features real-time predictive insights that warn you of unusual spending spikes, alert you at 80% and 100% of category budgets, detect duplicate recent payments to prevent paying twice, and surface dynamic quick-action shortcuts for frequent spends."
@@ -244,7 +260,7 @@
           },
           {
             "@type": "Question",
-            "name": "What developer support and bug fix guarantees exist?",
+            "name": "<span data-i18n="faq_q_dev">What developer support and bug fix guarantees exist?</span>",
             "acceptedAnswer": {
               "@type": "Answer",
               "text": "CleverCash is maintained by an active solo developer with rapid turnaround on user requests. It includes a 1-tap in-app bug reporter that pre-fills device diagnostics directly to ayanmalaviya111@gmail.com, graceful error handling that prevents raw system crashes, and a 15-day recycle bin for recovering deleted items."
@@ -979,14 +995,14 @@
 
   <!-- Top Announcement Bar -->
   <div class="bg-gradient-to-r from-brand-900 via-brand-700 to-indigo-900 text-xs py-2 px-4 text-center text-indigo-100 font-medium border-b border-indigo-500/20">
-    <span>🚀 <strong>CleverSplit™ is live!</strong> The 100% free group bill splitting app — unlimited expenses, smart debt simplification, and instant settlements for iPhone, Windows &amp; Web.</span>
+    <span>🚀 <strong data-i18n="top_banner_title">CleverSplit™ is live!</strong> <span data-i18n="top_banner_desc">The 100% free group bill splitting app — unlimited expenses, smart debt simplification, and instant settlements for iPhone, Windows &amp; Web.</span></span>
     <a href="/split" class="underline ml-2 font-bold hover:text-white transition inline-flex items-center gap-1.5">
       <i class="fa-brands fa-apple text-xs"></i>
       <i class="fa-brands fa-windows text-[11px]"></i>
-      <span>Launch CleverSplit Free &rarr;</span>
+      <span data-i18n="top_banner_cta">Launch CleverSplit Free &rarr;</span>
     </a>
     <span class="mx-2 text-indigo-400">•</span>
-    <a href="/download" onclick="openDownloadModal(event)" class="underline font-bold hover:text-white transition cursor-pointer">Download Android APK &rarr;</a>
+    <a href="/download" onclick="openDownloadModal(event)" class="underline font-bold hover:text-white transition cursor-pointer" data-i18n="nav_download_apk">Download Android APK &rarr;</a>
   </div>
 
   <!-- Navigation Bar -->
@@ -1003,10 +1019,10 @@
                 <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                 <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
               </span>
-              <span id="nav-version-badge">v1.1.2</span>
+              <span id="nav-version-badge">v1.1.4</span>
             </span>
           </div>
-          <span class="nav-brand-sub text-[10px] sm:text-[11px] text-gray-400 hidden sm:block -mt-0.5 font-medium truncate">Personal Finance &amp; Expense Tracker</span>
+          <span class="nav-brand-sub text-[10px] sm:text-[11px] text-gray-400 hidden sm:block -mt-0.5 font-medium truncate" data-i18n="nav_brand_sub">Personal Finance &amp; Expense Tracker</span>
         </div>
       </a>
 
@@ -1103,7 +1119,7 @@
           <img src="./assets/logo.png" alt="CleverCash Logo" class="w-8 h-8 object-contain drop-shadow-sm shrink-0" />
           <div>
             <span class="nav-brand-title font-display font-extrabold text-base text-white block leading-tight">CleverCash</span>
-            <span class="nav-brand-sub text-[10px] text-gray-400 block leading-tight font-medium">Personal Finance &amp; Expense Tracker</span>
+            <span class="nav-brand-sub text-[10px] text-gray-400 block leading-tight font-medium" data-i18n="nav_brand_sub">Personal Finance &amp; Expense Tracker</span>
           </div>
         </div>
         <span class="nav-version-badge inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 shrink-0">
@@ -1111,51 +1127,51 @@
             <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
           </span>
-          <span class="mobile-drawer-version">v1.1.2</span>
+          <span class="mobile-drawer-version">v1.1.4</span>
         </span>
       </div>
       <nav class="flex flex-col space-y-1">
         <a href="#features" onclick="toggleMobileMenu()" class="mobile-item-active px-3.5 py-2.5 rounded-xl text-sm font-bold text-white bg-indigo-600/20 border border-indigo-500/30 transition flex items-center justify-between">
           <div class="flex items-center gap-2">
             <i class="fa-solid fa-sparkles text-amber-400 text-xs"></i>
-            <span>All App Features</span>
+            <span data-i18n="nav_mob_all_features">All App Features</span>
             <span class="nav-feature-badge px-1.5 py-0.5 rounded-full bg-indigo-500/30 text-[10px] text-indigo-300 font-extrabold">24+</span>
           </div>
           <i class="fa-solid fa-chevron-right text-[10px] text-indigo-400"></i>
         </a>
         <a href="#cleversplit" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:text-white hover:bg-white/[0.06] transition flex items-center justify-between">
-          <span>CleverSplit™ (Free Bill Split)</span>
+          <span data-i18n="nav_mob_cleversplit">CleverSplit™ (Free Bill Split)</span>
           <i class="fa-solid fa-chevron-right text-[10px] text-gray-500"></i>
         </a>
         <a href="#ios-pwa" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:text-white hover:bg-white/[0.06] transition flex items-center justify-between">
           <div class="flex items-center gap-2">
             <i class="fa-brands fa-apple text-xs text-indigo-400"></i>
             <i class="fa-brands fa-windows text-[11px] text-indigo-400"></i>
-            <span>iOS, Windows &amp; Web PWA</span>
+            <span data-i18n="nav_mob_pwa">iOS, Windows &amp; Web PWA</span>
           </div>
           <i class="fa-solid fa-chevron-right text-[10px] text-gray-500"></i>
         </a>
         <a href="#screens" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:text-white hover:bg-white/[0.06] transition flex items-center justify-between">
           <div class="flex items-center gap-2">
             <i class="fa-solid fa-mobile-screen text-xs text-indigo-400"></i>
-            <span>App Screenshots Gallery</span>
+            <span data-i18n="nav_mob_screenshots">App Screenshots Gallery</span>
           </div>
           <i class="fa-solid fa-chevron-right text-[10px] text-gray-500"></i>
         </a>
         <a href="#security" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:text-white hover:bg-white/[0.06] transition flex items-center justify-between">
-          <span>Security &amp; Privacy</span>
+          <span data-i18n="nav_mob_security">Security &amp; Privacy</span>
           <i class="fa-solid fa-chevron-right text-[10px] text-gray-500"></i>
         </a>
         <a href="#faq" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:text-white hover:bg-white/[0.06] transition flex items-center justify-between">
-          <span>Frequently Asked Questions</span>
+          <span data-i18n="nav_mob_faq">Frequently Asked Questions</span>
           <i class="fa-solid fa-chevron-right text-[10px] text-gray-500"></i>
         </a>
         <a href="#install" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:text-white hover:bg-white/[0.06] transition flex items-center justify-between">
-          <span>How to Install</span>
+          <span data-i18n="nav_mob_install">How to Install</span>
           <i class="fa-solid fa-chevron-right text-[10px] text-gray-500"></i>
         </a>
         <a href="#contact" onclick="toggleMobileMenu()" class="px-3.5 py-2.5 rounded-xl text-sm font-medium text-gray-300 hover:text-white hover:bg-white/[0.06] transition flex items-center justify-between">
-          <span>Feedback &amp; Contact</span>
+          <span data-i18n="nav_mob_contact">Feedback &amp; Contact</span>
           <i class="fa-solid fa-chevron-right text-[10px] text-gray-500"></i>
         </a>
       </nav>
@@ -1165,7 +1181,7 @@
         <button id="mobile-theme-btn" onclick="toggleTheme()" class="w-full py-2.5 px-3.5 rounded-xl text-xs font-bold flex items-center justify-between transition bg-white/5 border border-white/10 text-gray-300 hover:text-white cursor-pointer">
           <div class="flex items-center gap-2">
             <i id="mobile-theme-icon" class="fa-solid fa-sun text-amber-400"></i>
-            <span id="mobile-theme-text">Switch to Light Theme</span>
+            <span id="mobile-theme-text" data-i18n="nav_mob_theme_toggle">Switch to Light Theme</span>
           </div>
           <span id="mobile-theme-badge" class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-gray-300">Dark</span>
         </button>
@@ -1173,7 +1189,7 @@
         <a href="/split" class="nav-cleversplit-pwa w-full py-3 px-4 rounded-xl text-center text-xs font-bold text-indigo-300 bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center gap-2 transition hover:bg-indigo-500/25">
           <i class="fa-brands fa-apple text-sm"></i>
           <i class="fa-brands fa-windows text-xs"></i>
-          <span>Open CleverSplit PWA (iOS, Windows &amp; Web)</span>
+          <span data-i18n="hero_cta_cleversplit">Open CleverSplit PWA (iOS, Windows &amp; Web)</span>
         </a>
         <a href="/download" onclick="openDownloadModal(event); toggleMobileMenu();" class="btn-white-text w-full py-3 px-4 rounded-xl text-center text-xs font-bold text-white bg-gradient-to-r from-indigo-600 to-purple-600 flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 transition hover:from-indigo-500 hover:to-purple-500 cursor-pointer">
           <i class="fa-solid fa-download text-xs text-white"></i>
@@ -1210,8 +1226,8 @@
             <a id="hero-download-btn" href="/download" onclick="openDownloadModal(event)" class="btn-white-text w-full sm:w-auto inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-base shadow-xl hover:shadow-brand-500/30 transition-all transform hover:-translate-y-0.5 cursor-pointer">
               <i class="fa-brands fa-android text-2xl text-white" style="color: #ffffff !important;"></i>
               <div class="text-left">
-                <div class="hero-apk-sub text-xs font-semibold text-indigo-100" style="color: #e0e7ff !important;">Download Free for Android</div>
-                <div class="text-base font-extrabold leading-tight text-white" style="color: #ffffff !important;">CleverCash APK <span id="hero-apk-version" style="color: #ffffff !important;">v1.1.2</span></div>
+                <div class="hero-apk-sub text-xs font-semibold text-indigo-100" style="color: #e0e7ff !important;" data-i18n="hero_apk_sub">Download Free for Android</div>
+                <div class="text-base font-extrabold leading-tight text-white" style="color: #ffffff !important;">CleverCash APK <span id="hero-apk-version" style="color: #ffffff !important;">v1.1.4</span></div>
               </div>
             </a>
 
@@ -1221,29 +1237,41 @@
                 <i class="fa-brands fa-windows text-xl"></i>
               </div>
               <div class="text-left">
-                <div class="hero-subtext text-xs font-medium text-indigo-300">iOS • Windows • Web</div>
-                <div class="text-base font-extrabold leading-tight">Launch CleverSplit Free</div>
+                <div class="hero-subtext text-xs font-medium text-indigo-300" data-i18n="hero_pwa_sub">iOS • Windows • Web</div>
+                <div class="text-base font-extrabold leading-tight" data-i18n="hero_pwa_title">Launch CleverSplit Free</div>
               </div>
             </a>
           </div>
 
           <!-- Quick Trust Badges -->
           <div class="pt-4 flex flex-wrap items-center justify-center lg:justify-start gap-6 text-xs text-gray-400">
+            <!-- Social Proof Star Rating Matching Schema.org AggregateRating for Google Rich Snippets -->
+            <div class="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 font-medium">
+              <div class="flex text-amber-400">
+                <i class="fa-solid fa-star text-xs"></i>
+                <i class="fa-solid fa-star text-xs"></i>
+                <i class="fa-solid fa-star text-xs"></i>
+                <i class="fa-solid fa-star text-xs"></i>
+                <i class="fa-solid fa-star-half-stroke text-xs"></i>
+              </div>
+              <span class="text-amber-200 font-bold">4.9/5</span>
+              <span class="text-amber-300/80 text-[11px] font-medium"><span data-i18n="hero_rating_reviews">(2,850+ reviews)</span></span>
+            </div>
             <div class="flex items-center gap-2">
               <i class="fa-solid fa-lock text-emerald-400"></i>
-              <span>100% Private On-Device</span>
+              <span data-i18n="hero_badge_private">100% Private On-Device</span>
             </div>
             <div class="flex items-center gap-2">
               <i class="fa-solid fa-users text-indigo-400"></i>
-              <span>Free Group Bill Splitter</span>
+              <span data-i18n="hero_badge_splitter">Free Group Bill Splitter</span>
             </div>
             <div class="flex items-center gap-2">
               <i class="fa-solid fa-bolt text-amber-400"></i>
-              <span>Instant 1-Tap UPI</span>
+              <span data-i18n="hero_badge_upi_instant">Instant 1-Tap UPI</span>
             </div>
             <div class="flex items-center gap-2">
               <i class="fa-solid fa-ban text-rose-400"></i>
-              <span>Zero Ads or Tracking</span>
+              <span data-i18n="hero_badge_no_tracking">Zero Ads or Tracking</span>
             </div>
           </div>
         </div>
@@ -1264,11 +1292,7 @@
 
               <!-- Inner Display -->
               <div class="relative w-full aspect-[9/19.5] bg-[#07080d] rounded-[34px] overflow-hidden border border-white/10 shadow-inner flex flex-col justify-center items-center">
-                <img 
-                  src="./assets/screenshots/screenshot-dashboard.png" 
-                  alt="CleverCash Dashboard Screenshot" 
-                  class="w-full h-full object-cover object-top select-none transition-transform duration-500 group-hover:scale-[1.02]"
-                />
+                <img src="./assets/screenshots/screenshot-dashboard.png" alt="CleverCash Dashboard Screenshot" class="w-full h-full object-cover object-top select-none transition-transform duration-500 group-hover:scale-[1.02]" width="1264" height="2780" loading="lazy" decoding="async" />
               </div>
             </div>
           </div>
@@ -1286,25 +1310,25 @@
         <div class="p-4 space-y-1">
           <div class="text-3xl font-display font-extrabold text-white" data-i18n="stat_1_val">₹0 Cost</div>
           <div class="text-xs text-gray-400 uppercase tracking-wider font-semibold" data-i18n="stat_1_lbl">100% Free Splitwise Alternative</div>
-          <div class="text-xs text-indigo-300/80">Never touches a cloud server</div>
+          <div class="text-xs text-indigo-300/80" data-i18n="stat_sub_offline">Never touches a cloud server</div>
         </div>
 
         <div class="p-4 space-y-1">
           <div class="text-3xl font-display font-extrabold text-indigo-400" data-i18n="stat_2_val">Unlimited</div>
           <div class="text-xs text-gray-400 uppercase tracking-wider font-semibold" data-i18n="stat_2_lbl">No 3-per-day expense restrictions</div>
-          <div class="text-xs text-indigo-300/80">No daily limits, zero paywalls</div>
+          <div class="text-xs text-indigo-300/80" data-i18n="stat_sub_unlimited">No daily limits, zero paywalls</div>
         </div>
 
         <div class="p-4 space-y-1">
           <div class="text-3xl font-display font-extrabold text-emerald-400" data-i18n="stat_3_val">Zero Bank Logins</div>
           <div class="text-xs text-gray-400 uppercase tracking-wider font-semibold" data-i18n="stat_3_lbl">100% Offline &amp; Private on device</div>
-          <div class="text-xs text-indigo-300/80">Both parties agree on settlement</div>
+          <div class="text-xs text-indigo-300/80" data-i18n="stat_sub_handshake">Both parties agree on settlement</div>
         </div>
 
         <div class="p-4 space-y-1">
           <div class="text-3xl font-display font-extrabold text-amber-400" data-i18n="stat_4_val">3 Languages</div>
           <div class="text-xs text-gray-400 uppercase tracking-wider font-semibold" data-i18n="stat_4_lbl">Native English, हिन्दी &amp; ગુજરાતી</div>
-          <div class="text-xs text-indigo-300/80">Tailor-made for India</div>
+          <div class="text-xs text-indigo-300/80" data-i18n="stat_sub_indian">Tailor-made for India</div>
         </div>
 
       </div>
@@ -1348,15 +1372,15 @@
         <div class="lg:col-span-4 flex flex-col sm:flex-row lg:flex-col gap-3 justify-center">
           <button onclick="setWebsiteLanguage('hi')" class="px-5 py-3 rounded-2xl bg-white/[0.06] hover:bg-indigo-600/20 border border-white/10 hover:border-indigo-500/40 text-left transition flex items-center justify-between group cursor-pointer">
             <div>
-              <div class="text-xs text-gray-400 font-medium">हिंदी में वेबसाइट देखें</div>
-              <div class="text-sm font-bold text-white group-hover:text-indigo-200">हिन्दी (Hindi)</div>
+              <div class="text-xs text-gray-400 font-medium" data-i18n="india_card_hi_sub">हिंदी में वेबसाइट देखें</div>
+              <div class="text-sm font-bold text-white group-hover:text-indigo-200" data-i18n="india_card_hi_title">हिन्दी (Hindi)</div>
             </div>
             <i class="fa-solid fa-arrow-right text-xs text-gray-400 group-hover:text-indigo-300 group-hover:translate-x-1 transition-transform"></i>
           </button>
           <button onclick="setWebsiteLanguage('gu')" class="px-5 py-3 rounded-2xl bg-white/[0.06] hover:bg-indigo-600/20 border border-white/10 hover:border-indigo-500/40 text-left transition flex items-center justify-between group cursor-pointer">
             <div>
-              <div class="text-xs text-gray-400 font-medium">ગુજરાતીમાં વેબસાઇટ જુઓ</div>
-              <div class="text-sm font-bold text-white group-hover:text-indigo-200">ગુજરાતી (Gujarati)</div>
+              <div class="text-xs text-gray-400 font-medium" data-i18n="india_card_gu_sub">ગુજરાતીમાં વેબસાઇટ જુઓ</div>
+              <div class="text-sm font-bold text-white group-hover:text-indigo-200" data-i18n="india_card_gu_title">ગુજરાતી (Gujarati)</div>
             </div>
             <i class="fa-solid fa-arrow-right text-xs text-gray-400 group-hover:text-indigo-300 group-hover:translate-x-1 transition-transform"></i>
           </button>
@@ -1369,12 +1393,12 @@
   <section id="features" class="py-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 overflow-hidden">
     <div class="text-center max-w-3xl mx-auto mb-12 space-y-4">
       <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-bold uppercase tracking-widest">
-        <i class="fa-solid fa-sparkles text-amber-400"></i> The Complete Financial Super-Suite
+        <i class="fa-solid fa-sparkles text-amber-400"></i> <span data-i18n="features_super_badge">The Complete Financial Super-Suite</span>
       </div>
-      <h3 class="text-3xl sm:text-5xl font-display font-extrabold text-white tracking-tight">
+      <h3 class="text-3xl sm:text-5xl font-display font-extrabold text-white tracking-tight" data-i18n-html="features_main_title">
         Every single feature you need. <span class="text-gradient">Nothing locked.</span>
       </h3>
-      <p class="text-gray-300 text-sm sm:text-base leading-relaxed">
+      <p class="text-gray-300 text-sm sm:text-base leading-relaxed" data-i18n="features_main_subtitle">
         Whether you are tracking daily chai expenses, budgeting for rent, customizing themes, managing credit cards, or splitting shared flat costs with friends, CleverCash delivers a complete, private suite of financial tools with zero ads.
       </p>
     </div>
@@ -1383,23 +1407,23 @@
     <div class="flex items-center justify-center flex-wrap gap-2 mb-12">
       <button onclick="filterFeatures('all', this)" class="feature-filter-btn active-filter-btn btn-white-text px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 bg-indigo-600 text-white shadow-lg shadow-indigo-600/30 flex items-center gap-1.5">
         <i class="fa-solid fa-layer-group text-xs text-white"></i>
-        <span class="text-white">All Features (24)</span>
+        <span class="text-white" data-i18n="filter_all">All Features (24)</span>
       </button>
       <button onclick="filterFeatures('custom', this)" class="feature-filter-btn px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-1.5">
         <i class="fa-solid fa-palette text-xs text-pink-400"></i>
-        <span>Customizability &amp; Themes</span>
+        <span data-i18n="features_cat_themes">Customizability &amp; Themes</span>
       </button>
       <button onclick="filterFeatures('smart', this)" class="feature-filter-btn px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-1.5">
         <i class="fa-solid fa-bolt text-xs text-amber-400"></i>
-        <span>Smart Insights &amp; Actions</span>
+        <span data-i18n="features_cat_insights">Smart Insights &amp; Actions</span>
       </button>
       <button onclick="filterFeatures('split', this)" class="feature-filter-btn px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-1.5">
         <i class="fa-solid fa-users text-xs text-emerald-400"></i>
-        <span>CleverSplit™ &amp; Admin Powers</span>
+        <span data-i18n="filter_split">CleverSplit™ &amp; Admin Powers</span>
       </button>
       <button onclick="filterFeatures('security', this)" class="feature-filter-btn px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-1.5">
         <i class="fa-solid fa-shield-halved text-xs text-cyan-400"></i>
-        <span>Security &amp; Solo Dev Care</span>
+        <span data-i18n="filter_privacy">Security &amp; Solo Dev Care</span>
       </button>
     </div>
 
@@ -1412,12 +1436,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-purple-600/30 to-pink-500/20 text-pink-400 flex items-center justify-center text-xl border border-pink-500/20">
             <i class="fa-solid fa-icons"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-pink-500/10 text-pink-300 border border-pink-500/20">Customization</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-pink-500/10 text-pink-300 border border-pink-500/20" data-i18n="feat_tag_custom">Customization</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">5 App Icon Themes</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Switch between <strong>Modern Clean</strong>, <strong>Vibrant 3D</strong>, <strong>Monochrome Black &amp; White</strong>, <strong>Neon Cyber</strong>, and <strong>Pastel Soft</strong> to personalize your home screen icon.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_1_title">5 App Icon Themes</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_1_desc">Switch between <strong>Modern Clean</strong>, <strong>Vibrant 3D</strong>, <strong>Monochrome Black &amp; White</strong>, <strong>Neon Cyber</strong>, and <strong>Pastel Soft</strong> to personalize your home screen icon.</span></p>
       </div>
 
       <!-- Feature 2: Custom Category Icons & Emojis -->
@@ -1428,10 +1450,8 @@
           </div>
           <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">Customization</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">Custom Category Icons &amp; Emojis</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Import your own custom 1:1 image icons, pick from hundreds of curated emojis, and assign custom accent colors to personalize your spending categories.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_2_title">Custom Category Icons &amp; Emojis</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_2_desc">Import your own custom 1:1 image icons, pick from hundreds of curated emojis, and assign custom accent colors to personalize your spending categories.</span></p>
       </div>
 
       <!-- Feature 3: True OLED Midnight Black Mode -->
@@ -1440,12 +1460,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-gray-700/40 to-gray-600/20 text-gray-300 flex items-center justify-center text-xl border border-gray-600/30">
             <i class="fa-solid fa-moon"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/10 text-gray-300 border border-white/20">AMOLED Friendly</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/10 text-gray-300 border border-white/20" data-i18n="feat_tag_amoled">AMOLED Friendly</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">True OLED Midnight Black</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Pitch-black #000000 theme optimizes battery life on AMOLED screens and prevents eye strain during night-time budget reviews, alongside a crisp light mode.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_3_title">True OLED Midnight Black</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_3_desc">Pitch-black #000000 theme optimizes battery life on AMOLED screens and prevents eye strain during night-time budget reviews, alongside a crisp light mode.</span></p>
       </div>
 
       <!-- Feature 4: Multi-Currency & Formats -->
@@ -1454,12 +1472,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600/30 to-teal-500/20 text-emerald-400 flex items-center justify-center text-xl border border-emerald-500/20">
             <i class="fa-solid fa-money-bill-transfer"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">Global</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/20" data-i18n="feat_tag_global">Global</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">Multi-Currency &amp; Formats</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Full support for INR (₹), USD ($), EUR (€), GBP (£), and global currencies. Toggle Indian Lakhs/Crores vs Western Millions/Billions comma formats with 1 tap.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_4_title">Multi-Currency &amp; Formats</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_4_desc">Full support for INR (₹), USD ($), EUR (€), GBP (£), and global currencies. Toggle Indian Lakhs/Crores vs Western Millions/Billions comma formats with 1 tap.</span></p>
       </div>
 
       <!-- Feature 5: Real-Time Spending Recommendations -->
@@ -1468,12 +1484,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-600/30 to-yellow-500/20 text-amber-400 flex items-center justify-center text-xl border border-amber-500/20">
             <i class="fa-solid fa-lightbulb"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-300 border border-amber-500/20">Smart Insights</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-300 border border-amber-500/20" data-i18n="feat_tag_smart">Smart Insights</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">Instant Spending Suggestions</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Intelligent real-time insights warn you of unusual spending spikes, upcoming recurring obligations, and habit trends to help you save more every week.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_5_title">Instant Spending Suggestions</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_5_desc">Intelligent real-time insights warn you of unusual spending spikes, upcoming recurring obligations, and habit trends to help you save more every week.</span></p>
       </div>
 
       <!-- Feature 6: Budget Overflow Warnings -->
@@ -1482,12 +1496,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-rose-600/30 to-orange-500/20 text-rose-400 flex items-center justify-center text-xl border border-rose-500/20">
             <i class="fa-solid fa-triangle-exclamation"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-300 border border-rose-500/20">Prevention</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-300 border border-rose-500/20" data-i18n="feat_tag_prevention">Prevention</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">Budget Overflow Warnings</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Set monthly category spending caps. Visual threshold meters alert you when you reach 80% and 100% so you never face end-of-month budget shocks.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_6_title">Budget Overflow Warnings</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_6_desc">Set monthly category spending caps. Visual threshold meters alert you when you reach 80% and 100% so you never face end-of-month budget shocks.</span></p>
       </div>
 
       <!-- Feature 7: Duplicate Settlement & Expense Detection -->
@@ -1496,12 +1508,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600/30 to-purple-500/20 text-indigo-400 flex items-center justify-center text-xl border border-indigo-500/20">
             <i class="fa-solid fa-clone"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">Zero Double-Pay</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20" data-i18n="feat_tag_double_pay">Zero Double-Pay</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">Duplicate Detection Engine</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Detects duplicate payments and settlements instantly. Warns you before you accidentally record the same dinner bill twice or double-pay a friend.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_7_title">Duplicate Detection Engine</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_7_desc">Detects duplicate payments and settlements instantly. Warns you before you accidentally record the same dinner bill twice or double-pay a friend.</span></p>
       </div>
 
       <!-- Feature 8: Dynamic Quick Actions -->
@@ -1510,12 +1520,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-brand-600/30 to-indigo-500/20 text-brand-400 flex items-center justify-center text-xl border border-brand-500/20">
             <i class="fa-solid fa-wand-magic-sparkles"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-brand-500/10 text-brand-300 border border-brand-500/20">1-Tap Speed</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-brand-500/10 text-brand-300 border border-brand-500/20" data-i18n="feat_tag_speed">1-Tap Speed</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">Dynamic Quick Actions</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Concise, space-optimized quick action shortcuts on your dashboard let you log frequent daily spends like chai, groceries, and travel in under 2 seconds.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_8_title">Dynamic Quick Actions</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_8_desc">Concise, space-optimized quick action shortcuts on your dashboard let you log frequent daily spends like chai, groceries, and travel in under 2 seconds.</span></p>
       </div>
 
       <!-- Feature 9: Unified Analytics with Combined Filters -->
@@ -1524,12 +1532,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-purple-600/30 to-indigo-500/20 text-purple-400 flex items-center justify-center text-xl border border-purple-500/20">
             <i class="fa-solid fa-chart-pie"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/10 text-purple-300 border border-purple-500/20">Redesigned</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/10 text-purple-300 border border-purple-500/20" data-i18n="feat_tag_redesigned">Redesigned</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">Unified Analytics &amp; Trends</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Combined period and wallet filters allow you to drill down into spending categories, monthly cash flows, and savings trends across any custom date range.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_9_title">Unified Analytics &amp; Trends</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_9_desc">Combined period and wallet filters allow you to drill down into spending categories, monthly cash flows, and savings trends across any custom date range.</span></p>
       </div>
 
       <!-- Feature 10: CleverSplit Full Admin Authority -->
@@ -1538,12 +1544,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-600/30 to-yellow-500/20 text-amber-400 flex items-center justify-center text-xl border border-amber-500/20">
             <i class="fa-solid fa-crown"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-300 border border-amber-500/20">Admin Power</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-300 border border-amber-500/20" data-i18n="feat_tag_admin">Admin Power</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">Full Group Admin Authority</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Group creators hold full admin rights to edit or delete any expense, settlement, or note in the group to keep shared balances 100% accurate.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_10_title">Full Group Admin Authority</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_10_desc">Group creators hold full admin rights to edit or delete any expense, settlement, or note in the group to keep shared balances 100% accurate.</span></p>
       </div>
 
       <!-- Feature 11: Granular Group Feature Switches -->
@@ -1552,12 +1556,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-teal-600/30 to-emerald-500/20 text-teal-400 flex items-center justify-center text-xl border border-teal-500/20">
             <i class="fa-solid fa-sliders"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/10 text-teal-300 border border-teal-500/20">Permissions</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/10 text-teal-300 border border-teal-500/20" data-i18n="feat_tag_perms">Permissions</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">Group Feature Switches</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Admins can toggle who can add expenses, record settlements, invite new members, or edit bills. Customize each group’s rules to match your circle.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_11_title">Group Feature Switches</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_11_desc">Admins can toggle who can add expenses, record settlements, invite new members, or edit bills. Customize each group’s rules to match your circle.</span></p>
       </div>
 
       <!-- Feature 12: Member Moderation (Kick & Ban Controls) -->
@@ -1566,12 +1568,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-rose-600/30 to-red-500/20 text-rose-400 flex items-center justify-center text-xl border border-rose-500/20">
             <i class="fa-solid fa-user-slash"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-300 border border-rose-500/20">Moderation</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-300 border border-rose-500/20" data-i18n="feat_tag_moderation">Moderation</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">Kick &amp; Ban Moderation</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Kick inactive members or ban problematic users with an optional custom explanation. 1-tap unban allows quick reinstatement anytime.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_12_title">Kick &amp; Ban Moderation</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_12_desc">Kick inactive members or ban problematic users with an optional custom explanation. 1-tap unban allows quick reinstatement anytime.</span></p>
       </div>
 
       <!-- Feature 13: Mutual Two-Way Settlement Handshake -->
@@ -1580,12 +1580,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600/30 to-cyan-500/20 text-emerald-400 flex items-center justify-center text-xl border border-emerald-500/20">
             <i class="fa-solid fa-handshake"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">Zero Fraud</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/20" data-i18n="feat_tag_fraud">Zero Fraud</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">Two-Way Mutual Handshake</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          When someone records a settlement, the receiver receives an instant notification to confirm receipt. Debts only clear when both parties agree.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_13_title">Two-Way Mutual Handshake</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_13_desc">When someone records a settlement, the receiver receives an instant notification to confirm receipt. Debts only clear when both parties agree.</span></p>
       </div>
 
       <!-- Feature 14: 1-Tap Direct UPI Settlement -->
@@ -1594,12 +1592,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600/30 to-purple-500/20 text-indigo-400 flex items-center justify-center text-xl border border-indigo-500/20">
             <i class="fa-solid fa-qrcode"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">Instant UPI</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20" data-i18n="feat_tag_instant_upi">Instant UPI</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">1-Tap Direct UPI Payments</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Deep-links directly to Google Pay, PhonePe, Paytm, or BHIM with your friend’s UPI ID and the exact balance prefilled. Settle up in seconds.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_14_title">1-Tap Direct UPI Payments</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_14_desc">Deep-links directly to Google Pay, PhonePe, Paytm, or BHIM with your friend’s UPI ID and the exact balance prefilled. Settle up in seconds.</span></p>
       </div>
 
       <!-- Feature 15: Unlimited Free Splitwise Alternative -->
@@ -1608,12 +1604,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600/30 to-green-500/20 text-emerald-400 flex items-center justify-center text-xl border border-emerald-500/20">
             <i class="fa-solid fa-infinity"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">No Paywalls</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/20" data-i18n="feat_tag_no_paywalls">No Paywalls</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">Unlimited Shared Expenses</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Zero daily limits, zero countdown wait timers, and zero paywalls. Enjoy free smart debt simplification that minimizes total transactions.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_15_title">Unlimited Shared Expenses</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_15_desc">Zero daily limits, zero countdown wait timers, and zero paywalls. Enjoy free smart debt simplification that minimizes total transactions.</span></p>
       </div>
 
       <!-- Feature 16: Cross-Platform Web PWA -->
@@ -1622,12 +1616,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-brand-600/30 to-indigo-500/20 text-brand-400 flex items-center justify-center text-xl border border-brand-500/20">
             <i class="fa-brands fa-apple"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-brand-500/10 text-brand-300 border border-brand-500/20">iOS &amp; Windows</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-brand-500/10 text-brand-300 border border-brand-500/20" data-i18n="feat_tag_ios_win">iOS &amp; Windows</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">Cross-Platform Web PWA</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Friends on iPhone, iPad, Windows, or Mac can join groups via web browser at <span class="text-indigo-300 font-semibold">clevercash.online/split</span> without downloading an app.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_16_title">Cross-Platform Web PWA</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_16_desc">Friends on iPhone, iPad, Windows, or Mac can join groups via web browser at <span class="text-indigo-300 font-semibold">clevercash.online/split</span> without downloading an app.</span></p>
       </div>
 
       <!-- Feature 17: Solo Developer Rapid Support -->
@@ -1636,12 +1628,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-cyan-600/30 to-teal-500/20 text-cyan-400 flex items-center justify-center text-xl border border-cyan-500/20">
             <i class="fa-solid fa-code"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">Rapid Updates</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/10 text-cyan-300 border border-cyan-500/20" data-i18n="feat_tag_updates">Rapid Updates</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">Direct Solo Developer Support</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Actively maintained with rapid bug turnaround and community-driven features. No corporate bureaucracy — speak directly with the developer.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_17_title">Direct Solo Developer Support</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_17_desc">Actively maintained with rapid bug turnaround and community-driven features. No corporate bureaucracy — speak directly with the developer.</span></p>
       </div>
 
       <!-- Feature 18: Built-In 1-Tap Bug Reporter -->
@@ -1650,12 +1640,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-600/30 to-rose-500/20 text-amber-400 flex items-center justify-center text-xl border border-amber-500/20">
             <i class="fa-solid fa-bug"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-300 border border-amber-500/20">1-Tap Report</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-300 border border-amber-500/20" data-i18n="feat_tag_report">1-Tap Report</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">Built-In 1-Tap Bug Reporter</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Encounter an issue? Tap "Report Bug" to auto-attach device diagnostics and prefill an email directly to <span class="text-indigo-300 font-semibold">ayanmalaviya111@gmail.com</span>.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_18_title">Built-In 1-Tap Bug Reporter</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_18_desc">Encounter an issue? Tap "Report Bug" to auto-attach device diagnostics and prefill an email directly to <span class="text-indigo-300 font-semibold">ayanmalaviya111@gmail.com</span>.</span></p>
       </div>
 
       <!-- Feature 19: Humanized Friendly Error Dialogs -->
@@ -1664,12 +1652,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600/30 to-indigo-500/20 text-blue-400 flex items-center justify-center text-xl border border-blue-500/20">
             <i class="fa-solid fa-heart-circle-check"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-300 border border-blue-500/20">Zero Crashes</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-300 border border-blue-500/20" data-i18n="feat_tag_zero_crashes">Zero Crashes</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">Friendly Error Protection</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Zero raw crashes. Dev exceptions are intercepted gracefully and presented in warm, actionable modals with direct 1-tap support options.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_19_title">Friendly Error Protection</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_19_desc">Zero raw crashes. Dev exceptions are intercepted gracefully and presented in warm, actionable modals with direct 1-tap support options.</span></p>
       </div>
 
       <!-- Feature 20: 15-Day Recycle Bin Safety Net -->
@@ -1678,12 +1664,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600/30 to-teal-500/20 text-emerald-400 flex items-center justify-center text-xl border border-emerald-500/20">
             <i class="fa-solid fa-trash-arrow-up"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">Safety Net</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/20" data-i18n="feat_tag_safety">Safety Net</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">15-Day Recycle Bin Protection</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Deleted an expense, account, or shared group by mistake? Everything is safely held in the Recycle Bin for 15 days with 1-tap restore.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_20_title">15-Day Recycle Bin Protection</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_20_desc">Deleted an expense, account, or shared group by mistake? Everything is safely held in the Recycle Bin for 15 days with 1-tap restore.</span></p>
       </div>
 
       <!-- Feature 21: 100% Offline SQLite Engine -->
@@ -1692,12 +1676,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-brand-600/30 to-purple-500/20 text-brand-400 flex items-center justify-center text-xl border border-brand-500/20">
             <i class="fa-solid fa-database"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-brand-500/10 text-brand-300 border border-brand-500/20">100% Offline</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-brand-500/10 text-brand-300 border border-brand-500/20" data-i18n="feat_tag_offline">100% Offline</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">100% Offline SQLite Engine</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Personal transactions are stored on-device in SQLite with instant speed and zero network latency. Works offline on flights and remote travel.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_21_title">100% Offline SQLite Engine</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_21_desc">Personal transactions are stored on-device in SQLite with instant speed and zero network latency. Works offline on flights and remote travel.</span></p>
       </div>
 
       <!-- Feature 22: Multi-Account & Wallets -->
@@ -1706,12 +1688,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600/30 to-blue-500/20 text-indigo-400 flex items-center justify-center text-xl border border-indigo-500/20">
             <i class="fa-solid fa-wallet"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">Accounts</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20" data-i18n="feat_tag_accounts">Accounts</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">Multi-Account &amp; Wallets</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Manage cash, bank accounts (HDFC, SBI, ICICI), credit cards, and digital wallets. Real-time balance calculations with inter-account transfers.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_22_title">Multi-Account &amp; Wallets</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_22_desc">Manage cash, bank accounts (HDFC, SBI, ICICI), credit cards, and digital wallets. Real-time balance calculations with inter-account transfers.</span></p>
       </div>
 
       <!-- Feature 23: Biometric PIN & Privacy Shield -->
@@ -1720,12 +1700,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-teal-600/30 to-emerald-500/20 text-teal-400 flex items-center justify-center text-xl border border-teal-500/20">
             <i class="fa-solid fa-fingerprint"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/10 text-teal-300 border border-teal-500/20">Biometrics</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/10 text-teal-300 border border-teal-500/20" data-i18n="feat_tag_biometrics">Biometrics</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">Biometric PIN &amp; Privacy Shield</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Lock CleverCash with fingerprint unlock, Face ID, or a 4-digit PIN. Toggle the privacy shield to blur balances when viewing finances in public.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_23_title">Biometric PIN &amp; Privacy Shield</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_23_desc">Lock CleverCash with fingerprint unlock, Face ID, or a 4-digit PIN. Toggle the privacy shield to blur balances when viewing finances in public.</span></p>
       </div>
 
       <!-- Feature 24: Private Google Drive Backups -->
@@ -1734,12 +1712,10 @@
           <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600/30 to-cyan-500/20 text-blue-400 flex items-center justify-center text-xl border border-blue-500/20">
             <i class="fa-brands fa-google-drive"></i>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-300 border border-blue-500/20">Encrypted</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-300 border border-blue-500/20" data-i18n="feat_tag_encrypted">Encrypted</span>
         </div>
-        <h4 class="text-base font-display font-bold text-white">Private Google Drive Backups</h4>
-        <p class="text-gray-400 text-xs leading-relaxed">
-          Scheduled automatic or 1-tap manual backups to your personal Google Drive account. Encrypted with your custom password so only you can restore them.
-        </p>
+        <h4 class="text-base font-display font-bold text-white" data-i18n="feat_24_title">Private Google Drive Backups</h4>
+        <p class="text-gray-400 text-xs leading-relaxed"><span data-i18n-html="feat_24_desc">Scheduled automatic or 1-tap manual backups to your personal Google Drive account. Encrypted with your custom password so only you can restore them.</span></p>
       </div>
 
     </div>
@@ -1765,73 +1741,73 @@
       <div class="card-glass p-6 sm:p-8 rounded-[36px] border border-white/10 mb-16 overflow-x-auto shadow-2xl">
         <div class="min-w-[580px]">
           <div class="table-header-row grid grid-cols-12 gap-4 pb-4 border-b border-white/10 text-xs font-bold uppercase tracking-wider text-gray-400 items-center">
-            <div class="table-header-title col-span-6">Features &amp; Capabilities</div>
-            <div class="col-span-3 text-center text-rose-400">Traditional Split Apps</div>
+            <div class="table-header-title col-span-6" data-i18n="table_header_feature">Features &amp; Capabilities</div>
+            <div class="col-span-3 text-center text-rose-400" data-i18n="table_header_trad">Traditional Split Apps</div>
             <div class="col-span-3 text-center text-emerald-400 flex items-center justify-center gap-1.5 font-extrabold text-sm">
-              <i class="fa-solid fa-crown text-amber-400 text-xs"></i> CleverSplit™
+              <i class="fa-solid fa-crown text-amber-400 text-xs"></i> <span data-i18n="table_header_clever">CleverSplit™</span>
             </div>
           </div>
 
           <div class="divide-y divide-white/5 text-sm">
             <!-- Row 1 -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
-              <div class="table-feat-name col-span-6 font-medium text-white">Daily Expense Limit</div>
-              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold">Strict 3–4 expenses / day</div>
-              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">Unlimited Forever</div>
+              <div class="table-feat-name col-span-6 font-medium text-white" data-i18n="row_limits_name">Daily Expense Limit</div>
+              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold" data-i18n="row_limits_splitwise">Strict 3–4 expenses / day</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs" data-i18n="row_limits_cleversplit">Unlimited Forever</div>
             </div>
             <!-- Row 2 -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
-              <div class="table-feat-name col-span-6 font-medium text-white">Smart Debt Simplification</div>
-              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold">Locked (Paid Pro Only)</div>
-              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">100% Free Included</div>
+              <div class="table-feat-name col-span-6 font-medium text-white" data-i18n="row_simplify_name">Smart Debt Simplification</div>
+              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold" data-i18n="row_simplify_splitwise">Locked (Paid Pro Only)</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs" data-i18n="row_simplify_cleversplit">100% Free Included</div>
             </div>
             <!-- Row 3 -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
-              <div class="table-feat-name col-span-6 font-medium text-white">Mutual Settlement Handshake</div>
-              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold">No (Anyone can clear accidentally)</div>
-              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">Verified 2-Way Handshake</div>
+              <div class="table-feat-name col-span-6 font-medium text-white" data-i18n="row_handshake_name">Mutual Settlement Handshake</div>
+              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold" data-i18n="row_handshake_splitwise">No (Anyone can clear accidentally)</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs" data-i18n="row_handshake_cleversplit">Verified 2-Way Handshake</div>
             </div>
             <!-- Row 4 -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
-              <div class="table-feat-name col-span-6 font-medium text-white">Transparent Debt Breakdown</div>
-              <div class="table-trad-sub col-span-3 text-center text-gray-400 text-xs">Basic Summary</div>
-              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">One-Tap Who-Owes-Whom</div>
+              <div class="table-feat-name col-span-6 font-medium text-white" data-i18n="row_breakdown_name">Transparent Debt Breakdown</div>
+              <div class="table-trad-sub col-span-3 text-center text-gray-400 text-xs" data-i18n="row_breakdown_trad">Basic Summary</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs" data-i18n="row_breakdown_clever">One-Tap Who-Owes-Whom</div>
             </div>
             <!-- Row 5 -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
-              <div class="table-feat-name col-span-6 font-medium text-white">Receipt &amp; Bill Photo Uploads</div>
-              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold">Compressed / Pro Upsell</div>
-              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">Free Receipt Photos</div>
+              <div class="table-feat-name col-span-6 font-medium text-white" data-i18n="row_receipts_name">Receipt &amp; Bill Photo Uploads</div>
+              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold" data-i18n="row_receipts_trad">Compressed / Pro Upsell</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs" data-i18n="row_receipts_clever">Free Receipt Photos</div>
             </div>
             <!-- Row 6 -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
-              <div class="table-feat-name col-span-6 font-medium text-white">Direct 1-Tap UPI Settlement</div>
-              <div class="table-trad-sub col-span-3 text-center text-gray-400 text-xs">Manual Copy-Paste</div>
-              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">Direct UPI App Launch</div>
+              <div class="table-feat-name col-span-6 font-medium text-white" data-i18n="row_upi_name">Direct 1-Tap UPI Settlement</div>
+              <div class="table-trad-sub col-span-3 text-center text-gray-400 text-xs" data-i18n="row_upi_splitwise">Manual Copy-Paste</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs" data-i18n="row_upi_cleversplit">Direct UPI App Launch</div>
             </div>
             <!-- Row 7 -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
-              <div class="table-feat-name col-span-6 font-medium text-white">Ads &amp; Countdown Timers</div>
-              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold">Intrusive Ads &amp; Popups</div>
-              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">Zero Ads, Zero Spam</div>
+              <div class="table-feat-name col-span-6 font-medium text-white" data-i18n="row_ads_name">Ads &amp; Countdown Timers</div>
+              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold" data-i18n="row_ads_splitwise">Intrusive Ads &amp; Popups</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs" data-i18n="row_ads_cleversplit">Zero Ads, Zero Spam</div>
             </div>
             <!-- Row 8 -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
-              <div class="table-feat-name col-span-6 font-medium text-white">iPhone, Windows &amp; Web Access</div>
-              <div class="table-trad-sub col-span-3 text-center text-gray-400 text-xs">Forces App Download</div>
-              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">Instant PWA (No Install Needed)</div>
+              <div class="table-feat-name col-span-6 font-medium text-white" data-i18n="row_pwa_name">iPhone, Windows &amp; Web Access</div>
+              <div class="table-trad-sub col-span-3 text-center text-gray-400 text-xs" data-i18n="row_pwa_trad">Forces App Download</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs" data-i18n="row_pwa_clever">Instant PWA (No Install Needed)</div>
             </div>
             <!-- Row 9 (All-in-One Advantage) -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
-              <div class="table-feat-name col-span-6 font-medium text-white">Personal Expense &amp; Account Ledger</div>
-              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold">❌ None (Need 2nd App)</div>
-              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">Full Offline Ledger Included</div>
+              <div class="table-feat-name col-span-6 font-medium text-white" data-i18n="row_ledger_name">Personal Expense &amp; Account Ledger</div>
+              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold" data-i18n="row_ledger_trad">❌ None (Need 2nd App)</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs" data-i18n="row_ledger_clever">Full Offline Ledger Included</div>
             </div>
             <!-- Row 10 (All-in-One Advantage) -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
-              <div class="table-feat-name col-span-6 font-medium text-white">Monthly Budgets &amp; 80%/100% Alerts</div>
-              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold">❌ None</div>
-              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs">Smart Category Budgets</div>
+              <div class="table-feat-name col-span-6 font-medium text-white" data-i18n="row_budgets_name">Monthly Budgets &amp; 80%/100% Alerts</div>
+              <div class="table-trad-col col-span-3 text-center text-rose-400 text-xs font-semibold" data-i18n="row_budgets_trad">❌ None</div>
+              <div class="table-clever-col col-span-3 text-center text-emerald-400 font-bold text-xs" data-i18n="row_budgets_clever">Smart Category Budgets</div>
             </div>
             <!-- Row 11 (Indian Regional Languages) -->
             <div class="grid grid-cols-12 gap-4 py-3.5 items-center">
@@ -1847,9 +1823,9 @@
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
         
         <div class="lg:col-span-6 space-y-6">
-          <span class="text-xs font-bold text-emerald-400 uppercase tracking-widest">No Awkward Reminders</span>
-          <h4 class="text-3xl font-display font-extrabold text-white">How CleverSplit™ makes group splitting seamless</h4>
-          <p class="text-gray-300 text-sm sm:text-base leading-relaxed">
+          <span class="text-xs font-bold text-emerald-400 uppercase tracking-widest" data-i18n="how_it_works_badge">4-Step Simple Workflow</span>
+          <h4 class="text-3xl font-display font-extrabold text-white"><span data-i18n="how_it_works_title">How CleverSplit™ makes group splitting seamless</span></h4>
+          <p class="text-gray-300 text-sm sm:text-base leading-relaxed" data-i18n="how_it_works_subtitle">
             From weekend road trips to shared flat rent, everyone stays on the exact same page with zero confusion or forgotten debts.
           </p>
 
@@ -1857,32 +1833,32 @@
             <div class="cleversplit-step-card flex items-start gap-4 p-4 rounded-2xl card-glass">
               <div class="w-8 h-8 rounded-full bg-brand-500/20 text-brand-400 flex items-center justify-center font-bold text-sm shrink-0">1</div>
               <div>
-                <h5 class="cleversplit-step-title text-sm font-bold text-white">Create Group &amp; Add Bills</h5>
-                <p class="cleversplit-step-desc text-xs text-gray-400 mt-1">Split costs equally or by exact customized amounts. Attach photo receipts so everyone knows what was paid.</p>
+                <h5 class="cleversplit-step-title text-sm font-bold text-white" data-i18n="step_1_title">Create Group &amp; Add Bills</h5>
+                <p class="cleversplit-step-desc text-xs text-gray-400 mt-1" data-i18n="step_1_desc">Split costs equally or by exact customized amounts. Attach photo receipts so everyone knows what was paid.</p>
               </div>
             </div>
 
             <div class="cleversplit-step-card flex items-start gap-4 p-4 rounded-2xl card-glass">
               <div class="w-8 h-8 rounded-full bg-indigo-500/20 text-indigo-400 flex items-center justify-center font-bold text-sm shrink-0">2</div>
               <div>
-                <h5 class="cleversplit-step-title text-sm font-bold text-white">Smart Debt Simplification</h5>
-                <p class="cleversplit-step-desc text-xs text-gray-400 mt-1">CleverSplit automatically calculates the easiest way to settle balances with the fewest payments between members.</p>
+                <h5 class="cleversplit-step-title text-sm font-bold text-white" data-i18n="step_2_title">Smart Debt Simplification</h5>
+                <p class="cleversplit-step-desc text-xs text-gray-400 mt-1" data-i18n="step_2_desc">CleverSplit automatically calculates the easiest way to settle balances with the fewest payments between members.</p>
               </div>
             </div>
 
             <div class="cleversplit-step-card flex items-start gap-4 p-4 rounded-2xl card-glass">
               <div class="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-sm shrink-0">3</div>
               <div>
-                <h5 class="cleversplit-step-title text-sm font-bold text-white">Direct 1-Tap UPI Settlement</h5>
-                <p class="cleversplit-step-desc text-xs text-gray-400 mt-1">Tap "Pay via UPI". It opens Google Pay, PhonePe, or Paytm with your friend's UPI ID and the exact amount prefilled.</p>
+                <h5 class="cleversplit-step-title text-sm font-bold text-white" data-i18n="step_3_title">Direct 1-Tap UPI Settlement</h5>
+                <p class="cleversplit-step-desc text-xs text-gray-400 mt-1" data-i18n="step_3_desc">Tap "Pay via UPI". It opens Google Pay, PhonePe, or Paytm with your friend's UPI ID and the exact amount prefilled.</p>
               </div>
             </div>
 
             <div class="cleversplit-step-card flex items-start gap-4 p-4 rounded-2xl card-glass">
               <div class="w-8 h-8 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-sm shrink-0">4</div>
               <div>
-                <h5 class="cleversplit-step-title text-sm font-bold text-white">Mutual Confirmation Handshake</h5>
-                <p class="cleversplit-step-desc text-xs text-gray-400 mt-1">When paid, the recipient gets a notification and confirms with one tap. Balances zero out cleanly with mutual agreement.</p>
+                <h5 class="cleversplit-step-title text-sm font-bold text-white" data-i18n="step_4_title">Mutual Confirmation Handshake</h5>
+                <p class="cleversplit-step-desc text-xs text-gray-400 mt-1" data-i18n="step_4_desc">When paid, the recipient gets a notification and confirms with one tap. Balances zero out cleanly with mutual agreement.</p>
               </div>
             </div>
           </div>
@@ -1902,11 +1878,7 @@
 
               <!-- Screen Display -->
               <div class="relative w-full aspect-[9/19.5] bg-[#07080d] rounded-[34px] overflow-hidden border border-white/10 shadow-inner flex flex-col justify-center items-center">
-                <img 
-                  src="./assets/screenshots/screenshot-settlement.png" 
-                  alt="CleverSplit Verified 2-Way Settlement Handshake" 
-                  class="w-full h-full object-cover object-top select-none transition-transform duration-500 group-hover:scale-[1.02]"
-                />
+                <img src="./assets/screenshots/screenshot-settlement.png" alt="CleverSplit Verified 2-Way Settlement Handshake" class="w-full h-full object-cover object-top select-none transition-transform duration-500 group-hover:scale-[1.02]" width="1264" height="2780" loading="lazy" decoding="async" />
               </div>
             </div>
           </div>
@@ -1942,32 +1914,32 @@
             <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-brand-500/20 border border-brand-500/40 text-indigo-300 text-xs font-bold">
               <i class="fa-brands fa-apple text-sm text-white"></i>
               <i class="fa-brands fa-windows text-xs text-white"></i>
-              <span>iOS, Windows &amp; Web Progressive Web App</span>
+              <span><span data-i18n="pwa_title">iOS, Windows &amp; Web Progressive Web App</span></span>
             </div>
 
-            <h3 class="font-display font-extrabold text-3xl sm:text-4xl text-white tracking-tight">
+            <h3 class="font-display font-extrabold text-3xl sm:text-4xl text-white tracking-tight" data-i18n="pwa_subtitle">
               Have friends on iPhone, iPad, or Windows? They can split bills with zero install.
             </h3>
 
-            <p class="text-gray-300 text-sm sm:text-base leading-relaxed">
+            <p class="text-gray-300 text-sm sm:text-base leading-relaxed" data-i18n-html="pwa_desc">
               You don't need all your friends to have Android phones. <strong class="text-white">CleverSplit™</strong> runs natively in any browser on iPhone Safari, Chrome, Edge, and Windows desktop. Your friends can join your groups with your 6-letter invite code, split expenses, attach receipt photos, and confirm settlements via UPI in real time!
             </p>
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
               <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-1">
-                <div class="text-xs font-bold text-indigo-400">Step 1</div>
-                <div class="text-xs font-bold text-white">Open in Browser</div>
-                <div class="text-[11px] text-gray-400">Visit <code class="text-indigo-300 font-mono">/split</code> on iPhone, Windows, or scan the QR code.</div>
+                <div class="text-xs font-bold text-indigo-400" data-i18n="pwa_step1_label">Step 1</div>
+                <div class="text-xs font-bold text-white" data-i18n="pwa_step1_title">Open in Browser</div>
+                <div class="text-[11px] text-gray-400" data-i18n-html="pwa_step_1">Visit <code class="text-indigo-300 font-mono">/split</code> on iPhone, Windows, or scan the QR code.</div>
               </div>
               <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-1">
-                <div class="text-xs font-bold text-emerald-400">Step 2</div>
-                <div class="text-xs font-bold text-white">Add to Home Screen</div>
-                <div class="text-[11px] text-gray-400">On iOS: Tap Share (<i class="fa-solid fa-arrow-up-from-bracket text-[10px]"></i>) &rarr; "Add to Home Screen". On PC: Click "Install".</div>
+                <div class="text-xs font-bold text-emerald-400" data-i18n="pwa_step2_label">Step 2</div>
+                <div class="text-xs font-bold text-white" data-i18n="pwa_step2_title">Add to Home Screen</div>
+                <div class="text-[11px] text-gray-400" data-i18n-html="pwa_step_2">On iOS: Tap Share (<i class="fa-solid fa-arrow-up-from-bracket text-[10px]"></i>) &rarr; "Add to Home Screen". On PC: Click "Install".</div>
               </div>
               <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-1">
-                <div class="text-xs font-bold text-amber-400">Step 3</div>
-                <div class="text-xs font-bold text-white">Full App Feel</div>
-                <div class="text-[11px] text-gray-400">Opens in a standalone window with offline support and live sync.</div>
+                <div class="text-xs font-bold text-amber-400" data-i18n="pwa_step3_label">Step 3</div>
+                <div class="text-xs font-bold text-white" data-i18n="pwa_step3_title">Full App Feel</div>
+                <div class="text-[11px] text-gray-400" data-i18n="pwa_step_3">Opens in a standalone window with offline support and live sync.</div>
               </div>
             </div>
 
@@ -1975,7 +1947,7 @@
               <a href="/split" class="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-sm shadow-lg transition">
                 <i class="fa-brands fa-apple text-sm"></i>
                 <i class="fa-brands fa-windows text-xs"></i>
-                <span>Launch CleverSplit on iOS, Windows &amp; Web</span>
+                <span data-i18n="pwa_btn_launch_all">Launch CleverSplit on iOS, Windows &amp; Web</span>
               </a>
               <span class="text-xs text-gray-400">Direct URL: <code class="text-indigo-300 font-mono">clevercash.online/split</code></span>
             </div>
@@ -1996,11 +1968,7 @@
 
                 <!-- Screen -->
                 <div class="relative w-full aspect-[9/19.5] bg-[#07080d] rounded-[30px] overflow-hidden border border-white/10 flex flex-col justify-center items-center">
-                  <img 
-                    src="./assets/screenshots/screenshot-split.png" 
-                    alt="CleverSplit Groups &amp; Settlements" 
-                    class="w-full h-full object-cover object-top select-none transition-transform duration-500 group-hover:scale-[1.02]"
-                  />
+                  <img src="./assets/screenshots/screenshot-split.png" alt="CleverSplit Groups &amp; Settlements" class="w-full h-full object-cover object-top select-none transition-transform duration-500 group-hover:scale-[1.02]" width="1264" height="2780" loading="lazy" decoding="async" />
                 </div>
               </div>
             </div>
@@ -2022,12 +1990,12 @@
       <!-- Section Title -->
       <div class="text-center max-w-3xl mx-auto mb-12 space-y-4">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-500/15 border border-brand-500/30 text-indigo-300 text-xs font-bold uppercase tracking-widest">
-          <i class="fa-solid fa-mobile-screen text-indigo-400"></i> Visual App Tour
+          <i class="fa-solid fa-mobile-screen text-indigo-400"></i> <span data-i18n="screens_badge">Visual App Tour</span>
         </div>
-        <h3 class="text-3xl sm:text-5xl font-display font-extrabold text-white tracking-tight">
+        <h3 class="text-3xl sm:text-5xl font-display font-extrabold text-white tracking-tight" data-i18n-html="screens_title">
           Crafted for Speed &amp; <span class="text-gradient">True OLED Beauty</span>
         </h3>
-        <p class="text-gray-300 text-sm sm:text-base leading-relaxed">
+        <p class="text-gray-300 text-sm sm:text-base leading-relaxed" data-i18n="screens_subtitle">
           Explore real screen captures of CleverCash &amp; CleverSplit. Designed from the ground up for instantaneous response, battery-saving dark themes, and zero clutter.
         </p>
       </div>
@@ -2036,35 +2004,35 @@
       <div id="gallery-tabs-track" class="flex items-center sm:justify-center overflow-x-auto no-scrollbar gap-2 sm:gap-2.5 mb-10 max-w-5xl mx-auto px-2 py-1 scroll-smooth">
         <button onclick="switchScreenTab(0)" class="screen-tab-btn active-screen-btn btn-white-text shrink-0 whitespace-nowrap px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-brand-600 text-white shadow-lg shadow-brand-600/30 flex items-center gap-2" data-index="0">
           <i class="fa-solid fa-house text-xs text-white"></i>
-          <span class="text-white">1. Dashboard</span>
+          <span class="text-white" data-i18n="gallery_tab_1">1. Dashboard</span>
         </button>
         <button onclick="switchScreenTab(1)" class="screen-tab-btn shrink-0 whitespace-nowrap px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="1">
           <i class="fa-solid fa-chart-pie text-xs"></i>
-          <span>2. Analytics</span>
+          <span data-i18n="gallery_tab_2">2. Analytics</span>
         </button>
         <button onclick="switchScreenTab(2)" class="screen-tab-btn shrink-0 whitespace-nowrap px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="2">
           <i class="fa-solid fa-users text-xs"></i>
-          <span>3. CleverSplit Debts</span>
+          <span data-i18n="gallery_tab_3">3. CleverSplit Debts</span>
         </button>
         <button onclick="switchScreenTab(3)" class="screen-tab-btn shrink-0 whitespace-nowrap px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="3">
           <i class="fa-solid fa-handshake text-xs"></i>
-          <span>4. 2-Way Settlement</span>
+          <span data-i18n="gallery_tab_4">4. 2-Way Settlement</span>
         </button>
         <button onclick="switchScreenTab(4)" class="screen-tab-btn shrink-0 whitespace-nowrap px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="4">
           <i class="fa-solid fa-palette text-xs"></i>
-          <span>5. Themes &amp; Icons</span>
+          <span data-i18n="gallery_tab_5">5. Themes &amp; Icons</span>
         </button>
         <button onclick="switchScreenTab(5)" class="screen-tab-btn shrink-0 whitespace-nowrap px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="5">
           <i class="fa-solid fa-bullseye text-xs"></i>
-          <span>6. Budgets</span>
+          <span data-i18n="gallery_tab_6">6. Budgets</span>
         </button>
         <button onclick="switchScreenTab(6)" class="screen-tab-btn shrink-0 whitespace-nowrap px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="6">
           <i class="fa-solid fa-bars-staggered text-xs"></i>
-          <span>7. App Drawer</span>
+          <span data-i18n="gallery_tab_7">7. App Drawer</span>
         </button>
         <button onclick="switchScreenTab(7)" class="screen-tab-btn shrink-0 whitespace-nowrap px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white/[0.05] text-gray-400 hover:text-white hover:bg-white/[0.1] border border-white/[0.08] flex items-center gap-2" data-index="7">
           <i class="fa-solid fa-shield-halved text-xs"></i>
-          <span>8. Security &amp; Backup</span>
+          <span data-i18n="gallery_tab_8">8. Security &amp; Backup</span>
         </button>
       </div>
 
@@ -2108,7 +2076,7 @@
                   <div id="gallery-scroll-controller" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/90 backdrop-blur-xl border border-white/25 shadow-2xl transition-all duration-300">
                     <button id="gallery-scroll-btn" onclick="togglePhoneScroll(event)" aria-label="Scroll screenshot" class="text-[11px] font-bold text-white hover:text-brand-300 transition flex items-center gap-1.5 cursor-pointer">
                       <i id="gallery-scroll-icon" class="fa-solid fa-arrow-down text-brand-400 text-xs"></i>
-                      <span id="gallery-scroll-text">Scroll Down</span>
+                      <span id="gallery-scroll-text" data-i18n="gallery_scroll_down">Scroll Down</span>
                     </button>
                     <span class="text-white/30 text-xs">•</span>
                     <button onclick="resetPhoneScroll(event)" aria-label="Reset to top" class="text-[10px] font-semibold text-gray-300 hover:text-white transition cursor-pointer">
@@ -2140,14 +2108,14 @@
               <div class="h-6 flex items-center justify-center mt-2 w-full overflow-hidden">
                 <div id="gallery-scroll-hint" class="opacity-0 pointer-events-none transition-opacity duration-200 text-center text-xs font-medium text-indigo-300 flex items-center justify-center gap-1.5">
                   <i class="fa-solid fa-arrows-up-down text-amber-400 text-xs"></i>
-                  <span>Drag screen or tap 'Scroll Down'</span>
+                  <span data-i18n="gallery_hint_drag">Drag screen or tap 'Scroll Down'</span>
                 </div>
               </div>
 
               <!-- Swipe Hint for Mobile -->
               <div class="h-5 flex items-center justify-center text-center text-[11px] text-gray-400 mt-0.5 lg:hidden">
                 <i class="fa-solid fa-arrows-left-right text-indigo-400 text-[10px] mr-1"></i>
-                <span>Swipe left or right to change screens</span>
+                <span data-i18n="gallery_hint_swipe">Swipe left or right to change screens</span>
               </div>
             </div>
           </div>
@@ -2228,7 +2196,7 @@
                 <a href="/split" class="px-4 py-2.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 text-xs font-bold transition flex items-center gap-1.5">
                   <i class="fa-brands fa-apple text-xs"></i>
                   <i class="fa-brands fa-windows text-[11px]"></i>
-                  <span>CleverSplit Free</span>
+                  <span data-i18n="footer_split_link">CleverSplit Free</span>
                 </a>
                 <a href="/download" onclick="openDownloadModal(event)" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white text-xs font-bold shadow-md transition flex items-center gap-1.5 cursor-pointer">
                   <i class="fa-solid fa-download text-xs"></i>
@@ -2254,13 +2222,13 @@
       <div class="text-center max-w-3xl mx-auto mb-16 space-y-4">
         <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold">
           <i class="fa-solid fa-shield-halved"></i>
-          <span>100% Privacy &amp; Data Transparency</span>
+          <span data-i18n="security_badge">100% Privacy &amp; Data Transparency</span>
         </div>
         <h3 class="text-3xl sm:text-4xl font-display font-extrabold text-white">
-          Security &amp; Google Data Transparency
+          <span data-i18n="security_title">Security &amp; Google Data Transparency</span>
         </h3>
         <p class="text-gray-400 text-base leading-relaxed">
-          CleverCash is designed with a strict zero-knowledge philosophy. We believe your personal financial data belongs exclusively to you. Here is full transparency on how our app safely connects with Google services.
+          <span data-i18n="security_subtitle">CleverCash is designed with a strict zero-knowledge philosophy. We believe your personal financial data belongs exclusively to you. Here is full transparency on how our app safely connects with Google services.</span>
         </p>
       </div>
 
@@ -2270,16 +2238,16 @@
           <div class="w-12 h-12 rounded-2xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-xl">
             <i class="fa-brands fa-google"></i>
           </div>
-          <h4 class="text-xl font-display font-bold text-white">Google Sign-In &amp; Identity</h4>
+          <h4 class="text-xl font-display font-bold text-white" data-i18n="security_card1_title">Google Sign-In &amp; Identity</h4>
           <div class="space-y-3 text-sm text-gray-300 leading-relaxed">
             <p>
-              <strong class="text-white">Permissions Requested:</strong> <code class="text-xs bg-black/40 px-2 py-0.5 rounded text-indigo-300">Basic Profile &amp; Email</code>
+              <strong class="text-white" data-i18n="security_card1_perm_lbl">Permissions Requested:</strong> <code class="text-xs bg-black/40 px-2 py-0.5 rounded text-indigo-300" data-i18n="security_card1_perm_val">Basic Profile &amp; Email</code>
             </p>
             <p>
-              <strong class="text-white">Purpose &amp; Usage:</strong> Google Sign-In is used solely to authenticate you for shared group expenses in CleverSplit™, display your name and profile avatar to friends in your expense groups, and route two-way settlement confirmation notifications.
+              <strong class="text-white" data-i18n="security_card1_usage_lbl">Purpose &amp; Usage:</strong> <span data-i18n="security_card1_usage_val">Google Sign-In is used solely to authenticate you for shared group expenses in CleverSplit™, display your name and profile avatar to friends in your expense groups, and route two-way settlement confirmation notifications.</span>
             </p>
             <p class="text-xs text-gray-400">
-              We never post anything to Google on your behalf, we do not access your contacts, and we never sell or share your email address with third parties or advertisers.
+              <span data-i18n="security_card1_note">We never post anything to Google on your behalf, we do not access your contacts, and we never sell or share your email address with third parties or advertisers.</span>
             </p>
           </div>
         </div>
@@ -2289,16 +2257,16 @@
           <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xl">
             <i class="fa-brands fa-google-drive"></i>
           </div>
-          <h4 class="text-xl font-display font-bold text-white">Private Google Drive Backups</h4>
+          <h4 class="text-xl font-display font-bold text-white" data-i18n="security_card2_title">Private Google Drive Backups</h4>
           <div class="space-y-3 text-sm text-gray-300 leading-relaxed">
             <p>
-              <strong class="text-white">Permissions Requested:</strong> <code class="text-xs bg-black/40 px-2 py-0.5 rounded text-emerald-300">App-Specific Drive Storage</code>
+              <strong class="text-white" data-i18n="security_card2_perm_lbl">Permissions Requested:</strong> <code class="text-xs bg-black/40 px-2 py-0.5 rounded text-emerald-300" data-i18n="security_card2_perm_val">App-Specific Drive Storage</code>
             </p>
             <p>
-              <strong class="text-white">Purpose &amp; Usage:</strong> Google Drive permissions are used exclusively to upload and restore your private encrypted financial backups to your personal Google Drive app storage. CleverCash cannot see or access any other files on your Google Drive.
+              <strong class="text-white" data-i18n="security_card2_usage_lbl">Purpose &amp; Usage:</strong> <span data-i18n="security_card2_usage_val">Google Drive permissions are used exclusively to upload and restore your private encrypted financial backups to your personal Google Drive app storage. CleverCash cannot see or access any other files on your Google Drive.</span>
             </p>
             <p class="text-xs text-gray-400">
-              All backup files are encrypted with your secret password before upload. CleverCash servers cannot read, inspect, or decrypt your personal financial records.
+              <span data-i18n="security_card2_note">All backup files are encrypted with your secret password before upload. CleverCash servers cannot read, inspect, or decrypt your personal financial records.</span>
             </p>
           </div>
         </div>
@@ -2312,16 +2280,16 @@
               <i class="fa-solid fa-certificate"></i>
             </div>
             <div>
-              <h5 class="text-base font-bold text-white">Google API Services User Data Policy Compliance</h5>
-              <p class="text-xs text-gray-400">Strict adherence to Limited Use and User Data protection guidelines</p>
+              <h5 class="text-base font-bold text-white" data-i18n="security_policy_title">Google API Services User Data Policy Compliance</h5>
+              <p class="text-xs text-gray-400" data-i18n="security_policy_sub">Strict adherence to Limited Use and User Data protection guidelines</p>
             </div>
           </div>
           <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0">
-            <i class="fa-solid fa-check"></i> 100% Compliant
+            <i class="fa-solid fa-check"></i> <span data-i18n="security_policy_badge">100% Compliant</span>
           </span>
         </div>
 
-        <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
+        <p class="text-xs sm:text-sm text-gray-300 leading-relaxed" data-i18n-html="security_policy_desc">
           CleverCash's use and transfer of information received from Google APIs to any other app will adhere to the 
           <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer" class="text-indigo-400 underline hover:text-indigo-300 font-semibold">Google API Services User Data Policy</a>, including the Limited Use requirements. CleverCash does not use Google user data to serve advertisements, determine creditworthiness, or train generalized AI/ML models.
         </p>
@@ -2329,11 +2297,11 @@
         <div class="pt-2 flex flex-wrap items-center gap-4 text-xs">
           <a href="/privacy" class="btn-secondary-light inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold transition">
             <i class="fa-solid fa-shield-halved text-indigo-400"></i>
-            <span>Read Full Privacy Policy</span>
+            <span data-i18n="security_read_policy_btn">Read Full Privacy Policy</span>
           </a>
           <a href="/terms" class="btn-secondary-light inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white font-semibold transition">
             <i class="fa-solid fa-scale-balanced text-indigo-400"></i>
-            <span>Terms of Service</span>
+            <span data-i18n="security_terms_btn">Terms of Service</span>
           </a>
           <span class="text-gray-400">Official URL: <code class="text-indigo-300 font-mono">https://clevercash.online/privacy</code></span>
         </div>
@@ -2344,7 +2312,7 @@
   <!-- Frequently Asked Questions (FAQ Section for Google SEO Rich Snippets) -->
   <section id="faq" class="py-24 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 overflow-hidden">
     <div class="text-center max-w-2xl mx-auto mb-16 space-y-4">
-      <span class="text-xs font-bold text-brand-500 uppercase tracking-widest">Clear Answers</span>
+      <span class="text-xs font-bold text-brand-500 uppercase tracking-widest" data-i18n="faq_badge">Clear Answers</span>
       <h3 class="text-3xl sm:text-4xl font-display font-extrabold text-white" data-i18n="faq_title">Frequently Asked Questions</h3>
       <p class="text-gray-400 text-sm" data-i18n="faq_subtitle">
         Everything you need to know about CleverCash, CleverSplit, UPI integration, and our multilingual Indian support.
@@ -2379,10 +2347,10 @@
       <div class="card-glass p-6 rounded-2xl border border-white/10 space-y-2">
         <h4 class="text-base font-bold text-white flex items-center gap-2">
           <i class="fa-solid fa-circle-question text-indigo-400 text-sm"></i>
-          What is CleverCash and who is it for?
+          <span data-i18n="faq_q_about">What is CleverCash and who is it for?</span>
         </h4>
         <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
-          CleverCash is an all-in-one free personal finance app that combines private on-device expense tracking, monthly budget planning, and group bill splitting (CleverSplit). It is designed for students, professionals, roommates, and travel groups who want to track their money without annoying ads or privacy violations.
+          <span data-i18n="faq_a_about">CleverCash is an all-in-one free personal finance app that combines private on-device expense tracking, monthly budget planning, and group bill splitting (CleverSplit). It is designed for students, professionals, roommates, and travel groups who want to track their money without annoying ads or privacy violations.</span>
         </p>
       </div>
 
@@ -2390,10 +2358,10 @@
       <div class="card-glass p-6 rounded-2xl border border-white/10 space-y-2">
         <h4 class="text-base font-bold text-white flex items-center gap-2">
           <i class="fa-solid fa-circle-question text-emerald-400 text-sm"></i>
-          How is CleverSplit different from traditional bill-splitting apps?
+          <span data-i18n="faq_q3">How is CleverSplit different from traditional bill-splitting apps?</span>
         </h4>
         <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
-          Traditional bill-splitting apps restrict free users to 3–4 expenses per day, force countdown wait timers, show ads, and charge a monthly subscription for debt simplification. CleverSplit is 100% free forever with unlimited expense entries, smart debt simplification, receipt photo uploads, and a mutual two-way handshake confirmation so nobody clears debts by mistake.
+          <span data-i18n="faq_a3">Traditional bill-splitting apps restrict free users to 3–4 expenses per day, force countdown wait timers, show ads, and charge a monthly subscription for debt simplification. CleverSplit is 100% free forever with unlimited expense entries, smart debt simplification, receipt photo uploads, and a mutual two-way handshake confirmation so nobody clears debts by mistake.</span>
         </p>
       </div>
 
@@ -2401,10 +2369,10 @@
       <div class="card-glass p-6 rounded-2xl border border-white/10 space-y-2">
         <h4 class="text-base font-bold text-white flex items-center gap-2">
           <i class="fa-solid fa-circle-question text-amber-400 text-sm"></i>
-          Can I use CleverCash completely offline without internet?
+          <span data-i18n="faq_q4">Can I use CleverCash completely offline without internet?</span>
         </h4>
         <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
-          Yes! All personal expense tracking, wallet balances, category budgets, and loan tracking work 100% offline on your device with zero loading time. Internet is only required when syncing shared groups in CleverSplit or creating cloud backups.
+          <span data-i18n="faq_a4">Yes! All personal expense tracking, wallet balances, category budgets, and loan tracking work 100% offline on your device with zero loading time. Internet is only required when syncing shared groups in CleverSplit or creating cloud backups.</span>
         </p>
       </div>
 
@@ -2412,10 +2380,10 @@
       <div class="card-glass p-6 rounded-2xl border border-white/10 space-y-2">
         <h4 class="text-base font-bold text-white flex items-center gap-2">
           <i class="fa-solid fa-circle-question text-purple-400 text-sm"></i>
-          Does CleverCash require linking my bank account?
+          <span data-i18n="faq_q5">Does CleverCash require linking my bank account?</span>
         </h4>
         <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
-          No! CleverCash never asks for bank logins, net banking credentials, or SMS OTP access. Your personal spending data is stored safely on your phone and is never uploaded, tracked, or sold to advertisers.
+          <span data-i18n="faq_a5">No! CleverCash never asks for bank logins, net banking credentials, or SMS OTP access. Your personal spending data is stored safely on your phone and is never uploaded, tracked, or sold to advertisers.</span>
         </p>
       </div>
 
@@ -2423,10 +2391,10 @@
       <div class="card-glass p-6 rounded-2xl border border-white/10 space-y-2">
         <h4 class="text-base font-bold text-white flex items-center gap-2">
           <i class="fa-solid fa-circle-question text-cyan-400 text-sm"></i>
-          How does the two-way settlement handshake work?
+          <span data-i18n="faq_q_handshake">How does the two-way settlement handshake work?</span>
         </h4>
         <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
-          In other apps, anyone can mark a debt as paid unilaterally, creating awkward confusion. In CleverSplit, when a member marks a payment as settled, the recipient receives an instant notification and confirms receipt with one tap. The debt only clears when both parties agree.
+          <span data-i18n="faq_a_handshake">In other apps, anyone can mark a debt as paid unilaterally, creating awkward confusion. In CleverSplit, when a member marks a payment as settled, the recipient receives an instant notification and confirms receipt with one tap. The debt only clears when both parties agree.</span>
         </p>
       </div>
 
@@ -2434,10 +2402,10 @@
       <div class="card-glass p-6 rounded-2xl border border-white/10 space-y-2">
         <h4 class="text-base font-bold text-white flex items-center gap-2">
           <i class="fa-solid fa-circle-question text-rose-400 text-sm"></i>
-          Can friends on iPhone, iPad, or Windows use CleverSplit?
+          <span data-i18n="faq_q_pwa">Can friends on iPhone, iPad, or Windows use CleverSplit?</span>
         </h4>
         <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
-          Yes! CleverSplit runs as a Progressive Web App (PWA) in Safari on iOS, Chrome, Edge, and Windows desktop at <code class="text-indigo-300 font-mono text-xs">clevercash.online/split</code>. They can join groups with your 6-letter code, add bills, and settle via UPI without downloading an APK.
+          <span data-i18n="faq_a_pwa">Yes! CleverSplit runs as a Progressive Web App (PWA) in Safari on iOS, Chrome, Edge, and Windows desktop at clevercash.online/split. They can join groups with your 6-letter code, add bills, and settle via UPI without downloading an APK.</span>
         </p>
       </div>
 
@@ -2445,10 +2413,10 @@
       <div class="card-glass p-6 rounded-2xl border border-white/10 space-y-2">
         <h4 class="text-base font-bold text-white flex items-center gap-2">
           <i class="fa-solid fa-circle-question text-pink-400 text-sm"></i>
-          How customizable is CleverCash?
+          <span data-i18n="faq_q_custom">How customizable is CleverCash?</span>
         </h4>
         <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
-          CleverCash gives you complete control over your app’s appearance: choose between <strong>5 app icon themes</strong> (Modern Clean, Vibrant 3D, Monochrome Black &amp; White, Neon Cyber, Pastel Soft), import custom category images or select emojis, activate true <strong>OLED pitch black</strong> for battery savings, and toggle Indian numbering (Lakhs/Crores) or Western formatting (Millions/Billions).
+          <span data-i18n="faq_a_custom">CleverCash gives you complete control over your app's appearance: choose between 5 app icon themes, import custom category images or select emojis, activate true OLED pitch black for battery savings, and toggle Indian numbering (Lakhs/Crores) or Western formatting.</span>
         </p>
       </div>
 
@@ -2456,10 +2424,10 @@
       <div class="card-glass p-6 rounded-2xl border border-white/10 space-y-2">
         <h4 class="text-base font-bold text-white flex items-center gap-2">
           <i class="fa-solid fa-circle-question text-amber-400 text-sm"></i>
-          How do instant suggestions and smart recommendations work?
+          <span data-i18n="faq_q_suggestions">How do instant suggestions and smart recommendations work?</span>
         </h4>
         <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
-          CleverCash includes a real-time smart suggestions engine. It alerts you before you exceed 80% or 100% of category budgets, detects duplicate recent payments to prevent paying friends twice, provides contextual quick-action shortcuts for frequent spends (like chai or groceries), and offers unified analytics with combined time and wallet filters.
+          <span data-i18n="faq_a_suggestions">CleverCash includes a real-time smart suggestions engine. It alerts you before you exceed 80% or 100% of category budgets, detects duplicate recent payments to prevent paying friends twice, provides contextual quick-action shortcuts for frequent spends, and offers unified analytics.</span>
         </p>
       </div>
 
@@ -2467,10 +2435,10 @@
       <div class="card-glass p-6 rounded-2xl border border-white/10 space-y-2">
         <h4 class="text-base font-bold text-white flex items-center gap-2">
           <i class="fa-solid fa-circle-question text-cyan-400 text-sm"></i>
-          What developer support and bug fix guarantees exist?
+          <span data-i18n="faq_q_dev">What developer support and bug fix guarantees exist?</span>
         </h4>
         <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
-          CleverCash is maintained by an active solo developer who rapidly rolls out community-requested features and bug fixes. The app features a built-in <strong>Report Bug</strong> modal that automatically captures device diagnostics and prefills an email to <code class="text-indigo-300 font-mono text-xs">ayanmalaviya111@gmail.com</code>. Dev exceptions are caught gracefully with friendly guidance rather than crashes, and a <strong>15-day Recycle Bin</strong> safeguards all deleted records.
+          <span data-i18n="faq_a_dev">CleverCash is maintained by an active solo developer who rapidly rolls out community-requested features and bug fixes. The app features a built-in Report Bug modal that automatically captures device diagnostics and prefills an email to ayanmalaviya111@gmail.com. Dev exceptions are caught gracefully with friendly guidance rather than crashes, and a 15-day Recycle Bin safeguards all deleted records.</span>
         </p>
       </div>
 
@@ -2478,10 +2446,10 @@
       <div class="card-glass p-6 rounded-2xl border border-white/10 space-y-2">
         <h4 class="text-base font-bold text-white flex items-center gap-2">
           <i class="fa-solid fa-circle-question text-emerald-400 text-sm"></i>
-          What admin controls are available in CleverSplit groups?
+          <span data-i18n="faq_q_admin">What admin controls are available in CleverSplit groups?</span>
         </h4>
         <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
-          Group creators hold full admin authority: you can edit or delete any expense or settlement, toggle feature switches (who can add expenses, record settlements, invite friends, or edit bills), and moderate members by kicking inactive users or banning disruptive participants with custom reasons and 1-tap unban.
+          <span data-i18n="faq_a_admin">Group creators hold full admin authority: you can edit or delete any expense or settlement, toggle feature switches (who can add expenses, record settlements, invite friends, or edit bills), and moderate members by kicking inactive users or banning disruptive participants with custom reasons and 1-tap unban.</span>
         </p>
       </div>
 
@@ -2491,10 +2459,10 @@
   <!-- How to Install APK Section -->
   <section id="install" class="py-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 overflow-hidden">
     <div class="text-center max-w-2xl mx-auto mb-16 space-y-4">
-      <span class="text-xs font-bold text-amber-400 uppercase tracking-widest">Easy Setup</span>
-      <h3 class="text-3xl sm:text-4xl font-display font-extrabold text-white">How to install the Android APK</h3>
+      <span class="text-xs font-bold text-amber-400 uppercase tracking-widest"><span data-i18n="install_badge">Easy Setup</span></span>
+      <h3 class="text-3xl sm:text-4xl font-display font-extrabold text-white"><span data-i18n="install_heading">How to install the Android APK</span></h3>
       <p class="text-gray-400 text-sm">
-        Because CleverCash does not track your data, it is distributed directly as an official standalone APK package. Installing takes less than 30 seconds.
+        <span data-i18n="install_sub">Because CleverCash does not track your data, it is distributed directly as an official standalone APK package. Installing takes less than 30 seconds.</span>
       </p>
     </div>
 
@@ -2504,9 +2472,9 @@
         <div class="w-14 h-14 mx-auto rounded-2xl bg-brand-600/20 text-brand-400 flex items-center justify-center text-2xl font-bold">
           1
         </div>
-        <h4 class="text-lg font-bold text-white">Download APK</h4>
+        <h4 class="text-lg font-bold text-white" data-i18n="install_step1_title">Download APK</h4>
         <p class="text-xs text-gray-400 leading-relaxed">
-          Tap the <a href="/download" onclick="openDownloadModal(event)" class="text-brand-400 underline font-semibold cursor-pointer">Download APK</a> button or scan the QR code below from your Android phone to save the latest APK.
+          <span data-i18n="install_step1_desc">Tap the Download APK button or scan the QR code below from your Android phone to save the latest APK.</span>
         </p>
       </div>
 
@@ -2514,8 +2482,8 @@
         <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-2xl font-bold">
           2
         </div>
-        <h4 class="text-lg font-bold text-white">Allow Installation</h4>
-        <p class="text-xs text-gray-400 leading-relaxed">
+        <h4 class="text-lg font-bold text-white" data-i18n="install_step2_title">Allow Installation</h4>
+        <p class="text-xs text-gray-400 leading-relaxed" data-i18n-html="install_step2_desc">
           Tap the downloaded file. When prompted by Android, tap <strong>Settings</strong> and enable <strong>"Allow from this source"</strong> (Chrome / File Manager).
         </p>
       </div>
@@ -2524,8 +2492,8 @@
         <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-2xl font-bold">
           3
         </div>
-        <h4 class="text-lg font-bold text-white">Tap Install</h4>
-        <p class="text-xs text-gray-400 leading-relaxed">
+        <h4 class="text-lg font-bold text-white" data-i18n="install_step3_title">Tap Install</h4>
+        <p class="text-xs text-gray-400 leading-relaxed" data-i18n-html="install_step3_desc">
           Tap <strong>Install</strong>. CleverCash will install immediately. All future updates can be checked and downloaded right within the app Settings!
         </p>
       </div>
@@ -2536,16 +2504,16 @@
     <div class="mt-12 card-glass p-5 sm:p-8 md:p-10 rounded-3xl border border-brand-500/30 flex flex-col md:flex-row items-center justify-between gap-8 overflow-hidden">
       <div class="space-y-3 text-center md:text-left">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-500/20 text-brand-300 text-xs font-semibold">
-          <i class="fa-solid fa-tag"></i> Latest Release: <span id="banner-version">v1.1.2</span>
+          <i class="fa-solid fa-tag"></i> Latest Release: <span id="banner-version">v1.1.4</span>
         </div>
-        <h4 class="text-2xl sm:text-3xl font-display font-extrabold text-white">Ready to experience truly private finance?</h4>
+        <h4 class="text-2xl sm:text-3xl font-display font-extrabold text-white" data-i18n="install_banner_ready">Ready to experience truly private finance?</h4>
         <p class="text-gray-300 text-sm max-w-xl">
           Clean URL: <code class="bg-black/50 px-2 py-1 rounded text-indigo-300 font-mono text-xs break-all">clevercash.online/download</code>
         </p>
         <div class="pt-2">
           <a href="/download" onclick="openDownloadModal(event)" class="inline-flex items-center gap-3 px-8 py-3.5 bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-sm rounded-xl shadow-lg transition cursor-pointer">
             <i class="fa-solid fa-download"></i>
-            <span>Download Latest APK Now</span>
+            <span data-i18n="install_cta_btn">Download Latest APK Now</span>
           </a>
         </div>
       </div>
@@ -2555,7 +2523,7 @@
         <div id="qr-container" class="w-36 h-36 flex items-center justify-center">
           <img id="qr-code-img" src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=https://clevercash.online/download" alt="QR Code to Download" class="w-36 h-36" />
         </div>
-        <div class="text-[11px] font-bold text-gray-800 mt-2">Scan to Download on Phone</div>
+        <div class="text-[11px] font-bold text-gray-800 mt-2"><span data-i18n="install_qr_label">Scan to Download on Phone</span></div>
       </div>
     </div>
   </section>
@@ -2569,9 +2537,9 @@
       </div>
 
       <div class="space-y-3">
-        <h3 class="text-3xl font-display font-extrabold text-white">Have a Suggestion or Need Support?</h3>
+        <h3 class="text-3xl font-display font-extrabold text-white"><span data-i18n="contact_heading">Have a Suggestion or Need Support?</span></h3>
         <p class="text-gray-400 text-base max-w-xl mx-auto">
-          CleverCash is built with care for everyday users. If you have an idea for a feature, need help with backups, or want to contribute, please reach out directly!
+          <span data-i18n="contact_sub">CleverCash is built with care for everyday users. If you have an idea for a feature, need help with backups, or want to contribute, please reach out directly!</span>
         </p>
       </div>
 
@@ -2583,21 +2551,21 @@
               <i class="fa-regular fa-envelope"></i>
             </div>
             <div class="text-left">
-              <div class="text-xs text-gray-400 font-medium">Developer Direct Contact</div>
+              <div class="text-xs text-gray-400 font-medium"><span data-i18n="contact_dev_label">Developer Direct Contact</span></div>
               <div id="contact-email" class="text-xs sm:text-sm font-bold text-white select-all break-all">ayanmalaviya111@gmail.com</div>
             </div>
           </div>
 
           <button id="copy-email-btn" onclick="copyContactEmail()" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-gray-200 transition flex items-center justify-center gap-1.5 shrink-0">
             <i class="fa-regular fa-copy"></i>
-            <span id="copy-email-text">Copy Email</span>
+            <span id="copy-email-text" data-i18n="contact_btn_copy">Copy Email</span>
           </button>
         </div>
 
         <!-- Send Mail Button -->
         <a href="mailto:ayanmalaviya111@gmail.com?subject=CleverCash%20Feedback%20%2F%20Inquiry&body=Hi%20Ayan,%0A%0AI%20would%20like%20to%20share%20the%20following%20feedback%20regarding%20CleverCash:%0A%0A-%20Message:%20%0A-%20Device%20Model%20/%20Platform:%20%0A%0AThanks!" class="w-full inline-flex items-center justify-center gap-2 py-3.5 px-3 bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-xs sm:text-sm rounded-xl shadow-lg transition text-center">
           <i class="fa-solid fa-paper-plane text-xs shrink-0"></i>
-          <span class="truncate sm:whitespace-normal">Send Email to ayanmalaviya111@gmail.com</span>
+          <span class="truncate sm:whitespace-normal" data-i18n="contact_btn_send">Send Email to ayanmalaviya111@gmail.com</span>
         </a>
       </div>
 
@@ -2612,30 +2580,30 @@
         <img src="./assets/logo.png" alt="CleverCash Logo" class="w-7 h-7 object-contain drop-shadow-sm" />
         <span class="text-gray-300 font-bold">CleverCash</span>
         <span>•</span>
-        <span>Designed &amp; Developed by Ayan Malaviya</span>
+        <span data-i18n="footer_author">Designed &amp; Developed by Ayan Malaviya</span>
       </div>
 
       <div class="flex flex-wrap items-center gap-5 sm:gap-6 text-xs">
         <a href="/split" class="hover:text-gray-300 transition flex items-center gap-1.5">
           <i class="fa-brands fa-apple text-xs text-indigo-400"></i>
           <i class="fa-brands fa-windows text-[11px] text-indigo-400"></i>
-          <span>CleverSplit Free</span>
+          <span data-i18n="footer_split_link">CleverSplit Free</span>
         </a>
         <a href="/download" onclick="openDownloadModal(event)" class="hover:text-gray-300 transition flex items-center gap-1.5 cursor-pointer">
           <i class="fa-solid fa-download text-emerald-400"></i>
-          <span>Direct APK</span>
+          <span data-i18n="footer_apk_link">Direct APK</span>
         </a>
         <a href="/privacy" class="hover:text-gray-300 transition flex items-center gap-1.5">
           <i class="fa-solid fa-shield-halved text-indigo-400"></i>
-          <span>Privacy Policy</span>
+          <span data-i18n="footer_privacy_link">Privacy Policy</span>
         </a>
         <a href="/terms" class="hover:text-gray-300 transition flex items-center gap-1.5">
           <i class="fa-solid fa-scale-balanced text-indigo-400"></i>
-          <span>Terms</span>
+          <span data-i18n="footer_terms_link">Terms</span>
         </a>
         <a href="mailto:ayanmalaviya111@gmail.com" class="hover:text-gray-300 transition flex items-center gap-1.5">
           <i class="fa-solid fa-envelope"></i>
-          <span>Contact</span>
+          <span data-i18n="footer_contact_link">Contact</span>
         </a>
       </div>
 
@@ -2928,6 +2896,10 @@
       }
 
       // Update Texts & Counters (both desktop and mobile)
+      const lang = (typeof currentWebsiteLang !== 'undefined' ? currentWebsiteLang : 'en');
+      const dict = (typeof WEBSITE_TRANSLATIONS !== 'undefined' && WEBSITE_TRANSLATIONS[lang]) || {};
+      const screenNum = idx + 1;
+
       const badge = document.getElementById('gallery-badge');
       const pill = document.getElementById('gallery-pill');
       const title = document.getElementById('gallery-title');
@@ -2936,25 +2908,30 @@
       const counterMobile = document.getElementById('gallery-counter-mobile');
       const counterStr = `${idx + 1} / ${galleryScreens.length}`;
 
-      if (badge) badge.textContent = data.badge;
-      if (pill) pill.innerHTML = data.pill;
-      if (title) title.textContent = data.title;
-      if (desc) desc.textContent = data.desc;
+      if (badge) badge.textContent = dict['gallery_' + screenNum + '_badge'] || data.badge;
+      if (pill) pill.innerHTML = dict['gallery_' + screenNum + '_pill'] || data.pill;
+      if (title) title.textContent = dict['gallery_' + screenNum + '_title'] || data.title;
+      if (desc) desc.textContent = dict['gallery_' + screenNum + '_desc'] || data.desc;
       if (counter) counter.textContent = counterStr;
       if (counterMobile) counterMobile.textContent = counterStr;
 
       // Update Bullets
       const bulletsContainer = document.getElementById('gallery-bullets');
       if (bulletsContainer) {
-        bulletsContainer.innerHTML = data.bullets.map(b => `
+        bulletsContainer.innerHTML = data.bullets.map((b, bIdx) => {
+          const bNum = bIdx + 1;
+          const bTitle = dict['gallery_' + screenNum + '_b' + bNum + '_title'] || b.title;
+          const bSub = dict['gallery_' + screenNum + '_b' + bNum + '_sub'] || b.sub;
+          return `
           <div class="p-3.5 rounded-2xl bg-white/5 border border-white/5 flex items-start gap-3">
             <i class="${b.icon} ${b.col} text-base mt-0.5 shrink-0"></i>
             <div class="text-xs text-gray-300">
-              <strong class="text-white block font-semibold">${b.title}</strong>
-              ${b.sub}
+              <strong class="text-white block font-semibold">${bTitle}</strong>
+              ${bSub}
             </div>
           </div>
-        `).join('');
+        `;
+        }).join('');
       }
     }
 
@@ -2976,11 +2953,13 @@
           thumb.style.transform = `translateY(${ratio * (travelTrack / thumbHeightPercent * 100)}%)`;
         }
         if (btnText && btnIcon) {
+          const lang = (typeof currentWebsiteLang !== 'undefined' ? currentWebsiteLang : 'en');
+          const dict = (typeof WEBSITE_TRANSLATIONS !== 'undefined' && WEBSITE_TRANSLATIONS[lang]) || {};
           if (container.scrollTop >= maxScroll - 35) {
-            btnText.textContent = 'Back to Top';
+            btnText.textContent = dict.gallery_scroll_top || 'Back to Top';
             btnIcon.className = 'fa-solid fa-arrow-up text-brand-400 text-xs';
           } else {
-            btnText.textContent = 'Scroll Down';
+            btnText.textContent = dict.gallery_scroll_down || 'Scroll Down';
             btnIcon.className = 'fa-solid fa-arrow-down text-brand-400 text-xs';
           }
         }
@@ -3218,7 +3197,7 @@
         modal.classList.remove('hidden');
         document.body.classList.add('overflow-hidden');
 
-        const defaultApk = "https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.2/CleverCash.v1.1.2.apk";
+        const defaultApk = "https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.4/CleverCash.v1.1.4.apk";
         const apkBtn = document.getElementById('modal-direct-apk-btn');
         const targetUrl = (apkBtn && apkBtn.href) ? apkBtn.href : defaultApk;
 
@@ -3306,34 +3285,34 @@
             <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
           </span>
-          <span id="modal-version-badge">CleverCash v1.1.2 Android APK</span>
+          <span id="modal-version-badge">CleverCash v1.1.4 Android APK</span>
         </div>
 
-        <h3 class="text-xl sm:text-2xl font-display font-extrabold text-white">
+        <h3 class="text-xl sm:text-2xl font-display font-extrabold text-white" data-i18n="modal_title">
           Your download is starting...
         </h3>
-        <p id="modal-status-text" class="text-xs text-gray-400 mt-1.5 max-w-sm mx-auto leading-relaxed">
+        <p id="modal-status-text" class="text-xs text-gray-400 mt-1.5 max-w-sm mx-auto leading-relaxed" data-i18n="modal_status_ready">
           The APK download has been initiated automatically. If it doesn't begin in a few seconds, tap below:
         </p>
       </div>
 
       <!-- Action Buttons -->
       <div class="space-y-2.5 pt-1">
-        <a id="modal-direct-apk-btn" href="https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.2/CleverCash.v1.1.2.apk" class="btn-white-text w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-brand-700 via-brand-600 to-indigo-600 hover:from-brand-600 hover:to-indigo-500 text-white font-extrabold text-sm transition shadow-lg shadow-brand-700/30 flex items-center justify-center gap-2.5">
+        <a id="modal-direct-apk-btn" href="https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.4/CleverCash.v1.1.4.apk" class="btn-white-text w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-brand-700 via-brand-600 to-indigo-600 hover:from-brand-600 hover:to-indigo-500 text-white font-extrabold text-sm transition shadow-lg shadow-brand-700/30 flex items-center justify-center gap-2.5">
           <i class="fa-brands fa-android text-lg text-white"></i>
-          <span class="text-white">Download CleverCash APK (Direct)</span>
+          <span class="text-white" data-i18n="modal_btn_direct">Download CleverCash APK (Direct)</span>
           <span class="text-[11px] font-medium text-indigo-100 bg-white/20 px-2 py-0.5 rounded-full">~110 MB</span>
         </a>
 
         <a id="modal-github-release-btn" href="https://github.com/AyanMalaviya/clevercash.prod/releases/latest" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 px-4 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-gray-200 font-semibold text-xs transition flex items-center justify-center gap-2">
           <i class="fa-brands fa-github text-sm"></i>
-          <span>View on GitHub Releases (Latest)</span>
+          <span data-i18n="modal_btn_github">View on GitHub Releases (Latest)</span>
         </a>
 
         <a href="/split" class="w-full py-2.5 px-4 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/20 text-indigo-400 hover:text-indigo-300 font-semibold text-xs transition flex items-center justify-center gap-2">
           <i class="fa-brands fa-apple text-xs"></i>
           <i class="fa-brands fa-windows text-xs"></i>
-          <span>Prefer Web App? Launch CleverSplit™ PWA</span>
+          <span data-i18n="dl_btn_pwa">Prefer Web App? Launch CleverSplit™ PWA</span>
         </a>
       </div>
 
@@ -3341,25 +3320,25 @@
       <div class="mt-6 pt-5 border-t border-white/[0.08] text-left">
         <h4 class="text-[11px] uppercase font-extrabold tracking-wider text-gray-400 mb-3 flex items-center gap-1.5">
           <i class="fa-solid fa-circle-info text-indigo-400"></i>
-          <span>How to install APK on Android</span>
+          <span data-i18n="modal_install_guide_title">How to install APK on Android</span>
         </h4>
         <div class="space-y-2 text-xs text-gray-300">
           <div class="modal-guide-step flex items-start gap-2.5 bg-white/[0.03] p-2.5 rounded-xl border border-white/5">
             <span class="w-4 h-4 rounded-full bg-indigo-600/30 text-indigo-400 font-bold flex items-center justify-center shrink-0 text-[10px] mt-0.5">1</span>
             <div class="text-[11px]">
-              <strong class="text-white font-semibold">Tap "Download Anyway":</strong> Android warns about downloaded APK files by default.
+              <strong class="text-white font-semibold" data-i18n="modal_guide_step1_title">Tap "Download Anyway":</strong> <span data-i18n="modal_guide_step1_desc">Android warns about downloaded APK files by default.</span>
             </div>
           </div>
           <div class="modal-guide-step flex items-start gap-2.5 bg-white/[0.03] p-2.5 rounded-xl border border-white/5">
             <span class="w-4 h-4 rounded-full bg-indigo-600/30 text-indigo-400 font-bold flex items-center justify-center shrink-0 text-[10px] mt-0.5">2</span>
             <div class="text-[11px]">
-              <strong class="text-white font-semibold">Open File:</strong> Tap the download notification or find CleverCash.apk in Downloads.
+              <strong class="text-white font-semibold" data-i18n="modal_guide_step2_title">Open File:</strong> <span data-i18n="modal_guide_step2_desc">Tap the download notification or find CleverCash.apk in Downloads.</span>
             </div>
           </div>
           <div class="modal-guide-step flex items-start gap-2.5 bg-white/[0.03] p-2.5 rounded-xl border border-white/5">
             <span class="w-4 h-4 rounded-full bg-indigo-600/30 text-indigo-400 font-bold flex items-center justify-center shrink-0 text-[10px] mt-0.5">3</span>
             <div class="text-[11px]">
-              <strong class="text-white font-semibold">Install:</strong> Allow "Install unknown apps" if prompted, then tap Install. 100% ad-free & offline!
+              <strong class="text-white font-semibold" data-i18n="modal_guide_step3_title">Install:</strong> <span data-i18n="modal_guide_step3_desc">Allow "Install unknown apps" if prompted, then tap Install. 100% ad-free & offline!</span>
             </div>
           </div>
         </div>

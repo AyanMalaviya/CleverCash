@@ -5,7 +5,7 @@
         xsi:schemaLocation="http://www.sitemaps.org/schemas/sitemap/0.9
         http://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd">
 
-  <!-- Homepage: CleverCash All-in-One Personal Finance & Offline Expense Tracker -->
+  <!-- 1. Homepage: CleverCash All-in-One Personal Finance & Offline Expense Tracker -->
   <url>
     <loc>https://clevercash.online/</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://clevercash.online/" />
@@ -15,70 +15,50 @@
     <xhtml:link rel="alternate" hreflang="gu" href="https://clevercash.online/?lang=gu" />
     <xhtml:link rel="alternate" hreflang="gu-IN" href="https://clevercash.online/?lang=gu" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://clevercash.online/" />
-    <lastmod>2026-10-20</lastmod>
+    <lastmod>2026-10-26</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
 
-  <!-- Hindi Landing Version -->
-  <url>
-    <loc>https://clevercash.online/?lang=hi</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://clevercash.online/" />
-    <xhtml:link rel="alternate" hreflang="hi" href="https://clevercash.online/?lang=hi" />
-    <xhtml:link rel="alternate" hreflang="gu" href="https://clevercash.online/?lang=gu" />
-    <lastmod>2026-10-20</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.95</priority>
-  </url>
-
-  <!-- Gujarati Landing Version -->
-  <url>
-    <loc>https://clevercash.online/?lang=gu</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://clevercash.online/" />
-    <xhtml:link rel="alternate" hreflang="hi" href="https://clevercash.online/?lang=hi" />
-    <xhtml:link rel="alternate" hreflang="gu" href="https://clevercash.online/?lang=gu" />
-    <lastmod>2026-10-20</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.95</priority>
-  </url>
-
-  <!-- CleverSplit: 100% Free Splitwise Alternative (No Limits, Zero Ads, UPI Settlements) -->
+  <!-- 2. CleverSplit: Free Splitwise Alternative (Unlimited Expenses, Zero Ads, 1-Tap UPI) -->
   <url>
     <loc>https://clevercash.online/split</loc>
-    <lastmod>2026-10-20</lastmod>
+    <lastmod>2026-10-26</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.95</priority>
   </url>
 
-  <!-- High-Intent Splitwise Alternative Route -->
-  <url>
-    <loc>https://clevercash.online/splitwise-alternative</loc>
-    <lastmod>2026-10-20</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.95</priority>
-  </url>
-
-  <!-- Android APK Direct Download Page -->
+  <!-- 3. Android APK Direct Download Page -->
   <url>
     <loc>https://clevercash.online/download</loc>
-    <lastmod>2026-10-20</lastmod>
+    <lastmod>2026-10-26</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
   </url>
 
-  <!-- Privacy Policy -->
+  <!-- 4. Privacy Policy -->
   <url>
     <loc>https://clevercash.online/privacy</loc>
-    <lastmod>2026-10-20</lastmod>
+    <lastmod>2026-10-26</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.5</priority>
+    <priority>0.50</priority>
   </url>
 
-  <!-- Terms of Service -->
+  <!-- 5. Terms of Service -->
   <url>
     <loc>https://clevercash.online/terms</loc>
-    <lastmod>2026-10-20</lastmod>
+    <lastmod>2026-10-26</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.5</priority>
+    <priority>0.50</priority>
   </url>
+
+  <!-- 6. LLM Context Standard File for Generative AI (GEO) -->
+  <url>
+    <loc>https://clevercash.online/llms.txt</loc>
+    <lastmod>2026-10-26</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.80</priority>
+  </url>
+
 </urlset>
+

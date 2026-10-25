@@ -1,9 +1,18 @@
 {
   "version": 2,
+  "redirects": [
+    { "source": "/cleversplit", "destination": "/split", "permanent": true },
+    { "source": "/splitwise-alternative", "destination": "/split", "permanent": true },
+    { "source": "/free-splitwise-alternative", "destination": "/split", "permanent": true },
+    { "source": "/privacy-policy", "destination": "/privacy", "permanent": true },
+    { "source": "/terms-of-service", "destination": "/terms", "permanent": true }
+  ],
   "rewrites": [
     { "source": "/favicon.ico", "destination": "/favicon.ico" },
     { "source": "/sitemap.xml", "destination": "/sitemap.xml" },
     { "source": "/robots.txt", "destination": "/robots.txt" },
+    { "source": "/llms.txt", "destination": "/llms.txt" },
+
     { "source": "/download", "destination": "/download/index.html" },
     { "source": "/download/", "destination": "/download/index.html" },
     { "source": "/api/download", "destination": "/download/index.html" },
@@ -13,13 +22,8 @@
     { "source": "/manifest.json", "destination": "/manifest.json" },
     { "source": "/sw.js", "destination": "/sw.js" },
     { "source": "/split", "destination": "/split/index.html" },
-    { "source": "/cleversplit", "destination": "/split/index.html" },
-    { "source": "/splitwise-alternative", "destination": "/split/index.html" },
-    { "source": "/free-splitwise-alternative", "destination": "/split/index.html" },
     { "source": "/privacy", "destination": "/privacy.html" },
-    { "source": "/privacy-policy", "destination": "/privacy.html" },
-    { "source": "/terms", "destination": "/terms.html" },
-    { "source": "/terms-of-service", "destination": "/terms.html" }
+    { "source": "/terms", "destination": "/terms.html" }
   ],
   "headers": [
     {
@@ -27,7 +31,10 @@
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "X-Frame-Options", "value": "DENY" },
-        { "key": "X-XSS-Protection", "value": "1; mode=block" }
+        { "key": "X-XSS-Protection", "value": "1; mode=block" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" },
+        { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains; preload" }
       ]
     },
     {
@@ -89,6 +96,15 @@
         { "key": "Cache-Control", "value": "public, max-age=86400, s-maxage=86400" }
       ]
     },
+    {
+      "source": "/llms.txt",
+      "headers": [
+        { "key": "Content-Type", "value": "text/markdown; charset=utf-8" },
+        { "key": "Access-Control-Allow-Origin", "value": "*" },
+        { "key": "Cache-Control", "value": "public, max-age=86400, s-maxage=86400" }
+      ]
+    },
+
     {
       "source": "/favicon.ico",
       "headers": [

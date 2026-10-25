@@ -17,6 +17,7 @@ import CategoryIcon from '../components/CategoryIcon';
 import { isCustomIcon, compressCategoryIconForFirestore } from '../utils/categoryIcon';
 import { LocalSplitGroupsList } from '../components/LocalSplitGroupsList';
 import { AppIcon3D } from '../components/AppIcon3D';
+import { UpiQrDisplayModal } from '../components/UpiQrDisplayModal';
 
 import {
     Group, GroupExpense, GroupMember, GroupSettings, BannedMember,
@@ -1931,6 +1932,33 @@ export default function GroupsScreen() {
             .filter(d => d.direction === 'OWED_TO_YOU')
             .reduce((sum, d) => sum + d.amount, 0);
     }, [allAggregatedDebts]);
+
+    const [onlineQrModalData, setOnlineQrModalData] = useState<{
+        visible: boolean;
+        upiId: string;
+        amount: number;
+        payeeName: string;
+        groupName?: string;
+    }>({
+        visible: false,
+        upiId: '',
+        amount: 0,
+        payeeName: '',
+    });
+
+    const handleOpenOnlineQrModal = (upiId: string | null | undefined, payeeName: string, amount: number, groupName?: string) => {
+        if (!upiId || !upiId.trim()) {
+            Alert.alert('No UPI ID', `${payeeName} has not added a UPI ID in their profile yet.`);
+            return;
+        }
+        setOnlineQrModalData({
+            visible: true,
+            upiId: upiId.trim(),
+            amount,
+            payeeName,
+            groupName: groupName || selectedGroup?.name || 'Group Settlement',
+        });
+    };
 
     const handlePayViaUpi = async (upiId: string | null | undefined, payeeName: string, amount: number) => {
         if (!upiId || !upiId.trim()) {
@@ -3884,16 +3912,28 @@ export default function GroupsScreen() {
                                                             const toMember = selectedGroup.members.find(m => m.uid === bal.to);
                                                             if (toMember?.upiId) {
                                                                 return (
-                                                                    <TouchableOpacity
-                                                                        style={[styles.settleBalanceBtn, { backgroundColor: '#7c3aed', marginBottom: 8 }]}
-                                                                        onPress={() => handlePayViaUpi(toMember.upiId, bal.toName, bal.amount)}
-                                                                        activeOpacity={0.8}
-                                                                    >
-                                                                        <MaterialCommunityIcons name="qrcode-scan" size={16} color="#ffffff" />
-                                                                        <Text style={styles.settleBalanceBtnText}>
-                                                                            Pay via UPI ({toMember.upiId})
-                                                                        </Text>
-                                                                    </TouchableOpacity>
+                                                                    <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+                                                                        <TouchableOpacity
+                                                                            style={[styles.settleBalanceBtn, { flex: 1, backgroundColor: '#7c3aed', marginBottom: 0 }]}
+                                                                            onPress={() => handlePayViaUpi(toMember.upiId, bal.toName, bal.amount)}
+                                                                            activeOpacity={0.8}
+                                                                        >
+                                                                            <MaterialCommunityIcons name="lightning-bolt" size={16} color="#ffffff" />
+                                                                            <Text style={styles.settleBalanceBtnText} numberOfLines={1}>
+                                                                                Pay UPI
+                                                                            </Text>
+                                                                        </TouchableOpacity>
+                                                                        <TouchableOpacity
+                                                                            style={[styles.settleBalanceBtn, { flex: 1, backgroundColor: '#059669', marginBottom: 0 }]}
+                                                                            onPress={() => handleOpenOnlineQrModal(toMember.upiId, bal.toName, bal.amount, selectedGroup?.name)}
+                                                                            activeOpacity={0.8}
+                                                                        >
+                                                                            <MaterialCommunityIcons name="qrcode-scan" size={16} color="#ffffff" />
+                                                                            <Text style={styles.settleBalanceBtnText} numberOfLines={1}>
+                                                                                Show QR
+                                                                            </Text>
+                                                                        </TouchableOpacity>
+                                                                    </View>
                                                                 );
                                                             }
                                                             return null;
@@ -5965,14 +6005,24 @@ export default function GroupsScreen() {
                                                     {debtBreakdownType === 'owe' ? (
                                                         <>
                                                             {item.otherUpiId ? (
-                                                                <TouchableOpacity
-                                                                    style={[styles.upiButton, { flex: 1 }]}
-                                                                    onPress={() => handlePayViaUpi(item.otherUpiId, item.otherName, item.amount)}
-                                                                    activeOpacity={0.8}
-                                                                >
-                                                                    <MaterialCommunityIcons name="qrcode-scan" size={16} color="#ffffff" />
-                                                                    <Text style={styles.upiButtonText}>Pay via UPI</Text>
-                                                                </TouchableOpacity>
+                                                                <>
+                                                                    <TouchableOpacity
+                                                                        style={[styles.upiButton, { flex: 1 }]}
+                                                                        onPress={() => handlePayViaUpi(item.otherUpiId, item.otherName, item.amount)}
+                                                                        activeOpacity={0.8}
+                                                                    >
+                                                                        <MaterialCommunityIcons name="lightning-bolt" size={15} color="#ffffff" />
+                                                                        <Text style={styles.upiButtonText}>Pay UPI</Text>
+                                                                    </TouchableOpacity>
+                                                                    <TouchableOpacity
+                                                                        style={[styles.upiButton, { flex: 1, backgroundColor: '#059669' }]}
+                                                                        onPress={() => handleOpenOnlineQrModal(item.otherUpiId, item.otherName, item.amount, item.groupName)}
+                                                                        activeOpacity={0.8}
+                                                                    >
+                                                                        <MaterialCommunityIcons name="qrcode-scan" size={15} color="#ffffff" />
+                                                                        <Text style={styles.upiButtonText}>Show QR</Text>
+                                                                    </TouchableOpacity>
+                                                                </>
                                                             ) : null}
                                                             <TouchableOpacity
                                                                 style={[styles.settleBalanceBtn, { flex: 1, backgroundColor: isDark ? '#6366f1' : colors.primary }]}
@@ -6410,6 +6460,16 @@ export default function GroupsScreen() {
                     </View>
                 </KeyboardAvoidingView>
             </Modal>
+
+            {/* Online Split UPI QR Code Display Modal */}
+            <UpiQrDisplayModal
+                visible={onlineQrModalData.visible}
+                onClose={() => setOnlineQrModalData(prev => ({ ...prev, visible: false }))}
+                upiId={onlineQrModalData.upiId}
+                amount={onlineQrModalData.amount}
+                payeeName={onlineQrModalData.payeeName}
+                groupName={onlineQrModalData.groupName}
+            />
         </View>
     );
 }

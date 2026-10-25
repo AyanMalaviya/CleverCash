@@ -27,6 +27,10 @@
   <meta property="og:description" content="Split group bills, flatmate expenses, and trip costs with zero paywalls. Unlimited expenses, smart debt simplification, two-way handshake verification, and 1-tap UPI settlements on Web, iOS &amp; Android." />
   <meta property="og:url" content="https://clevercash.online/split" />
   <meta property="og:image" content="https://clevercash.online/assets/icon-512.png" />
+  <meta property="og:image:width" content="512" />
+  <meta property="og:image:height" content="512" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:alt" content="CleverSplit Logo" />
   <meta property="og:locale" content="en_US" />
 
   <!-- Twitter Card Meta Tags -->
@@ -40,6 +44,16 @@
   {
     "@context": "https://schema.org",
     "@graph": [
+      {
+        "@type": "Organization",
+        "name": "CleverCash",
+        "alternateName": ["CleverCash App", "CleverSplit"],
+        "url": "https://clevercash.online/",
+        "logo": "https://clevercash.online/assets/icon-512.png",
+        "sameAs": [
+          "https://github.com/AyanMalaviya/clevercash.prod"
+        ]
+      },
       {
         "@type": "WebApplication",
         "name": "CleverSplit",
@@ -260,6 +274,8 @@
     window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
   </script>
   <script defer src="/_vercel/insights/script.js"></script>
+  <!-- Local Offline QR Code Generator Library -->
+  <script src="/assets/qrcode.min.js"></script>
 </head>
 <body class="h-full flex flex-col overflow-x-hidden bg-[#07080d]">
 
@@ -347,6 +363,18 @@
           <p class="text-xs text-gray-400 max-w-xs mx-auto leading-relaxed">
             Split group bills, record shared dinners, and settle debts with 2-way handshake confirmation. 100% sync with friends on Android.
           </p>
+          <!-- Social Proof Star Rating Matching Schema.org AggregateRating for Google Rich Snippets -->
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 font-medium text-xs mx-auto">
+            <div class="flex text-amber-400">
+              <i class="fa-solid fa-star text-[10px]"></i>
+              <i class="fa-solid fa-star text-[10px]"></i>
+              <i class="fa-solid fa-star text-[10px]"></i>
+              <i class="fa-solid fa-star text-[10px]"></i>
+              <i class="fa-solid fa-star-half-stroke text-[10px]"></i>
+            </div>
+            <span class="text-amber-200 font-bold">4.9/5</span>
+            <span class="text-amber-300/80 text-[10px] font-medium">(1,940+ reviews)</span>
+          </div>
         </div>
 
         <div class="card-glass p-6 rounded-3xl border border-white/10 space-y-5 shadow-2xl">
@@ -355,6 +383,18 @@
             <p class="text-[11px] text-gray-400">Authenticate with your Google account to sync your shared groups, verify your identity, and protect your data.</p>
           </div>
           
+                    <!-- Offline Mode Option (No Google Sign-In Required) -->
+          <div class="relative flex py-2 items-center">
+            <div class="flex-grow border-t border-white/10"></div>
+            <span class="flex-shrink mx-3 text-[10px] uppercase font-bold text-gray-400">Or Split Offline</span>
+            <div class="flex-grow border-t border-white/10"></div>
+          </div>
+
+          <button id="btn-offline-mode-direct" onclick="switchSplitMode('offline')" class="w-full py-3.5 px-4 rounded-2xl bg-white/[0.08] hover:bg-white/[0.14] active:scale-[0.98] border border-white/15 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-lg transition duration-150 cursor-pointer">
+            <i class="fa-solid fa-mobile-screen text-emerald-400 text-base"></i>
+            <span>Continue in Offline Mode (No Login Required)</span>
+          </button>
+
           <!-- Google Sign-in Button -->
           <button id="btn-google-signin" onclick="handleGoogleSignIn()" class="w-full py-3.5 px-4 rounded-2xl bg-white hover:bg-gray-100 active:scale-[0.98] text-gray-900 font-bold text-sm flex items-center justify-center gap-3 shadow-xl transition duration-150">
             <i class="fa-brands fa-google text-base text-red-500"></i>
@@ -390,6 +430,19 @@
       <!-- ─── GROUPS LIST VIEW ─── -->
       <div id="view-groups-list" class="hidden space-y-4">
         
+                <!-- ─── Online / Offline Split Mode Switcher Tabs ─── -->
+        <div class="flex items-center p-1 rounded-2xl bg-white/[0.04] border border-white/10 gap-1 mb-2">
+          <button id="btn-mode-online" onclick="switchSplitMode('online')" class="flex-1 py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition bg-indigo-600 text-white shadow-md shadow-indigo-600/30 cursor-pointer">
+            <i class="fa-solid fa-cloud text-xs"></i>
+            <span>Online Groups</span>
+          </button>
+          <button id="btn-mode-offline" onclick="switchSplitMode('offline')" class="flex-1 py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition bg-transparent text-gray-400 hover:text-white hover:bg-white/5 cursor-pointer">
+            <i class="fa-solid fa-mobile-screen text-xs text-emerald-400"></i>
+            <span>Offline Split</span>
+            <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-extrabold uppercase">Device</span>
+          </button>
+        </div>
+
         <!-- Header Subtitle / Title -->
         <div class="px-1 pt-1">
           <div class="text-[11px] text-gray-400 font-extrabold uppercase tracking-wider">CLEVERSPLIT • SHARED EXPENSES</div>
@@ -433,8 +486,8 @@
           </div>
         </div>
 
-        <!-- Action Row: Create Group / Join Group -->
-        <div class="grid grid-cols-2 gap-3">
+        <!-- Action Row: Online Mode (Create / Join) -->
+        <div id="groups-action-row" class="grid grid-cols-2 gap-3">
           <button onclick="openCreateGroupModal()" class="py-3 px-4 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md transition">
             <i class="fa-solid fa-plus"></i>
             <span>Create Group</span>
@@ -442,6 +495,14 @@
           <button onclick="openJoinGroupModal()" class="py-3 px-4 rounded-xl bg-surface-card border border-white/10 hover:border-white/20 text-gray-200 font-bold text-xs flex items-center justify-center gap-2 transition">
             <i class="fa-solid fa-key text-indigo-400"></i>
             <span>Join with Code</span>
+          </button>
+        </div>
+
+        <!-- Action Row: Offline Mode (Create Offline Group) -->
+        <div id="offline-groups-action-row" class="hidden grid grid-cols-1 gap-3">
+          <button onclick="openCreateOfflineGroupModal()" class="py-3.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/30 transition cursor-pointer">
+            <i class="fa-solid fa-plus-circle text-base"></i>
+            <span>Create Offline Split Group</span>
           </button>
         </div>
 
@@ -467,6 +528,120 @@
             Create Your First Group
           </button>
         </div>
+
+      </div>
+
+      
+      <!-- ─── OFFLINE GROUP DETAIL VIEW ─── -->
+      <div id="view-offline-group-detail" class="hidden space-y-4">
+        
+        <!-- Offline Group Header Card -->
+        <div class="card-glass p-4 rounded-3xl border border-emerald-500/30 space-y-3 relative overflow-hidden">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div id="offline-group-emoji" class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600/30 to-teal-600/20 border border-emerald-500/30 flex items-center justify-center text-2xl shrink-0">
+                👥
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <h3 id="offline-group-name" class="font-display font-black text-lg text-white truncate leading-tight">Offline Group</h3>
+                  <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold uppercase shrink-0">Device</span>
+                </div>
+                <div class="text-xs text-gray-400 mt-0.5 flex items-center gap-2">
+                  <span id="offline-group-members-count">0 members</span>
+                  <span>•</span>
+                  <span id="offline-group-total-spend" class="text-emerald-400 font-bold">Total: ₹0.00</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Header Action Icons -->
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="exportOfflineGroupToWhatsApp()" class="w-9 h-9 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 flex items-center justify-center transition cursor-pointer" title="Share Settlement Summary to WhatsApp">
+                <i class="fa-brands fa-whatsapp text-sm"></i>
+              </button>
+              <button onclick="openAddOfflineMemberModal()" class="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white flex items-center justify-center transition cursor-pointer" title="Add Member">
+                <i class="fa-solid fa-user-plus text-xs"></i>
+              </button>
+              <button onclick="deleteCurrentOfflineGroup()" class="w-9 h-9 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-400 flex items-center justify-center transition cursor-pointer" title="Delete Group">
+                <i class="fa-solid fa-trash text-xs"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Hero Balance Banner -->
+          <div id="offline-group-net-banner" class="p-3.5 rounded-2xl bg-white/5 border border-white/5 flex items-center justify-between">
+            <div class="text-xs text-gray-300 font-semibold">Your Group Standing</div>
+            <div id="offline-group-net-badge" class="text-xs font-bold text-gray-400">All settled up 🎉</div>
+          </div>
+
+          <!-- Sub-Tabs Navigation (Expenses, Balances / Who Owes Whom, Settlements) -->
+          <div class="flex items-center p-1 rounded-2xl bg-black/40 border border-white/10 gap-1 text-xs font-bold">
+            <button id="offline-tab-btn-expenses" onclick="switchOfflineDetailTab('expenses')" class="flex-1 py-2 px-2.5 rounded-xl bg-indigo-600 text-white flex items-center justify-center gap-1.5 transition">
+              <i class="fa-solid fa-receipt text-xs"></i>
+              <span>Expenses (<span id="offline-expenses-count">0</span>)</span>
+            </button>
+            <button id="offline-tab-btn-balances" onclick="switchOfflineDetailTab('balances')" class="flex-1 py-2 px-2.5 rounded-xl text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition">
+              <i class="fa-solid fa-scale-balanced text-xs text-emerald-400"></i>
+              <span>Who Owes Whom</span>
+            </button>
+            <button id="offline-tab-btn-settlements" onclick="switchOfflineDetailTab('settlements')" class="flex-1 py-2 px-2.5 rounded-xl text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition">
+              <i class="fa-solid fa-handshake text-xs text-indigo-400"></i>
+              <span>Settled (<span id="offline-settled-count">0</span>)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- ─── OFFLINE TAB 1: EXPENSES ─── -->
+        <div id="offline-tab-content-expenses" class="space-y-3">
+          <div id="offline-expenses-list" class="space-y-2">
+            <!-- Dynamically populated -->
+          </div>
+          <div id="offline-empty-expenses" class="hidden text-center py-10 px-4 card-glass rounded-2xl border border-white/5 space-y-2">
+            <div class="text-3xl">🧾</div>
+            <h4 class="font-bold text-white text-xs">No Expenses Yet</h4>
+            <p class="text-[11px] text-gray-400">Tap the (+) button below to log your first shared bill in this group!</p>
+          </div>
+        </div>
+
+        <!-- ─── OFFLINE TAB 2: BALANCES & WHO OWES WHOM ─── -->
+        <div id="offline-tab-content-balances" class="hidden space-y-4">
+          <!-- Simplified Debts List -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between px-1">
+              <span class="text-xs font-bold uppercase tracking-wider text-gray-400">Simplified Debts</span>
+              <span class="text-[10px] text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">Fewest Payments</span>
+            </div>
+            <div id="offline-simplified-debts-list" class="space-y-2.5">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+
+          <!-- Standings of each member -->
+          <div class="card-glass p-4 rounded-2xl border border-white/10 space-y-2.5">
+            <div class="text-xs font-bold text-gray-300 uppercase tracking-wider">Member Standings</div>
+            <div id="offline-member-standings-list" class="divide-y divide-white/5 text-xs">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+        </div>
+
+        <!-- ─── OFFLINE TAB 3: SETTLEMENTS ─── -->
+        <div id="offline-tab-content-settlements" class="hidden space-y-3">
+          <div id="offline-settlements-list" class="space-y-2">
+            <!-- Dynamically populated -->
+          </div>
+          <div id="offline-empty-settlements" class="hidden text-center py-10 px-4 card-glass rounded-2xl border border-white/5 space-y-2">
+            <div class="text-3xl">🤝</div>
+            <h4 class="font-bold text-white text-xs">No Settlements Recorded</h4>
+            <p class="text-[11px] text-gray-400">When debts are settled via UPI or cash, they will appear here.</p>
+          </div>
+        </div>
+
+        <!-- FAB: Add Offline Expense -->
+        <button id="fab-add-offline-expense" onclick="openAddOfflineExpenseModal()" class="fixed bottom-6 right-6 w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white flex items-center justify-center text-xl shadow-2xl shadow-emerald-900/50 hover:scale-105 transition active:scale-95 z-30 cursor-pointer">
+          <i class="fa-solid fa-plus"></i>
+        </button>
 
       </div>
 
@@ -950,6 +1125,14 @@
         <input id="settle-amount-input" type="number" step="0.01" placeholder="0.00" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-card border border-white/10 font-display font-black text-2xl text-emerald-400 focus:border-brand-500 outline-none" />
       </div>
 
+      <!-- Pay via UPI QR Shortcut inside Online Settle Modal -->
+      <div id="online-settle-upi-qr-box" class="hidden">
+        <button type="button" onclick="openUpiQrFromOnlineSettle()" class="w-full py-2.5 px-3 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/30 text-purple-200 text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer">
+          <i class="fa-solid fa-qrcode text-emerald-400 text-sm"></i>
+          <span>Scan &amp; Pay Receiver via UPI QR</span>
+        </button>
+      </div>
+
       <!-- Payment Proof Attachment -->
       <div>
         <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Payment Proof / Screenshot (Optional)</label>
@@ -1431,6 +1614,350 @@
     </div>
   </div>
 
+  
+  <!-- ─────────────────────────────────────────────────────────────
+       UNIVERSAL UPI SETTLEMENT QR CODE MODAL (Online & Offline Split)
+       ───────────────────────────────────────────────────────────── -->
+  <div id="modal-upi-qr" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+    <div class="fixed inset-0" onclick="closeModal('modal-upi-qr')"></div>
+    <div class="relative w-full max-w-sm card-glass rounded-3xl p-6 text-center border border-white/10 shadow-2xl z-10 space-y-4">
+      <!-- Close Button -->
+      <button onclick="closeModal('modal-upi-qr')" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-gray-400 hover:text-white transition cursor-pointer">
+        <i class="fa-solid fa-xmark text-sm"></i>
+      </button>
+
+      <!-- Brand / Header Badge -->
+      <div class="flex items-center justify-center gap-2 pt-1">
+        <span class="px-3 py-1 rounded-full bg-purple-500/20 text-purple-300 text-xs font-black uppercase tracking-wider flex items-center gap-2 border border-purple-500/30">
+          <i class="fa-solid fa-qrcode text-emerald-400 text-sm"></i>
+          <span>Scan &amp; Pay via UPI</span>
+        </span>
+      </div>
+
+      <!-- Settlement Amount Display Banner -->
+      <div class="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 space-y-0.5">
+        <div class="text-[10px] font-extrabold uppercase tracking-widest text-emerald-300">SETTLEMENT AMOUNT</div>
+        <div id="upi-qr-amount" class="text-3xl font-display font-black text-emerald-400">₹0.00</div>
+        <div id="upi-qr-group-name" class="text-[11px] text-emerald-200/80 font-medium">Group Settlement</div>
+      </div>
+
+      <!-- Pure White Container for High-Contrast QR Scanning -->
+      <div class="flex justify-center my-1">
+        <div class="p-3 bg-white rounded-2xl shadow-xl flex items-center justify-center">
+          <div id="upi-qr-code-target" class="w-48 h-48 sm:w-52 sm:h-52 flex items-center justify-center">
+            <!-- Dynamic Canvas or Img -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Payee and UPI Details Display -->
+      <div id="upi-qr-display-box" class="space-y-2">
+        <div class="text-xs text-gray-300">
+          Paying to: <strong id="upi-qr-payee-name" class="text-white font-bold">Member</strong>
+        </div>
+        <div class="flex items-center justify-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 max-w-xs mx-auto">
+          <span id="upi-qr-id-text" class="text-xs font-mono font-bold text-indigo-300 truncate select-all">user@upi</span>
+          <button id="btn-copy-upi-qr" onclick="copyUpiQrId()" class="text-xs font-bold text-emerald-400 hover:text-emerald-300 flex items-center gap-1 shrink-0 ml-1 cursor-pointer" title="Copy UPI ID">
+            <i class="fa-regular fa-copy text-xs"></i>
+            <span id="copy-upi-qr-feedback">Copy</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Fallback / Custom UPI input if member had no UPI ID -->
+      <div id="upi-qr-custom-input-box" class="hidden space-y-2">
+        <p class="text-xs text-gray-400">This member has not set a UPI ID yet. Enter their UPI ID to generate the QR code:</p>
+        <div class="flex items-center gap-2">
+          <input id="input-custom-upi-qr" type="text" placeholder="e.g. name@okhdfcbank" class="flex-1 py-2 px-3 rounded-xl bg-black/40 border border-white/20 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-indigo-500 font-mono" />
+          <button onclick="generateCustomUpiQr()" class="py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shrink-0 cursor-pointer">Generate</button>
+        </div>
+      </div>
+
+      <p class="text-[11px] text-gray-400 leading-relaxed">
+        Point any UPI app camera (GPay, PhonePe, Paytm, BHIM) at this screen to pay.
+      </p>
+
+      <!-- Action Buttons -->
+      <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <button id="btn-launch-upi-app" onclick="launchUpiFromQrModal()" class="py-2.5 px-3 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer">
+          <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
+          <span>Open UPI App</span>
+        </button>
+        <button onclick="shareUpiPaymentLink()" class="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-gray-200 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer">
+          <i class="fa-solid fa-share-nodes text-xs"></i>
+          <span>Share Link</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ─── MODAL: CREATE OFFLINE GROUP ─── -->
+  <div id="modal-create-offline-group" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+    <div class="fixed inset-0" onclick="closeModal('modal-create-offline-group')"></div>
+    <div class="relative w-full max-w-md card-glass rounded-3xl p-6 border border-white/10 shadow-2xl z-10 space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-white/10">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-sm">
+            <i class="fa-solid fa-mobile-screen"></i>
+          </div>
+          <div>
+            <h3 class="font-display font-extrabold text-base text-white">Create Offline Group</h3>
+            <p class="text-[11px] text-gray-400">100% private on device, zero login required</p>
+          </div>
+        </div>
+        <button onclick="closeModal('modal-create-offline-group')" class="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-gray-400 hover:text-white transition cursor-pointer">
+          <i class="fa-solid fa-xmark text-xs"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <!-- Group Name & Emoji -->
+        <div>
+          <label class="block text-[11px] font-bold text-gray-300 uppercase mb-1">Group Name &amp; Emoji</label>
+          <div class="flex items-center gap-2">
+            <input id="offline-create-emoji" type="text" value="👥" maxlength="2" class="w-12 py-2.5 text-center text-lg bg-black/40 border border-white/15 rounded-xl text-white" />
+            <input id="offline-create-name" type="text" placeholder="e.g. Goa Trip, Flat 402, Dinner" class="flex-1 py-2.5 px-3 bg-black/40 border border-white/15 rounded-xl text-white placeholder-gray-500 text-xs font-semibold focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div class="flex items-center gap-1.5 mt-2 overflow-x-auto pb-1 no-scrollbar">
+            <button type="button" onclick="document.getElementById('offline-create-emoji').value = '🏖️'" class="px-2 py-1 bg-white/5 hover:bg-white/10 rounded-lg text-sm">🏖️</button>
+            <button type="button" onclick="document.getElementById('offline-create-emoji').value = '🏠'" class="px-2 py-1 bg-white/5 hover:bg-white/10 rounded-lg text-sm">🏠</button>
+            <button type="button" onclick="document.getElementById('offline-create-emoji').value = '🍕'" class="px-2 py-1 bg-white/5 hover:bg-white/10 rounded-lg text-sm">🍕</button>
+            <button type="button" onclick="document.getElementById('offline-create-emoji').value = '🚗'" class="px-2 py-1 bg-white/5 hover:bg-white/10 rounded-lg text-sm">🚗</button>
+            <button type="button" onclick="document.getElementById('offline-create-emoji').value = '🏔️'" class="px-2 py-1 bg-white/5 hover:bg-white/10 rounded-lg text-sm">🏔️</button>
+            <button type="button" onclick="document.getElementById('offline-create-emoji').value = '🍻'" class="px-2 py-1 bg-white/5 hover:bg-white/10 rounded-lg text-sm">🍻</button>
+            <button type="button" onclick="document.getElementById('offline-create-emoji').value = '🏕️'" class="px-2 py-1 bg-white/5 hover:bg-white/10 rounded-lg text-sm">🏕️</button>
+          </div>
+        </div>
+
+        <!-- Currency -->
+        <div>
+          <label class="block text-[11px] font-bold text-gray-300 uppercase mb-1">Currency</label>
+          <select id="offline-create-currency" class="w-full py-2.5 px-3 bg-[#0f111a] border border-white/15 rounded-xl text-white text-xs font-semibold focus:outline-none focus:border-emerald-500">
+            <option value="₹">₹ INR (Indian Rupee)</option>
+            <option value="$">$ USD (US Dollar)</option>
+            <option value="€">€ EUR (Euro)</option>
+            <option value="£">£ GBP (British Pound)</option>
+          </select>
+        </div>
+
+        <!-- Your Name & UPI ID -->
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-bold text-gray-300 uppercase mb-1">Your Name</label>
+            <input id="offline-create-your-name" type="text" value="You" class="w-full py-2.5 px-3 bg-black/40 border border-white/15 rounded-xl text-white text-xs font-semibold focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-gray-300 uppercase mb-1">Your UPI ID (Optional)</label>
+            <input id="offline-create-your-upi" type="text" placeholder="e.g. you@upi" class="w-full py-2.5 px-3 bg-black/40 border border-white/15 rounded-xl text-white text-xs font-mono focus:outline-none focus:border-emerald-500" />
+          </div>
+        </div>
+
+        <!-- Group Members -->
+        <div>
+          <label class="block text-[11px] font-bold text-gray-300 uppercase mb-1">Friends / Members</label>
+          <div class="flex items-center gap-2 mb-2">
+            <input id="offline-member-input" type="text" placeholder="Type friend's name (e.g. Rahul)" onkeydown="if(event.key==='Enter'){event.preventDefault();addOfflineMemberChip();}" class="flex-1 py-2 px-3 bg-black/40 border border-white/15 rounded-xl text-white text-xs placeholder-gray-500 focus:outline-none focus:border-emerald-500" />
+            <button type="button" onclick="addOfflineMemberChip()" class="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shrink-0 cursor-pointer">
+              Add
+            </button>
+          </div>
+          <div id="offline-members-chips" class="flex flex-wrap gap-1.5 min-h-[32px] p-2 rounded-xl bg-black/20 border border-white/10">
+            <span class="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs font-bold border border-emerald-500/30">You</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-2 flex items-center gap-2">
+        <button onclick="closeModal('modal-create-offline-group')" class="flex-1 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 text-xs font-bold transition cursor-pointer">
+          Cancel
+        </button>
+        <button onclick="submitCreateOfflineGroup()" class="flex-1 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-lg transition cursor-pointer">
+          Create Group
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── MODAL: ADD OFFLINE EXPENSE ─── -->
+  <div id="modal-add-offline-expense" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+    <div class="fixed inset-0" onclick="closeModal('modal-add-offline-expense')"></div>
+    <div class="relative w-full max-w-md card-glass rounded-3xl p-6 border border-white/10 shadow-2xl z-10 space-y-4 max-h-[90vh] overflow-y-auto no-scrollbar">
+      <div class="flex items-center justify-between pb-3 border-b border-white/10">
+        <h3 class="font-display font-extrabold text-base text-white flex items-center gap-2">
+          <i class="fa-solid fa-receipt text-emerald-400"></i>
+          <span>Add Offline Expense</span>
+        </h3>
+        <button onclick="closeModal('modal-add-offline-expense')" class="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-gray-400 hover:text-white transition cursor-pointer">
+          <i class="fa-solid fa-xmark text-xs"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block text-[11px] font-bold text-gray-300 uppercase mb-1">Expense Title</label>
+          <input id="offline-exp-title" type="text" placeholder="e.g. Seafood Dinner, Fuel, Groceries" class="w-full py-2.5 px-3 bg-black/40 border border-white/15 rounded-xl text-white text-xs font-semibold focus:outline-none focus:border-emerald-500" />
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold text-gray-300 uppercase mb-1">Total Amount (<span id="offline-exp-currency-label">₹</span>)</label>
+          <input id="offline-exp-amount" type="number" step="0.01" placeholder="0.00" oninput="updateOfflineSplitsDisplay()" class="w-full py-2.5 px-3 bg-black/40 border border-white/15 rounded-xl text-white text-base font-display font-black focus:outline-none focus:border-emerald-500" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-bold text-gray-300 uppercase mb-1">Paid By</label>
+            <select id="offline-exp-payer" class="w-full py-2.5 px-3 bg-[#0f111a] border border-white/15 rounded-xl text-white text-xs font-semibold focus:outline-none focus:border-emerald-500">
+              <!-- Dynamically populated with group members -->
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-gray-300 uppercase mb-1">Category</label>
+            <select id="offline-exp-category" class="w-full py-2.5 px-3 bg-[#0f111a] border border-white/15 rounded-xl text-white text-xs font-semibold focus:outline-none focus:border-emerald-500">
+              <option value="Food">Food &amp; Dining 🍔</option>
+              <option value="Travel">Travel &amp; Fuel 🚗</option>
+              <option value="Stay">Hotel &amp; Stay 🏨</option>
+              <option value="Groceries">Groceries 🛒</option>
+              <option value="Entertainment">Entertainment 🎬</option>
+              <option value="Shopping">Shopping 🛍️</option>
+              <option value="Other">Other 💳</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Split Type Switcher -->
+        <div>
+          <label class="block text-[11px] font-bold text-gray-300 uppercase mb-1">Split Method</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="offline-split-mode-equal" onclick="setOfflineSplitType('EQUAL')" class="py-2 px-3 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition">
+              <i class="fa-solid fa-divide text-xs"></i>
+              <span>Split Equally</span>
+            </button>
+            <button type="button" id="offline-split-mode-custom" onclick="setOfflineSplitType('EXACT')" class="py-2 px-3 rounded-xl bg-white/5 text-gray-400 hover:text-white font-bold text-xs flex items-center justify-center gap-1.5 transition">
+              <i class="fa-solid fa-pen text-xs"></i>
+              <span>Exact Amounts</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Split Breakdown per Member -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-[11px] font-bold text-gray-300 uppercase">Split Between Members</label>
+            <span id="offline-split-total-status" class="text-[10px] text-gray-400">Total: ₹0.00</span>
+          </div>
+          <div id="offline-members-split-container" class="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-2 flex items-center gap-2">
+        <button onclick="closeModal('modal-add-offline-expense')" class="flex-1 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 text-xs font-bold transition cursor-pointer">
+          Cancel
+        </button>
+        <button onclick="submitAddOfflineExpense()" class="flex-1 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-lg transition cursor-pointer">
+          Save Expense
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── MODAL: RECORD OFFLINE SETTLEMENT ─── -->
+  <div id="modal-settle-offline" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+    <div class="fixed inset-0" onclick="closeModal('modal-settle-offline')"></div>
+    <div class="relative w-full max-w-sm card-glass rounded-3xl p-6 border border-white/10 shadow-2xl z-10 space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-white/10">
+        <h3 class="font-display font-extrabold text-base text-white flex items-center gap-2">
+          <i class="fa-solid fa-handshake text-emerald-400"></i>
+          <span>Record Settlement</span>
+        </h3>
+        <button onclick="closeModal('modal-settle-offline')" class="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-gray-400 hover:text-white transition cursor-pointer">
+          <i class="fa-solid fa-xmark text-xs"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div class="p-3 rounded-xl bg-white/5 border border-white/5 flex items-center justify-between text-xs">
+          <div class="text-center flex-1">
+            <span class="text-[10px] text-gray-400 block uppercase">Payer</span>
+            <strong id="offline-settle-payer-name" class="text-white text-xs font-bold">Rahul</strong>
+          </div>
+          <i class="fa-solid fa-arrow-right text-emerald-400 text-sm px-2"></i>
+          <div class="text-center flex-1">
+            <span class="text-[10px] text-gray-400 block uppercase">Receiver</span>
+            <strong id="offline-settle-payee-name" class="text-white text-xs font-bold">You</strong>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold text-gray-300 uppercase mb-1">Settlement Amount</label>
+          <input id="offline-settle-amount" type="number" step="0.01" class="w-full py-2.5 px-3 bg-black/40 border border-white/15 rounded-xl text-white text-xl font-display font-black focus:outline-none focus:border-emerald-500" />
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold text-gray-300 uppercase mb-1">Payment Method</label>
+          <select id="offline-settle-method" class="w-full py-2.5 px-3 bg-[#0f111a] border border-white/15 rounded-xl text-white text-xs font-semibold focus:outline-none focus:border-emerald-500">
+            <option value="UPI">UPI (Google Pay, PhonePe, Paytm)</option>
+            <option value="CASH">Cash in Person</option>
+            <option value="OTHER">Bank Transfer / Other</option>
+          </select>
+        </div>
+
+        <!-- Scan UPI QR shortcut -->
+        <button type="button" onclick="openUpiQrFromOfflineSettle()" class="w-full py-2 px-3 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/30 text-purple-200 text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer">
+          <i class="fa-solid fa-qrcode text-emerald-400 text-sm"></i>
+          <span>Show Payee UPI QR Code</span>
+        </button>
+      </div>
+
+      <div class="pt-2 flex items-center gap-2">
+        <button onclick="closeModal('modal-settle-offline')" class="flex-1 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 text-xs font-bold transition cursor-pointer">
+          Cancel
+        </button>
+        <button onclick="submitOfflineSettlement()" class="flex-1 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-lg transition cursor-pointer">
+          Confirm Settle
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── MODAL: ADD MEMBER TO OFFLINE GROUP ─── -->
+  <div id="modal-add-offline-member" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+    <div class="fixed inset-0" onclick="closeModal('modal-add-offline-member')"></div>
+    <div class="relative w-full max-w-sm card-glass rounded-3xl p-6 border border-white/10 shadow-2xl z-10 space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-white/10">
+        <h3 class="font-display font-extrabold text-base text-white flex items-center gap-2">
+          <i class="fa-solid fa-user-plus text-emerald-400"></i>
+          <span>Add Group Member</span>
+        </h3>
+        <button onclick="closeModal('modal-add-offline-member')" class="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-gray-400 hover:text-white transition cursor-pointer">
+          <i class="fa-solid fa-xmark text-xs"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block text-[11px] font-bold text-gray-300 uppercase mb-1">Member Name</label>
+          <input id="offline-add-mem-name" type="text" placeholder="e.g. Vikas, Ananya" class="w-full py-2.5 px-3 bg-black/40 border border-white/15 rounded-xl text-white text-xs font-semibold focus:outline-none focus:border-emerald-500" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-gray-300 uppercase mb-1">UPI ID (Optional)</label>
+          <input id="offline-add-mem-upi" type="text" placeholder="e.g. vikas@upi" class="w-full py-2.5 px-3 bg-black/40 border border-white/15 rounded-xl text-white text-xs font-mono focus:outline-none focus:border-emerald-500" />
+        </div>
+      </div>
+
+      <div class="pt-2 flex items-center gap-2">
+        <button onclick="closeModal('modal-add-offline-member')" class="flex-1 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 text-xs font-bold transition cursor-pointer">
+          Cancel
+        </button>
+        <button onclick="submitAddOfflineMember()" class="flex-1 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-lg transition cursor-pointer">
+          Add Member
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification System -->
   <div id="toast-container" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-300 opacity-0 translate-y-4">
     <div id="toast-message" class="bg-gray-900/95 text-white text-xs font-bold px-4 py-2.5 rounded-full border border-white/20 shadow-2xl backdrop-blur-md flex items-center gap-2">
@@ -1693,7 +2220,7 @@
         }
 
         // Level 2: Inside Group Detail -> Navigate back to Groups List
-        if (selectedGroup != null || currentView === 'group-detail') {
+        if (selectedGroup != null || currentOfflineGroupId != null || currentView === 'group-detail' || currentView === 'offline-group-detail') {
           doNavigateToGroupsList();
           return;
         }
@@ -1910,23 +2437,37 @@
       document.getElementById('view-loading').classList.add('hidden');
       if (user) {
         currentUser = user;
-        currentView = 'groups';
         await loadUserProfile(user);
-        document.getElementById('view-auth').classList.add('hidden');
-        document.getElementById('view-groups-list').classList.remove('hidden');
-        startGroupsListener(user);
-        startNotificationsListener(user.uid);
+        if (currentSplitMode === 'offline') {
+          currentView = 'groups';
+          document.getElementById('view-auth').classList.add('hidden');
+          document.getElementById('view-groups-list').classList.remove('hidden');
+          renderOfflineGroupsList();
+        } else {
+          currentView = 'groups';
+          document.getElementById('view-auth').classList.add('hidden');
+          document.getElementById('view-groups-list').classList.remove('hidden');
+          startGroupsListener(user);
+          startNotificationsListener(user.uid);
+        }
       } else {
         currentUser = null;
         userProfile = null;
-        currentView = 'auth';
         if (unsubscribeNotifications) unsubscribeNotifications();
         userNotifications = [];
         updateNotificationBadge();
-        document.getElementById('view-auth').classList.remove('hidden');
-        document.getElementById('view-groups-list').classList.add('hidden');
-        document.getElementById('view-group-detail').classList.add('hidden');
         updateNavProfileDisplay(null);
+        if (currentSplitMode === 'offline') {
+          currentView = 'groups';
+          document.getElementById('view-auth').classList.add('hidden');
+          document.getElementById('view-groups-list').classList.remove('hidden');
+          renderOfflineGroupsList();
+        } else {
+          currentView = 'auth';
+          document.getElementById('view-auth').classList.remove('hidden');
+          document.getElementById('view-groups-list').classList.add('hidden');
+          document.getElementById('view-group-detail').classList.add('hidden');
+        }
       }
     });
 
@@ -2274,6 +2815,9 @@
     // ─── DEBT BREAKDOWN MODAL (TAP FOR BREAKDOWN) ──────────────────────
     window.openDebtBreakdownModal = function(type) {
       currentDebtBreakdownType = type || 'owe';
+      if (currentSplitMode === 'offline') {
+        calculateAllOfflineAggregatedDebts();
+      }
       openModal('modal-debt-breakdown');
       renderDebtBreakdownModal();
     };
@@ -2350,20 +2894,36 @@
             <div class="flex items-center gap-2 pt-1">
               ${isOwe ? `
                 ${item.otherUpiId ? `
-                  <button onclick="payViaUpiFromBreakdown(${globalIdx})" class="flex-1 py-2 px-3 rounded-xl bg-purple-600/30 hover:bg-purple-600/40 border border-purple-500/40 text-purple-200 text-xs font-bold flex items-center justify-center gap-1.5 transition">
-                    <i class="fa-solid fa-qrcode text-xs"></i>
-                    <span>Pay via UPI</span>
+                  <button onclick="payViaUpiFromBreakdown(${globalIdx})" class="flex-1 py-2 px-2.5 rounded-xl bg-purple-600/30 hover:bg-purple-600/40 border border-purple-500/40 text-purple-200 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                    <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
+                    <span>Pay App</span>
                   </button>
-                ` : ''}
-                <button onclick="startSettleFromBreakdown(${globalIdx})" class="flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md transition">
+                  <button onclick="showUpiSettlementQr({ upiId: '${escapeHtml(item.otherUpiId)}', amount: ${item.amount}, payeeName: '${escapeHtml(item.otherName)}', note: 'CleverSplit: ${escapeHtml(item.groupName)}' })" class="flex-1 py-2 px-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer" title="Scan & Pay via UPI QR">
+                    <i class="fa-solid fa-qrcode text-xs"></i>
+                    <span>Show QR</span>
+                  </button>
+                ` : `
+                  <button onclick="showUpiSettlementQr({ upiId: '', amount: ${item.amount}, payeeName: '${escapeHtml(item.otherName)}', note: 'CleverSplit: ${escapeHtml(item.groupName)}' })" class="flex-1 py-2 px-2.5 rounded-xl bg-purple-600/20 hover:bg-purple-600/30 border border-purple-500/30 text-purple-200 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                    <i class="fa-solid fa-qrcode text-xs text-emerald-400"></i>
+                    <span>UPI QR</span>
+                  </button>
+                `}
+                <button onclick="startSettleFromBreakdown(${globalIdx})" class="flex-1 py-2 px-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md transition">
                   <i class="fa-solid fa-handshake text-xs"></i>
-                  <span>Settle (Cash)</span>
+                  <span>Settle</span>
                 </button>
               ` : `
-                <button onclick="sendSettlementReminderFromBreakdown(${globalIdx}, this)" class="flex-1 py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-indigo-300 text-xs font-bold flex items-center justify-center gap-1.5 transition">
-                  <i class="fa-solid fa-bell text-xs"></i>
-                  <span>Remind to Settle</span>
-                </button>
+                ${item.isOffline ? `
+                  <button onclick="remindOfflineDebtViaWhatsApp(${globalIdx})" class="flex-1 py-2 px-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                    <i class="fa-brands fa-whatsapp text-xs"></i>
+                    <span>Remind WhatsApp</span>
+                  </button>
+                ` : `
+                  <button onclick="sendSettlementReminderFromBreakdown(${globalIdx}, this)" class="flex-1 py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-indigo-300 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                    <i class="fa-solid fa-bell text-xs"></i>
+                    <span>Remind</span>
+                  </button>
+                `}
                 <button onclick="startSettleFromBreakdown(${globalIdx})" class="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md transition">
                   <i class="fa-solid fa-circle-check text-xs"></i>
                   <span>Record Received</span>
@@ -2387,7 +2947,16 @@
 
     window.startSettleFromBreakdown = function(idx) {
       const item = allAggregatedDebts[idx];
-      if (!item || !item.groupObj) return;
+      if (!item) return;
+
+      if (item.isOffline) {
+        closeModal('modal-debt-breakdown');
+        currentOfflineGroupId = item.groupId;
+        openOfflineSettleModal(item.debt.fromMemberId, item.debt.toMemberId, item.amount);
+        return;
+      }
+
+      if (!item.groupObj) return;
 
       selectedGroup = item.groupObj;
       currentSettlingBalance = item.memberBalance;
@@ -2959,9 +3528,12 @@
 
     window.doNavigateToGroupsList = function() {
       selectedGroup = null;
+      currentOfflineGroupId = null;
       currentView = 'groups';
       if (unsubscribeExpenses) unsubscribeExpenses();
       document.getElementById('view-group-detail').classList.add('hidden');
+      const offlineDetail = document.getElementById('view-offline-group-detail');
+      if (offlineDetail) offlineDetail.classList.add('hidden');
       document.getElementById('view-groups-list').classList.remove('hidden');
       document.getElementById('btn-back').classList.add('hidden');
       document.getElementById('fab-add-expense').classList.add('hidden');
@@ -2972,6 +3544,10 @@
       if (url.searchParams.has('group')) {
         url.searchParams.delete('group');
         history.replaceState({ cleverSplit: true, view: 'groups' }, '', url.pathname + (url.search ? url.search : ''));
+      }
+
+      if (currentSplitMode === 'offline') {
+        renderOfflineGroupsList();
       }
     };
 
@@ -3581,16 +4157,25 @@
               <div class="pt-2 border-t border-white/5 space-y-2">
                 ${cleanUpi ? `
                   <div class="flex items-center gap-2">
-                    <a href="${upiUrl}" class="flex-1 py-2 px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition">
-                      <i class="fa-solid fa-qrcode text-xs"></i>
-                      <span>Pay via UPI (${escapeHtml(cleanUpi)})</span>
+                    <a href="${upiUrl}" class="flex-1 py-2 px-2.5 rounded-xl bg-purple-600/30 hover:bg-purple-600/40 border border-purple-500/40 text-purple-200 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                      <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
+                      <span>Pay App</span>
                     </a>
-                    <button onclick="copyUpiId('${escapeHtml(cleanUpi)}')" class="py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-indigo-300 font-bold text-xs transition flex items-center gap-1" title="Copy UPI ID">
+                    <button onclick="showUpiSettlementQr({ upiId: '${escapeHtml(cleanUpi)}', amount: ${bal.amount}, payeeName: '${escapeHtml(bal.toName)}', note: 'CleverSplit: ${escapeHtml(selectedGroup.name)}' })" class="flex-1 py-2 px-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer" title="Scan & Pay via UPI QR">
+                      <i class="fa-solid fa-qrcode text-xs"></i>
+                      <span>Show QR</span>
+                    </button>
+                    <button onclick="copyUpiId('${escapeHtml(cleanUpi)}')" class="py-2 px-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-indigo-300 font-bold text-xs transition flex items-center gap-1" title="Copy UPI ID">
                       <i class="fa-regular fa-copy text-xs"></i>
                       <span>Copy</span>
                     </button>
                   </div>
-                ` : ''}
+                ` : `
+                  <button onclick="showUpiSettlementQr({ upiId: '', amount: ${bal.amount}, payeeName: '${escapeHtml(bal.toName)}', note: 'CleverSplit: ${escapeHtml(selectedGroup.name)}' })" class="w-full py-2 px-3 rounded-xl bg-purple-600/20 hover:bg-purple-600/30 border border-purple-500/30 text-purple-200 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer">
+                    <i class="fa-solid fa-qrcode text-xs text-emerald-400"></i>
+                    <span>Generate / Scan UPI QR</span>
+                  </button>
+                `}
                 <button onclick="openSettleModal(${idx})" class="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition">
                   <i class="fa-solid fa-handshake"></i>
                   <span>Record Cash / UPI Payment ₹${bal.amount.toFixed(2)}</span>
@@ -4228,6 +4813,17 @@
       settleReceiptBase64 = null;
       document.getElementById('settle-proof-preview-box').classList.add('hidden');
 
+      // Check if receiver has UPI ID to show Scan & Pay QR shortcut
+      const receiverMember = (selectedGroup.members || []).find(m => m.uid === bal.to);
+      const onlineQrBox = document.getElementById('online-settle-upi-qr-box');
+      if (onlineQrBox) {
+        if (receiverMember && receiverMember.upiId) {
+          onlineQrBox.classList.remove('hidden');
+        } else {
+          onlineQrBox.classList.add('hidden');
+        }
+      }
+
       openModal('modal-settle');
     };
 
@@ -4851,9 +5447,1467 @@
       });
     }
 
+
+    // =========================================================================
+    // CLEVERSPLIT OFFLINE MODE & UNIVERSAL UPI QR SYSTEM
+    // =========================================================================
+
+    let currentSplitMode = localStorage.getItem('cleversplit_mode') || 'online';
+    let currentOfflineGroupId = null;
+    let offlineDetailTab = 'expenses';
+    let offlineMembersChipsList = ['You'];
+    let offlineSplitType = 'EQUAL';
+    let currentQrData = null; // { upiId, amount, payeeName, note, upiUri }
+    let currentOfflineSettleData = null; // { fromMemberId, toMemberId, amount }
+
+    // Avatar color palette matching native app
+    const OFFLINE_AVATAR_COLORS = [
+      '#4f46e5', '#059669', '#d97706', '#dc2626', '#7c3aed',
+      '#0891b2', '#db2777', '#2563eb', '#16a34a', '#ca8a04'
+    ];
+    function getOfflineAvatarColor(idx) {
+      return OFFLINE_AVATAR_COLORS[Math.abs(idx) % OFFLINE_AVATAR_COLORS.length];
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. LOCAL STORAGE STORAGE HELPERS
+    // -------------------------------------------------------------------------
+    function getOfflineGroups() {
+      try {
+        const raw = localStorage.getItem('cleversplit_offline_groups');
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        console.error('Failed to parse offline groups:', e);
+        return [];
+      }
+    }
+
+    function saveOfflineGroups(groups) {
+      localStorage.setItem('cleversplit_offline_groups', JSON.stringify(groups));
+    }
+
+    function getOfflineGroupById(groupId) {
+      const groups = getOfflineGroups();
+      return groups.find(g => String(g.id) === String(groupId)) || null;
+    }
+
+    function getAllOfflineExpenses() {
+      try {
+        const raw = localStorage.getItem('cleversplit_offline_expenses');
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        console.error('Failed to parse offline expenses:', e);
+        return [];
+      }
+    }
+
+    function getOfflineGroupExpenses(groupId) {
+      const all = getAllOfflineExpenses();
+      return all.filter(e => String(e.group_id) === String(groupId));
+    }
+
+    function saveAllOfflineExpenses(expenses) {
+      localStorage.setItem('cleversplit_offline_expenses', JSON.stringify(expenses));
+    }
+
+    function getAllOfflineSettlements() {
+      try {
+        const raw = localStorage.getItem('cleversplit_offline_settlements');
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        console.error('Failed to parse offline settlements:', e);
+        return [];
+      }
+    }
+
+    function getOfflineGroupSettlements(groupId) {
+      const all = getAllOfflineSettlements();
+      return all.filter(s => String(s.group_id) === String(groupId));
+    }
+
+    function saveAllOfflineSettlements(settlements) {
+      localStorage.setItem('cleversplit_offline_settlements', JSON.stringify(settlements));
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. GREEDY DEBT SIMPLIFICATION ALGORITHM (OFFLINE)
+    // -------------------------------------------------------------------------
+    function calculateOfflineGroupDebts(groupId) {
+      const group = getOfflineGroupById(groupId);
+      if (!group || !Array.isArray(group.members) || group.members.length === 0) {
+        return { totalSpent: 0, yourBalance: 0, memberBalances: [], simplifiedDebts: [] };
+      }
+
+      const expenses = getOfflineGroupExpenses(groupId);
+      const settlements = getOfflineGroupSettlements(groupId);
+
+      // Map member balances: net = (paidExpenses + paidSettlements) - (owedExpenses + receivedSettlements)
+      const balanceMap = new Map();
+      for (const m of group.members) {
+        balanceMap.set(m.id, {
+          member: m,
+          paidExpenses: 0,
+          owedExpenses: 0,
+          paidSettlements: 0,
+          receivedSettlements: 0
+        });
+      }
+
+      let totalSpent = 0;
+
+      // 1. Expense payments & splits
+      for (const exp of expenses) {
+        const amt = parseFloat(exp.amount) || 0;
+        totalSpent += amt;
+
+        const payer = balanceMap.get(exp.paid_by_member_id);
+        if (payer) {
+          payer.paidExpenses += amt;
+        }
+
+        if (Array.isArray(exp.splits)) {
+          for (const sp of exp.splits) {
+            const owed = parseFloat(sp.owed_amount) || 0;
+            const borrower = balanceMap.get(sp.member_id);
+            if (borrower) {
+              borrower.owedExpenses += owed;
+            }
+          }
+        }
+      }
+
+      // 2. Settlements
+      for (const st of settlements) {
+        const amt = parseFloat(st.amount) || 0;
+        const payer = balanceMap.get(st.payer_member_id);
+        if (payer) payer.paidSettlements += amt;
+
+        const payee = balanceMap.get(st.payee_member_id);
+        if (payee) payee.receivedSettlements += amt;
+      }
+
+      // 3. Compute net balances
+      const memberBalances = [];
+      let yourBalance = 0;
+
+      for (const [id, data] of balanceMap.entries()) {
+        const net = Math.round(((data.paidExpenses + data.paidSettlements) - (data.owedExpenses + data.receivedSettlements)) * 100) / 100;
+        const isYou = data.member.is_you === 1;
+        if (isYou) {
+          yourBalance = net;
+        }
+        memberBalances.push({
+          member: data.member,
+          netBalance: net,
+          paidExpenses: data.paidExpenses,
+          owedExpenses: data.owedExpenses,
+          paidSettlements: data.paidSettlements,
+          receivedSettlements: data.receivedSettlements
+        });
+      }
+
+      // 4. Greedy debt simplification
+      const debtors = [];
+      const creditors = [];
+
+      for (const b of memberBalances) {
+        if (b.netBalance < -0.01) {
+          debtors.push({ member: b.member, amount: -b.netBalance });
+        } else if (b.netBalance > 0.01) {
+          creditors.push({ member: b.member, amount: b.netBalance });
+        }
+      }
+
+      debtors.sort((a, b) => b.amount - a.amount);
+      creditors.sort((a, b) => b.amount - a.amount);
+
+      const simplifiedDebts = [];
+      let dIdx = 0;
+      let cIdx = 0;
+
+      while (dIdx < debtors.length && cIdx < creditors.length) {
+        const debtor = debtors[dIdx];
+        const creditor = creditors[cIdx];
+        const transferAmount = Math.min(debtor.amount, creditor.amount);
+
+        if (transferAmount > 0.01) {
+          simplifiedDebts.push({
+            fromMemberId: debtor.member.id,
+            fromMemberName: debtor.member.name,
+            fromIsYou: debtor.member.is_you === 1,
+            toMemberId: creditor.member.id,
+            toMemberName: creditor.member.name,
+            toIsYou: creditor.member.is_you === 1,
+            toUpiId: creditor.member.upi_id || null,
+            amount: Math.round(transferAmount * 100) / 100
+          });
+        }
+
+        debtor.amount -= transferAmount;
+        creditor.amount -= transferAmount;
+
+        if (debtor.amount < 0.01) dIdx++;
+        if (creditor.amount < 0.01) cIdx++;
+      }
+
+      return {
+        totalSpent: Math.round(totalSpent * 100) / 100,
+        yourBalance: Math.round(yourBalance * 100) / 100,
+        memberBalances,
+        simplifiedDebts
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. ALL OFFLINE AGGREGATED DEBTS (FOR HERO SUMMARY & DEBT BREAKDOWN)
+    // -------------------------------------------------------------------------
+    function calculateAllOfflineAggregatedDebts() {
+      const groups = getOfflineGroups();
+      const items = [];
+      let totalOwed = 0;
+      let totalOwe = 0;
+
+      for (const g of groups) {
+        const { simplifiedDebts } = calculateOfflineGroupDebts(g.id);
+        for (const d of simplifiedDebts) {
+          if (d.fromIsYou && !d.toIsYou) {
+            items.push({
+              groupId: g.id,
+              groupName: g.name,
+              groupEmoji: g.emoji || '👥',
+              otherUid: d.toMemberId,
+              otherName: d.toMemberName,
+              otherUpiId: d.toUpiId || null,
+              amount: d.amount,
+              direction: 'YOU_OWE',
+              isOffline: true,
+              debt: d,
+              groupObj: g
+            });
+            totalOwe += d.amount;
+          } else if (d.toIsYou && !d.fromIsYou) {
+            items.push({
+              groupId: g.id,
+              groupName: g.name,
+              groupEmoji: g.emoji || '👥',
+              otherUid: d.fromMemberId,
+              otherName: d.fromMemberName,
+              otherUpiId: null,
+              amount: d.amount,
+              direction: 'OWED_TO_YOU',
+              isOffline: true,
+              debt: d,
+              groupObj: g
+            });
+            totalOwed += d.amount;
+          }
+        }
+      }
+
+      allAggregatedDebts = items;
+
+      const owedEl = document.getElementById('total-owed-to-you');
+      const oweEl = document.getElementById('total-you-owe');
+      const pill = document.getElementById('overall-status-pill');
+
+      if (owedEl) owedEl.textContent = '₹' + totalOwed.toFixed(2);
+      if (oweEl) oweEl.textContent = '₹' + totalOwe.toFixed(2);
+
+      if (pill) {
+        if (totalOwed > totalOwe) {
+          pill.textContent = `Overall you are owed ₹${(totalOwed - totalOwe).toFixed(2)} 🎉`;
+          pill.className = 'text-[11px] font-bold text-center py-1.5 px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300';
+        } else if (totalOwe > totalOwed) {
+          pill.textContent = `Overall you owe ₹${(totalOwe - totalOwed).toFixed(2)}`;
+          pill.className = 'text-[11px] font-bold text-center py-1.5 px-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300';
+        } else {
+          pill.textContent = 'All settled up 🤝';
+          pill.className = 'text-[11px] font-bold text-center py-1.5 px-3 rounded-xl bg-white/5 border border-white/5 text-gray-300';
+        }
+      }
+
+      return items;
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. MODE SWITCHER: ONLINE VS OFFLINE
+    // -------------------------------------------------------------------------
+    window.switchSplitMode = function(mode) {
+      currentSplitMode = mode;
+      localStorage.setItem('cleversplit_mode', mode);
+
+      const btnOnline = document.getElementById('btn-mode-online');
+      const btnOffline = document.getElementById('btn-mode-offline');
+      const onlineActions = document.getElementById('groups-action-row');
+      const offlineActions = document.getElementById('offline-groups-action-row');
+      const viewAuth = document.getElementById('view-auth');
+      const viewGroups = document.getElementById('view-groups-list');
+      const viewOnlineDetail = document.getElementById('view-group-detail');
+      const viewOfflineDetail = document.getElementById('view-offline-group-detail');
+
+      if (mode === 'offline') {
+        if (btnOffline) {
+          btnOffline.className = 'flex-1 py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition bg-emerald-600 text-white shadow-md shadow-emerald-600/30 cursor-pointer';
+        }
+        if (btnOnline) {
+          btnOnline.className = 'flex-1 py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition bg-transparent text-gray-400 hover:text-white hover:bg-white/5 cursor-pointer';
+        }
+        if (onlineActions) onlineActions.classList.add('hidden');
+        if (offlineActions) offlineActions.classList.remove('hidden');
+
+        // Offline mode does not require login
+        if (viewAuth) viewAuth.classList.add('hidden');
+        if (viewOnlineDetail) viewOnlineDetail.classList.add('hidden');
+        if (viewGroups) viewGroups.classList.remove('hidden');
+
+        renderOfflineGroupsList();
+      } else {
+        if (btnOnline) {
+          btnOnline.className = 'flex-1 py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition bg-indigo-600 text-white shadow-md shadow-indigo-600/30 cursor-pointer';
+        }
+        if (btnOffline) {
+          btnOffline.className = 'flex-1 py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition bg-transparent text-gray-400 hover:text-white hover:bg-white/5 cursor-pointer';
+        }
+        if (onlineActions) onlineActions.classList.remove('hidden');
+        if (offlineActions) offlineActions.classList.add('hidden');
+        if (viewOfflineDetail) viewOfflineDetail.classList.add('hidden');
+
+        if (currentUser) {
+          if (viewAuth) viewAuth.classList.add('hidden');
+          if (viewGroups) viewGroups.classList.remove('hidden');
+          renderGroupsList();
+          calculateOverallNetDebts();
+        } else {
+          if (viewAuth) viewAuth.classList.remove('hidden');
+          if (viewGroups) viewGroups.classList.add('hidden');
+        }
+      }
+    };
+
+    // -------------------------------------------------------------------------
+    // 5. RENDER OFFLINE GROUPS LIST
+    // -------------------------------------------------------------------------
+    window.renderOfflineGroupsList = function() {
+      const container = document.getElementById('groups-container');
+      const emptyState = document.getElementById('empty-groups-state');
+      const countEl = document.getElementById('groups-count');
+
+      calculateAllOfflineAggregatedDebts();
+
+      const groups = getOfflineGroups();
+
+      if (countEl) {
+        countEl.textContent = `${groups.length} offline ${groups.length === 1 ? 'group' : 'groups'}`;
+      }
+
+      if (groups.length === 0) {
+        if (container) container.innerHTML = '';
+        if (emptyState) {
+          emptyState.classList.remove('hidden');
+          emptyState.innerHTML = `
+            <div class="text-4xl">📱</div>
+            <h4 class="font-bold text-white text-sm">No Offline Split Groups</h4>
+            <p class="text-xs text-gray-400 max-w-xs mx-auto leading-relaxed">
+              Create a group on this device to split trips, flat expenses, and dinners with zero cloud sign-in required!
+            </p>
+            <button onclick="openCreateOfflineGroupModal()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs font-bold shadow-md hover:from-emerald-500 hover:to-teal-500 transition cursor-pointer">
+              <i class="fa-solid fa-plus text-xs"></i>
+              <span>Create Offline Group</span>
+            </button>
+          `;
+        }
+        return;
+      }
+
+      if (emptyState) emptyState.classList.add('hidden');
+
+      if (container) {
+        container.innerHTML = groups.map(group => {
+          const { totalSpent, yourBalance } = calculateOfflineGroupDebts(group.id);
+          const memberCount = Array.isArray(group.members) ? group.members.length : 0;
+
+          let badgeHtml = '';
+          if (yourBalance > 0.01) {
+            badgeHtml = `<span class="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px] font-bold">+₹${yourBalance.toFixed(2)} owed</span>`;
+          } else if (yourBalance < -0.01) {
+            badgeHtml = `<span class="px-2 py-0.5 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[11px] font-bold">-₹${Math.abs(yourBalance).toFixed(2)} owe</span>`;
+          } else {
+            badgeHtml = `<span class="px-2 py-0.5 rounded-lg bg-white/10 text-gray-400 text-[11px] font-medium">Settled 🤝</span>`;
+          }
+
+          return `
+            <div onclick="openOfflineGroupDetail(${group.id})" class="card-glass p-4 rounded-2xl border border-emerald-500/20 hover:border-emerald-500/40 cursor-pointer transition active:scale-[0.99] group space-y-3">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600/30 to-teal-600/20 border border-emerald-500/30 flex items-center justify-center text-2xl shrink-0 group-hover:scale-105 transition">
+                    ${escapeHtml(group.emoji || '👥')}
+                  </div>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <h4 class="font-display font-extrabold text-base text-white truncate leading-tight group-hover:text-emerald-300 transition">
+                        ${escapeHtml(group.name)}
+                      </h4>
+                      <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold uppercase shrink-0">Device</span>
+                    </div>
+                    <div class="text-xs text-gray-400 mt-0.5 flex items-center gap-2">
+                      <span>${memberCount} ${memberCount === 1 ? 'member' : 'members'}</span>
+                      <span>•</span>
+                      <span>Total: ₹${totalSpent.toFixed(2)}</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="shrink-0 text-right">
+                  ${badgeHtml}
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    };
+
+    // -------------------------------------------------------------------------
+    // 6. OFFLINE GROUP DETAIL VIEW & TABS
+    // -------------------------------------------------------------------------
+    window.openOfflineGroupDetail = function(groupId) {
+      const group = getOfflineGroupById(groupId);
+      if (!group) {
+        showToast('Group not found.', 'fa-solid fa-circle-exclamation');
+        return;
+      }
+
+      currentOfflineGroupId = group.id;
+      currentView = 'offline-group-detail';
+
+      // Push history state so Android/browser back button navigates back to groups list
+      history.pushState({ view: 'offline-group-detail', groupId: group.id }, '', window.location.href);
+
+      document.getElementById('view-groups-list').classList.add('hidden');
+      document.getElementById('view-group-detail').classList.add('hidden');
+      document.getElementById('view-offline-group-detail').classList.remove('hidden');
+      document.getElementById('btn-back').classList.remove('hidden');
+      document.getElementById('header-subtitle').textContent = group.name;
+
+      // Populate Header Info
+      document.getElementById('offline-group-emoji').textContent = group.emoji || '👥';
+      document.getElementById('offline-group-name').textContent = group.name;
+      const memCount = Array.isArray(group.members) ? group.members.length : 0;
+      document.getElementById('offline-group-members-count').textContent = `${memCount} ${memCount === 1 ? 'member' : 'members'}`;
+
+      switchOfflineDetailTab(offlineDetailTab || 'expenses');
+    };
+
+    window.switchOfflineDetailTab = function(tab) {
+      offlineDetailTab = tab;
+      const btnExp = document.getElementById('offline-tab-btn-expenses');
+      const btnBal = document.getElementById('offline-tab-btn-balances');
+      const btnSet = document.getElementById('offline-tab-btn-settlements');
+
+      const secExp = document.getElementById('offline-tab-content-expenses');
+      const secBal = document.getElementById('offline-tab-content-balances');
+      const secSet = document.getElementById('offline-tab-content-settlements');
+      const fabAdd = document.getElementById('fab-add-offline-expense');
+
+      // Reset buttons
+      btnExp.className = 'flex-1 py-2 px-2.5 rounded-xl text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition cursor-pointer';
+      btnBal.className = 'flex-1 py-2 px-2.5 rounded-xl text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition cursor-pointer';
+      btnSet.className = 'flex-1 py-2 px-2.5 rounded-xl text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition cursor-pointer';
+
+      secExp.classList.add('hidden');
+      secBal.classList.add('hidden');
+      secSet.classList.add('hidden');
+
+      if (tab === 'expenses') {
+        btnExp.className = 'flex-1 py-2 px-2.5 rounded-xl bg-indigo-600 text-white flex items-center justify-center gap-1.5 transition cursor-pointer';
+        secExp.classList.remove('hidden');
+        if (fabAdd) fabAdd.classList.remove('hidden');
+        renderOfflineExpenses(currentOfflineGroupId);
+      } else if (tab === 'balances') {
+        btnBal.className = 'flex-1 py-2 px-2.5 rounded-xl bg-emerald-600 text-white flex items-center justify-center gap-1.5 transition cursor-pointer';
+        secBal.classList.remove('hidden');
+        if (fabAdd) fabAdd.classList.add('hidden');
+        renderOfflineBalances(currentOfflineGroupId);
+      } else if (tab === 'settlements') {
+        btnSet.className = 'flex-1 py-2 px-2.5 rounded-xl bg-indigo-600 text-white flex items-center justify-center gap-1.5 transition cursor-pointer';
+        secSet.classList.remove('hidden');
+        if (fabAdd) fabAdd.classList.add('hidden');
+        renderOfflineSettlements(currentOfflineGroupId);
+      }
+    };
+
+    // -------------------------------------------------------------------------
+    // 7. TAB 1: RENDER OFFLINE EXPENSES
+    // -------------------------------------------------------------------------
+    function renderOfflineExpenses(groupId) {
+      const expenses = getOfflineGroupExpenses(groupId);
+      const listEl = document.getElementById('offline-expenses-list');
+      const emptyEl = document.getElementById('offline-empty-expenses');
+      const countEl = document.getElementById('offline-expenses-count');
+
+      if (countEl) countEl.textContent = expenses.length;
+
+      const group = getOfflineGroupById(groupId);
+      const youMember = (group?.members || []).find(m => m.is_you === 1);
+      const youId = youMember ? youMember.id : 1;
+
+      // Calculate totals for header
+      const { totalSpent, yourBalance } = calculateOfflineGroupDebts(groupId);
+      document.getElementById('offline-group-total-spend').textContent = `Total: ₹${totalSpent.toFixed(2)}`;
+
+      const netBadge = document.getElementById('offline-group-net-badge');
+      if (yourBalance > 0.01) {
+        netBadge.innerHTML = `<span class="text-emerald-400 font-bold">+₹${yourBalance.toFixed(2)} (Owed to you)</span>`;
+      } else if (yourBalance < -0.01) {
+        netBadge.innerHTML = `<span class="text-rose-400 font-bold">-₹${Math.abs(yourBalance).toFixed(2)} (You owe)</span>`;
+      } else {
+        netBadge.innerHTML = `<span class="text-gray-400 font-medium">All settled up 🤝</span>`;
+      }
+
+      if (expenses.length === 0) {
+        listEl.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+
+      // Sort newest first
+      const sorted = [...expenses].sort((a, b) => new Date(b.created_at || b.date).getTime() - new Date(a.created_at || a.date).getTime());
+
+      listEl.innerHTML = sorted.map(exp => {
+        const isPayer = exp.paid_by_member_id === youId;
+        const mySplit = (exp.splits || []).find(s => s.member_id === youId);
+        const myOwedAmount = mySplit ? mySplit.owed_amount : 0;
+
+        let standingSnippet = '';
+        if (isPayer) {
+          const otherShares = exp.amount - myOwedAmount;
+          standingSnippet = `<span class="text-[11px] font-bold text-emerald-400">You lent ₹${otherShares.toFixed(2)}</span>`;
+        } else if (myOwedAmount > 0) {
+          standingSnippet = `<span class="text-[11px] font-bold text-rose-400">You borrowed ₹${myOwedAmount.toFixed(2)}</span>`;
+        } else {
+          standingSnippet = `<span class="text-[11px] font-medium text-gray-400">Not involved</span>`;
+        }
+
+        const dateStr = exp.date ? new Date(exp.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'Recently';
+
+        return `
+          <div class="card-glass p-3.5 rounded-2xl border border-white/5 space-y-2 hover:border-white/10 transition">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl flex items-center justify-center text-sm shrink-0" style="background-color: ${exp.category_color || '#4f46e5'}20; color: ${exp.category_color || '#6366f1'}; border: 1px solid ${exp.category_color || '#4f46e5'}40;">
+                  <i class="${exp.category_icon || 'fa-solid fa-receipt'}"></i>
+                </div>
+                <div class="min-w-0">
+                  <h4 class="font-bold text-white text-xs truncate">${escapeHtml(exp.title)}</h4>
+                  <div class="text-[10px] text-gray-400 mt-0.5">
+                    Paid by <strong class="text-gray-200">${escapeHtml(exp.paid_by_member_name || 'Member')}</strong> • ${dateStr}
+                  </div>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-display font-black text-sm text-white">₹${parseFloat(exp.amount).toFixed(2)}</div>
+                ${standingSnippet}
+              </div>
+            </div>
+
+            <!-- Delete Expense Button -->
+            <div class="flex justify-end pt-1 border-t border-white/5">
+              <button onclick="deleteOfflineExpense(${exp.id})" class="text-[10px] text-gray-500 hover:text-rose-400 flex items-center gap-1 transition cursor-pointer">
+                <i class="fa-solid fa-trash text-[9px]"></i>
+                <span>Delete</span>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. TAB 2: RENDER WHO OWES WHOM & MEMBER STANDINGS
+    // -------------------------------------------------------------------------
+    function renderOfflineBalances(groupId) {
+      const group = getOfflineGroupById(groupId);
+      if (!group) return;
+
+      const { totalSpent, yourBalance, memberBalances, simplifiedDebts } = calculateOfflineGroupDebts(groupId);
+      const debtsListEl = document.getElementById('offline-simplified-debts-list');
+      const standingsListEl = document.getElementById('offline-member-standings-list');
+      const settledCountEl = document.getElementById('offline-settled-count');
+
+      // Update settlements count badge
+      const settlements = getOfflineGroupSettlements(groupId);
+      if (settledCountEl) settledCountEl.textContent = settlements.length;
+
+      // 1. Render Simplified Debts List
+      if (simplifiedDebts.length === 0) {
+        debtsListEl.innerHTML = `
+          <div class="text-center py-8 px-4 card-glass rounded-2xl border border-white/5 space-y-2">
+            <div class="w-12 h-12 mx-auto rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center text-xl">
+              <i class="fa-solid fa-circle-check"></i>
+            </div>
+            <h4 class="font-bold text-white text-xs">All Debts are Settled! 🎉</h4>
+            <p class="text-[11px] text-gray-400 max-w-xs mx-auto">Everyone in this offline group is completely even. Zero pending debts.</p>
+          </div>
+        `;
+      } else {
+        debtsListEl.innerHTML = simplifiedDebts.map(debt => {
+          const isYouFrom = debt.fromIsYou;
+          const isYouTo = debt.toIsYou;
+
+          let borderClass = 'border-white/10';
+          if (isYouFrom) borderClass = 'border-rose-500/30';
+          else if (isYouTo) borderClass = 'border-emerald-500/30';
+
+          const cleanUpi = debt.toUpiId ? debt.toUpiId.trim() : '';
+
+          let actionButtons = '';
+          if (isYouFrom) {
+            // User owes money: Provide Settle Button, Show UPI QR, and Pay via UPI
+            actionButtons = `
+              <div class="pt-2 border-t border-white/5 space-y-2">
+                <div class="flex items-center gap-2">
+                  <button onclick="openOfflineSettleModal(${debt.fromMemberId}, ${debt.toMemberId}, ${debt.amount})" class="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer">
+                    <i class="fa-solid fa-handshake"></i>
+                    <span>Record Settle ₹${debt.amount.toFixed(2)}</span>
+                  </button>
+                  <button onclick="showUpiSettlementQr({ upiId: '${cleanUpi}', amount: ${debt.amount}, payeeName: '${escapeHtml(debt.toMemberName)}', note: 'CleverSplit: ${escapeHtml(group.name)}' })" class="py-2 px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer" title="Scan & Pay via UPI QR">
+                    <i class="fa-solid fa-qrcode text-xs"></i>
+                    <span>Show QR</span>
+                  </button>
+                </div>
+                ${cleanUpi ? `
+                  <div class="flex items-center justify-between text-[11px] px-2 py-1 rounded-lg bg-purple-500/10 border border-purple-500/20 text-purple-200">
+                    <span class="truncate">UPI: <strong>${escapeHtml(cleanUpi)}</strong></span>
+                    <button onclick="copyUpiId('${escapeHtml(cleanUpi)}')" class="text-xs text-emerald-400 font-bold hover:underline shrink-0 ml-2">Copy</button>
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          } else if (isYouTo) {
+            // User is owed money
+            const youMember = (group.members || []).find(m => m.is_you === 1);
+            const myUpi = youMember?.upi_id || '';
+
+            actionButtons = `
+              <div class="pt-2 border-t border-white/5 space-y-2">
+                <div class="flex items-center gap-2">
+                  <button onclick="openOfflineSettleModal(${debt.fromMemberId}, ${debt.toMemberId}, ${debt.amount})" class="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer">
+                    <i class="fa-solid fa-check"></i>
+                    <span>Record Payment Received</span>
+                  </button>
+                  <button onclick="showUpiSettlementQr({ upiId: '${myUpi}', amount: ${debt.amount}, payeeName: '${escapeHtml(debt.toMemberName)}', note: 'CleverSplit: ${escapeHtml(group.name)}' })" class="py-2 px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer" title="Show My QR for Friend to Scan">
+                    <i class="fa-solid fa-qrcode text-xs"></i>
+                    <span>My QR</span>
+                  </button>
+                </div>
+              </div>
+            `;
+          } else {
+            // Neutral friend-to-friend settlement
+            actionButtons = `
+              <div class="pt-2 border-t border-white/5 flex items-center justify-between">
+                <button onclick="openOfflineSettleModal(${debt.fromMemberId}, ${debt.toMemberId}, ${debt.amount})" class="text-[11px] text-gray-400 hover:text-emerald-400 font-bold flex items-center gap-1 transition cursor-pointer">
+                  <i class="fa-solid fa-handshake"></i>
+                  <span>Record Settlement</span>
+                </button>
+                <button onclick="showUpiSettlementQr({ upiId: '${cleanUpi}', amount: ${debt.amount}, payeeName: '${escapeHtml(debt.toMemberName)}', note: 'CleverSplit: ${escapeHtml(group.name)}' })" class="text-[11px] text-purple-300 hover:text-purple-200 font-bold flex items-center gap-1 transition cursor-pointer">
+                  <i class="fa-solid fa-qrcode"></i>
+                  <span>UPI QR</span>
+                </button>
+              </div>
+            `;
+          }
+
+          return `
+            <div class="card-glass p-3.5 rounded-2xl border ${borderClass} space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex flex-col items-center flex-1 text-center min-w-0">
+                  <div class="w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs text-white" style="background-color: ${getOfflineAvatarColor(debt.fromMemberId)}">
+                    ${escapeHtml(debt.fromMemberName[0].toUpperCase())}
+                  </div>
+                  <span class="text-xs font-bold text-white mt-1 truncate max-w-full">${escapeHtml(debt.fromMemberName)}</span>
+                  <span class="text-[9px] text-rose-400 font-semibold">${isYouFrom ? '(You Pay)' : 'Debtor'}</span>
+                </div>
+
+                <div class="flex flex-col items-center justify-center px-2 shrink-0">
+                  <span class="text-[10px] text-gray-400 font-bold uppercase tracking-wider">owes</span>
+                  <div class="my-0.5 text-xs text-emerald-400 font-display font-black">₹${debt.amount.toFixed(2)}</div>
+                  <i class="fa-solid fa-arrow-right text-gray-500 text-xs"></i>
+                </div>
+
+                <div class="flex flex-col items-center flex-1 text-center min-w-0">
+                  <div class="w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs text-white" style="background-color: ${getOfflineAvatarColor(debt.toMemberId)}">
+                    ${escapeHtml(debt.toMemberName[0].toUpperCase())}
+                  </div>
+                  <span class="text-xs font-bold text-white mt-1 truncate max-w-full">${escapeHtml(debt.toMemberName)}</span>
+                  <span class="text-[9px] text-emerald-400 font-semibold">${isYouTo ? '(You Receive)' : 'Creditor'}</span>
+                </div>
+              </div>
+              ${actionButtons}
+            </div>
+          `;
+        }).join('');
+      }
+
+      // 2. Render Member Standings
+      standingsListEl.innerHTML = memberBalances.map(mb => {
+        let standingHtml = '';
+        if (mb.netBalance > 0.01) {
+          standingHtml = `<span class="text-emerald-400 font-display font-bold">+₹${mb.netBalance.toFixed(2)}</span>`;
+        } else if (mb.netBalance < -0.01) {
+          standingHtml = `<span class="text-rose-400 font-display font-bold">-₹${Math.abs(mb.netBalance).toFixed(2)}</span>`;
+        } else {
+          standingHtml = `<span class="text-gray-400 font-medium">Settled 🤝</span>`;
+        }
+
+        return `
+          <div class="py-2 flex items-center justify-between">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0" style="background-color: ${mb.member.avatar_color || getOfflineAvatarColor(mb.member.id)}">
+                ${escapeHtml(mb.member.name[0].toUpperCase())}
+              </div>
+              <div class="min-w-0">
+                <span class="font-bold text-white truncate block">${escapeHtml(mb.member.name)} ${mb.member.is_you ? '<span class="text-[10px] text-emerald-400 font-bold">(You)</span>' : ''}</span>
+                <span class="text-[10px] text-gray-400">Paid: ₹${mb.paidExpenses.toFixed(2)}</span>
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              ${standingHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. TAB 3: RENDER SETTLEMENTS
+    // -------------------------------------------------------------------------
+    function renderOfflineSettlements(groupId) {
+      const settlements = getOfflineGroupSettlements(groupId);
+      const listEl = document.getElementById('offline-settlements-list');
+      const emptyEl = document.getElementById('offline-empty-settlements');
+      const countEl = document.getElementById('offline-settled-count');
+
+      if (countEl) countEl.textContent = settlements.length;
+
+      if (settlements.length === 0) {
+        listEl.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+
+      // Sort newest first
+      const sorted = [...settlements].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
+      listEl.innerHTML = sorted.map(st => {
+        const dateStr = st.created_at ? new Date(st.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Recently';
+
+        return `
+          <div class="card-glass p-3.5 rounded-2xl border border-white/5 space-y-2 hover:border-white/10 transition">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center text-xs shrink-0">
+                  <i class="fa-solid fa-handshake"></i>
+                </div>
+                <div class="min-w-0">
+                  <div class="text-xs text-white font-bold truncate">
+                    <strong class="text-rose-400">${escapeHtml(st.payer_name)}</strong> paid <strong class="text-emerald-400">${escapeHtml(st.payee_name)}</strong>
+                  </div>
+                  <div class="text-[10px] text-gray-400 mt-0.5">
+                    ${escapeHtml(st.payment_method || 'UPI')} • ${dateStr}
+                  </div>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-display font-black text-sm text-emerald-400">₹${parseFloat(st.amount).toFixed(2)}</div>
+                <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold uppercase">Settled</span>
+              </div>
+            </div>
+
+            <!-- Delete Settlement Button -->
+            <div class="flex justify-end pt-1 border-t border-white/5">
+              <button onclick="deleteOfflineSettlement(${st.id})" class="text-[10px] text-gray-500 hover:text-rose-400 flex items-center gap-1 transition cursor-pointer">
+                <i class="fa-solid fa-trash text-[9px]"></i>
+                <span>Delete</span>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. MODAL: CREATE OFFLINE GROUP
+    // -------------------------------------------------------------------------
+    window.openCreateOfflineGroupModal = function() {
+      document.getElementById('offline-create-emoji').value = '🌴';
+      document.getElementById('offline-create-name').value = '';
+      document.getElementById('offline-create-your-name').value = currentUser?.displayName || 'You';
+      document.getElementById('offline-create-your-upi').value = userProfile?.upiId || '';
+      document.getElementById('offline-member-input').value = '';
+      offlineMembersChipsList = [currentUser?.displayName || 'You'];
+      renderOfflineMembersChips();
+      openModal('modal-create-offline-group');
+    };
+
+    window.addOfflineMemberChip = function() {
+      const input = document.getElementById('offline-member-input');
+      const val = input.value.trim();
+      if (!val) return;
+      if (offlineMembersChipsList.includes(val)) {
+        showToast('Member already in group list.', 'fa-solid fa-circle-exclamation');
+        return;
+      }
+      offlineMembersChipsList.push(val);
+      input.value = '';
+      renderOfflineMembersChips();
+    };
+
+    window.removeOfflineMemberChip = function(idx) {
+      if (idx === 0) {
+        showToast('You cannot remove yourself from the group.', 'fa-solid fa-circle-exclamation');
+        return;
+      }
+      offlineMembersChipsList.splice(idx, 1);
+      renderOfflineMembersChips();
+    };
+
+    function renderOfflineMembersChips() {
+      const container = document.getElementById('offline-members-chips');
+      if (!container) return;
+      container.innerHTML = offlineMembersChipsList.map((name, idx) => {
+        const isYou = idx === 0;
+        return `
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg ${isYou ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-white/10 text-gray-200 border border-white/10'} text-xs font-bold">
+            <span>${escapeHtml(name)} ${isYou ? '(You)' : ''}</span>
+            ${!isYou ? `<button type="button" onclick="removeOfflineMemberChip(${idx})" class="text-gray-400 hover:text-rose-400 ml-1 cursor-pointer"><i class="fa-solid fa-xmark text-[10px]"></i></button>` : ''}
+          </span>
+        `;
+      }).join('');
+    }
+
+    window.submitCreateOfflineGroup = function() {
+      const name = document.getElementById('offline-create-name').value.trim();
+      const emoji = document.getElementById('offline-create-emoji').value.trim() || '👥';
+      const currency = document.getElementById('offline-create-currency').value || '₹';
+      const yourName = document.getElementById('offline-create-your-name').value.trim() || 'You';
+      const yourUpi = document.getElementById('offline-create-your-upi').value.trim();
+
+      if (!name) {
+        alert('Please enter a group name.');
+        return;
+      }
+
+      const groups = getOfflineGroups();
+      const groupId = Date.now();
+
+      // Ensure at least 1 friend is in group
+      if (offlineMembersChipsList.length < 2) {
+        alert('Please add at least one friend or member to split expenses with.');
+        return;
+      }
+
+      const members = [
+        {
+          id: 1,
+          name: yourName,
+          is_you: 1,
+          upi_id: yourUpi || null,
+          avatar_color: '#4f46e5'
+        }
+      ];
+
+      for (let i = 1; i < offlineMembersChipsList.length; i++) {
+        members.push({
+          id: i + 1,
+          name: offlineMembersChipsList[i],
+          is_you: 0,
+          upi_id: null,
+          avatar_color: getOfflineAvatarColor(i)
+        });
+      }
+
+      const newGroup = {
+        id: groupId,
+        name,
+        emoji,
+        currency,
+        created_at: new Date().toISOString(),
+        members
+      };
+
+      groups.push(newGroup);
+      saveOfflineGroups(groups);
+
+      closeModal('modal-create-offline-group');
+      showToast(`Group "${name}" created on device!`);
+      openOfflineGroupDetail(groupId);
+    };
+
+    // -------------------------------------------------------------------------
+    // 11. MODAL: ADD OFFLINE EXPENSE
+    // -------------------------------------------------------------------------
+    window.openAddOfflineExpenseModal = function() {
+      const group = getOfflineGroupById(currentOfflineGroupId);
+      if (!group) return;
+
+      document.getElementById('offline-exp-title').value = '';
+      document.getElementById('offline-exp-amount').value = '';
+      offlineSplitType = 'EQUAL';
+
+      // Fill payer dropdown
+      const payerSelect = document.getElementById('offline-exp-payer');
+      payerSelect.innerHTML = group.members.map(m => `
+        <option value="${m.id}">${escapeHtml(m.name)} ${m.is_you ? '(You)' : ''}</option>
+      `).join('');
+
+      renderOfflineMembersSplitInputs();
+      openModal('modal-add-offline-expense');
+    };
+
+    window.setOfflineSplitType = function(type) {
+      offlineSplitType = type;
+      const btnEq = document.getElementById('offline-split-mode-equal');
+      const btnEx = document.getElementById('offline-split-mode-custom');
+
+      if (type === 'EQUAL') {
+        btnEq.className = 'py-2 px-3 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer';
+        btnEx.className = 'py-2 px-3 rounded-xl bg-white/5 text-gray-400 hover:text-white font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer';
+      } else {
+        btnEx.className = 'py-2 px-3 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer';
+        btnEq.className = 'py-2 px-3 rounded-xl bg-white/5 text-gray-400 hover:text-white font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer';
+      }
+      updateOfflineSplitsDisplay();
+    };
+
+    function renderOfflineMembersSplitInputs() {
+      const group = getOfflineGroupById(currentOfflineGroupId);
+      if (!group) return;
+      const container = document.getElementById('offline-members-split-container');
+
+      container.innerHTML = group.members.map(m => `
+        <div class="flex items-center justify-between p-2 rounded-xl bg-white/5 border border-white/5 text-xs">
+          <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+            <input type="checkbox" id="offline-split-mem-${m.id}" checked onchange="updateOfflineSplitsDisplay()" class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 bg-black/40 border-white/20" />
+            <span class="font-bold text-white truncate">${escapeHtml(m.name)} ${m.is_you ? '(You)' : ''}</span>
+          </label>
+          <div class="w-24 text-right">
+            <input type="number" step="0.01" id="offline-split-amt-${m.id}" placeholder="0.00" oninput="updateOfflineSplitsDisplay(true)" class="w-full py-1 px-2 rounded-lg bg-black/40 border border-white/15 text-right font-display font-bold text-xs text-emerald-400 focus:outline-none focus:border-emerald-500" />
+          </div>
+        </div>
+      `).join('');
+
+      updateOfflineSplitsDisplay();
+    }
+
+    window.updateOfflineSplitsDisplay = function(isManualCustomInput = false) {
+      const group = getOfflineGroupById(currentOfflineGroupId);
+      if (!group) return;
+
+      const totalAmount = parseFloat(document.getElementById('offline-exp-amount').value) || 0;
+      const members = group.members;
+
+      const checkedMembers = members.filter(m => {
+        const cb = document.getElementById(`offline-split-mem-${m.id}`);
+        return cb && cb.checked;
+      });
+
+      if (offlineSplitType === 'EQUAL') {
+        if (checkedMembers.length === 0) {
+          members.forEach(m => {
+            const input = document.getElementById(`offline-split-amt-${m.id}`);
+            if (input) {
+              input.value = '0.00';
+              input.disabled = true;
+            }
+          });
+          document.getElementById('offline-split-total-status').textContent = 'No members selected';
+          return;
+        }
+
+        const baseShare = Math.floor((totalAmount / checkedMembers.length) * 100) / 100;
+        let remainder = Math.round((totalAmount - (baseShare * checkedMembers.length)) * 100) / 100;
+
+        members.forEach(m => {
+          const input = document.getElementById(`offline-split-amt-${m.id}`);
+          const cb = document.getElementById(`offline-split-mem-${m.id}`);
+          if (!input || !cb) return;
+
+          if (cb.checked) {
+            let share = baseShare;
+            if (remainder > 0.001) {
+              share = Math.round((share + remainder) * 100) / 100;
+              remainder = 0;
+            }
+            input.value = share.toFixed(2);
+            input.disabled = true;
+          } else {
+            input.value = '0.00';
+            input.disabled = true;
+          }
+        });
+
+        document.getElementById('offline-split-total-status').textContent = `Split: ₹${totalAmount.toFixed(2)} between ${checkedMembers.length} members`;
+      } else {
+        // EXACT split method: enable manual input
+        members.forEach(m => {
+          const input = document.getElementById(`offline-split-amt-${m.id}`);
+          const cb = document.getElementById(`offline-split-mem-${m.id}`);
+          if (input && cb) {
+            input.disabled = !cb.checked;
+            if (!cb.checked) input.value = '0.00';
+          }
+        });
+
+        let currentSum = 0;
+        checkedMembers.forEach(m => {
+          const input = document.getElementById(`offline-split-amt-${m.id}`);
+          if (input) currentSum += parseFloat(input.value) || 0;
+        });
+
+        const diff = Math.round((totalAmount - currentSum) * 100) / 100;
+        const statusEl = document.getElementById('offline-split-total-status');
+        if (Math.abs(diff) < 0.01) {
+          statusEl.textContent = `Exact Total: ₹${totalAmount.toFixed(2)} ✓`;
+          statusEl.className = 'text-[10px] text-emerald-400 font-bold';
+        } else if (diff > 0) {
+          statusEl.textContent = `₹${diff.toFixed(2)} remaining to assign`;
+          statusEl.className = 'text-[10px] text-rose-400 font-bold';
+        } else {
+          statusEl.textContent = `₹${Math.abs(diff).toFixed(2)} over allocated!`;
+          statusEl.className = 'text-[10px] text-rose-400 font-bold';
+        }
+      }
+    };
+
+    window.submitAddOfflineExpense = function() {
+      const group = getOfflineGroupById(currentOfflineGroupId);
+      if (!group) return;
+
+      const title = document.getElementById('offline-exp-title').value.trim();
+      const amount = parseFloat(document.getElementById('offline-exp-amount').value);
+      const payerId = parseInt(document.getElementById('offline-exp-payer').value, 10);
+      const category = document.getElementById('offline-exp-category').value;
+
+      if (!title) {
+        alert('Please enter an expense title.');
+        return;
+      }
+      if (isNaN(amount) || amount <= 0) {
+        alert('Please enter a valid expense amount.');
+        return;
+      }
+
+      const payerMember = group.members.find(m => m.id === payerId);
+
+      // Collect splits
+      const splits = [];
+      let splitSum = 0;
+
+      for (const m of group.members) {
+        const cb = document.getElementById(`offline-split-mem-${m.id}`);
+        const amtInput = document.getElementById(`offline-split-amt-${m.id}`);
+        if (cb && cb.checked && amtInput) {
+          const owedAmt = parseFloat(amtInput.value) || 0;
+          if (owedAmt > 0) {
+            splits.push({
+              member_id: m.id,
+              member_name: m.name,
+              owed_amount: owedAmt
+            });
+            splitSum += owedAmt;
+          }
+        }
+      }
+
+      if (splits.length === 0) {
+        alert('Please select at least one member to split this expense.');
+        return;
+      }
+
+      if (offlineSplitType === 'EXACT' && Math.abs(splitSum - amount) > 0.05) {
+        alert(`The sum of member splits (₹${splitSum.toFixed(2)}) must match total expense amount (₹${amount.toFixed(2)}).`);
+        return;
+      }
+
+      // Category meta
+      const categoryIcons = {
+        'Food': { icon: 'fa-solid fa-utensils', color: '#ff5722' },
+        'Travel': { icon: 'fa-solid fa-car', color: '#2196f3' },
+        'Stay': { icon: 'fa-solid fa-hotel', color: '#9c27b0' },
+        'Groceries': { icon: 'fa-solid fa-cart-shopping', color: '#ff9800' },
+        'Entertainment': { icon: 'fa-solid fa-film', color: '#e91e63' },
+        'Shopping': { icon: 'fa-solid fa-bag-shopping', color: '#00bcd4' },
+        'Other': { icon: 'fa-solid fa-receipt', color: '#4f46e5' }
+      };
+      const catMeta = categoryIcons[category] || categoryIcons['Other'];
+
+      const allExpenses = getAllOfflineExpenses();
+      const newExpense = {
+        id: Date.now(),
+        group_id: group.id,
+        title,
+        amount,
+        category,
+        category_icon: catMeta.icon,
+        category_color: catMeta.color,
+        date: new Date().toISOString(),
+        paid_by_member_id: payerId,
+        paid_by_member_name: payerMember ? payerMember.name : 'Member',
+        split_type: offlineSplitType,
+        splits,
+        created_at: new Date().toISOString()
+      };
+
+      allExpenses.push(newExpense);
+      saveAllOfflineExpenses(allExpenses);
+
+      closeModal('modal-add-offline-expense');
+      showToast(`Expense "${title}" saved!`);
+      renderOfflineExpenses(group.id);
+    };
+
+    window.deleteOfflineExpense = function(expId) {
+      if (!confirm('Are you sure you want to delete this expense?')) return;
+      let allExpenses = getAllOfflineExpenses();
+      allExpenses = allExpenses.filter(e => e.id !== expId);
+      saveAllOfflineExpenses(allExpenses);
+      showToast('Expense deleted.');
+      renderOfflineExpenses(currentOfflineGroupId);
+    };
+
+    // -------------------------------------------------------------------------
+    // 12. MODAL: RECORD OFFLINE SETTLEMENT
+    // -------------------------------------------------------------------------
+    window.openOfflineSettleModal = function(payerId, payeeId, defaultAmount) {
+      const group = getOfflineGroupById(currentOfflineGroupId);
+      if (!group) return;
+
+      const payer = group.members.find(m => m.id === payerId);
+      const payee = group.members.find(m => m.id === payeeId);
+
+      currentOfflineSettleData = {
+        payerId,
+        payerName: payer ? payer.name : 'Member',
+        payeeId,
+        payeeName: payee ? payee.name : 'Member',
+        payeeUpi: payee?.upi_id || ''
+      };
+
+      document.getElementById('offline-settle-payer-name').textContent = payer ? payer.name : 'Member';
+      document.getElementById('offline-settle-payee-name').textContent = payee ? payee.name : 'Member';
+      document.getElementById('offline-settle-amount').value = (defaultAmount || 0).toFixed(2);
+
+      openModal('modal-settle-offline');
+    };
+
+    window.openUpiQrFromOfflineSettle = function() {
+      if (!currentOfflineSettleData) return;
+      const amt = parseFloat(document.getElementById('offline-settle-amount').value) || 0;
+      const group = getOfflineGroupById(currentOfflineGroupId);
+      showUpiSettlementQr({
+        upiId: currentOfflineSettleData.payeeUpi || '',
+        amount: amt,
+        payeeName: currentOfflineSettleData.payeeName,
+        note: `CleverSplit: ${group ? group.name : 'Settlement'}`
+      });
+    };
+
+    window.submitRecordOfflineSettlement = function() {
+      if (!currentOfflineSettleData || !currentOfflineGroupId) return;
+
+      const amount = parseFloat(document.getElementById('offline-settle-amount').value);
+      const method = document.getElementById('offline-settle-method').value || 'UPI';
+
+      if (isNaN(amount) || amount <= 0) {
+        alert('Please enter a valid settlement amount.');
+        return;
+      }
+
+      const allSettlements = getAllOfflineSettlements();
+      const newSettlement = {
+        id: Date.now(),
+        group_id: currentOfflineGroupId,
+        payer_member_id: currentOfflineSettleData.payerId,
+        payer_name: currentOfflineSettleData.payerName,
+        payee_member_id: currentOfflineSettleData.payeeId,
+        payee_name: currentOfflineSettleData.payeeName,
+        amount,
+        payment_method: method,
+        created_at: new Date().toISOString()
+      };
+
+      allSettlements.push(newSettlement);
+      saveAllOfflineSettlements(allSettlements);
+
+      closeModal('modal-settle-offline');
+      showToast(`Settlement of ₹${amount.toFixed(2)} recorded!`);
+      renderOfflineBalances(currentOfflineGroupId);
+      renderOfflineSettlements(currentOfflineGroupId);
+    };
+
+    window.deleteOfflineSettlement = function(settleId) {
+      if (!confirm('Are you sure you want to delete this settlement record?')) return;
+      let allSettlements = getAllOfflineSettlements();
+      allSettlements = allSettlements.filter(s => s.id !== settleId);
+      saveAllOfflineSettlements(allSettlements);
+      showToast('Settlement record deleted.');
+      renderOfflineSettlements(currentOfflineGroupId);
+      renderOfflineBalances(currentOfflineGroupId);
+    };
+
+    // -------------------------------------------------------------------------
+    // 13. MODAL: ADD OFFLINE MEMBER
+    // -------------------------------------------------------------------------
+    window.openAddOfflineMemberModal = function() {
+      document.getElementById('offline-add-mem-name').value = '';
+      document.getElementById('offline-add-mem-upi').value = '';
+      openModal('modal-add-offline-member');
+    };
+
+    window.submitAddOfflineMember = function() {
+      const group = getOfflineGroupById(currentOfflineGroupId);
+      if (!group) return;
+
+      const name = document.getElementById('offline-add-mem-name').value.trim();
+      const upi = document.getElementById('offline-add-mem-upi').value.trim();
+
+      if (!name) {
+        alert('Please enter member name.');
+        return;
+      }
+
+      const existing = (group.members || []).find(m => m.name.toLowerCase() === name.toLowerCase());
+      if (existing) {
+        alert('A member with this name already exists in the group.');
+        return;
+      }
+
+      const groups = getOfflineGroups();
+      const targetGroup = groups.find(g => g.id === group.id);
+      if (!targetGroup) return;
+
+      const newId = (targetGroup.members.reduce((max, m) => Math.max(max, m.id), 0)) + 1;
+      targetGroup.members.push({
+        id: newId,
+        name,
+        is_you: 0,
+        upi_id: upi || null,
+        avatar_color: getOfflineAvatarColor(targetGroup.members.length)
+      });
+
+      saveOfflineGroups(groups);
+      closeModal('modal-add-offline-member');
+      showToast(`Member "${name}" added!`);
+
+      // Refresh view
+      openOfflineGroupDetail(currentOfflineGroupId);
+    };
+
+    // -------------------------------------------------------------------------
+    // 14. DELETE OFFLINE GROUP
+    // -------------------------------------------------------------------------
+    window.deleteCurrentOfflineGroup = function() {
+      const group = getOfflineGroupById(currentOfflineGroupId);
+      if (!group) return;
+
+      if (!confirm(`Are you sure you want to delete the offline group "${group.name}"? All expenses and settlements on this device will be deleted.`)) {
+        return;
+      }
+
+      // Remove group
+      let groups = getOfflineGroups();
+      groups = groups.filter(g => g.id !== group.id);
+      saveOfflineGroups(groups);
+
+      // Remove group expenses & settlements
+      let expenses = getAllOfflineExpenses();
+      expenses = expenses.filter(e => e.group_id !== group.id);
+      saveAllOfflineExpenses(expenses);
+
+      let settlements = getAllOfflineSettlements();
+      settlements = settlements.filter(s => s.group_id !== group.id);
+      saveAllOfflineSettlements(settlements);
+
+      showToast(`Offline group "${group.name}" deleted.`);
+      doNavigateToGroupsList();
+    };
+
+    // -------------------------------------------------------------------------
+    // 15. WHATSAPP SUMMARY EXPORT (MATCHING NATIVE APP)
+    // -------------------------------------------------------------------------
+    window.remindOfflineDebtViaWhatsApp = function(idx) {
+      const item = allAggregatedDebts[idx];
+      if (!item) return;
+      const msg = `Hi ${item.otherName}! A friendly reminder regarding our shared group "${item.groupName}" on CleverSplit. You currently owe ₹${item.amount.toFixed(2)}. You can settle via UPI or cash whenever you get a chance!`;
+      window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+    };
+
+    window.exportOfflineGroupToWhatsApp = function() {
+      const group = getOfflineGroupById(currentOfflineGroupId);
+      if (!group) return;
+
+      const { totalSpent, memberBalances, simplifiedDebts } = calculateOfflineGroupDebts(group.id);
+
+      let summary = `*CleverSplit Group Summary: ${group.name}* ${group.emoji || '👥'}\n`;
+      summary += `💰 *Total Group Spend:* ₹${totalSpent.toFixed(2)}\n\n`;
+
+      if (simplifiedDebts.length === 0) {
+        summary += `🎉 *All debts are settled! Everyone is even.*\n\n`;
+      } else {
+        summary += `👥 *Who Owes Whom (Simplified):*\n`;
+        simplifiedDebts.forEach(d => {
+          summary += `• ${d.fromMemberName} owes ${d.toMemberName}: ₹${d.amount.toFixed(2)}`;
+          if (d.toUpiId) summary += ` (UPI: ${d.toUpiId})`;
+          summary += `\n`;
+        });
+        summary += `\n`;
+      }
+
+      summary += `📊 *Individual Net Balances:*\n`;
+      memberBalances.forEach(m => {
+        const sign = m.netBalance > 0 ? '+' : '';
+        summary += `• ${m.member.name}: ${sign}₹${m.netBalance.toFixed(2)}\n`;
+      });
+
+      summary += `\n_Generated with CleverSplit (https://clevercash.online/split)_`;
+
+      window.open(`https://wa.me/?text=${encodeURIComponent(summary)}`, '_blank');
+    };
+
+    // -------------------------------------------------------------------------
+    // 16. UNIVERSAL UPI SETTLEMENT QR CODE GENERATOR & MODAL
+    // -------------------------------------------------------------------------
+    window.showUpiSettlementQr = function(data) {
+      // data: { upiId, amount, payeeName, note }
+      currentQrData = {
+        upiId: (data.upiId || '').trim(),
+        amount: parseFloat(data.amount) || 0,
+        payeeName: (data.payeeName || 'Member').trim(),
+        note: (data.note || 'CleverSplit Settlement').trim()
+      };
+
+      const cleanUpi = currentQrData.upiId;
+      const cleanPn = encodeURIComponent(currentQrData.payeeName);
+      const cleanAm = currentQrData.amount > 0 ? currentQrData.amount.toFixed(2) : '';
+      const cleanTn = encodeURIComponent(currentQrData.note);
+
+      const upiUri = `upi://pay?pa=${cleanUpi}&pn=${cleanPn}${cleanAm ? `&am=${cleanAm}` : ''}&cu=INR&tn=${cleanTn}`;
+      currentQrData.upiUri = upiUri;
+
+      document.getElementById('upi-qr-amount').textContent = '₹' + currentQrData.amount.toFixed(2);
+      document.getElementById('upi-qr-group-name').textContent = currentQrData.note;
+
+      const displayBox = document.getElementById('upi-qr-display-box');
+      const customInputBox = document.getElementById('upi-qr-custom-input-box');
+      const targetContainer = document.getElementById('upi-qr-code-target');
+
+      if (cleanUpi) {
+        displayBox.classList.remove('hidden');
+        customInputBox.classList.add('hidden');
+        document.getElementById('upi-qr-payee-name').textContent = currentQrData.payeeName;
+        document.getElementById('upi-qr-id-text').textContent = cleanUpi;
+
+        // Render QR Code via local QRCode library or API fallback
+        targetContainer.innerHTML = '';
+        if (typeof window.QRCode !== 'undefined') {
+          new window.QRCode(targetContainer, {
+            text: upiUri,
+            width: 200,
+            height: 200,
+            colorDark: '#000000',
+            colorLight: '#ffffff',
+            correctLevel: window.QRCode.CorrectLevel.M
+          });
+        } else {
+          targetContainer.innerHTML = `<img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiUri)}" alt="UPI QR Code" class="w-48 h-48 rounded-xl shadow" />`;
+        }
+      } else {
+        // No UPI ID set yet for payee -> allow instant input
+        displayBox.classList.add('hidden');
+        customInputBox.classList.remove('hidden');
+        document.getElementById('input-custom-upi-qr').value = '';
+        targetContainer.innerHTML = `
+          <div class="text-xs text-gray-500 font-semibold p-4 text-center">
+            <i class="fa-solid fa-qrcode text-3xl mb-2 text-gray-400 block"></i>
+            Enter friend's UPI ID below to generate the payment QR code
+          </div>
+        `;
+      }
+
+      openModal('modal-upi-qr');
+    };
+
+    window.generateCustomUpiQr = function() {
+      const input = document.getElementById('input-custom-upi-qr');
+      const customId = input.value.trim();
+      if (!customId || !customId.includes('@')) {
+        alert('Please enter a valid UPI ID (e.g. name@oksbi, mobile@upi)');
+        return;
+      }
+      showUpiSettlementQr({
+        ...currentQrData,
+        upiId: customId
+      });
+    };
+
+    window.copyUpiQrId = function() {
+      if (!currentQrData || !currentQrData.upiId) return;
+      navigator.clipboard.writeText(currentQrData.upiId).then(() => {
+        const feedback = document.getElementById('copy-upi-qr-feedback');
+        if (feedback) {
+          feedback.textContent = 'Copied!';
+          setTimeout(() => { feedback.textContent = 'Copy'; }, 2000);
+        }
+        showToast('UPI ID copied to clipboard!');
+      }).catch(() => {
+        prompt('Copy UPI ID:', currentQrData.upiId);
+      });
+    };
+
+    window.launchUpiFromQrModal = function() {
+      if (!currentQrData || !currentQrData.upiUri) return;
+      window.location.href = currentQrData.upiUri;
+    };
+
+    window.shareUpiPaymentLink = function() {
+      if (!currentQrData || !currentQrData.upiUri) return;
+      const shareText = `Pay ₹${currentQrData.amount.toFixed(2)} to ${currentQrData.payeeName} via UPI: ${currentQrData.upiUri}`;
+      if (navigator.share) {
+        navigator.share({
+          title: `UPI Payment to ${currentQrData.payeeName}`,
+          text: shareText,
+          url: currentQrData.upiUri
+        }).catch(() => {});
+      } else {
+        navigator.clipboard.writeText(currentQrData.upiUri).then(() => {
+          showToast('UPI Payment Link copied to clipboard!');
+        });
+      }
+    };
+
+    window.openUpiQrFromOnlineSettle = function() {
+      if (!currentSettlingBalance || !selectedGroup) return;
+      const amt = parseFloat(document.getElementById('settle-amount-input').value) || currentSettlingBalance.amount;
+      const receiverMember = (selectedGroup.members || []).find(m => m.uid === currentSettlingBalance.to);
+      showUpiSettlementQr({
+        upiId: receiverMember?.upiId || '',
+        amount: amt,
+        payeeName: currentSettlingBalance.toName,
+        note: `CleverSplit: ${selectedGroup.name}`
+      });
+    };
+
+
     // Check URL parameters for ?join=CODE
     window.addEventListener('DOMContentLoaded', () => {
       initStackNavigation();
+      if (currentSplitMode === 'offline') {
+        switchSplitMode('offline');
+      }
       setupModalBackdrops();
       checkPwaInstallGate();
       const urlParams = new URLSearchParams(window.location.search);

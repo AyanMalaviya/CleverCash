@@ -51,3 +51,8 @@ Disallow: /api/
 
 # Sitemap location for Google Search Console, Bing Webmaster & AI Crawlers
 Sitemap: https://clevercash.online/sitemap.xml
+
+# LLM Context File for Generative AI search engines & LLMs (Perplexity, ChatGPT, Claude, Gemini)
+# Specification: https://llmstxt.org/
+llms-txt: https://clevercash.online/llms.txt
+
