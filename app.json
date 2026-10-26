@@ -102,6 +102,7 @@
         }
       ],
       "./plugins/withAndroidShortcuts",
+      "./plugins/withReleaseSigning",
       "expo-system-ui",
       "expo-sqlite",
       "expo-secure-store",
@@ -134,7 +135,7 @@
     },
     "owner": "ayanmalaviya",
     "runtimeVersion": {
-      "policy": "appVersion"
+      "policy": "fingerprint"
     },
     "updates": {
       "url": "https://u.expo.dev/96aa53ac-d278-4634-ba2b-cca329afd709"

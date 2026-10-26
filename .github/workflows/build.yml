@@ -84,3 +84,4 @@ jobs:
         with:
           name: CleverCash-${{ github.event.inputs.build_profile }}-APK
           path: CleverCash.apk
+          retention-days: 3
