@@ -16,6 +16,8 @@ expo-env.d.ts
 *.keystore
 keystore.properties
 credentials.json
+*.apk
+*.aab
 *.p8
 *.p12
 *.key
