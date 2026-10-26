@@ -1,5 +1,5 @@
 // src/components/CleverQueryModal.tsx
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
     View, StyleSheet, Modal, TouchableOpacity, TextInput,
     ScrollView, ActivityIndicator, KeyboardAvoidingView,
@@ -33,12 +33,14 @@ interface CleverQueryModalProps {
     visible: boolean;
     onClose: () => void;
     onSelectTransaction?: (tx: TransactionWithMeta) => void;
+    initialQuery?: string;
 }
 
 export const CleverQueryModal: React.FC<CleverQueryModalProps> = ({
     visible,
     onClose,
     onSelectTransaction,
+    initialQuery,
 }) => {
     const { colors, isDark } = useAppTheme();
     const { currencySymbol, formatAmount } = useCurrency();
@@ -59,16 +61,7 @@ export const CleverQueryModal: React.FC<CleverQueryModalProps> = ({
 
     const inputRef = useRef<TextInput>(null);
 
-    useEffect(() => {
-        if (visible) {
-            const timer = setTimeout(() => {
-                inputRef.current?.focus();
-            }, 250);
-            return () => clearTimeout(timer);
-        }
-    }, [visible]);
-
-    const handleRunQuery = async (queryToRun?: string) => {
+    const handleRunQuery = useCallback(async (queryToRun?: string) => {
         const q = (queryToRun !== undefined ? queryToRun : queryText).trim();
         if (!q) return;
 
@@ -83,7 +76,23 @@ export const CleverQueryModal: React.FC<CleverQueryModalProps> = ({
         } finally {
             setLoading(false);
         }
-    };
+    }, [queryText, currencySymbol]);
+
+    useEffect(() => {
+        if (visible) {
+            if (initialQuery && initialQuery.trim()) {
+                const queryTimer = setTimeout(() => {
+                    handleRunQuery(initialQuery.trim());
+                }, 50);
+                return () => clearTimeout(queryTimer);
+            } else {
+                const timer = setTimeout(() => {
+                    inputRef.current?.focus();
+                }, 250);
+                return () => clearTimeout(timer);
+            }
+        }
+    }, [visible, initialQuery, handleRunQuery]);
 
     const handleClear = () => {
         setQueryText('');

@@ -1,7 +1,8 @@
 module.exports = ({ config }) => {
   const isDevelopment =
     process.env.APP_ENV === 'development' ||
-    process.env.EAS_BUILD_PROFILE === 'development';
+    process.env.EAS_BUILD_PROFILE === 'development' ||
+    process.argv.some(arg => arg.toLowerCase().includes('development'));
 
   const isProduction =
     process.env.APP_ENV === 'production' ||
@@ -20,7 +21,7 @@ module.exports = ({ config }) => {
 
   return {
     ...config,
-    version: config.version || '1.1.4',
+    version: config.version || '1.1.5',
     android: {
       ...config.android,
       package: packageName,

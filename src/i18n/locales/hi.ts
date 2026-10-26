@@ -157,6 +157,15 @@ const hi: TranslationKeys = {
     addTransactionOptionDesc: 'खर्च, आय या IOU मैन्युअल रूप से जोड़ें',
     transferOption: 'पैसे ट्रांसफर करें',
     transferOptionDesc: 'अपने खातों के बीच पैसे ट्रांसफर करें',
+    askAiOption: 'Clever AI से पूछें',
+    askAiOptionDesc: 'खर्च और तारीखों की त्वरित ऑफ़लाइन जानकारी',
+    aiQuickHighest: '3 दिन का अधिकतम खर्च',
+    aiQuickHaircut: 'पिछला हेयरकट कब था?',
+    aiQuickFood: 'इस महीने का खाना खर्च',
+    aiQuickPetrol: 'पिछला पेट्रोल खर्च',
+    aiQuickSalary: 'पिछली सैलरी कब आई?',
+    aiQuickLowest: 'इस हफ्ते का न्यूनतम खर्च',
+    aiQuickGroceries: 'इस महीने का राशन',
     upiModalTitle: 'UPI द्वारा भुगतान करें',
     upiModalSubtitle: 'भुगतान शुरू करें और स्वचालित रूप से लेज़र में जोड़ें',
     upiIdLabel: 'प्राप्तकर्ता की UPI ID / VPA',
@@ -350,6 +359,11 @@ const hi: TranslationKeys = {
   settings: {
     title: 'सेटिंग्स',
     settingsPreferences: 'सेटिंग्स और प्राथमिकताएँ',
+    accountCloud: 'खाता और क्लाउड बैकअप',
+    securityPrivacySection: 'सुरक्षा और गोपनीयता',
+    preferencesDisplay: 'प्राथमिकताएं और डिस्प्ले',
+    notificationsReminders: 'सूचनाएं और रिमाइंडर',
+    aboutSupport: 'ऐप जानकारी और सहायता',
     appInformation: 'ऐप जानकारी',
 
     // Settings menu items
@@ -365,6 +379,9 @@ const hi: TranslationKeys = {
     backupCloudSyncSub: 'Google Drive ऑटो-सिंक, एक्सपोर्ट और रीस्टोर',
     helpCenterGuides: 'हेल्प सेंटर और गाइड्स',
     helpCenterGuidesSub: 'FAQ, ट्यूटोरियल और कस्टमर सपोर्ट',
+    privacyTermsSub: 'ऑफ़लाइन लोकल स्टोरेज और ज़ीरो ट्रैकिंग',
+    contactSupportSub: 'सीधा ईमेल फ़ीडबैक और नए फ़ीचर सुझाव',
+    checkForUpdatesSub: 'नवीनतम APK के लिए GitHub रिलीज़ जांचें',
 
     // Language
     language: 'भाषा',

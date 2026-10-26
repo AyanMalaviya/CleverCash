@@ -13,6 +13,7 @@ const WEBSITE_TRANSLATIONS = {
     "nav_security": "Security",
     "nav_faq": "FAQ",
     "nav_download_apk": "Download APK",
+    "nav_download_btn": "Download",
     "mobile_lang_select": "Choose Language / ભાષા પસંદ કરો / भाषा चुनें",
     "hero_badge": "🔥 100% Free Splitwise Alternative & Offline Expense Tracker",
     "hero_title_1": "Master Your Money.",
@@ -469,6 +470,7 @@ const WEBSITE_TRANSLATIONS = {
     "nav_security": "सुरक्षा और गोपनीयता",
     "nav_faq": "सवाल-जवाब",
     "nav_download_apk": "APK डाउनलोड करें",
+    "nav_download_btn": "डाउनलोड",
     "mobile_lang_select": "भाषा चुनें / Choose Language / ભાષા પસંદ કરો",
     "hero_badge": "🔥 100% मुफ़्त Splitwise विकल्प और ऑफ़लाइन खर्च ट्रैकर",
     "hero_title_1": "अपना खर्च नियंत्रित करें।",
@@ -925,6 +927,7 @@ const WEBSITE_TRANSLATIONS = {
     "nav_security": "સુરક્ષા અને પ્રાઇવસી",
     "nav_faq": "પ્રશ્નોત્તરી (FAQ)",
     "nav_download_apk": "APK ડાઉનલોડ કરો",
+    "nav_download_btn": "ડાઉનલોડ",
     "mobile_lang_select": "ભાષા પસંદ કરો / Choose Language / भाषा चुनें",
     "hero_badge": "🔥 100% મફત Splitwise વિકલ્પ અને ઓફલાઇન ખર્ચ ટ્રેકર",
     "hero_title_1": "તમારો ખર્ચ મેનેજ કરો.",
@@ -1460,8 +1463,9 @@ function setWebsiteLanguage(lang) {
   updateLangButtonUI(lang);
 
   // Re-render screenshots gallery
-  if (typeof window !== 'undefined' && typeof window.switchScreenTab === 'function' && typeof window.currentGalleryIndex !== 'undefined') {
-    window.switchScreenTab(window.currentGalleryIndex);
+  if (typeof window !== 'undefined' && typeof window.switchScreenTab === 'function') {
+    const activeIdx = (typeof window.currentGalleryIndex === 'number') ? window.currentGalleryIndex : 0;
+    window.switchScreenTab(activeIdx);
   }
 }
 

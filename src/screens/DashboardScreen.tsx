@@ -69,6 +69,16 @@ const DEFAULT_LAYOUT: WidgetConfig[] = [
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
+const AI_HOMESCREEN_PROMPTS = [
+  { icon: 'fire', labelKey: 'dashboard.aiQuickHighest', fallbackLabel: 'Highest in 3 days', query: 'highest expense in past 3 days' },
+  { icon: 'content-cut', labelKey: 'dashboard.aiQuickHaircut', fallbackLabel: 'Last haircut', query: 'when did i go for haircut' },
+  { icon: 'silverware-fork-knife', labelKey: 'dashboard.aiQuickFood', fallbackLabel: 'Food this month', query: 'how much did i spend on food this month' },
+  { icon: 'gas-station', labelKey: 'dashboard.aiQuickPetrol', fallbackLabel: 'Last petrol', query: 'when was my last petrol expense' },
+  { icon: 'cash-multiple', labelKey: 'dashboard.aiQuickSalary', fallbackLabel: 'Last salary', query: 'when was my last salary credited' },
+  { icon: 'arrow-down-bold-circle-outline', labelKey: 'dashboard.aiQuickLowest', fallbackLabel: 'Lowest this week', query: 'lowest expense this week' },
+  { icon: 'cart-outline', labelKey: 'dashboard.aiQuickGroceries', fallbackLabel: 'Groceries this month', query: 'how much did i spend on groceries this month' },
+] as const;
+
 interface TransactionRowProps {
   t: Transaction;
   fromAcc?: Account;
@@ -363,7 +373,7 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
     paddingVertical: 9,
     borderRadius: 14,
     borderWidth: 1,
-    marginBottom: 10,
+    marginBottom: 6,
     gap: 8,
   },
   askAiIconWrap: {
@@ -388,6 +398,28 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
     fontSize: 11,
     fontWeight: '800',
     color: '#ffffff',
+  },
+  aiQuickChipsScroll: {
+    marginBottom: 10,
+  },
+  aiQuickChipsContainer: {
+    paddingHorizontal: 1,
+    gap: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  aiQuickChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  aiQuickChipText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   ledgerCard: { backgroundColor: colors.card, borderRadius: 18, elevation: 1, paddingVertical: 0, marginTop: 4, borderWidth: isDark ? 1 : 0, borderColor: colors.border, overflow: 'hidden' },
   txItem: { paddingVertical: 6, paddingHorizontal: 12 },
@@ -845,6 +877,12 @@ export default function DashboardScreen({ navigation, route }: any) {
 
   const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
   const [isCleverQueryVisible, setIsCleverQueryVisible] = useState(false);
+  const [cleverQueryInitialText, setCleverQueryInitialText] = useState<string | undefined>(undefined);
+
+  const handleOpenCleverQuery = useCallback((query?: string) => {
+    setCleverQueryInitialText(query);
+    setIsCleverQueryVisible(true);
+  }, []);
   const [accountFilter, setAccountFilter] = useState<AccountFilter>("ALL");
   
   const [timeFilter, setTimeFilter] = useState<TimeFilter>("MONTH");
@@ -2754,7 +2792,7 @@ export default function DashboardScreen({ navigation, route }: any) {
               {/* Ask CleverCash Quick AI Search Bar */}
               <TouchableOpacity
                   activeOpacity={0.8}
-                  onPress={() => setIsCleverQueryVisible(true)}
+                  onPress={() => handleOpenCleverQuery()}
                   style={[
                       styles.askAiBar,
                       {
@@ -2773,6 +2811,34 @@ export default function DashboardScreen({ navigation, route }: any) {
                       <Text style={styles.askAiPillText}>Ask</Text>
                   </View>
               </TouchableOpacity>
+
+              {/* AI Quick Action Chips on HomeScreen */}
+              <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.aiQuickChipsContainer}
+                  style={styles.aiQuickChipsScroll}
+              >
+                  {AI_HOMESCREEN_PROMPTS.map((item, idx) => (
+                      <TouchableOpacity
+                          key={idx}
+                          activeOpacity={0.7}
+                          onPress={() => handleOpenCleverQuery(item.query)}
+                          style={[
+                              styles.aiQuickChip,
+                              {
+                                  backgroundColor: isDark ? '#1e1c2e' : '#f5f3ff',
+                                  borderColor: isDark ? '#393359' : '#ddd6fe',
+                              }
+                          ]}
+                      >
+                          <MaterialCommunityIcons name={item.icon as any} size={13} color="#8b5cf6" />
+                          <Text style={[styles.aiQuickChipText, { color: isDark ? '#c4b5fd' : '#6d28d9' }]}>
+                              {t(item.labelKey) || item.fallbackLabel}
+                          </Text>
+                      </TouchableOpacity>
+                  ))}
+              </ScrollView>
 
               <Card style={styles.ledgerCard}>
                   {filteredTransactions.length === 0 ? (
@@ -3008,6 +3074,41 @@ export default function DashboardScreen({ navigation, route }: any) {
               </Text>
               <Text style={styles.quickActionDesc}>
                 {t('dashboard.transferOptionDesc') || 'Move money between your accounts'}
+              </Text>
+            </View>
+            <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />
+          </TouchableOpacity>
+
+          {/* OPTION 4: ASK CLEVER AI */}
+          <TouchableOpacity
+            activeOpacity={0.7}
+            style={[
+              styles.quickActionCard,
+              { borderColor: isDark ? 'rgba(139, 92, 246, 0.4)' : '#ddd6fe' }
+            ]}
+            onPress={() => {
+              setIsQuickActionsVisible(false);
+              setTimeout(() => {
+                handleOpenCleverQuery();
+              }, 200);
+            }}
+          >
+            <View style={[styles.quickActionIconBox, { backgroundColor: '#8b5cf6' }]}>
+              <MaterialCommunityIcons name="auto-fix" size={24} color="#ffffff" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={styles.quickActionTitle}>
+                  {t('dashboard.askAiOption') || 'Ask Clever AI'}
+                </Text>
+                <View style={[styles.quickActionBadge, { backgroundColor: isDark ? 'rgba(139, 92, 246, 0.25)' : '#ede9fe' }]}>
+                  <Text style={[styles.quickActionBadgeText, { color: isDark ? '#c4b5fd' : '#7c3aed' }]}>
+                    LOCAL AI
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.quickActionDesc}>
+                {t('dashboard.askAiOptionDesc') || 'Instant offline answers for expenses & dates'}
               </Text>
             </View>
             <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />
@@ -5052,7 +5153,11 @@ export default function DashboardScreen({ navigation, route }: any) {
       {/* CLEVERQUERY LOCAL AI MODAL */}
       <CleverQueryModal
         visible={isCleverQueryVisible}
-        onClose={() => setIsCleverQueryVisible(false)}
+        initialQuery={cleverQueryInitialText}
+        onClose={() => {
+          setIsCleverQueryVisible(false);
+          setCleverQueryInitialText(undefined);
+        }}
         onSelectTransaction={handleTxPress}
       />
 

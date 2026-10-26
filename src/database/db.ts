@@ -315,6 +315,18 @@ export const initializeDatabase = async () => {
             console.warn("Migration accounts table check error:", migErr);
         }
 
+        // Migration to add accounting performance indexes
+        try {
+            await db.execAsync(`
+                CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date);
+                CREATE INDEX IF NOT EXISTS idx_transactions_account ON transactions(account_id);
+                CREATE INDEX IF NOT EXISTS idx_transactions_to_account ON transactions(to_account_id);
+                CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions(category_id);
+            `);
+        } catch (idxErr) {
+            console.warn("Migration index creation note:", idxErr);
+        }
+
         console.log("Database initialized successfully.");
     } catch (error: any) {
         console.error("Safe catch - DB Init Error:", error.message);

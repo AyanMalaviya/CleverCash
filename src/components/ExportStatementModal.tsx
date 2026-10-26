@@ -27,6 +27,7 @@ import {
     exportPartyIouStatement,
     exportIncomeExpenseStatement,
     exportBalanceSheetStatement,
+    exportTrialBalanceStatement,
 } from '../services/StatementExportService';
 
 interface ExportStatementModalProps {
@@ -119,8 +120,8 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
         };
     }, [visible, initialPartyAccount, initialAccount]);
 
-    const iouAccounts = accounts.filter(a => a.type === 'IOU');
     const normalAccounts = accounts.filter(a => a.type !== 'IOU');
+    const iouAccounts = accounts.filter(a => a.type === 'IOU');
 
     const handleExport = async () => {
         setIsExporting(true);
@@ -132,7 +133,7 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
             if (statementType === 'ACCOUNT_STATEMENT') {
                 const target = selectedAccount || normalAccounts[0];
                 if (!target) {
-                    Alert.alert('Select Account', 'Please select an account to export statement.');
+                    Alert.alert('No Account', 'Please create or select an account first.');
                     setIsExporting(false);
                     return;
                 }
@@ -218,6 +219,15 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                     format: exportFormat,
                     currencySymbol: currencySymbol || 'INR',
                 });
+            } else if (statementType === 'TRIAL_BALANCE') {
+                const allTxs = await getAllTransactions();
+                await exportTrialBalanceStatement({
+                    accounts,
+                    categories,
+                    transactions: allTxs,
+                    format: exportFormat,
+                    currencySymbol: currencySymbol || 'INR',
+                });
             }
 
             onClose();
@@ -236,8 +246,11 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                 {/* Header */}
                 <View style={styles.sheetHeader}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                        <MaterialCommunityIcons name="file-document-outline" size={24} color={colors.primary} />
-                        <Text style={styles.sheetTitle}>Export Statement</Text>
+                        <MaterialCommunityIcons name="file-certificate-outline" size={24} color={colors.primary} />
+                        <View>
+                            <Text style={styles.sheetTitle}>Export Financial Statement</Text>
+                            <Text style={styles.sheetSubtitle}>Accounting Standard (GAAP / IFRS Aligned)</Text>
+                        </View>
                     </View>
                     <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
                         <MaterialCommunityIcons name="close" size={22} color={colors.textSecondary} />
@@ -245,9 +258,10 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                 </View>
 
                 <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
-                    {/* ── 1. Statement Type Selection (2x2 Grid) ── */}
-                    <Text style={styles.sectionLabel}>STATEMENT TYPE</Text>
+                    {/* ── 1. Statement Type Selection (Grid) ── */}
+                    <Text style={styles.sectionLabel}>SELECT ACCOUNTING STATEMENT</Text>
                     <View style={styles.typeGrid}>
+                        {/* 1. General Ledger Account Statement */}
                         <TouchableOpacity
                             style={[styles.typeCard, statementType === 'ACCOUNT_STATEMENT' && styles.typeCardActive]}
                             onPress={() => setStatementType('ACCOUNT_STATEMENT')}
@@ -258,11 +272,12 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                                 color={statementType === 'ACCOUNT_STATEMENT' ? colors.primary : colors.textSecondary}
                             />
                             <Text style={[styles.typeCardTitle, statementType === 'ACCOUNT_STATEMENT' && { color: colors.primary }]}>
-                                Account Statement
+                                General Ledger Passbook
                             </Text>
-                            <Text style={styles.typeCardSub}>Bank passbook & ledger</Text>
+                            <Text style={styles.typeCardSub}>Bank/Cash passbook with Dr/Cr reconciliation</Text>
                         </TouchableOpacity>
 
+                        {/* 2. Counterparty / Debtor Statement */}
                         <TouchableOpacity
                             style={[styles.typeCard, statementType === 'PARTY_IOU' && styles.typeCardActive]}
                             onPress={() => setStatementType('PARTY_IOU')}
@@ -273,11 +288,12 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                                 color={statementType === 'PARTY_IOU' ? colors.primary : colors.textSecondary}
                             />
                             <Text style={[styles.typeCardTitle, statementType === 'PARTY_IOU' && { color: colors.primary }]}>
-                                Party / IOU
+                                Counterparty Ledger
                             </Text>
-                            <Text style={styles.typeCardSub}>Person lend/borrow</Text>
+                            <Text style={styles.typeCardSub}>Accounts Receivable & Payable (IOU)</Text>
                         </TouchableOpacity>
 
+                        {/* 3. Statement of Profit or Loss */}
                         <TouchableOpacity
                             style={[styles.typeCard, statementType === 'EXPENSE_SHEET' && styles.typeCardActive]}
                             onPress={() => setStatementType('EXPENSE_SHEET')}
@@ -288,11 +304,12 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                                 color={statementType === 'EXPENSE_SHEET' ? colors.primary : colors.textSecondary}
                             />
                             <Text style={[styles.typeCardTitle, statementType === 'EXPENSE_SHEET' && { color: colors.primary }]}>
-                                Income & Expense
+                                Profit & Loss (P&L)
                             </Text>
-                            <Text style={styles.typeCardSub}>Categorized cash flow</Text>
+                            <Text style={styles.typeCardSub}>Revenue, expenses & net surplus % analysis</Text>
                         </TouchableOpacity>
 
+                        {/* 4. Statement of Financial Position */}
                         <TouchableOpacity
                             style={[styles.typeCard, statementType === 'BALANCE_SHEET' && styles.typeCardActive]}
                             onPress={() => setStatementType('BALANCE_SHEET')}
@@ -305,7 +322,25 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                             <Text style={[styles.typeCardTitle, statementType === 'BALANCE_SHEET' && { color: colors.primary }]}>
                                 Balance Sheet
                             </Text>
-                            <Text style={styles.typeCardSub}>Assets & liabilities</Text>
+                            <Text style={styles.typeCardSub}>Assets = Liabilities + Equity proof</Text>
+                        </TouchableOpacity>
+
+                        {/* 5. Trial Balance */}
+                        <TouchableOpacity
+                            style={[styles.typeCardWide, statementType === 'TRIAL_BALANCE' && styles.typeCardActive]}
+                            onPress={() => setStatementType('TRIAL_BALANCE')}
+                        >
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                <MaterialCommunityIcons
+                                    name="calculator-variant-outline"
+                                    size={18}
+                                    color={statementType === 'TRIAL_BALANCE' ? colors.primary : colors.textSecondary}
+                                />
+                                <Text style={[styles.typeCardTitle, statementType === 'TRIAL_BALANCE' && { color: colors.primary }]}>
+                                    Trial Balance & Equilibrium
+                                </Text>
+                            </View>
+                            <Text style={styles.typeCardSub}>Mathematical verification of Debits = Credits across all ledgers</Text>
                         </TouchableOpacity>
                     </View>
 
@@ -340,7 +375,7 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                     {/* ── Conditional Party Picker for IOU ── */}
                     {statementType === 'PARTY_IOU' && (
                         <View style={{ marginTop: 14 }}>
-                            <Text style={styles.sectionLabel}>SELECT PERSON / PARTY</Text>
+                            <Text style={styles.sectionLabel}>SELECT COUNTERPARTY (IOU DEBTOR / CREDITOR)</Text>
                             {iouAccounts.length === 0 ? (
                                 <Text style={styles.helperText}>No IOU accounts found.</Text>
                             ) : (
@@ -372,14 +407,14 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                     {/* ── Conditional Account Scope for Expense Sheet ── */}
                     {statementType === 'EXPENSE_SHEET' && (
                         <View style={{ marginTop: 14 }}>
-                            <Text style={styles.sectionLabel}>ACCOUNT SCOPE</Text>
+                            <Text style={styles.sectionLabel}>REPORTING ACCOUNT SCOPE</Text>
                             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
                                 <TouchableOpacity
                                     style={[styles.partyChip, selectedAccountId === 'ALL' && styles.partyChipActive]}
                                     onPress={() => setSelectedAccountId('ALL')}
                                 >
                                     <Text style={[styles.partyChipText, selectedAccountId === 'ALL' && { color: colors.primary, fontWeight: '800' }]}>
-                                        All Accounts
+                                        All Accounts (Consolidated)
                                     </Text>
                                 </TouchableOpacity>
                                 {normalAccounts.map(acc => {
@@ -400,8 +435,8 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                         </View>
                     )}
 
-                    {/* ── 2. Time Period Selection (Not needed for Balance Sheet) ── */}
-                    {statementType !== 'BALANCE_SHEET' && (
+                    {/* ── 2. Time Period Selection (Not needed for Balance Sheet or Trial Balance) ── */}
+                    {statementType !== 'BALANCE_SHEET' && statementType !== 'TRIAL_BALANCE' && (
                         <View style={{ marginTop: 14 }}>
                             <Text style={styles.sectionLabel}>STATEMENT PERIOD</Text>
                             <View style={styles.periodChipsWrap}>
@@ -409,7 +444,7 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                                     [
                                         { key: 'THIS_MONTH', label: 'This Month' },
                                         { key: 'LAST_MONTH', label: 'Last Month' },
-                                        { key: 'THIS_YEAR', label: 'This Year' },
+                                        { key: 'THIS_YEAR', label: 'Financial Year' },
                                         { key: 'LAST_YEAR', label: 'Last Year' },
                                         { key: 'ALL_TIME', label: 'All Time' },
                                         { key: 'CUSTOM', label: 'Custom Range' },
@@ -447,10 +482,11 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                         </View>
                     )}
 
-                    {/* ── 3. Export Format Selection (PDF vs XLSX) ── */}
+                    {/* ── 3. Export Format Selection (PDF vs XLSX vs CSV) ── */}
                     <View style={{ marginTop: 16 }}>
-                        <Text style={styles.sectionLabel}>FILE FORMAT</Text>
+                        <Text style={styles.sectionLabel}>EXPORT FORMAT & ENGINE</Text>
                         <View style={styles.formatRow}>
+                            {/* PDF */}
                             <TouchableOpacity
                                 style={[styles.formatBtn, exportFormat === 'PDF' && styles.formatBtnActive]}
                                 onPress={() => setExportFormat('PDF')}
@@ -462,15 +498,16 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                                 />
                                 <View style={{ flex: 1 }}>
                                     <Text style={[styles.formatBtnTitle, exportFormat === 'PDF' && { color: '#ef4444' }]}>
-                                        PDF Document (.pdf)
+                                        Accounting PDF Document (.pdf)
                                     </Text>
-                                    <Text style={styles.formatBtnSub}>Printable A4 with summary tables</Text>
+                                    <Text style={styles.formatBtnSub}>Printable A4 with double underlines, GAAP/IFRS layout & verification seal</Text>
                                 </View>
                                 {exportFormat === 'PDF' && (
                                     <MaterialCommunityIcons name="check-circle" size={18} color="#ef4444" />
                                 )}
                             </TouchableOpacity>
 
+                            {/* Excel XLSX */}
                             <TouchableOpacity
                                 style={[styles.formatBtn, exportFormat === 'XLSX' && styles.formatBtnActive]}
                                 onPress={() => setExportFormat('XLSX')}
@@ -482,12 +519,33 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                                 />
                                 <View style={{ flex: 1 }}>
                                     <Text style={[styles.formatBtnTitle, exportFormat === 'XLSX' && { color: '#10b981' }]}>
-                                        Excel Spreadsheet (.xlsx)
+                                        Formatted Excel Workbook (.xlsx)
                                     </Text>
-                                    <Text style={styles.formatBtnSub}>Ready for Excel & Google Sheets</Text>
+                                    <Text style={styles.formatBtnSub}>Styled cells, auto-sum formulas, accounting numbers & freeze panes</Text>
                                 </View>
                                 {exportFormat === 'XLSX' && (
                                     <MaterialCommunityIcons name="check-circle" size={18} color="#10b981" />
+                                )}
+                            </TouchableOpacity>
+
+                            {/* CSV */}
+                            <TouchableOpacity
+                                style={[styles.formatBtn, exportFormat === 'CSV' && styles.formatBtnActive]}
+                                onPress={() => setExportFormat('CSV')}
+                            >
+                                <MaterialCommunityIcons
+                                    name="file-delimited"
+                                    size={24}
+                                    color={exportFormat === 'CSV' ? '#3b82f6' : colors.textSecondary}
+                                />
+                                <View style={{ flex: 1 }}>
+                                    <Text style={[styles.formatBtnTitle, exportFormat === 'CSV' && { color: '#3b82f6' }]}>
+                                        Raw Data Spreadsheet (.csv)
+                                    </Text>
+                                    <Text style={styles.formatBtnSub}>RFC 4180 standard for importing into GnuCash, Firefly III, or Python</Text>
+                                </View>
+                                {exportFormat === 'CSV' && (
+                                    <MaterialCommunityIcons name="check-circle" size={18} color="#3b82f6" />
                                 )}
                             </TouchableOpacity>
                         </View>
@@ -548,7 +606,7 @@ const createStyles = (colors: AppColors, isDark: boolean) =>
             backgroundColor: colors.surface,
             borderTopLeftRadius: 24,
             borderTopRightRadius: 24,
-            maxHeight: '90%',
+            maxHeight: '92%',
             paddingHorizontal: 16,
             paddingTop: 16,
             borderWidth: 1,
@@ -565,12 +623,18 @@ const createStyles = (colors: AppColors, isDark: boolean) =>
             marginBottom: 12,
         },
         sheetTitle: {
-            fontSize: 17,
+            fontSize: 16.5,
             fontWeight: '800',
             color: colors.text,
         },
+        sheetSubtitle: {
+            fontSize: 10,
+            fontWeight: '600',
+            color: colors.textSecondary,
+            marginTop: 1,
+        },
         sectionLabel: {
-            fontSize: 10.5,
+            fontSize: 10,
             fontWeight: '800',
             color: colors.textSecondary,
             letterSpacing: 0.6,
@@ -583,6 +647,16 @@ const createStyles = (colors: AppColors, isDark: boolean) =>
         },
         typeCard: {
             width: '48.5%',
+            backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc',
+            borderWidth: 1.5,
+            borderColor: colors.border,
+            borderRadius: 14,
+            padding: 10,
+            alignItems: 'center',
+            gap: 4,
+        },
+        typeCardWide: {
+            width: '100%',
             backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc',
             borderWidth: 1.5,
             borderColor: colors.border,
@@ -700,12 +774,12 @@ const createStyles = (colors: AppColors, isDark: boolean) =>
             backgroundColor: isDark ? 'rgba(99, 102, 241, 0.12)' : '#f5f3ff',
         },
         formatBtnTitle: {
-            fontSize: 12.5,
+            fontSize: 12,
             fontWeight: '700',
             color: colors.text,
         },
         formatBtnSub: {
-            fontSize: 10.5,
+            fontSize: 10,
             color: colors.textSecondary,
             marginTop: 1,
         },

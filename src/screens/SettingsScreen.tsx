@@ -1,7 +1,7 @@
 // src/screens/SettingsScreen.tsx
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { StyleSheet, View, ScrollView, TouchableOpacity, Alert, Linking, Image } from 'react-native';
-import { Card, Text, Dialog, Portal, Button, TextInput as PaperInput, Divider } from 'react-native-paper';
+import { Card, Text, Dialog, Portal, Button, TextInput as PaperInput } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -10,7 +10,7 @@ import * as Application from 'expo-application';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
-import { AppIcon3D } from '../components/AppIcon3D';
+import { AppIcon3D, Icon3DName } from '../components/AppIcon3D';
 import { isAppLockEnabled } from '../services/SecurityLockService';
 import { isBudgetAlertsEnabled } from '../services/BudgetAlertService';
 import { checkAppUpdate } from '../services/UpdateService';
@@ -85,7 +85,7 @@ export default function SettingsScreen({ navigation }: any) {
         if (clean && userProfile?.uid) {
             updateUserUpiInAllGroups(userProfile.uid, clean).catch(() => {});
         }
-        Alert.alert("UPI ID Saved", "Your primary settlement UPI ID has been updated.");
+        Alert.alert(t('settings.upiSavedTitle') || "UPI ID Saved", t('settings.upiSavedMessage') || "Your primary settlement UPI ID has been updated.");
     };
 
     const handleCheckUpdate = async () => {
@@ -97,15 +97,15 @@ export default function SettingsScreen({ navigation }: any) {
                     `Update Ready: v${res.info.latestVersion}`,
                     `${res.info.releaseNotes}\n\nWould you like to download the latest APK?`,
                     [
-                        { text: "Cancel", style: "cancel" },
-                        { text: "Download", onPress: () => Linking.openURL(res.info!.downloadUrl) }
+                        { text: t('common.cancel') || "Cancel", style: "cancel" },
+                        { text: t('settings.download') || "Download", onPress: () => Linking.openURL(res.info!.downloadUrl) }
                     ]
                 );
             } else {
-                Alert.alert("Up to Date", `You are running the latest version (v${Application.nativeApplicationVersion || '1.0.2'}).`);
+                Alert.alert(t('settings.upToDate') || "Up to Date", `You are running the latest version (v${Application.nativeApplicationVersion || '1.1.0'}).`);
             }
         } catch {
-            Alert.alert("Update Check Failed", "Unable to connect to GitHub releases. Please check your internet connection.");
+            Alert.alert(t('settings.updateCheckFailed') || "Update Check Failed", t('settings.updateCheckFailedMessage') || "Unable to connect to GitHub releases. Please check your internet connection.");
         } finally {
             if (isMounted.current) setIsCheckingUpdate(false);
         }
@@ -132,6 +132,76 @@ export default function SettingsScreen({ navigation }: any) {
         });
     };
 
+    const renderSettingRow = ({
+        icon,
+        icon3d,
+        iconColor,
+        iconBg,
+        title,
+        subtitle,
+        statusBadge,
+        statusBadgeBg,
+        statusBadgeColor,
+        onPress,
+        showDivider = true,
+    }: {
+        icon?: keyof typeof MaterialCommunityIcons.glyphMap;
+        icon3d?: Icon3DName;
+        iconColor?: string;
+        iconBg?: string;
+        title: string;
+        subtitle?: string;
+        statusBadge?: string;
+        statusBadgeBg?: string;
+        statusBadgeColor?: string;
+        onPress: () => void;
+        showDivider?: boolean;
+    }) => (
+        <View key={title}>
+            <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={onPress}
+                style={styles.settingRowItem}
+            >
+                {icon3d ? (
+                    <View style={styles.iconBox3D}>
+                        <AppIcon3D name={icon3d} size="small" shape="squircle" />
+                    </View>
+                ) : (
+                    <View style={[styles.iconBox, { backgroundColor: iconBg || (isDark ? colors.surfaceVariant : '#eff6ff') }]}>
+                        <MaterialCommunityIcons name={icon || 'cog'} size={20} color={iconColor || colors.primary} />
+                    </View>
+                )}
+                <View style={styles.settingTextCol}>
+                    <Text style={[styles.settingTitle, { color: colors.text }]} numberOfLines={1}>
+                        {title}
+                    </Text>
+                    {subtitle ? (
+                        <Text style={[styles.settingSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
+                            {subtitle}
+                        </Text>
+                    ) : null}
+                </View>
+                {statusBadge ? (
+                    <View style={[styles.statusBadge, { backgroundColor: statusBadgeBg || (isDark ? colors.surfaceVariant : '#f1f5f9') }]}>
+                        <Text style={[styles.statusBadgeText, { color: statusBadgeColor || colors.primary }]}>
+                            {statusBadge}
+                        </Text>
+                    </View>
+                ) : null}
+                <MaterialCommunityIcons name="chevron-right" size={18} color={colors.textMuted} style={{ opacity: 0.6 }} />
+            </TouchableOpacity>
+            {showDivider && (
+                <View
+                    style={[
+                        styles.settingRowDivider,
+                        { backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)' },
+                    ]}
+                />
+            )}
+        </View>
+    );
+
     return (
         <ScrollView
             style={styles.container}
@@ -151,11 +221,19 @@ export default function SettingsScreen({ navigation }: any) {
                         </View>
                     )}
                     <View style={{ flex: 1, marginLeft: 14 }}>
-                        <Text style={[styles.profileName, { color: colors.text }]} numberOfLines={1}>
-                            {userProfile?.displayName || 'Personal Account'}
-                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Text style={[styles.profileName, { color: colors.text }]} numberOfLines={1}>
+                                {userProfile?.displayName || 'Personal Account'}
+                            </Text>
+                            {userProfile?.email && (
+                                <View style={[styles.connectedPill, { backgroundColor: isDark ? colors.successLight : '#ecfdf5', borderColor: isDark ? colors.success : '#d1fae5' }]}>
+                                    <MaterialCommunityIcons name="check" size={10} color={colors.success} />
+                                    <Text style={[styles.connectedPillText, { color: colors.success }]}>Connected</Text>
+                                </View>
+                            )}
+                        </View>
                         <Text style={[styles.profileEmail, { color: colors.textSecondary }]} numberOfLines={1}>
-                            {userProfile?.email || 'Personal Profile'}
+                            {userProfile?.email || 'Offline Guest Profile'}
                         </Text>
                     </View>
                     <TouchableOpacity
@@ -174,195 +252,167 @@ export default function SettingsScreen({ navigation }: any) {
                 </View>
             </Card>
 
-            {/* Categorized Settings Hub List */}
+            {/* ── Category 1: Account & Cloud Backup ── */}
             <View style={styles.sectionHeaderArea}>
-                <Text style={styles.sectionHeaderText}>{t('settings.settingsPreferences')}</Text>
+                <MaterialCommunityIcons name="cloud-sync-outline" size={14} color={colors.textSecondary} style={{ marginRight: 6 }} />
+                <Text style={styles.sectionHeaderText}>{t('settings.accountCloud')}</Text>
+            </View>
+            <View style={[styles.categoryCard, { backgroundColor: colors.surface, borderColor: isDark ? colors.border : '#e2e8f0' }]}>
+                {renderSettingRow({
+                    icon: "qrcode-scan",
+                    iconBg: isDark ? colors.surfaceVariant : '#f0e6ff',
+                    iconColor: colors.primary,
+                    title: t('settings.primaryUpiId'),
+                    subtitle: upiId || t('settings.upiPlaceholder'),
+                    statusBadge: upiId ? t('settings.upiActive') : t('settings.addUpi'),
+                    statusBadgeBg: isDark ? colors.surfaceVariant : '#f0e6ff',
+                    statusBadgeColor: colors.primary,
+                    showDivider: true,
+                    onPress: () => {
+                        setTempUpiId(upiId);
+                        setShowUpiDialog(true);
+                    },
+                })}
+                {renderSettingRow({
+                    icon3d: "backup",
+                    title: t('settings.backupCloudSync'),
+                    subtitle: t('settings.backupCloudSyncSub'),
+                    statusBadge: googleDriveEmail ? t('settings.googleDrive') : t('settings.offline'),
+                    statusBadgeBg: isDark ? colors.surfaceVariant : '#e0f2fe',
+                    statusBadgeColor: '#0284c7',
+                    showDivider: false,
+                    onPress: () => navigation.navigate('BackupSettings'),
+                })}
             </View>
 
-            <View style={styles.cardsContainer}>
-                {/* 1. Language Switcher */}
-                <TouchableOpacity
-                    activeOpacity={0.7}
-                    style={styles.menuCard}
-                    onPress={() => setShowLanguageDialog(true)}
-                >
-                    <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#e0f2fe' }]}>
-                        <MaterialCommunityIcons name="translate" size={22} color={colors.primary} />
-                    </View>
-                    <View style={styles.menuTextCol}>
-                        <Text style={[styles.menuTitle, { color: colors.text }]}>{t('settings.language')}</Text>
-                        <Text style={[styles.menuSub, { color: colors.textSecondary }]}>{t('settings.languageSub')}</Text>
-                    </View>
-                    <View style={[styles.statusBadge, { backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff' }]}>
-                        <Text style={[styles.statusBadgeText, { color: colors.primary }]}>
-                            {activeLanguage.flag} {activeLanguage.nativeName}
-                        </Text>
-                    </View>
-                    <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
-                </TouchableOpacity>
-
-                {/* 2. Appearance & Display */}
-                <TouchableOpacity
-                    activeOpacity={0.7}
-                    style={styles.menuCard}
-                    onPress={() => navigation.navigate('AppearanceSettings')}
-                >
-                    <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff' }]}>
-                        <AppIcon3D name="tune" size="small" />
-                    </View>
-                    <View style={styles.menuTextCol}>
-                        <Text style={[styles.menuTitle, { color: colors.text }]}>{t('settings.appearanceTheme')}</Text>
-                        <Text style={[styles.menuSub, { color: colors.textSecondary }]}>{t('settings.appearanceThemeSub')}</Text>
-                    </View>
-                    <View style={[styles.statusBadge, { backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9' }]}>
-                        <Text style={[styles.statusBadgeText, { color: colors.primary }]}>
-                            {themeMode === 'MIDNIGHT' ? t('settings.oled') : themeMode === 'LIGHT' ? t('settings.light') : themeMode === 'DARK' ? t('settings.dark') : t('settings.system')}
-                        </Text>
-                    </View>
-                    <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
-                </TouchableOpacity>
-
-                {/* 3. Currency & Number Formats */}
-                <TouchableOpacity
-                    activeOpacity={0.7}
-                    style={styles.menuCard}
-                    onPress={() => navigation.navigate('CurrencySettings')}
-                >
-                    <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#ecfdf5' }]}>
-                        <AppIcon3D name="coins" size="small" />
-                    </View>
-                    <View style={styles.menuTextCol}>
-                        <Text style={[styles.menuTitle, { color: colors.text }]}>{t('settings.currencyFormats')}</Text>
-                        <Text style={[styles.menuSub, { color: colors.textSecondary }]}>{t('settings.currencyFormatsSub')}</Text>
-                    </View>
-                    <View style={[styles.statusBadge, { backgroundColor: isDark ? colors.surfaceVariant : '#e8f5e9' }]}>
-                        <Text style={[styles.statusBadgeText, { color: colors.success }]}>
-                            {currencySymbol} • {numberFormat === 'INDIAN' ? t('settings.lakhs') : t('settings.millions')}
-                        </Text>
-                    </View>
-                    <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
-                </TouchableOpacity>
-
-                {/* 4. Notifications & Alerts */}
-                <TouchableOpacity
-                    activeOpacity={0.7}
-                    style={styles.menuCard}
-                    onPress={() => navigation.navigate('NotificationSettings')}
-                >
-                    <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#fef3c7' }]}>
-                        <AppIcon3D name="bell" size="small" />
-                    </View>
-                    <View style={styles.menuTextCol}>
-                        <Text style={[styles.menuTitle, { color: colors.text }]}>{t('settings.notificationsAlerts')}</Text>
-                        <Text style={[styles.menuSub, { color: colors.textSecondary }]}>{t('settings.notificationsAlertsSub')}</Text>
-                    </View>
-                    <View style={[styles.statusBadge, { backgroundColor: isDark ? colors.surfaceVariant : '#fef3c7' }]}>
-                        <Text style={[styles.statusBadgeText, { color: '#d97706' }]}>
-                            {isBudgetAlertActive ? t('settings.alertsOn') : t('settings.muted')}
-                        </Text>
-                    </View>
-                    <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
-                </TouchableOpacity>
-
-                {/* 5. Security & Privacy */}
-                <TouchableOpacity
-                    activeOpacity={0.7}
-                    style={styles.menuCard}
-                    onPress={() => navigation.navigate('SecuritySettings')}
-                >
-                    <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#eff6ff' }]}>
-                        <AppIcon3D name="security" size="small" />
-                    </View>
-                    <View style={styles.menuTextCol}>
-                        <Text style={[styles.menuTitle, { color: colors.text }]}>{t('settings.securityPrivacy')}</Text>
-                        <Text style={[styles.menuSub, { color: colors.textSecondary }]}>{t('settings.securityPrivacySub')}</Text>
-                    </View>
-                    <View style={[styles.statusBadge, { backgroundColor: isLockActive ? (isDark ? colors.surfaceVariant : '#d1fae5') : (isDark ? colors.surfaceVariant : '#f1f5f9') }]}>
-                        <Text style={[styles.statusBadgeText, { color: isLockActive ? colors.success : colors.textMuted }]}>
-                            {isLockActive ? t('settings.protected') : t('settings.off')}
-                        </Text>
-                    </View>
-                    <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
-                </TouchableOpacity>
-
-                {/* 6. Backup & Cloud Sync */}
-                <TouchableOpacity
-                    activeOpacity={0.7}
-                    style={styles.menuCard}
-                    onPress={() => navigation.navigate('BackupSettings')}
-                >
-                    <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#e0f2fe' }]}>
-                        <AppIcon3D name="backup" size="small" />
-                    </View>
-                    <View style={styles.menuTextCol}>
-                        <Text style={[styles.menuTitle, { color: colors.text }]}>{t('settings.backupCloudSync')}</Text>
-                        <Text style={[styles.menuSub, { color: colors.textSecondary }]}>{t('settings.backupCloudSyncSub')}</Text>
-                    </View>
-                    <View style={[styles.statusBadge, { backgroundColor: isDark ? colors.surfaceVariant : '#e0f2fe' }]}>
-                        <Text style={[styles.statusBadgeText, { color: '#0284c7' }]}>
-                            {googleDriveEmail ? t('settings.googleDrive') : t('settings.offline')}
-                        </Text>
-                    </View>
-                    <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
-                </TouchableOpacity>
-
-                {/* 7. Help & Support */}
-                <TouchableOpacity
-                    activeOpacity={0.7}
-                    style={styles.menuCard}
-                    onPress={() => navigation.navigate('Help')}
-                >
-                    <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#fbcfe8' }]}>
-                        <AppIcon3D name="help" size="small" />
-                    </View>
-                    <View style={styles.menuTextCol}>
-                        <Text style={[styles.menuTitle, { color: colors.text }]}>{t('settings.helpCenterGuides')}</Text>
-                        <Text style={[styles.menuSub, { color: colors.textSecondary }]}>{t('settings.helpCenterGuidesSub')}</Text>
-                    </View>
-                    <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
-                </TouchableOpacity>
-            </View>
-
-            {/* App Information & Version Section */}
+            {/* ── Category 2: Security & Privacy ── */}
             <View style={styles.sectionHeaderArea}>
-                <Text style={styles.sectionHeaderText}>{t('settings.appInformation')}</Text>
+                <MaterialCommunityIcons name="shield-lock-outline" size={14} color={colors.textSecondary} style={{ marginRight: 6 }} />
+                <Text style={styles.sectionHeaderText}>{t('settings.securityPrivacySection')}</Text>
+            </View>
+            <View style={[styles.categoryCard, { backgroundColor: colors.surface, borderColor: isDark ? colors.border : '#e2e8f0' }]}>
+                {renderSettingRow({
+                    icon3d: "security",
+                    title: t('settings.securityPrivacy'),
+                    subtitle: t('settings.securityPrivacySub'),
+                    statusBadge: isLockActive ? t('settings.protected') : t('settings.off'),
+                    statusBadgeBg: isLockActive ? (isDark ? colors.surfaceVariant : '#d1fae5') : (isDark ? colors.surfaceVariant : '#f1f5f9'),
+                    statusBadgeColor: isLockActive ? colors.success : colors.textMuted,
+                    showDivider: true,
+                    onPress: () => navigation.navigate('SecuritySettings'),
+                })}
+                {renderSettingRow({
+                    icon: "shield-check-outline",
+                    iconBg: isDark ? colors.surfaceVariant : '#ecfdf5',
+                    iconColor: colors.success,
+                    title: t('settings.privacyTerms'),
+                    subtitle: t('settings.privacyTermsSub'),
+                    showDivider: false,
+                    onPress: () => navigation.navigate('PrivacyTerms'),
+                })}
             </View>
 
-            <Card style={styles.infoCard}>
-                <View style={styles.infoRow}>
-                    <View>
-                        <Text style={[styles.infoAppName, { color: colors.text }]}>CleverCash</Text>
-                        <Text style={[styles.infoVersion, { color: colors.textSecondary }]}>
-                            {t('settings.version')} {Application.nativeApplicationVersion || '1.0.2'} • {t('settings.build')} {Application.nativeBuildVersion || '1'}
-                        </Text>
-                    </View>
-                    <Button
-                        mode="outlined"
-                        loading={isCheckingUpdate}
-                        disabled={isCheckingUpdate}
-                        onPress={handleCheckUpdate}
-                        style={{ borderRadius: 10 }}
-                    >
-                        {t('settings.checkUpdates')}
-                    </Button>
-                </View>
+            {/* ── Category 3: Preferences & Display ── */}
+            <View style={styles.sectionHeaderArea}>
+                <MaterialCommunityIcons name="palette-outline" size={14} color={colors.textSecondary} style={{ marginRight: 6 }} />
+                <Text style={styles.sectionHeaderText}>{t('settings.preferencesDisplay')}</Text>
+            </View>
+            <View style={[styles.categoryCard, { backgroundColor: colors.surface, borderColor: isDark ? colors.border : '#e2e8f0' }]}>
+                {renderSettingRow({
+                    icon: "translate",
+                    iconBg: isDark ? colors.surfaceVariant : '#e0f2fe',
+                    iconColor: colors.primary,
+                    title: t('settings.language'),
+                    subtitle: t('settings.languageSub'),
+                    statusBadge: `${activeLanguage.flag} ${activeLanguage.nativeName}`,
+                    statusBadgeBg: isDark ? colors.surfaceVariant : '#f0e6ff',
+                    statusBadgeColor: colors.primary,
+                    showDivider: true,
+                    onPress: () => setShowLanguageDialog(true),
+                })}
+                {renderSettingRow({
+                    icon3d: "tune",
+                    title: t('settings.appearanceTheme'),
+                    subtitle: t('settings.appearanceThemeSub'),
+                    statusBadge: themeMode === 'MIDNIGHT' ? t('settings.oled') : themeMode === 'LIGHT' ? t('settings.light') : themeMode === 'DARK' ? t('settings.dark') : t('settings.system'),
+                    statusBadgeBg: isDark ? colors.surfaceVariant : '#f1f5f9',
+                    statusBadgeColor: colors.primary,
+                    showDivider: true,
+                    onPress: () => navigation.navigate('AppearanceSettings'),
+                })}
+                {renderSettingRow({
+                    icon3d: "coins",
+                    title: t('settings.currencyFormats'),
+                    subtitle: t('settings.currencyFormatsSub'),
+                    statusBadge: `${currencySymbol} • ${numberFormat === 'INDIAN' ? t('settings.lakhs') : t('settings.millions')}`,
+                    statusBadgeBg: isDark ? colors.surfaceVariant : '#e8f5e9',
+                    statusBadgeColor: colors.success,
+                    showDivider: false,
+                    onPress: () => navigation.navigate('CurrencySettings'),
+                })}
+            </View>
 
-                <Divider style={[styles.divider, { marginVertical: 12 }]} />
+            {/* ── Category 4: Notifications & Reminders ── */}
+            <View style={styles.sectionHeaderArea}>
+                <MaterialCommunityIcons name="bell-ring-outline" size={14} color={colors.textSecondary} style={{ marginRight: 6 }} />
+                <Text style={styles.sectionHeaderText}>{t('settings.notificationsReminders')}</Text>
+            </View>
+            <View style={[styles.categoryCard, { backgroundColor: colors.surface, borderColor: isDark ? colors.border : '#e2e8f0' }]}>
+                {renderSettingRow({
+                    icon3d: "bell",
+                    title: t('settings.notificationsAlerts'),
+                    subtitle: t('settings.notificationsAlertsSub'),
+                    statusBadge: isBudgetAlertActive ? t('settings.alertsOn') : t('settings.muted'),
+                    statusBadgeBg: isDark ? colors.surfaceVariant : '#fef3c7',
+                    statusBadgeColor: '#d97706',
+                    showDivider: false,
+                    onPress: () => navigation.navigate('NotificationSettings'),
+                })}
+            </View>
 
-                <View style={styles.linksRow}>
-                    <TouchableOpacity onPress={handleContactSupport}>
-                        <Text style={[styles.linkText, { color: colors.primary }]}>{t('settings.contactSupport')}</Text>
-                    </TouchableOpacity>
-                    <Text style={{ color: colors.textMuted }}>•</Text>
-                    <TouchableOpacity onPress={() => navigation.navigate('Help')}>
-                        <Text style={[styles.linkText, { color: colors.primary }]}>{t('help.title')}</Text>
-                    </TouchableOpacity>
-                    <Text style={{ color: colors.textMuted }}>•</Text>
-                    <TouchableOpacity onPress={() => navigation.navigate('PrivacyTerms')}>
-                        <Text style={[styles.linkText, { color: colors.primary }]}>{t('settings.privacyTerms')}</Text>
-                    </TouchableOpacity>
-                </View>
-            </Card>
+            {/* ── Category 5: About & Support ── */}
+            <View style={styles.sectionHeaderArea}>
+                <MaterialCommunityIcons name="information-outline" size={14} color={colors.textSecondary} style={{ marginRight: 6 }} />
+                <Text style={styles.sectionHeaderText}>{t('settings.aboutSupport')}</Text>
+            </View>
+            <View style={[styles.categoryCard, { backgroundColor: colors.surface, borderColor: isDark ? colors.border : '#e2e8f0' }]}>
+                {renderSettingRow({
+                    icon3d: "help",
+                    title: t('settings.helpCenterGuides'),
+                    subtitle: t('settings.helpCenterGuidesSub'),
+                    showDivider: true,
+                    onPress: () => navigation.navigate('Help'),
+                })}
+                {renderSettingRow({
+                    icon: "cellphone-arrow-down",
+                    iconBg: isDark ? colors.surfaceVariant : '#eff6ff',
+                    iconColor: colors.primary,
+                    title: t('settings.checkUpdates'),
+                    subtitle: `v${Application.nativeApplicationVersion || '1.1.0'} • Build ${Application.nativeBuildVersion || '1'}`,
+                    statusBadge: isCheckingUpdate ? 'Checking...' : undefined,
+                    showDivider: true,
+                    onPress: handleCheckUpdate,
+                })}
+                {renderSettingRow({
+                    icon: "email-outline",
+                    iconBg: isDark ? colors.surfaceVariant : '#fdf2f8',
+                    iconColor: "#db2777",
+                    title: t('settings.contactSupport'),
+                    subtitle: t('settings.contactSupportSub'),
+                    showDivider: false,
+                    onPress: handleContactSupport,
+                })}
+            </View>
+
+            {/* Polished Footer */}
+            <View style={styles.settingsFooterArea}>
+                <Text style={[styles.settingsFooterVersion, { color: colors.textSecondary }]}>
+                    CleverCash v{Application.nativeApplicationVersion || '1.1.0'}
+                </Text>
+                <Text style={[styles.settingsFooterTagline, { color: colors.textMuted }]}>
+                    Smart money management • 100% Offline & Private
+                </Text>
+            </View>
 
             {/* Language Selection Dialog */}
             <Portal>
@@ -505,6 +555,19 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         fontSize: 12,
         marginTop: 2,
     },
+    connectedPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 3,
+        paddingHorizontal: 6,
+        paddingVertical: 1.5,
+        borderRadius: 8,
+        borderWidth: 1,
+    },
+    connectedPillText: {
+        fontSize: 9.5,
+        fontWeight: '800',
+    },
     upiPill: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -519,6 +582,8 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         fontWeight: '800',
     },
     sectionHeaderArea: {
+        flexDirection: 'row',
+        alignItems: 'center',
         paddingHorizontal: 20,
         paddingTop: 20,
         paddingBottom: 8,
@@ -530,42 +595,54 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         textTransform: 'uppercase',
         letterSpacing: 1,
     },
-    cardsContainer: {
+    categoryCard: {
         marginHorizontal: 16,
-        gap: 10,
+        borderRadius: 18,
+        borderWidth: 1,
+        elevation: 1,
+        overflow: 'hidden',
     },
-    menuCard: {
+    settingRowItem: {
         flexDirection: 'row',
         alignItems: 'center',
-        padding: 14,
-        borderRadius: 18,
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: isDark ? colors.border : '#e2e8f0',
-        elevation: 1,
+        paddingVertical: 11,
+        paddingHorizontal: 14,
     },
-    iconBox: {
-        width: 42,
-        height: 42,
-        borderRadius: 13,
+    iconBox3D: {
+        width: 38,
+        height: 38,
         alignItems: 'center',
         justifyContent: 'center',
     },
-    menuTextCol: {
+    iconBox: {
+        width: 38,
+        height: 38,
+        borderRadius: 12,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    settingTextCol: {
         flex: 1,
-        marginHorizontal: 12,
+        marginLeft: 12,
+        marginRight: 6,
     },
-    menuTitle: {
-        fontSize: 14.5,
-        fontWeight: '800',
+    settingTitle: {
+        fontSize: 14,
+        fontWeight: '700',
+        letterSpacing: -0.2,
     },
-    menuSub: {
+    settingSubtitle: {
         fontSize: 11.5,
         marginTop: 2,
+        letterSpacing: -0.1,
+    },
+    settingRowDivider: {
+        height: 1,
+        marginLeft: 64,
     },
     statusBadge: {
         paddingHorizontal: 8,
-        paddingVertical: 4,
+        paddingVertical: 3.5,
         borderRadius: 8,
         marginRight: 6,
     },
@@ -573,40 +650,21 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         fontSize: 10.5,
         fontWeight: '800',
     },
-    infoCard: {
-        marginHorizontal: 16,
-        padding: 16,
-        borderRadius: 18,
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: isDark ? colors.border : '#e2e8f0',
-        elevation: 1,
-    },
-    infoRow: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
+    settingsFooterArea: {
+        paddingHorizontal: 20,
+        paddingTop: 24,
+        paddingBottom: 12,
         alignItems: 'center',
     },
-    infoAppName: {
-        fontSize: 15,
-        fontWeight: '800',
-    },
-    infoVersion: {
-        fontSize: 11.5,
-        marginTop: 2,
-    },
-    linksRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 12,
-    },
-    linkText: {
+    settingsFooterVersion: {
         fontSize: 12,
-        fontWeight: '700',
+        fontWeight: '800',
+        letterSpacing: 0.5,
     },
-    divider: {
-        backgroundColor: isDark ? colors.border : '#f1f5f9',
+    settingsFooterTagline: {
+        fontSize: 11,
+        marginTop: 3,
+        textAlign: 'center',
     },
     dialog: {
         borderRadius: 20,

@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet, Modal, Pressable, Alert, ActivityIndicator, Platform, StatusBar } from 'react-native';
 import { NavigationContainer, getFocusedRouteNameFromRoute, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createDrawerNavigator, DrawerContentScrollView } from '@react-navigation/drawer';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { IconButton } from 'react-native-paper';
 import { PostHogProvider } from 'posthog-react-native';
 import * as Application from 'expo-application';
 import { posthog } from '../config/posthog';
@@ -13,7 +12,7 @@ import { useAppTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { checkAppUpdate, openAppDownloadUrl, VersionInfo } from '../services/UpdateService';
+import { checkAppUpdate, VersionInfo } from '../services/UpdateService';
 import AppIcon3D, { Icon3DName } from '../components/AppIcon3D';
 
 // Screen Imports
@@ -159,20 +158,15 @@ function CustomDrawerContent(props: any) {
     const { user, signIn, signOut, switchAccount, isSigningIn } = useAuth();
     const [profileModalVisible, setProfileModalVisible] = useState(false);
     const [exportModalVisible, setExportModalVisible] = useState(false);
-    const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
     const [availableUpdate, setAvailableUpdate] = useState<VersionInfo | null>(null);
 
-    const handleCheckForUpdates = async () => {
-        setIsCheckingUpdate(true);
-        try {
-            const res = await checkAppUpdate(true);
+    useEffect(() => {
+        checkAppUpdate(false).then((res) => {
             if (res.updateAvailable && res.info) {
                 setAvailableUpdate(res.info);
             }
-        } finally {
-            setIsCheckingUpdate(false);
-        }
-    };
+        }).catch(() => {});
+    }, []);
 
     const handleChangeGoogleAccount = () => {
         setProfileModalVisible(false);
@@ -332,52 +326,7 @@ function CustomDrawerContent(props: any) {
                 </TouchableOpacity>
             )}
 
-            {/* ── Section 1: Main Views ── */}
-            <View style={styles.drawerSectionContainer}>
-                <View style={styles.drawerSectionHeaderRow}>
-                    <MaterialCommunityIcons name="compass-outline" size={13} color={colors.textSecondary} />
-                    <Text style={[styles.drawerSectionHeader, { color: colors.textSecondary }]}>{t('drawer.explore')}</Text>
-                </View>
-                <View style={[styles.drawerSectionCard, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
-                    <DrawerItemRow
-                        icon3d="dashboard"
-                        title={t('drawer.dashboard')}
-                        subtitle={t('drawer.dashboardSub')}
-                        onPress={() => navigation.navigate('MainTabs', { screen: 'Dashboard' })}
-                    />
-                    <DrawerItemRow
-                        icon3d="analytics"
-                        title={t('drawer.analytics')}
-                        subtitle={t('drawer.analyticsSub')}
-                        onPress={() => navigation.navigate('MainTabs', { screen: 'Analytics' })}
-                    />
-                    <DrawerItemRow
-                        icon3d="groups"
-                        title={t('drawer.splitGroups')}
-                        subtitle={t('drawer.splitGroupsSub')}
-                        badge="SYNC"
-                        badgeBg={isDark ? colors.primaryLight : '#f0e6ff'}
-                        badgeColor={colors.primary}
-                        showDivider={true}
-                        onPress={() => navigation.navigate('MainTabs', { screen: 'Groups' })}
-                    />
-                    <DrawerItemRow
-                        icon3d="sparkles"
-                        title="Ask CleverCash"
-                        subtitle="Offline AI financial intelligence"
-                        badge="AI OFFLINE"
-                        badgeBg={isDark ? '#2e1065' : '#ede9fe'}
-                        badgeColor="#8b5cf6"
-                        showDivider={false}
-                        onPress={() => {
-                            navigation.closeDrawer();
-                            props.onOpenCleverQuery?.();
-                        }}
-                    />
-                </View>
-            </View>
-
-            {/* ── Section 2: Financial Data ── */}
+            {/* ── Section 1: Financial Data ── */}
             <View style={styles.drawerSectionContainer}>
                 <View style={styles.drawerSectionHeaderRow}>
                     <MaterialCommunityIcons name="wallet-outline" size={13} color={colors.textSecondary} />
@@ -427,78 +376,23 @@ function CustomDrawerContent(props: any) {
                 </View>
             </View>
 
-            {/* ── Section 3: System & Settings ── */}
+            {/* ── Section 2: Settings & Preferences ── */}
             <View style={styles.drawerSectionContainer}>
                 <View style={styles.drawerSectionHeaderRow}>
                     <MaterialCommunityIcons name="cog-outline" size={13} color={colors.textSecondary} />
-                    <Text style={[styles.drawerSectionHeader, { color: colors.textSecondary }]}>{t('drawer.preferencesSupport')}</Text>
+                    <Text style={[styles.drawerSectionHeader, { color: colors.textSecondary }]}>{t('settings.title')}</Text>
                 </View>
                 <View style={[styles.drawerSectionCard, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
                     <DrawerItemRow
                         icon3d="settings"
                         title={t('drawer.settings')}
-                        subtitle={t('drawer.settingsSub')}
+                        subtitle="Account, security, backup, themes & preferences"
+                        badge={availableUpdate ? 'UPDATE READY' : undefined}
+                        badgeBg={isDark ? '#064e3b' : '#ecfdf5'}
+                        badgeColor={colors.success}
+                        showDivider={false}
                         onPress={() => navigation.navigate('Settings')}
                     />
-                    <DrawerItemRow
-                        icon3d="security"
-                        title={t('drawer.securityPrivacy')}
-                        subtitle={t('drawer.securityPrivacySub')}
-                        onPress={() => navigation.navigate('SecuritySettings')}
-                    />
-                    <DrawerItemRow
-                        icon3d="backup"
-                        title={t('drawer.backupSync')}
-                        subtitle={t('drawer.backupSyncSub')}
-                        onPress={() => navigation.navigate('BackupSettings')}
-                    />
-                    <DrawerItemRow
-                        icon3d="help"
-                        title={t('drawer.helpCenter')}
-                        subtitle={t('drawer.helpCenterSub')}
-                        showDivider={false}
-                        onPress={() => navigation.navigate('Help')}
-                    />
-                </View>
-            </View>
-
-            {/* ── Section 4: App Updates ── */}
-            <View style={styles.drawerSectionContainer}>
-                <View style={styles.drawerSectionHeaderRow}>
-                    <MaterialCommunityIcons name="cellphone-arrow-down" size={13} color={colors.textSecondary} />
-                    <Text style={[styles.drawerSectionHeader, { color: colors.textSecondary }]}>{t('drawer.appUpdates')}</Text>
-                </View>
-                <View style={[styles.drawerSectionCard, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
-                    {availableUpdate ? (
-                        <View style={[styles.updateAvailableBanner, { backgroundColor: isDark ? '#1e293b' : '#eff6ff', borderColor: colors.primary }]}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                                <MaterialCommunityIcons name="rocket-launch" size={18} color={colors.primary} style={{ marginRight: 6 }} />
-                                <Text style={[styles.updateBannerTitle, { color: colors.text }]}>
-                                    Version {availableUpdate.latestVersion} Ready!
-                                </Text>
-                            </View>
-                            <Text style={[styles.updateBannerNotes, { color: colors.textSecondary }]} numberOfLines={3}>
-                                {availableUpdate.releaseNotes}
-                            </Text>
-                            <TouchableOpacity
-                                activeOpacity={0.8}
-                                style={[styles.installUpdateBtn, { backgroundColor: colors.primary }]}
-                                onPress={() => openAppDownloadUrl(availableUpdate.downloadUrl)}
-                            >
-                                <MaterialCommunityIcons name="download" size={16} color={colors.onPrimary} style={{ marginRight: 6 }} />
-                                <Text style={[styles.installUpdateBtnText, { color: colors.onPrimary }]}>Download & Install APK</Text>
-                            </TouchableOpacity>
-                        </View>
-                    ) : (
-                        <DrawerItemRow
-                            icon3d="update"
-                            title={t('drawer.checkForUpdates')}
-                            subtitle={isCheckingUpdate ? 'Connecting to GitHub...' : `v${Application.nativeApplicationVersion || '1.1.0'} • Tap to check`}
-                            badge={isCheckingUpdate ? 'Checking...' : undefined}
-                            showDivider={false}
-                            onPress={handleCheckForUpdates}
-                        />
-                    )}
                 </View>
             </View>
 
@@ -628,6 +522,7 @@ function CustomDrawerContent(props: any) {
 // ─── 3. DRAWER NAVIGATOR ─────────────────────────────────────────
 function DrawerNavigator() {
     const { colors, isDark, themeMode } = useAppTheme();
+    const { user } = useAuth();
     const [cleverQueryVisible, setCleverQueryVisible] = useState(false);
     const { t, currentLanguage, setLanguage } = useLanguage();
     return (
@@ -642,12 +537,9 @@ function DrawerNavigator() {
                     headerStyle: { backgroundColor: colors.headerBg },
                     headerShadowVisible: false,
                     headerTintColor: colors.headerText,
-                    // Branded left: hamburger + logo + title
+                    // Branded left: logo + title
                     headerLeft: () => (
                         <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingLeft: 16 }}>
-                            <TouchableOpacity onPress={() => navigation.toggleDrawer()} style={{ marginRight: 12 }}>
-                                <MaterialCommunityIcons name="menu" size={28} color={colors.headerText} />
-                            </TouchableOpacity>
                             <View style={{ width: 44, height: 44, borderRadius: 14, marginRight: 12, overflow: 'hidden', borderWidth: 1, borderColor: colors.logoBorder, backgroundColor: colors.logoBg, elevation: themeMode === 'MIDNIGHT' ? 0 : 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: themeMode === 'MIDNIGHT' ? 0 : 0.15, shadowRadius: 3, justifyContent: 'center', alignItems: 'center' }}>
                                 <Image source={require('../assets/images/logo-navbar.png')} style={{ width: '92%', height: '92%' }} resizeMode="contain" />
                             </View>
@@ -659,7 +551,7 @@ function DrawerNavigator() {
                     ),
                     headerTitle: () => null,
                     headerRight: () => (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 4, gap: 4 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 16, gap: 8 }}>
                             <TouchableOpacity
                                 activeOpacity={0.75}
                                 onPress={() => setCleverQueryVisible(true)}
@@ -690,13 +582,43 @@ function DrawerNavigator() {
                                         }
                                     ]}
                                 >
-                                    <Text style={{ fontSize: 13, marginRight: 4 }}>🇬🇧</Text>
+                                    <Text style={{ fontSize: 13, marginRight: 2 }}>🇬🇧</Text>
                                     <Text style={[styles.headerEnglishBtnText, { color: isDark ? '#c7d2fe' : '#1d4ed8' }]}>
-                                        English
+                                        EN
                                     </Text>
                                 </TouchableOpacity>
                             )}
-                            <IconButton icon="help-circle-outline" iconColor={colors.textSecondary} size={24} onPress={() => navigation.navigate('Help')} style={{ margin: 0 }} />
+                            <TouchableOpacity
+                                activeOpacity={0.75}
+                                onPress={() => navigation.openDrawer()}
+                                style={styles.headerProfileBtn}
+                                accessibilityLabel="Open Navigation Drawer and Account"
+                            >
+                                <View style={[styles.headerAvatarContainer, { borderColor: user ? (isDark ? '#3b82f6' : '#2563eb') : (isDark ? '#475569' : '#cbd5e1') }]}>
+                                    {user?.photoURL ? (
+                                        <Image source={{ uri: user.photoURL }} style={styles.headerAvatarImg} />
+                                    ) : (
+                                        <View style={[styles.headerAvatarFallback, { backgroundColor: user ? colors.primary : (isDark ? '#334155' : '#e2e8f0') }]}>
+                                            {user ? (
+                                                <Text style={styles.headerAvatarInitial}>
+                                                    {(user.displayName || user.email || 'U')[0].toUpperCase()}
+                                                </Text>
+                                            ) : (
+                                                <MaterialCommunityIcons name="account" size={20} color={isDark ? '#94a3b8' : '#64748b'} />
+                                            )}
+                                        </View>
+                                    )}
+                                </View>
+                                {user ? (
+                                    <View style={[styles.headerStatusBadge, { backgroundColor: '#10b981', borderColor: colors.headerBg }]}>
+                                        <MaterialCommunityIcons name="check" size={8} color="#ffffff" />
+                                    </View>
+                                ) : (
+                                    <View style={[styles.headerStatusBadge, { backgroundColor: '#f59e0b', borderColor: colors.headerBg }]}>
+                                        <MaterialCommunityIcons name="alert" size={8} color="#ffffff" />
+                                    </View>
+                                )}
+                            </TouchableOpacity>
                         </View>
                     ),
                     drawerStyle: { width: '80%', backgroundColor: isDark ? '#121212' : '#f8fafc' },
@@ -1252,5 +1174,46 @@ const styles = StyleSheet.create({
     drawerEnglishSubtitle: {
         fontSize: 11,
         marginTop: 1,
+    },
+    headerProfileBtn: {
+        padding: 2,
+        justifyContent: 'center',
+        alignItems: 'center',
+        position: 'relative',
+    },
+    headerAvatarContainer: {
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        borderWidth: 1.5,
+        overflow: 'hidden',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    headerAvatarImg: {
+        width: '100%',
+        height: '100%',
+    },
+    headerAvatarFallback: {
+        width: '100%',
+        height: '100%',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    headerAvatarInitial: {
+        fontSize: 16,
+        fontWeight: '900',
+        color: '#ffffff',
+    },
+    headerStatusBadge: {
+        position: 'absolute',
+        bottom: -1,
+        right: -1,
+        width: 14,
+        height: 14,
+        borderRadius: 7,
+        borderWidth: 2,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
 });

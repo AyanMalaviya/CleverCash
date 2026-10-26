@@ -155,6 +155,15 @@ const en = {
     addTransactionOptionDesc: 'Manual expense, income, or IOU entry',
     transferOption: 'Transfer Funds',
     transferOptionDesc: 'Move money between your accounts',
+    askAiOption: 'Ask Clever AI',
+    askAiOptionDesc: 'Instant offline answers for expenses & dates',
+    aiQuickHighest: 'Highest in 3 days',
+    aiQuickHaircut: 'Last haircut',
+    aiQuickFood: 'Food this month',
+    aiQuickPetrol: 'Last petrol',
+    aiQuickSalary: 'Last salary',
+    aiQuickLowest: 'Lowest this week',
+    aiQuickGroceries: 'Groceries this month',
     upiModalTitle: 'Pay via UPI',
     upiModalSubtitle: 'Initiate payment & automatically record expense',
     upiIdLabel: 'Payee UPI ID / VPA',
@@ -348,6 +357,11 @@ const en = {
   settings: {
     title: 'Settings',
     settingsPreferences: 'SETTINGS & PREFERENCES',
+    accountCloud: 'ACCOUNT & CLOUD',
+    securityPrivacySection: 'SECURITY & PRIVACY',
+    preferencesDisplay: 'PREFERENCES & DISPLAY',
+    notificationsReminders: 'NOTIFICATIONS & REMINDERS',
+    aboutSupport: 'ABOUT & SUPPORT',
     appInformation: 'APP INFORMATION',
 
     // Settings menu items
@@ -363,6 +377,9 @@ const en = {
     backupCloudSyncSub: 'Google Drive auto-sync, export & restore',
     helpCenterGuides: 'Help Center & Guides',
     helpCenterGuidesSub: 'FAQs, tutorials & customer support',
+    privacyTermsSub: 'Offline local storage & zero tracking',
+    contactSupportSub: 'Direct email feedback & feature requests',
+    checkForUpdatesSub: 'Check GitHub releases for latest APK',
 
     // Language
     language: 'Language',

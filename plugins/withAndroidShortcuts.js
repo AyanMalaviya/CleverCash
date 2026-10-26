@@ -12,6 +12,8 @@ const withAndroidShortcuts = (config) => {
   config = withStringsXml(config, (xmlConfig) => {
     xmlConfig.modResults = AndroidConfig.Strings.setStringItem(
       [
+        { _: 'Ask AI', $: { name: 'shortcut_ai_chat' } },
+        { _: 'Offline AI Assistant', $: { name: 'shortcut_ai_chat_long' } },
         { _: 'Scan UPI QR', $: { name: 'shortcut_scan_upi' } },
         { _: 'Scan Any UPI QR Code', $: { name: 'shortcut_scan_upi_long' } },
         { _: 'Add Expense', $: { name: 'shortcut_add_expense' } },
