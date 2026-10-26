@@ -21,7 +21,6 @@ import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { OverlapAvatar } from '../components/OverlapAvatar';
-import { CleverQueryModal } from '../components/CleverQueryModal';
 import CategoryIcon from '../components/CategoryIcon';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -68,16 +67,6 @@ const DEFAULT_LAYOUT: WidgetConfig[] = [
 ];
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
-
-const AI_HOMESCREEN_PROMPTS = [
-  { icon: 'fire', labelKey: 'dashboard.aiQuickHighest', fallbackLabel: 'Highest in 3 days', query: 'highest expense in past 3 days' },
-  { icon: 'content-cut', labelKey: 'dashboard.aiQuickHaircut', fallbackLabel: 'Last haircut', query: 'when did i go for haircut' },
-  { icon: 'silverware-fork-knife', labelKey: 'dashboard.aiQuickFood', fallbackLabel: 'Food this month', query: 'how much did i spend on food this month' },
-  { icon: 'gas-station', labelKey: 'dashboard.aiQuickPetrol', fallbackLabel: 'Last petrol', query: 'when was my last petrol expense' },
-  { icon: 'cash-multiple', labelKey: 'dashboard.aiQuickSalary', fallbackLabel: 'Last salary', query: 'when was my last salary credited' },
-  { icon: 'arrow-down-bold-circle-outline', labelKey: 'dashboard.aiQuickLowest', fallbackLabel: 'Lowest this week', query: 'lowest expense this week' },
-  { icon: 'cart-outline', labelKey: 'dashboard.aiQuickGroceries', fallbackLabel: 'Groceries this month', query: 'how much did i spend on groceries this month' },
-] as const;
 
 interface TransactionRowProps {
   t: Transaction;
@@ -366,61 +355,6 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
   dateLabelText: { fontSize: 12, fontWeight: '800', color: colors.text, flexShrink: 1 },
   activeFilterDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary, marginLeft: 2 },
 
-  askAiBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 14,
-    borderWidth: 1,
-    marginBottom: 6,
-    gap: 8,
-  },
-  askAiIconWrap: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  askAiPlaceholder: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  askAiPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    backgroundColor: '#8b5cf6',
-  },
-  askAiPillText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#ffffff',
-  },
-  aiQuickChipsScroll: {
-    marginBottom: 10,
-  },
-  aiQuickChipsContainer: {
-    paddingHorizontal: 1,
-    gap: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  aiQuickChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  aiQuickChipText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
   ledgerCard: { backgroundColor: colors.card, borderRadius: 18, elevation: 1, paddingVertical: 0, marginTop: 4, borderWidth: isDark ? 1 : 0, borderColor: colors.border, overflow: 'hidden' },
   txItem: { paddingVertical: 6, paddingHorizontal: 12 },
   txTitle: { fontSize: 14, fontWeight: '700', color: colors.text, marginBottom: 2 },
@@ -876,13 +810,6 @@ export default function DashboardScreen({ navigation, route }: any) {
   const [isSavingSetup, setIsSavingSetup] = useState(false);
 
   const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
-  const [isCleverQueryVisible, setIsCleverQueryVisible] = useState(false);
-  const [cleverQueryInitialText, setCleverQueryInitialText] = useState<string | undefined>(undefined);
-
-  const handleOpenCleverQuery = useCallback((query?: string) => {
-    setCleverQueryInitialText(query);
-    setIsCleverQueryVisible(true);
-  }, []);
   const [accountFilter, setAccountFilter] = useState<AccountFilter>("ALL");
   
   const [timeFilter, setTimeFilter] = useState<TimeFilter>("MONTH");
@@ -1283,6 +1210,17 @@ export default function DashboardScreen({ navigation, route }: any) {
       return () => clearTimeout(timer);
     }
   }, [route?.params?.openScanner, handleOpenScanner, navigation]);
+
+  // Handle direct openAiChat request from launcher shortcuts or deep links
+  useEffect(() => {
+    if (route?.params?.openAiChat) {
+      const timer = setTimeout(() => {
+        navigation.navigate('AiChat');
+        navigation.setParams({ openAiChat: undefined });
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [route?.params?.openAiChat, navigation]);
 
   const handleQrScanSuccess = useCallback((data: ParsedUpiData) => {
     if (data.upiId) {
@@ -2789,57 +2727,6 @@ export default function DashboardScreen({ navigation, route }: any) {
                   </View>
               </View>
 
-              {/* Ask CleverCash Quick AI Search Bar */}
-              <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={() => handleOpenCleverQuery()}
-                  style={[
-                      styles.askAiBar,
-                      {
-                          backgroundColor: isDark ? '#1a1829' : '#f5f3ff',
-                          borderColor: isDark ? '#383359' : '#ddd6fe',
-                      }
-                  ]}
-              >
-                  <View style={[styles.askAiIconWrap, { backgroundColor: isDark ? '#2e1065' : '#ede9fe' }]}>
-                      <MaterialCommunityIcons name="auto-fix" size={15} color="#8b5cf6" />
-                  </View>
-                  <Text style={[styles.askAiPlaceholder, { color: colors.textSecondary }]} numberOfLines={1}>
-                      {'Ask AI: "Highest expense past 3 days", "Haircut"...'}
-                  </Text>
-                  <View style={styles.askAiPill}>
-                      <Text style={styles.askAiPillText}>Ask</Text>
-                  </View>
-              </TouchableOpacity>
-
-              {/* AI Quick Action Chips on HomeScreen */}
-              <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.aiQuickChipsContainer}
-                  style={styles.aiQuickChipsScroll}
-              >
-                  {AI_HOMESCREEN_PROMPTS.map((item, idx) => (
-                      <TouchableOpacity
-                          key={idx}
-                          activeOpacity={0.7}
-                          onPress={() => handleOpenCleverQuery(item.query)}
-                          style={[
-                              styles.aiQuickChip,
-                              {
-                                  backgroundColor: isDark ? '#1e1c2e' : '#f5f3ff',
-                                  borderColor: isDark ? '#393359' : '#ddd6fe',
-                              }
-                          ]}
-                      >
-                          <MaterialCommunityIcons name={item.icon as any} size={13} color="#8b5cf6" />
-                          <Text style={[styles.aiQuickChipText, { color: isDark ? '#c4b5fd' : '#6d28d9' }]}>
-                              {t(item.labelKey) || item.fallbackLabel}
-                          </Text>
-                      </TouchableOpacity>
-                  ))}
-              </ScrollView>
-
               <Card style={styles.ledgerCard}>
                   {filteredTransactions.length === 0 ? (
                     <View style={{ padding: 24, alignItems: 'center' }}>
@@ -3074,41 +2961,6 @@ export default function DashboardScreen({ navigation, route }: any) {
               </Text>
               <Text style={styles.quickActionDesc}>
                 {t('dashboard.transferOptionDesc') || 'Move money between your accounts'}
-              </Text>
-            </View>
-            <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />
-          </TouchableOpacity>
-
-          {/* OPTION 4: ASK CLEVER AI */}
-          <TouchableOpacity
-            activeOpacity={0.7}
-            style={[
-              styles.quickActionCard,
-              { borderColor: isDark ? 'rgba(139, 92, 246, 0.4)' : '#ddd6fe' }
-            ]}
-            onPress={() => {
-              setIsQuickActionsVisible(false);
-              setTimeout(() => {
-                handleOpenCleverQuery();
-              }, 200);
-            }}
-          >
-            <View style={[styles.quickActionIconBox, { backgroundColor: '#8b5cf6' }]}>
-              <MaterialCommunityIcons name="auto-fix" size={24} color="#ffffff" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Text style={styles.quickActionTitle}>
-                  {t('dashboard.askAiOption') || 'Ask Clever AI'}
-                </Text>
-                <View style={[styles.quickActionBadge, { backgroundColor: isDark ? 'rgba(139, 92, 246, 0.25)' : '#ede9fe' }]}>
-                  <Text style={[styles.quickActionBadgeText, { color: isDark ? '#c4b5fd' : '#7c3aed' }]}>
-                    LOCAL AI
-                  </Text>
-                </View>
-              </View>
-              <Text style={styles.quickActionDesc}>
-                {t('dashboard.askAiOptionDesc') || 'Instant offline answers for expenses & dates'}
               </Text>
             </View>
             <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} />
@@ -5149,17 +5001,6 @@ export default function DashboardScreen({ navigation, route }: any) {
           )}
         </View>
       </Modal>
-
-      {/* CLEVERQUERY LOCAL AI MODAL */}
-      <CleverQueryModal
-        visible={isCleverQueryVisible}
-        initialQuery={cleverQueryInitialText}
-        onClose={() => {
-          setIsCleverQueryVisible(false);
-          setCleverQueryInitialText(undefined);
-        }}
-        onSelectTransaction={handleTxPress}
-      />
 
       {/* FULL SCREEN IMAGE MODAL */}
       <Modal visible={isFullScreenImageVisible} transparent={true} animationType="fade" onRequestClose={() => setIsFullScreenImageVisible(false)}>

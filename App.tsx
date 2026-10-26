@@ -225,6 +225,11 @@ const RootHarness = () => {
                     return;
                 }
 
+                if (path === 'ai' || path === 'ai-chat' || path === 'ask-ai' || path === 'chat') {
+                    navigate('AiChat', searchParams.q ? { initialQuery: searchParams.q } : undefined);
+                    return;
+                }
+
                 if (path === 'add' || path === 'add-transaction' || path === 'transaction') {
                     navigate('AddTransaction', {
                         amount,
@@ -425,6 +430,13 @@ const RootHarness = () => {
                 if (supported) {
                     await QuickActions.setItems([
                         {
+                            id: 'ai_chat',
+                            title: 'Ask AI',
+                            subtitle: 'Offline financial assistant',
+                            icon: 'sparkles',
+                            params: { action: 'ASK_AI' },
+                        },
+                        {
                             id: 'scan_upi',
                             title: 'Scan UPI QR',
                             subtitle: 'Point camera at any QR code',
@@ -458,7 +470,9 @@ const RootHarness = () => {
             if (!action) return;
             const actionId = (action.params?.action || action.id) as string;
 
-            if (actionId === 'scan_upi' || actionId === 'SCAN_UPI') {
+            if (actionId === 'ai_chat' || actionId === 'ASK_AI' || actionId === 'ask_ai') {
+                navigate('AiChat');
+            } else if (actionId === 'scan_upi' || actionId === 'SCAN_UPI') {
                 navigate('Root', {
                     screen: 'MainTabs',
                     params: {
