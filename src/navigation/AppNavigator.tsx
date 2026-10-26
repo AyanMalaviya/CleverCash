@@ -40,6 +40,7 @@ import ManageBudgetsScreen from '../screens/ManageBudgetsScreen';
 import IouAccountsScreen from '../screens/IouAccountsScreen';
 import PersonLedgerScreen from '../screens/PersonLedgerScreen';
 import { ExportStatementModal } from '../components/ExportStatementModal';
+import { CleverQueryModal } from '../components/CleverQueryModal';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -357,8 +358,21 @@ function CustomDrawerContent(props: any) {
                         badge="SYNC"
                         badgeBg={isDark ? colors.primaryLight : '#f0e6ff'}
                         badgeColor={colors.primary}
-                        showDivider={false}
+                        showDivider={true}
                         onPress={() => navigation.navigate('MainTabs', { screen: 'Groups' })}
+                    />
+                    <DrawerItemRow
+                        icon3d="sparkles"
+                        title="Ask CleverCash"
+                        subtitle="Offline AI financial intelligence"
+                        badge="AI OFFLINE"
+                        badgeBg={isDark ? '#2e1065' : '#ede9fe'}
+                        badgeColor="#8b5cf6"
+                        showDivider={false}
+                        onPress={() => {
+                            navigation.closeDrawer();
+                            props.onOpenCleverQuery?.();
+                        }}
                     />
                 </View>
             </View>
@@ -614,10 +628,12 @@ function CustomDrawerContent(props: any) {
 // ─── 3. DRAWER NAVIGATOR ─────────────────────────────────────────
 function DrawerNavigator() {
     const { colors, isDark, themeMode } = useAppTheme();
+    const [cleverQueryVisible, setCleverQueryVisible] = useState(false);
     const { t, currentLanguage, setLanguage } = useLanguage();
     return (
-        <Drawer.Navigator
-            drawerContent={(props) => <CustomDrawerContent {...props} />}
+        <>
+            <Drawer.Navigator
+            drawerContent={(props) => <CustomDrawerContent {...props} onOpenCleverQuery={() => setCleverQueryVisible(true)} />}
             screenOptions={({ navigation, route }) => {
                 const routeName = getFocusedRouteNameFromRoute(route) ?? 'Dashboard';
                 const screenTitle = routeName === 'Analytics' ? t('tabs.analytics') : routeName === 'Groups' ? t('tabs.cleverSplit') : t('tabs.dashboard');
@@ -643,7 +659,23 @@ function DrawerNavigator() {
                     ),
                     headerTitle: () => null,
                     headerRight: () => (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 4, gap: 6 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 4, gap: 4 }}>
+                            <TouchableOpacity
+                                activeOpacity={0.75}
+                                onPress={() => setCleverQueryVisible(true)}
+                                style={[
+                                    styles.headerAiQueryBtn,
+                                    {
+                                        backgroundColor: isDark ? '#2e1065' : '#ede9fe',
+                                        borderColor: isDark ? '#6b21a8' : '#c4b5fd',
+                                    }
+                                ]}
+                            >
+                                <MaterialCommunityIcons name="auto-fix" size={14} color="#8b5cf6" />
+                                <Text style={[styles.headerAiQueryBtnText, { color: isDark ? '#c4b5fd' : '#6d28d9' }]}>
+                                    Ask AI
+                                </Text>
+                            </TouchableOpacity>
                             {currentLanguage !== 'en' && (
                                 <TouchableOpacity
                                     activeOpacity={0.7}
@@ -760,6 +792,11 @@ function DrawerNavigator() {
                 })}
             />
         </Drawer.Navigator>
+            <CleverQueryModal
+                visible={cleverQueryVisible}
+                onClose={() => setCleverQueryVisible(false)}
+            />
+        </>
     );
 }
 
@@ -1168,6 +1205,20 @@ const styles = StyleSheet.create({
     },
     installUpdateBtnText: {
         color: '#ffffff',
+        fontSize: 12,
+        fontWeight: '800',
+    },
+    headerAiQueryBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 8,
+        paddingVertical: 5,
+        borderRadius: 10,
+        borderWidth: 1,
+        marginRight: 2,
+        gap: 4,
+    },
+    headerAiQueryBtnText: {
         fontSize: 12,
         fontWeight: '800',
     },

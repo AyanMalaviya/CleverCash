@@ -21,6 +21,7 @@ import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { OverlapAvatar } from '../components/OverlapAvatar';
+import { CleverQueryModal } from '../components/CleverQueryModal';
 import CategoryIcon from '../components/CategoryIcon';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -355,6 +356,39 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
   dateLabelText: { fontSize: 12, fontWeight: '800', color: colors.text, flexShrink: 1 },
   activeFilterDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary, marginLeft: 2 },
 
+  askAiBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginBottom: 10,
+    gap: 8,
+  },
+  askAiIconWrap: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  askAiPlaceholder: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  askAiPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: '#8b5cf6',
+  },
+  askAiPillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
   ledgerCard: { backgroundColor: colors.card, borderRadius: 18, elevation: 1, paddingVertical: 0, marginTop: 4, borderWidth: isDark ? 1 : 0, borderColor: colors.border, overflow: 'hidden' },
   txItem: { paddingVertical: 6, paddingHorizontal: 12 },
   txTitle: { fontSize: 14, fontWeight: '700', color: colors.text, marginBottom: 2 },
@@ -810,6 +844,7 @@ export default function DashboardScreen({ navigation, route }: any) {
   const [isSavingSetup, setIsSavingSetup] = useState(false);
 
   const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
+  const [isCleverQueryVisible, setIsCleverQueryVisible] = useState(false);
   const [accountFilter, setAccountFilter] = useState<AccountFilter>("ALL");
   
   const [timeFilter, setTimeFilter] = useState<TimeFilter>("MONTH");
@@ -2715,6 +2750,29 @@ export default function DashboardScreen({ navigation, route }: any) {
                       )}
                   </View>
               </View>
+
+              {/* Ask CleverCash Quick AI Search Bar */}
+              <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => setIsCleverQueryVisible(true)}
+                  style={[
+                      styles.askAiBar,
+                      {
+                          backgroundColor: isDark ? '#1a1829' : '#f5f3ff',
+                          borderColor: isDark ? '#383359' : '#ddd6fe',
+                      }
+                  ]}
+              >
+                  <View style={[styles.askAiIconWrap, { backgroundColor: isDark ? '#2e1065' : '#ede9fe' }]}>
+                      <MaterialCommunityIcons name="auto-fix" size={15} color="#8b5cf6" />
+                  </View>
+                  <Text style={[styles.askAiPlaceholder, { color: colors.textSecondary }]} numberOfLines={1}>
+                      {'Ask AI: "Highest expense past 3 days", "Haircut"...'}
+                  </Text>
+                  <View style={styles.askAiPill}>
+                      <Text style={styles.askAiPillText}>Ask</Text>
+                  </View>
+              </TouchableOpacity>
 
               <Card style={styles.ledgerCard}>
                   {filteredTransactions.length === 0 ? (
@@ -4990,6 +5048,13 @@ export default function DashboardScreen({ navigation, route }: any) {
           )}
         </View>
       </Modal>
+
+      {/* CLEVERQUERY LOCAL AI MODAL */}
+      <CleverQueryModal
+        visible={isCleverQueryVisible}
+        onClose={() => setIsCleverQueryVisible(false)}
+        onSelectTransaction={handleTxPress}
+      />
 
       {/* FULL SCREEN IMAGE MODAL */}
       <Modal visible={isFullScreenImageVisible} transparent={true} animationType="fade" onRequestClose={() => setIsFullScreenImageVisible(false)}>

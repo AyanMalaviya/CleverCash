@@ -25,6 +25,7 @@ import {
     addLocalMember, deleteLocalGroup,
     formatWhatsAppSettlementSummary,
     formatWhatsAppExpenseShare,
+    updateYourUpiToAllGroups,
 } from '../services/LocalSplitService';
 import { getAccounts, getCategories } from '../database/services';
 import { Account, Category } from '../types/database';
@@ -43,6 +44,7 @@ interface LocalSplitGroupDetailViewProps {
     onBack: () => void;
     userUpiId?: string | null;
     initialTab?: 'expenses' | 'balances' | 'settle';
+    onOpenProfile?: () => void;
 }
 
 export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps> = ({
@@ -50,6 +52,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
     onBack,
     userUpiId,
     initialTab,
+    onOpenProfile,
 }) => {
     const { colors, isDark } = useAppTheme();
     const { formatAmount, currencySymbol } = useCurrency();
@@ -178,22 +181,26 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
         setShowSettlementModal(true);
     };
 
-    // Open QR Code modal
+    // Open QR Code modal for debt
     const handleOpenQrForDebt = (debt: LocalSimplifiedDebt) => {
-        const upi = debt.toUpiId || userUpiId || youMember?.upi_id;
-        if (!upi) {
-            Alert.alert(
-                'UPI ID Missing',
-                `Please add a UPI ID for ${debt.toMemberName} to show their QR code.`,
-                [{ text: 'OK' }]
-            );
-            return;
-        }
+        const upi = debt.toUpiId || (debt.toIsYou ? (userUpiId || youMember?.upi_id) : '') || '';
         setQrModalData({
             visible: true,
             upiId: upi,
             amount: debt.amount,
             payeeName: debt.toMemberName,
+        });
+    };
+
+    // Open QR Code to show user's own QR to friends
+    const handleShowMyQr = (initialAmount: number = 0) => {
+        const myUpi = userUpiId || youMember?.upi_id || '';
+        const myName = youMember?.name || 'You';
+        setQrModalData({
+            visible: true,
+            upiId: myUpi,
+            amount: initialAmount,
+            payeeName: myName,
         });
     };
 
@@ -291,6 +298,14 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                         </Text>
                     </View>
                 </View>
+                <TouchableOpacity
+                    onPress={() => handleShowMyQr(0)}
+                    style={[styles.qrHeaderBtn, { borderColor: isDark ? '#34d399' : '#059669', backgroundColor: isDark ? '#064e3b33' : '#ecfdf5' }]}
+                    activeOpacity={0.8}
+                >
+                    <MaterialCommunityIcons name="qrcode-scan" size={14} color={isDark ? '#34d399' : '#059669'} />
+                    <Text style={[styles.qrHeaderBtnText, { color: isDark ? '#34d399' : '#059669' }]}>My QR</Text>
+                </TouchableOpacity>
                 <IconButton
                     icon="share-variant-outline"
                     size={22}
@@ -509,9 +524,23 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                             </View>
                             <View style={{ alignItems: 'flex-end' }}>
                                 {mb.netBalance > 0.01 ? (
-                                    <Text style={[styles.netBalanceText, { color: '#10b981' }]}>
-                                        +{formatAmount(mb.netBalance)}
-                                    </Text>
+                                    <>
+                                        <Text style={[styles.netBalanceText, { color: '#10b981' }]}>
+                                            +{formatAmount(mb.netBalance)}
+                                        </Text>
+                                        {mb.isYou ? (
+                                            <TouchableOpacity
+                                                activeOpacity={0.8}
+                                                onPress={() => handleShowMyQr(mb.netBalance)}
+                                                style={[styles.showMyQrPill, { backgroundColor: isDark ? '#064e3b' : '#ecfdf5', borderColor: isDark ? '#10b981' : '#059669' }]}
+                                            >
+                                                <MaterialCommunityIcons name="qrcode-scan" size={11} color={isDark ? '#34d399' : '#059669'} />
+                                                <Text style={[styles.showMyQrPillText, { color: isDark ? '#34d399' : '#059669' }]}>
+                                                    My QR
+                                                </Text>
+                                            </TouchableOpacity>
+                                        ) : null}
+                                    </>
                                 ) : mb.netBalance < -0.01 ? (
                                     <Text style={[styles.netBalanceText, { color: '#ef4444' }]}>
                                         -{formatAmount(Math.abs(mb.netBalance))}
@@ -724,17 +753,37 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                 ))}
                             </View>
 
+                            {settleMethod === 'UPI' ? (
+                                <TouchableOpacity
+                                    activeOpacity={0.8}
+                                    onPress={() => {
+                                        const amt = parseFloat(settleAmount) || 0;
+                                        const payee = members.find(m => m.id === settlePayeeId);
+                                        const upi = payee?.upi_id || (payee?.is_you === 1 ? (userUpiId || youMember?.upi_id) : '') || '';
+                                        setQrModalData({
+                                            visible: true,
+                                            upiId: upi,
+                                            amount: amt,
+                                            payeeName: payee?.name || 'Receiver',
+                                        });
+                                    }}
+                                    style={[styles.showQrInSettleBtn, { borderColor: colors.primary, backgroundColor: isDark ? '#272732' : '#f8fafc' }]}
+                                >
+                                    <MaterialCommunityIcons name="qrcode-scan" size={16} color={colors.primary} />
+                                    <Text style={[styles.showQrInSettleBtnText, { color: colors.primary }]}>
+                                        Show UPI QR Code
+                                    </Text>
+                                </TouchableOpacity>
+                            ) : null}
+
                             <Button
                                 mode="contained"
                                 onPress={handleSubmitSettlement}
-                                style={{ backgroundColor: colors.primary, borderRadius: 14, marginTop: 8 }}
+                                style={{ backgroundColor: colors.primary, borderRadius: 14, marginTop: 12 }}
                             >
                                 Confirm Settlement
                             </Button>
-    
-
-
-                    </KeyboardAwareScrollView>
+                        </KeyboardAwareScrollView>
                     </View>
                 </KeyboardAvoidingView>
             </Modal>
@@ -748,6 +797,11 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                 payeeName={qrModalData.payeeName}
                 groupName={group?.name}
                 currencySymbol={currencySymbol}
+                onSaveUpiId={async (newUpi) => {
+                    await updateYourUpiToAllGroups(newUpi);
+                    await loadGroupData();
+                }}
+                onOpenProfile={onOpenProfile}
             />
         </View>
     );
@@ -1887,5 +1941,46 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     },
     methodPillText: {
         fontSize: 12,
+    },
+    qrHeaderBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 12,
+        borderWidth: 1,
+    },
+    qrHeaderBtnText: {
+        fontSize: 12,
+        fontWeight: '800',
+    },
+    showMyQrPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 8,
+        borderWidth: 1,
+        marginTop: 4,
+    },
+    showMyQrPillText: {
+        fontSize: 11,
+        fontWeight: '800',
+    },
+    showQrInSettleBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        paddingVertical: 10,
+        borderRadius: 12,
+        borderWidth: 1.5,
+        marginTop: 10,
+    },
+    showQrInSettleBtnText: {
+        fontSize: 13,
+        fontWeight: '800',
     },
 });

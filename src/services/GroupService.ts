@@ -1028,6 +1028,42 @@ export const getRecycleBinGroupsOnce = async (overrideUid?: string, overrideEmai
     }
 };
 
+/**
+ * Batch updates the user\'s display name across all groups they belong to.
+ */
+export const updateUserNameInAllGroups = async (userUid: string, newDisplayName: string): Promise<void> => {
+    try {
+        const db = getDb();
+        if (!db || !userUid) return;
+        const groupsSnap = await getDocs(query(collection(db, 'groups'), where('memberUids', 'array-contains', userUid)));
+        if (groupsSnap.empty) return;
+
+        const cleanName = newDisplayName.trim();
+        if (!cleanName) return;
+
+        const batch = writeBatch(db);
+        for (const docSnap of groupsSnap.docs) {
+            const data = docSnap.data() as any;
+            if (Array.isArray(data.members)) {
+                let changed = false;
+                const updatedMembers = data.members.map((m: GroupMember) => {
+                    if (m.uid === userUid && m.displayName !== cleanName) {
+                        changed = true;
+                        return { ...m, displayName: cleanName };
+                    }
+                    return m;
+                });
+                if (changed) {
+                    batch.update(docSnap.ref, { members: updatedMembers, updatedAt: serverTimestamp() });
+                }
+            }
+        }
+        await batch.commit();
+    } catch (e) {
+        console.warn('updateUserNameInAllGroups warning:', e);
+    }
+};
+
 export const updateUserUpiInAllGroups = async (userUid: string, newUpiId: string): Promise<void> => {
     try {
         const db = getDb();

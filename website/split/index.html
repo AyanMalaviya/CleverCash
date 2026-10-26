@@ -330,7 +330,7 @@
           <i class="fa-solid fa-bell text-xs"></i>
           <span id="notif-badge" class="hidden absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center shadow-md">0</span>
         </button>
-        <button id="btn-recycle-bin" onclick="openRecycleBinModal()" class="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 text-gray-400 hover:text-gray-200 flex items-center justify-center transition shrink-0" title="15-Day Recycle Bin">
+        <button id="btn-recycle-bin" onclick="openRecycleBinModal()" class="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 text-gray-400 hover:text-gray-200 flex items-center justify-center transition shrink-0" title="Recycle Bin">
           <i class="fa-solid fa-trash-arrow-up text-xs"></i>
         </button>
         <button id="btn-profile" onclick="openProfileModal()" class="w-9 h-9 sm:w-auto sm:px-2.5 sm:py-1.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 flex items-center justify-center sm:gap-1.5 transition shrink-0" title="Profile & Settings">
@@ -557,6 +557,9 @@
 
             <!-- Header Action Icons -->
             <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="showMyUpiQrForOfflineGroup()" class="w-9 h-9 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/30 text-purple-300 flex items-center justify-center transition cursor-pointer" title="Show My UPI QR Code to Friends">
+                <i class="fa-solid fa-qrcode text-sm"></i>
+              </button>
               <button onclick="exportOfflineGroupToWhatsApp()" class="w-9 h-9 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 flex items-center justify-center transition cursor-pointer" title="Share Settlement Summary to WhatsApp">
                 <i class="fa-brands fa-whatsapp text-sm"></i>
               </button>
@@ -670,6 +673,9 @@
 
             <!-- Group Options -->
             <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="showMyUpiQrForGroup()" class="w-8 h-8 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/30 text-purple-300 flex items-center justify-center transition cursor-pointer" title="Show My UPI QR Code to Group">
+                <i class="fa-solid fa-qrcode text-xs"></i>
+              </button>
               <button id="btn-group-header-share" onclick="copyInviteCode()" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 hover:text-white flex items-center justify-center transition" title="Share Invite Link">
                 <i class="fa-solid fa-share-nodes text-xs"></i>
               </button>
@@ -1205,19 +1211,40 @@
       </div>
 
       <div class="p-3 rounded-2xl bg-white/5 border border-white/5 flex items-center gap-3">
-        <div id="profile-avatar-large" class="w-12 h-12 rounded-full bg-brand-600 font-bold text-white text-lg flex items-center justify-center overflow-hidden">
+        <div id="profile-avatar-large" class="w-12 h-12 rounded-full bg-brand-600 font-bold text-white text-lg flex items-center justify-center overflow-hidden shrink-0">
           ?
         </div>
-        <div class="truncate">
+        <div class="truncate flex-1">
           <div id="profile-name-text" class="font-bold text-white text-sm truncate">User</div>
-          <div id="profile-email-text" class="text-xs text-gray-400 truncate">user@email.com</div>
+          <div class="flex items-center gap-1.5 text-xs text-gray-400 truncate">
+            <span id="profile-email-text" class="truncate">user@email.com</span>
+          </div>
+          <div id="profile-google-badge" class="flex items-center gap-1 text-[11px] text-gray-400 mt-0.5">
+            <i class="fa-brands fa-google text-[10px] text-red-500"></i>
+            <span>Google: </span>
+            <span id="profile-google-name-label" class="text-gray-300 font-semibold truncate">Google Name</span>
+          </div>
         </div>
       </div>
 
+      <!-- Group Display Name -->
+      <div class="space-y-1.5 text-left">
+        <div class="flex items-center justify-between">
+          <label class="block text-[11px] font-bold text-gray-400 uppercase">Group Display Name</label>
+          <button id="btn-reset-google-name" type="button" onclick="resetToGoogleName()" class="hidden text-[11px] font-bold text-indigo-400 hover:text-indigo-300 transition cursor-pointer">
+            Reset to Google Name
+          </button>
+        </div>
+        <p class="text-[11px] text-gray-400 leading-relaxed">
+          By default, your Google name is used everywhere. Enter a custom name below if you want friends to see a different name in groups.
+        </p>
+        <input id="profile-name-input" type="text" placeholder="Default: Google Name" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-card border border-white/10 text-white text-sm focus:border-brand-500 outline-none" />
+      </div>
+
       <div>
-        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Your UPI ID (For Direct Payments)</label>
+        <label class="block text-[11px] font-bold text-gray-400 uppercase mb-1">Your UPI ID (For Direct Payments &amp; QR)</label>
         <p class="text-[11px] text-gray-400 mb-2 leading-relaxed">
-          When friends owe you money, CleverSplit displays a direct "Pay via UPI" button that launches GPay/PhonePe directly with your UPI ID.
+          When friends owe you money, CleverSplit displays a direct "Pay via UPI" button and QR code so they can pay you instantly.
         </p>
         <input id="profile-upi-input" type="text" placeholder="e.g. name@okhdfcbank or 9876543210@paytm" class="w-full px-3.5 py-2.5 rounded-xl bg-surface-card border border-white/10 text-white text-sm focus:border-brand-500 outline-none" />
       </div>
@@ -1241,8 +1268,8 @@
       </div>
 
       <div class="flex gap-2">
-        <button id="btn-save-upi" onclick="saveUserProfileUpi()" class="flex-1 py-3 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs shadow-md transition">
-          Save UPI ID
+        <button id="btn-save-profile" onclick="saveUserProfileData()" class="flex-1 py-3 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs shadow-md transition cursor-pointer">
+          Save Profile
         </button>
         <button onclick="handleSignOut()" class="px-4 py-3 rounded-xl bg-red-600/20 text-red-400 hover:bg-red-600/30 border border-red-500/30 text-xs font-bold transition">
           Sign Out
@@ -1520,22 +1547,22 @@
     </div>
   </div>
 
-  <!-- Modal: 15-Day Recycle Bin -->
+  <!-- Modal: Recycle Bin (Online & Offline) -->
   <div id="modal-recycle-bin" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
     <div class="w-full max-w-sm card-glass rounded-3xl p-6 border border-white/10 space-y-4 max-h-[85vh] overflow-y-auto">
       <div class="flex justify-between items-center">
         <div class="flex items-center gap-2">
           <i class="fa-solid fa-trash-arrow-up text-amber-400 text-sm"></i>
-          <h3 class="font-display font-extrabold text-base text-white">15-Day Recycle Bin</h3>
+          <h3 class="font-display font-extrabold text-base text-white">Recycle Bin</h3>
         </div>
-        <button onclick="closeModal('modal-recycle-bin')" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        <button onclick="closeModal('modal-recycle-bin')" class="text-gray-400 hover:text-white cursor-pointer"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
       <p class="text-[11px] text-gray-400 leading-relaxed">
-        Deleted groups stay preserved here for 15 days so settlements and split records are never lost. You can restore them anytime.
+        Deleted groups stay preserved in the Recycle Bin (15 days for cloud groups, 7 days for offline groups) before permanent removal. You can restore them anytime or delete permanently.
       </p>
 
-      <div id="recycle-bin-list" class="space-y-2">
+      <div id="recycle-bin-list" class="space-y-2.5">
         <!-- Dynamically populated -->
       </div>
     </div>
@@ -1635,9 +1662,23 @@
       </div>
 
       <!-- Settlement Amount Display Banner -->
-      <div class="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 space-y-0.5">
-        <div class="text-[10px] font-extrabold uppercase tracking-widest text-emerald-300">SETTLEMENT AMOUNT</div>
-        <div id="upi-qr-amount" class="text-3xl font-display font-black text-emerald-400">₹0.00</div>
+      <div class="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 space-y-1">
+        <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-widest text-emerald-300">
+          <span>SETTLEMENT AMOUNT</span>
+          <button type="button" onclick="toggleEditQrAmount()" class="text-emerald-400 hover:text-emerald-300 flex items-center gap-1 cursor-pointer transition" title="Change amount">
+            <i class="fa-solid fa-pen text-[10px]"></i>
+            <span id="upi-qr-edit-btn-text" class="text-[10px] font-bold">Edit</span>
+          </button>
+        </div>
+        <div id="upi-qr-amount-view" class="cursor-pointer group" onclick="toggleEditQrAmount()" title="Click to edit amount">
+          <div id="upi-qr-amount" class="text-3xl font-display font-black text-emerald-400 group-hover:scale-105 transition-transform">₹0.00</div>
+          <div id="upi-qr-amount-subtext" class="text-[10px] text-emerald-400/70">Click to change amount</div>
+        </div>
+        <div id="upi-qr-amount-edit" class="hidden flex items-center justify-center gap-2 pt-1 pb-0.5">
+          <span class="text-emerald-400 font-bold text-base">₹</span>
+          <input id="upi-qr-amount-input" type="number" step="0.01" min="0" placeholder="0.00" oninput="onQrAmountInputChange(this.value)" class="w-32 py-1 px-2.5 rounded-xl bg-black/60 border border-emerald-500/40 text-emerald-300 font-bold text-center text-base focus:outline-none focus:border-emerald-400" />
+          <button type="button" onclick="toggleEditQrAmount()" class="py-1 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer shadow">Done</button>
+        </div>
         <div id="upi-qr-group-name" class="text-[11px] text-emerald-200/80 font-medium">Group Settlement</div>
       </div>
 
@@ -1678,14 +1719,18 @@
       </p>
 
       <!-- Action Buttons -->
-      <div class="grid grid-cols-2 gap-2.5 pt-1">
-        <button id="btn-launch-upi-app" onclick="launchUpiFromQrModal()" class="py-2.5 px-3 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer">
+      <div class="grid grid-cols-3 gap-2 pt-1">
+        <button id="btn-launch-upi-app" onclick="launchUpiFromQrModal()" class="py-2.5 px-1.5 rounded-xl bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white font-bold text-xs flex flex-col sm:flex-row items-center justify-center gap-1 shadow-md transition cursor-pointer" title="Open payment directly in UPI app (GPay, PhonePe, Paytm)">
           <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
-          <span>Open UPI App</span>
+          <span class="truncate">UPI App</span>
         </button>
-        <button onclick="shareUpiPaymentLink()" class="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-gray-200 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer">
+        <button onclick="shareUpiViaWhatsApp()" class="py-2.5 px-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex flex-col sm:flex-row items-center justify-center gap-1 shadow-md transition cursor-pointer" title="Send payment request via WhatsApp">
+          <i class="fa-brands fa-whatsapp text-xs text-white"></i>
+          <span class="truncate">WhatsApp</span>
+        </button>
+        <button onclick="shareUpiPaymentLink()" class="py-2.5 px-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-gray-200 font-bold text-xs flex flex-col sm:flex-row items-center justify-center gap-1 transition cursor-pointer" title="Share or copy payment link">
           <i class="fa-solid fa-share-nodes text-xs"></i>
-          <span>Share Link</span>
+          <span class="truncate">Share</span>
         </button>
       </div>
     </div>
@@ -2474,10 +2519,16 @@
     async function loadUserProfile(user) {
       try {
         const uDoc = await getDoc(doc(db, 'users', user.uid));
+        const googleName = user.displayName || user.email?.split('@')[0] || 'User';
+        const customName = localStorage.getItem('cleversplit_custom_name') || null;
+
         if (uDoc.exists()) {
           userProfile = uDoc.data();
+          userProfile.googleName = googleName;
+          const effectiveCustom = customName || userProfile.customDisplayName || null;
+          userProfile.customDisplayName = effectiveCustom;
+          userProfile.displayName = effectiveCustom || user.displayName || userProfile.displayName || googleName;
           if ((!userProfile.photoURL && user.photoURL) || (!userProfile.displayName && user.displayName)) {
-            userProfile.displayName = userProfile.displayName || user.displayName;
             userProfile.photoURL = userProfile.photoURL || user.photoURL;
             await updateDoc(doc(db, 'users', user.uid), {
               displayName: userProfile.displayName,
@@ -2488,7 +2539,9 @@
         } else {
           userProfile = {
             uid: user.uid,
-            displayName: user.displayName || user.email?.split('@')[0] || 'User',
+            displayName: customName || googleName,
+            googleName: googleName,
+            customDisplayName: customName,
             email: user.email || '',
             photoURL: user.photoURL || null,
             upiId: localStorage.getItem('cleversplit_upi_id') || null,
@@ -2584,32 +2637,105 @@
     };
 
     window.openProfileModal = function() {
-      if (!currentUser) {
+      if (!currentUser && currentSplitMode === 'online') {
         document.getElementById('view-auth').classList.remove('hidden');
         document.getElementById('view-groups-list').classList.add('hidden');
         document.getElementById('view-group-detail').classList.add('hidden');
         return;
       }
+      const googleName = currentUser?.displayName || userProfile?.googleName || 'User';
+      const customName = localStorage.getItem('cleversplit_custom_name') || userProfile?.customDisplayName || '';
+
+      const nameInput = document.getElementById('profile-name-input');
+      const googleLabel = document.getElementById('profile-google-name-label');
+      const resetBtn = document.getElementById('btn-reset-google-name');
+      const upiInput = document.getElementById('profile-upi-input');
+
+      if (nameInput) {
+        nameInput.value = customName;
+        nameInput.placeholder = `Default: ${googleName}`;
+      }
+      if (googleLabel) googleLabel.textContent = googleName;
+      if (resetBtn) {
+        if (customName && customName.toLowerCase() !== googleName.toLowerCase()) {
+          resetBtn.classList.remove('hidden');
+        } else {
+          resetBtn.classList.add('hidden');
+        }
+      }
+      if (upiInput) {
+        upiInput.value = userProfile?.upiId || localStorage.getItem('cleversplit_upi_id') || '';
+      }
+
       openModal('modal-profile');
     };
 
-    // ─── SAVE UPI ID & BATCH UPDATE GROUPS (Matches Native App) ───
-    window.saveUserProfileUpi = async function() {
-      if (!currentUser) return;
-      const upi = document.getElementById('profile-upi-input').value.trim();
-      const btn = document.getElementById('btn-save-upi');
+    window.resetToGoogleName = function() {
+      const nameInput = document.getElementById('profile-name-input');
+      const resetBtn = document.getElementById('btn-reset-google-name');
+      if (nameInput) nameInput.value = '';
+      if (resetBtn) resetBtn.classList.add('hidden');
+    };
+
+    // ─── SAVE GROUP PROFILE (Custom Name & UPI) & BATCH SYNC ───
+    window.saveUserProfileData = async function() {
+      const customNameInput = (document.getElementById('profile-name-input')?.value || '').trim();
+      const upi = (document.getElementById('profile-upi-input')?.value || '').trim();
+      const btn = document.getElementById('btn-save-profile') || document.getElementById('btn-save-upi');
       if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
 
-      localStorage.setItem('cleversplit_upi_id', upi);
-      try {
-        await updateDoc(doc(db, 'users', currentUser.uid), { 
-          upiId: upi || null,
-          updatedAt: serverTimestamp()
-        });
-        if (userProfile) userProfile.upiId = upi;
+      const googleName = currentUser?.displayName || userProfile?.googleName || 'User';
+      const isCustom = Boolean(customNameInput && customNameInput.toLowerCase() !== googleName.toLowerCase());
+      const activeName = isCustom ? customNameInput : googleName;
 
-        // Batch update all groups where this user is a member so friends see UPI immediately
+      if (isCustom) {
+        localStorage.setItem('cleversplit_custom_name', customNameInput);
+      } else {
+        localStorage.removeItem('cleversplit_custom_name');
+      }
+      localStorage.setItem('cleversplit_upi_id', upi);
+
+      if (userProfile) {
+        userProfile.displayName = activeName;
+        userProfile.customDisplayName = isCustom ? customNameInput : null;
+        userProfile.upiId = upi || null;
+      }
+
+      // 1. Batch update offline groups in localStorage (is_you = 1)
+      try {
+        const offlineGroups = getOfflineGroups();
+        let offlineChanged = false;
+        offlineGroups.forEach(g => {
+          if (Array.isArray(g.members)) {
+            g.members.forEach(m => {
+              if (m.is_you === 1 || m.isYou) {
+                m.name = activeName;
+                if (upi) m.upi_id = upi;
+                offlineChanged = true;
+              }
+            });
+          }
+        });
+        if (offlineChanged) {
+          saveOfflineGroups(offlineGroups);
+          if (currentSplitMode === 'offline') {
+            renderOfflineGroupsList();
+          }
+        }
+      } catch (offErr) {
+        console.warn('Offline groups update note:', offErr);
+      }
+
+      // 2. Batch update online groups in Firestore
+      if (currentUser) {
         try {
+          await updateDoc(doc(db, 'users', currentUser.uid), {
+            displayName: activeName,
+            customDisplayName: isCustom ? customNameInput : null,
+            upiId: upi || null,
+            updatedAt: serverTimestamp()
+          });
+
           const q = query(collection(db, 'groups'), where('memberUids', 'array-contains', currentUser.uid));
           const groupsSnap = await getDocs(q);
           if (!groupsSnap.empty) {
@@ -2621,7 +2747,7 @@
                 const updatedMembers = data.members.map(m => {
                   if (m.uid === currentUser.uid) {
                     changed = true;
-                    return { ...m, upiId: upi || null };
+                    return { ...m, displayName: activeName, upiId: upi || null };
                   }
                   return m;
                 });
@@ -2635,19 +2761,18 @@
             }
             await batch.commit();
           }
-        } catch (batchErr) {
-          console.warn('Group UPI batch update note:', batchErr);
+        } catch (cloudErr) {
+          console.warn('Cloud sync note:', cloudErr);
         }
-
-        showToast('UPI ID saved successfully!');
-        closeModal('modal-profile');
-      } catch (e) {
-        showToast('Saved locally.');
-        closeModal('modal-profile');
-      } finally {
-        if (btn) { btn.disabled = false; btn.textContent = 'Save UPI ID'; }
       }
+
+      updateNavProfileDisplay(userProfile || { displayName: activeName, email: currentUser?.email || '' });
+      showToast(`Profile updated! Display name set to "${activeName}".`);
+      closeModal('modal-profile');
+      if (btn) { btn.disabled = false; btn.textContent = 'Save Profile'; }
     };
+
+    window.saveUserProfileUpi = window.saveUserProfileData;
 
     // ─── GROUPS LISTENER & OVERALL NET DEBTS ───────────────────────────
     function startGroupsListener(user) {
@@ -2913,21 +3038,27 @@
                   <span>Settle</span>
                 </button>
               ` : `
-                ${item.isOffline ? `
-                  <button onclick="remindOfflineDebtViaWhatsApp(${globalIdx})" class="flex-1 py-2 px-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
-                    <i class="fa-brands fa-whatsapp text-xs"></i>
-                    <span>Remind WhatsApp</span>
+                <div class="flex items-center gap-2 w-full">
+                  <button onclick="showUpiSettlementQr({ upiId: '${escapeHtml(userProfile?.upiId || '')}', amount: ${item.amount}, payeeName: '${escapeHtml(currentUser?.displayName || 'You')}', note: 'CleverSplit: ${escapeHtml(item.groupName)} from ${escapeHtml(item.otherName)}' })" class="flex-1 py-2 px-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer" title="Show your UPI QR code">
+                    <i class="fa-solid fa-qrcode text-xs"></i>
+                    <span>Show QR</span>
                   </button>
-                ` : `
-                  <button onclick="sendSettlementReminderFromBreakdown(${globalIdx}, this)" class="flex-1 py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-indigo-300 text-xs font-bold flex items-center justify-center gap-1.5 transition">
-                    <i class="fa-solid fa-bell text-xs"></i>
-                    <span>Remind</span>
+                  ${item.isOffline ? `
+                    <button onclick="remindOfflineDebtViaWhatsApp(${globalIdx})" class="flex-1 py-2 px-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                      <i class="fa-brands fa-whatsapp text-xs"></i>
+                      <span>WhatsApp</span>
+                    </button>
+                  ` : `
+                    <button onclick="sendSettlementReminderFromBreakdown(${globalIdx}, this)" class="flex-1 py-2 px-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-indigo-300 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                      <i class="fa-solid fa-bell text-xs"></i>
+                      <span>Remind</span>
+                    </button>
+                  `}
+                  <button onclick="startSettleFromBreakdown(${globalIdx})" class="flex-1 py-2 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md transition">
+                    <i class="fa-solid fa-circle-check text-xs"></i>
+                    <span>Record</span>
                   </button>
-                `}
-                <button onclick="startSettleFromBreakdown(${globalIdx})" class="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md transition">
-                  <i class="fa-solid fa-circle-check text-xs"></i>
-                  <span>Record Received</span>
-                </button>
+                </div>
               `}
             </div>
           </div>
@@ -4183,16 +4314,24 @@
               </div>
             `;
           } else if (isUserTo) {
-            // User is owed money
+            // User is owed money: Show My QR, Remind, or Record Payment Received
+            const myUpi = userProfile?.upiId || '';
+            const myName = currentUser?.displayName || userProfile?.displayName || 'You';
             actionButtons = `
-              <div class="pt-2 border-t border-white/5 flex items-center gap-2">
-                <button onclick="sendSettlementReminder('${bal.from}', '${escapeHtml(bal.fromName)}', ${bal.amount})" class="flex-1 py-2 px-3 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 font-bold text-xs flex items-center justify-center gap-1.5 transition">
-                  <i class="fa-solid fa-bell text-xs"></i>
-                  <span>Remind to Settle</span>
-                </button>
-                <button onclick="openSettleModal(${idx})" class="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition">
+              <div class="pt-2 border-t border-white/5 space-y-2">
+                <div class="flex items-center gap-2">
+                  <button onclick="showUpiSettlementQr({ upiId: '${escapeHtml(myUpi)}', amount: ${bal.amount}, payeeName: '${escapeHtml(myName)}', note: 'CleverSplit: ${escapeHtml(selectedGroup.name)} from ${escapeHtml(bal.fromName)}' })" class="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer" title="Show your UPI QR to friend">
+                    <i class="fa-solid fa-qrcode text-xs"></i>
+                    <span>Show My QR (₹${bal.amount.toFixed(2)})</span>
+                  </button>
+                  <button onclick="sendSettlementReminder('${bal.from}', '${escapeHtml(bal.fromName)}', ${bal.amount})" class="flex-1 py-2 px-3 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                    <i class="fa-solid fa-bell text-xs"></i>
+                    <span>Remind</span>
+                  </button>
+                </div>
+                <button onclick="openSettleModal(${idx})" class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition">
                   <i class="fa-solid fa-check text-xs"></i>
-                  <span>Record Cash Received</span>
+                  <span>Record Cash / Payment Received</span>
                 </button>
               </div>
             `;
@@ -4813,14 +4952,18 @@
       settleReceiptBase64 = null;
       document.getElementById('settle-proof-preview-box').classList.add('hidden');
 
-      // Check if receiver has UPI ID to show Scan & Pay QR shortcut
+      // Check if receiver or user has UPI ID to show Scan & Pay QR shortcut
+      const isPaying = bal.from === currentUser?.uid;
       const receiverMember = (selectedGroup.members || []).find(m => m.uid === bal.to);
       const onlineQrBox = document.getElementById('online-settle-upi-qr-box');
+      const onlineQrBtnSpan = onlineQrBox ? onlineQrBox.querySelector('span') : null;
+
       if (onlineQrBox) {
-        if (receiverMember && receiverMember.upiId) {
-          onlineQrBox.classList.remove('hidden');
+        onlineQrBox.classList.remove('hidden');
+        if (isPaying) {
+          if (onlineQrBtnSpan) onlineQrBtnSpan.textContent = receiverMember?.upiId ? 'Scan & Pay Receiver via UPI QR' : 'Enter Receiver UPI & Show QR';
         } else {
-          onlineQrBox.classList.add('hidden');
+          if (onlineQrBtnSpan) onlineQrBtnSpan.textContent = 'Show My UPI QR Code to Friend';
         }
       }
 
@@ -5319,48 +5462,166 @@
     };
 
     window.openRecycleBinModal = async function() {
-      if (!currentUser) return;
       openModal('modal-recycle-bin');
       const listEl = document.getElementById('recycle-bin-list');
-      listEl.innerHTML = '<div class="text-xs text-gray-400 py-4 text-center">Loading deleted groups...</div>';
+      listEl.innerHTML = '<div class="text-xs text-gray-400 py-4 text-center">Loading recycle bin...</div>';
 
-      try {
-        const q = query(collection(db, 'groups'), where('memberUids', 'array-contains', currentUser.uid));
-        const snap = await getDocs(q);
-        const deleted = [];
-        const now = Date.now();
-        const FIFTEEN_DAYS_MS = 15 * 86400000;
+      const now = Date.now();
+      const SEVEN_DAYS_MS = 7 * 86400000;
+      const FIFTEEN_DAYS_MS = 15 * 86400000;
 
-        snap.docs.forEach(d => {
-          const data = d.data();
-          if (data.isDeleted) {
-            const delTime = data.deletedAt?.toMillis ? data.deletedAt.toMillis() : (data.deletedAt || 0);
-            const daysLeft = Math.max(0, Math.ceil((FIFTEEN_DAYS_MS - (now - delTime)) / 86400000));
-            deleted.push({ id: d.id, ...data, daysLeft });
-          }
-        });
+      // 1. Load offline deleted groups from localStorage
+      const offlineDeletedRaw = getOfflineRecycleBin();
+      const offlineDeleted = offlineDeletedRaw.map(item => {
+        const delTime = item.deletedAt || 0;
+        const daysLeft = Math.max(0, Math.ceil((SEVEN_DAYS_MS - (now - delTime)) / 86400000));
+        return {
+          id: item.id,
+          name: item.group?.name || 'Offline Group',
+          emoji: item.group?.emoji || '👥',
+          isOffline: true,
+          daysLeft: daysLeft,
+          expenseCount: (item.expenses || []).length,
+          memberCount: (item.group?.members || []).length
+        };
+      });
 
-        if (deleted.length === 0) {
-          listEl.innerHTML = '<div class="text-xs text-gray-500 py-6 text-center italic">No deleted groups in the last 15 days.</div>';
-          return;
+      // 2. Load online deleted groups from Firestore if signed in
+      let onlineDeleted = [];
+      if (currentUser && typeof db !== 'undefined') {
+        try {
+          const q = query(collection(db, 'groups'), where('memberUids', 'array-contains', currentUser.uid));
+          const snap = await getDocs(q);
+          snap.docs.forEach(d => {
+            const data = d.data();
+            if (data.isDeleted) {
+              const delTime = data.deletedAt?.toMillis ? data.deletedAt.toMillis() : (data.deletedAt || 0);
+              const daysLeft = Math.max(0, Math.ceil((FIFTEEN_DAYS_MS - (now - delTime)) / 86400000));
+              onlineDeleted.push({
+                id: d.id,
+                name: data.name,
+                emoji: data.emoji || '👥',
+                isOffline: false,
+                daysLeft: daysLeft,
+                expenseCount: (data.expenseCount || 0),
+                memberCount: (data.members || []).length
+              });
+            }
+          });
+        } catch (e) {
+          console.warn('Online recycle bin load note:', e);
         }
+      }
 
-        listEl.innerHTML = deleted.map(g => {
+      const allDeleted = [...offlineDeleted, ...onlineDeleted];
+
+      if (allDeleted.length === 0) {
+        listEl.innerHTML = '<div class="text-xs text-gray-500 py-8 text-center italic">Recycle bin is empty. No deleted groups found.</div>';
+        return;
+      }
+
+      listEl.innerHTML = allDeleted.map(g => {
+        if (g.isOffline) {
           return `
-            <div class="p-3 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between">
-              <div>
-                <div class="font-bold text-white text-xs">${g.emoji || '👥'} ${escapeHtml(g.name)}</div>
-                <div class="text-[10px] text-amber-300/80">${g.daysLeft} days until permanent deletion</div>
+            <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="font-bold text-white text-xs flex items-center gap-1.5 truncate">
+                    <span>${escapeHtml(g.emoji)}</span>
+                    <span class="truncate">${escapeHtml(g.name)}</span>
+                    <span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0">Offline</span>
+                  </div>
+                  <div class="text-[10px] text-amber-300/80 mt-0.5">${g.daysLeft} days until permanent auto-deletion (7-day bin)</div>
+                </div>
               </div>
-              <button onclick="restoreDeletedGroup('${g.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 font-bold text-xs hover:bg-emerald-600/40 transition">
-                Restore
-              </button>
+              <div class="flex items-center gap-2 pt-1 border-t border-white/5">
+                <button onclick="restoreOfflineDeletedGroup('${g.id}')" class="flex-1 py-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow transition cursor-pointer">
+                  <i class="fa-solid fa-rotate-left text-xs"></i>
+                  <span>Restore</span>
+                </button>
+                <button onclick="permanentlyDeleteOfflineGroup('${g.id}')" class="py-1.5 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer" title="Delete Permanently">
+                  <i class="fa-solid fa-trash text-xs"></i>
+                  <span>Delete Permanently</span>
+                </button>
+              </div>
             </div>
           `;
-        }).join('');
-      } catch (e) {
-        listEl.innerHTML = `<div class="text-xs text-red-400 py-2">Error: ${e.message}</div>`;
+        } else {
+          return `
+            <div class="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="font-bold text-white text-xs flex items-center gap-1.5 truncate">
+                    <span>${escapeHtml(g.emoji)}</span>
+                    <span class="truncate">${escapeHtml(g.name)}</span>
+                    <span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 shrink-0">Online</span>
+                  </div>
+                  <div class="text-[10px] text-amber-300/80 mt-0.5">${g.daysLeft} days until permanent auto-deletion (15-day bin)</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 pt-1 border-t border-white/5">
+                <button onclick="restoreDeletedGroup('${g.id}')" class="flex-1 py-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow transition cursor-pointer">
+                  <i class="fa-solid fa-rotate-left text-xs"></i>
+                  <span>Restore</span>
+                </button>
+              </div>
+            </div>
+          `;
+        }
+      }).join('');
+    };
+
+    window.restoreOfflineDeletedGroup = function(groupId) {
+      let recycleBin = getOfflineRecycleBin();
+      const itemIdx = recycleBin.findIndex(i => String(i.id) === String(groupId));
+      if (itemIdx === -1) {
+        alert('Group not found in Recycle Bin.');
+        return;
       }
+
+      const item = recycleBin[itemIdx];
+      recycleBin.splice(itemIdx, 1);
+      saveOfflineRecycleBin(recycleBin);
+
+      // Restore active group
+      const groups = getOfflineGroups();
+      groups.unshift(item.group);
+      saveOfflineGroups(groups);
+
+      // Restore expenses
+      if (Array.isArray(item.expenses) && item.expenses.length > 0) {
+        const allExpenses = getAllOfflineExpenses();
+        allExpenses.push(...item.expenses);
+        saveAllOfflineExpenses(allExpenses);
+      }
+
+      // Restore settlements
+      if (Array.isArray(item.settlements) && item.settlements.length > 0) {
+        const allSettlements = getAllOfflineSettlements();
+        allSettlements.push(...item.settlements);
+        saveAllOfflineSettlements(allSettlements);
+      }
+
+      showToast(`Offline group "${item.group.name}" restored!`);
+      openRecycleBinModal(); // Refresh recycle bin list
+      if (currentSplitMode === 'offline') {
+        renderOfflineGroupsList();
+      }
+    };
+
+    window.permanentlyDeleteOfflineGroup = function(groupId) {
+      let recycleBin = getOfflineRecycleBin();
+      const item = recycleBin.find(i => String(i.id) === String(groupId));
+      if (!item) return;
+
+      if (!confirm(`Permanently delete offline group "${item.group.name}"? This will delete all its expenses and cannot be undone.`)) {
+        return;
+      }
+
+      recycleBin = recycleBin.filter(i => String(i.id) !== String(groupId));
+      saveOfflineRecycleBin(recycleBin);
+      showToast(`Offline group "${item.group.name}" permanently deleted.`);
+      openRecycleBinModal(); // Refresh modal list
     };
 
     window.restoreDeletedGroup = async function(groupId) {
@@ -5472,6 +5733,35 @@
     // -------------------------------------------------------------------------
     // 1. LOCAL STORAGE STORAGE HELPERS
     // -------------------------------------------------------------------------
+    const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+    function getOfflineRecycleBin() {
+      try {
+        const raw = localStorage.getItem('cleversplit_offline_recycle_bin');
+        let items = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(items)) items = [];
+
+        // Auto-purge any deleted offline groups older than 7 days
+        const now = Date.now();
+        const validItems = items.filter(item => {
+          const age = now - (item.deletedAt || 0);
+          return age < SEVEN_DAYS_MS;
+        });
+
+        if (validItems.length !== items.length) {
+          saveOfflineRecycleBin(validItems);
+        }
+        return validItems;
+      } catch (e) {
+        console.warn('Failed to load offline recycle bin:', e);
+        return [];
+      }
+    }
+
+    function saveOfflineRecycleBin(items) {
+      localStorage.setItem('cleversplit_offline_recycle_bin', JSON.stringify(items));
+    }
+
     function getOfflineGroups() {
       try {
         const raw = localStorage.getItem('cleversplit_offline_groups');
@@ -6245,10 +6535,11 @@
     window.openCreateOfflineGroupModal = function() {
       document.getElementById('offline-create-emoji').value = '🌴';
       document.getElementById('offline-create-name').value = '';
-      document.getElementById('offline-create-your-name').value = currentUser?.displayName || 'You';
+      const activeProfileName = userProfile?.displayName || currentUser?.displayName || localStorage.getItem('cleversplit_custom_name') || 'You';
+      document.getElementById('offline-create-your-name').value = activeProfileName;
       document.getElementById('offline-create-your-upi').value = userProfile?.upiId || '';
       document.getElementById('offline-member-input').value = '';
-      offlineMembersChipsList = [currentUser?.displayName || 'You'];
+      offlineMembersChipsList = [activeProfileName];
       renderOfflineMembersChips();
       openModal('modal-create-offline-group');
     };
@@ -6714,25 +7005,40 @@
       const group = getOfflineGroupById(currentOfflineGroupId);
       if (!group) return;
 
-      if (!confirm(`Are you sure you want to delete the offline group "${group.name}"? All expenses and settlements on this device will be deleted.`)) {
+      if (!confirm(`Move offline group "${group.name}" to the Recycle Bin? It will be safely kept for 7 days before permanent deletion, and you can restore it or permanently delete it anytime.`)) {
         return;
       }
 
-      // Remove group
+      // Collect associated expenses & settlements
+      const allExpenses = getAllOfflineExpenses();
+      const groupExpenses = allExpenses.filter(e => String(e.group_id) === String(group.id));
+      const remainingExpenses = allExpenses.filter(e => String(e.group_id) !== String(group.id));
+
+      const allSettlements = getAllOfflineSettlements();
+      const groupSettlements = allSettlements.filter(s => String(s.group_id) === String(group.id));
+      const remainingSettlements = allSettlements.filter(s => String(s.group_id) !== String(group.id));
+
+      // Remove from active groups
       let groups = getOfflineGroups();
-      groups = groups.filter(g => g.id !== group.id);
+      groups = groups.filter(g => String(g.id) !== String(group.id));
+
+      // Save to offline recycle bin (safely kept for 7 days)
+      const recycleBin = getOfflineRecycleBin();
+      recycleBin.unshift({
+        id: group.id,
+        group: group,
+        expenses: groupExpenses,
+        settlements: groupSettlements,
+        deletedAt: Date.now()
+      });
+      saveOfflineRecycleBin(recycleBin);
+
+      // Save remaining active items
       saveOfflineGroups(groups);
+      saveAllOfflineExpenses(remainingExpenses);
+      saveAllOfflineSettlements(remainingSettlements);
 
-      // Remove group expenses & settlements
-      let expenses = getAllOfflineExpenses();
-      expenses = expenses.filter(e => e.group_id !== group.id);
-      saveAllOfflineExpenses(expenses);
-
-      let settlements = getAllOfflineSettlements();
-      settlements = settlements.filter(s => s.group_id !== group.id);
-      saveAllOfflineSettlements(settlements);
-
-      showToast(`Offline group "${group.name}" deleted.`);
+      showToast(`Group "${group.name}" moved to Recycle Bin (kept for 7 days).`);
       doNavigateToGroupsList();
     };
 
@@ -6781,8 +7087,99 @@
     // -------------------------------------------------------------------------
     // 16. UNIVERSAL UPI SETTLEMENT QR CODE GENERATOR & MODAL
     // -------------------------------------------------------------------------
+    function renderActiveQrCode() {
+      if (!currentQrData) return;
+      const cleanUpi = (currentQrData.upiId || '').trim();
+      const cleanPn = encodeURIComponent(currentQrData.payeeName || 'Member');
+      const cleanAm = currentQrData.amount > 0 ? currentQrData.amount.toFixed(2) : '';
+      const cleanTn = encodeURIComponent(currentQrData.note || 'CleverSplit Settlement');
+
+      const upiUri = `upi://pay?pa=${cleanUpi}&pn=${cleanPn}${cleanAm ? `&am=${cleanAm}` : ''}&cu=INR&tn=${cleanTn}`;
+      currentQrData.upiUri = upiUri;
+
+      const amtEl = document.getElementById('upi-qr-amount');
+      const subEl = document.getElementById('upi-qr-amount-subtext');
+      if (amtEl) {
+        amtEl.textContent = currentQrData.amount > 0 ? ('₹' + currentQrData.amount.toFixed(2)) : 'Any Amount';
+      }
+      if (subEl) {
+        subEl.textContent = currentQrData.amount > 0 ? 'Click to change amount' : 'Click to set specific ₹ amount';
+      }
+
+      const displayBox = document.getElementById('upi-qr-display-box');
+      const customInputBox = document.getElementById('upi-qr-custom-input-box');
+      const targetContainer = document.getElementById('upi-qr-code-target');
+
+      if (cleanUpi) {
+        if (displayBox) displayBox.classList.remove('hidden');
+        if (customInputBox) customInputBox.classList.add('hidden');
+        const payeeEl = document.getElementById('upi-qr-payee-name');
+        if (payeeEl) payeeEl.textContent = currentQrData.payeeName;
+        const idEl = document.getElementById('upi-qr-id-text');
+        if (idEl) idEl.textContent = cleanUpi;
+
+        if (targetContainer) {
+          targetContainer.innerHTML = '';
+          if (typeof window.QRCode !== 'undefined') {
+            new window.QRCode(targetContainer, {
+              text: upiUri,
+              width: 200,
+              height: 200,
+              colorDark: '#000000',
+              colorLight: '#ffffff',
+              correctLevel: window.QRCode.CorrectLevel.M
+            });
+          } else {
+            targetContainer.innerHTML = `<img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiUri)}" alt="UPI QR Code" class="w-48 h-48 rounded-xl shadow" />`;
+          }
+        }
+      } else {
+        if (displayBox) displayBox.classList.add('hidden');
+        if (customInputBox) customInputBox.classList.remove('hidden');
+        const inputCustom = document.getElementById('input-custom-upi-qr');
+        if (inputCustom) inputCustom.value = '';
+        if (targetContainer) {
+          targetContainer.innerHTML = `
+            <div class="text-xs text-gray-500 font-semibold p-4 text-center">
+              <i class="fa-solid fa-qrcode text-3xl mb-2 text-gray-400 block"></i>
+              Enter UPI ID below to generate the payment QR code
+            </div>
+          `;
+        }
+      }
+    }
+
+    window.toggleEditQrAmount = function() {
+      const viewEl = document.getElementById('upi-qr-amount-view');
+      const editEl = document.getElementById('upi-qr-amount-edit');
+      const btnText = document.getElementById('upi-qr-edit-btn-text');
+      const inputEl = document.getElementById('upi-qr-amount-input');
+      if (!viewEl || !editEl) return;
+
+      const isEditing = !editEl.classList.contains('hidden');
+      if (isEditing) {
+        editEl.classList.add('hidden');
+        viewEl.classList.remove('hidden');
+        if (btnText) btnText.textContent = 'Edit';
+      } else {
+        viewEl.classList.add('hidden');
+        editEl.classList.remove('hidden');
+        if (btnText) btnText.textContent = 'Done';
+        if (inputEl) {
+          inputEl.value = currentQrData && currentQrData.amount > 0 ? currentQrData.amount : '';
+          inputEl.focus();
+        }
+      }
+    };
+
+    window.onQrAmountInputChange = function(val) {
+      if (!currentQrData) return;
+      const num = parseFloat(val);
+      currentQrData.amount = !isNaN(num) && num >= 0 ? num : 0;
+      renderActiveQrCode();
+    };
+
     window.showUpiSettlementQr = function(data) {
-      // data: { upiId, amount, payeeName, note }
       currentQrData = {
         upiId: (data.upiId || '').trim(),
         amount: parseFloat(data.amount) || 0,
@@ -6790,68 +7187,32 @@
         note: (data.note || 'CleverSplit Settlement').trim()
       };
 
-      const cleanUpi = currentQrData.upiId;
-      const cleanPn = encodeURIComponent(currentQrData.payeeName);
-      const cleanAm = currentQrData.amount > 0 ? currentQrData.amount.toFixed(2) : '';
-      const cleanTn = encodeURIComponent(currentQrData.note);
+      const groupEl = document.getElementById('upi-qr-group-name');
+      if (groupEl) groupEl.textContent = currentQrData.note;
 
-      const upiUri = `upi://pay?pa=${cleanUpi}&pn=${cleanPn}${cleanAm ? `&am=${cleanAm}` : ''}&cu=INR&tn=${cleanTn}`;
-      currentQrData.upiUri = upiUri;
-
-      document.getElementById('upi-qr-amount').textContent = '₹' + currentQrData.amount.toFixed(2);
-      document.getElementById('upi-qr-group-name').textContent = currentQrData.note;
-
-      const displayBox = document.getElementById('upi-qr-display-box');
-      const customInputBox = document.getElementById('upi-qr-custom-input-box');
-      const targetContainer = document.getElementById('upi-qr-code-target');
-
-      if (cleanUpi) {
-        displayBox.classList.remove('hidden');
-        customInputBox.classList.add('hidden');
-        document.getElementById('upi-qr-payee-name').textContent = currentQrData.payeeName;
-        document.getElementById('upi-qr-id-text').textContent = cleanUpi;
-
-        // Render QR Code via local QRCode library or API fallback
-        targetContainer.innerHTML = '';
-        if (typeof window.QRCode !== 'undefined') {
-          new window.QRCode(targetContainer, {
-            text: upiUri,
-            width: 200,
-            height: 200,
-            colorDark: '#000000',
-            colorLight: '#ffffff',
-            correctLevel: window.QRCode.CorrectLevel.M
-          });
-        } else {
-          targetContainer.innerHTML = `<img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiUri)}" alt="UPI QR Code" class="w-48 h-48 rounded-xl shadow" />`;
-        }
-      } else {
-        // No UPI ID set yet for payee -> allow instant input
-        displayBox.classList.add('hidden');
-        customInputBox.classList.remove('hidden');
-        document.getElementById('input-custom-upi-qr').value = '';
-        targetContainer.innerHTML = `
-          <div class="text-xs text-gray-500 font-semibold p-4 text-center">
-            <i class="fa-solid fa-qrcode text-3xl mb-2 text-gray-400 block"></i>
-            Enter friend's UPI ID below to generate the payment QR code
-          </div>
-        `;
+      // Reset edit mode
+      const viewEl = document.getElementById('upi-qr-amount-view');
+      const editEl = document.getElementById('upi-qr-amount-edit');
+      const btnText = document.getElementById('upi-qr-edit-btn-text');
+      if (viewEl && editEl) {
+        viewEl.classList.remove('hidden');
+        editEl.classList.add('hidden');
+        if (btnText) btnText.textContent = 'Edit';
       }
 
+      renderActiveQrCode();
       openModal('modal-upi-qr');
     };
 
     window.generateCustomUpiQr = function() {
       const input = document.getElementById('input-custom-upi-qr');
-      const customId = input.value.trim();
+      const customId = input ? input.value.trim() : '';
       if (!customId || !customId.includes('@')) {
         alert('Please enter a valid UPI ID (e.g. name@oksbi, mobile@upi)');
         return;
       }
-      showUpiSettlementQr({
-        ...currentQrData,
-        upiId: customId
-      });
+      currentQrData.upiId = customId;
+      renderActiveQrCode();
     };
 
     window.copyUpiQrId = function() {
@@ -6873,9 +7234,17 @@
       window.location.href = currentQrData.upiUri;
     };
 
+    window.shareUpiViaWhatsApp = function() {
+      if (!currentQrData || !currentQrData.upiUri) return;
+      const amtStr = currentQrData.amount > 0 ? ` *₹${currentQrData.amount.toFixed(2)}*` : '';
+      const message = `*Payment Request from ${currentQrData.payeeName}* 💳\nPlease transfer${amtStr} for *${currentQrData.note}* via UPI:\n\n*UPI ID:* \`${currentQrData.upiId}\`\n\n*1-Tap Pay Link:* ${currentQrData.upiUri}\n\n_Generated via CleverSplit (https://clevercash.online/split)_`;
+      window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank');
+    };
+
     window.shareUpiPaymentLink = function() {
       if (!currentQrData || !currentQrData.upiUri) return;
-      const shareText = `Pay ₹${currentQrData.amount.toFixed(2)} to ${currentQrData.payeeName} via UPI: ${currentQrData.upiUri}`;
+      const amtText = currentQrData.amount > 0 ? ` ₹${currentQrData.amount.toFixed(2)}` : '';
+      const shareText = `Pay${amtText} to ${currentQrData.payeeName} via UPI:\nUPI ID: ${currentQrData.upiId}\n\nPayment Link:\n${currentQrData.upiUri}`;
       if (navigator.share) {
         navigator.share({
           title: `UPI Payment to ${currentQrData.payeeName}`,
@@ -6889,21 +7258,68 @@
       }
     };
 
+        window.showMyUpiQrForOfflineGroup = function() {
+      if (!currentOfflineGroupId) return;
+      const group = getOfflineGroupById(currentOfflineGroupId);
+      if (!group) return;
+      const youMember = (group.members || []).find(m => m.is_you === 1 || m.isYou);
+      const myUpi = youMember?.upi_id || youMember?.upiId || userProfile?.upiId || '';
+      const myName = youMember?.name || currentUser?.displayName || userProfile?.displayName || 'You';
+      if (!myUpi) {
+        showToast('Tip: Set your UPI ID in Profile to generate your payment QR automatically!', 'info');
+      }
+      showUpiSettlementQr({
+        upiId: myUpi,
+        amount: 0,
+        payeeName: myName,
+        note: `CleverSplit: ${group.name}`
+      });
+    };
+
+    window.showMyUpiQrForGroup = function() {
+      if (!selectedGroup) return;
+      const myUpi = userProfile?.upiId || '';
+      const myName = currentUser?.displayName || userProfile?.displayName || 'You';
+      if (!myUpi) {
+        showToast('Tip: Set your UPI ID in Profile to receive payments anytime!', 'info');
+      }
+      showUpiSettlementQr({
+        upiId: myUpi,
+        amount: 0,
+        payeeName: myName,
+        note: `CleverSplit: ${selectedGroup.name}`
+      });
+    };
+
     window.openUpiQrFromOnlineSettle = function() {
       if (!currentSettlingBalance || !selectedGroup) return;
       const amt = parseFloat(document.getElementById('settle-amount-input').value) || currentSettlingBalance.amount;
-      const receiverMember = (selectedGroup.members || []).find(m => m.uid === currentSettlingBalance.to);
-      showUpiSettlementQr({
-        upiId: receiverMember?.upiId || '',
-        amount: amt,
-        payeeName: currentSettlingBalance.toName,
-        note: `CleverSplit: ${selectedGroup.name}`
-      });
+      const isPaying = currentSettlingBalance.from === currentUser?.uid;
+
+      if (isPaying) {
+        const receiverMember = (selectedGroup.members || []).find(m => m.uid === currentSettlingBalance.to);
+        showUpiSettlementQr({
+          upiId: receiverMember?.upiId || '',
+          amount: amt,
+          payeeName: currentSettlingBalance.toName,
+          note: `CleverSplit: ${selectedGroup.name}`
+        });
+      } else {
+        const myUpi = userProfile?.upiId || '';
+        const myName = currentUser?.displayName || userProfile?.displayName || 'You';
+        showUpiSettlementQr({
+          upiId: myUpi,
+          amount: amt,
+          payeeName: myName,
+          note: `CleverSplit: ${selectedGroup.name} from ${currentSettlingBalance.fromName}`
+        });
+      }
     };
 
 
     // Check URL parameters for ?join=CODE
     window.addEventListener('DOMContentLoaded', () => {
+      getOfflineRecycleBin(); // Auto-purge expired offline groups (> 7 days)
       initStackNavigation();
       if (currentSplitMode === 'offline') {
         switchSplitMode('offline');

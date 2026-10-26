@@ -14,6 +14,8 @@ import { ensureGoogleConfigured } from './GoogleDriveService';
 export interface UserProfile {
     uid: string;
     displayName: string;
+    googleName?: string | null;
+    customDisplayName?: string | null;
     email: string;
     photoURL?: string | null;
     upiId?: string | null;
@@ -25,6 +27,7 @@ const STORAGE_KEYS = {
     EMAIL: '@google_user_email',
     PHOTO: '@google_user_photo',
     UPI_ID: '@user_upi_id',
+    CUSTOM_NAME: '@user_custom_group_name',
 };
 
 let inMemoryProfile: UserProfile | null = null;
@@ -39,19 +42,24 @@ export const getCachedUserProfile = (): UserProfile | null => inMemoryProfile;
  */
 export const getSavedUserProfile = async (): Promise<UserProfile | null> => {
     try {
-        const [uid, name, email, photo, savedUpi] = await Promise.all([
+        const [uid, name, email, photo, savedUpi, customName] = await Promise.all([
             AsyncStorage.getItem(STORAGE_KEYS.UID),
             AsyncStorage.getItem(STORAGE_KEYS.NAME),
             AsyncStorage.getItem(STORAGE_KEYS.EMAIL),
             AsyncStorage.getItem(STORAGE_KEYS.PHOTO),
             AsyncStorage.getItem(STORAGE_KEYS.UPI_ID),
+            AsyncStorage.getItem(STORAGE_KEYS.CUSTOM_NAME),
         ]);
 
         if (uid && email) {
             const normalizedEmail = email.trim().toLowerCase();
+            const effectiveGoogleName = name || normalizedEmail.split('@')[0];
+            const cleanCustom = customName?.trim() || null;
             const profile: UserProfile = {
                 uid,
-                displayName: name || normalizedEmail.split('@')[0],
+                displayName: cleanCustom || effectiveGoogleName,
+                googleName: effectiveGoogleName,
+                customDisplayName: cleanCustom,
                 email: normalizedEmail,
                 photoURL: photo || null,
                 upiId: savedUpi?.trim() || null,
@@ -71,15 +79,20 @@ export const getSavedUserProfile = async (): Promise<UserProfile | null> => {
 const saveUserProfile = async (profile: UserProfile) => {
     inMemoryProfile = profile;
     try {
-        await Promise.all([
+        const ops: Promise<void>[] = [
             AsyncStorage.setItem(STORAGE_KEYS.UID, profile.uid),
-            AsyncStorage.setItem(STORAGE_KEYS.NAME, profile.displayName),
+            AsyncStorage.setItem(STORAGE_KEYS.NAME, profile.googleName || profile.displayName),
             AsyncStorage.setItem(STORAGE_KEYS.EMAIL, profile.email),
             profile.photoURL ? AsyncStorage.setItem(STORAGE_KEYS.PHOTO, profile.photoURL) : AsyncStorage.removeItem(STORAGE_KEYS.PHOTO),
             profile.upiId ? AsyncStorage.setItem(STORAGE_KEYS.UPI_ID, profile.upiId.trim()) : AsyncStorage.removeItem(STORAGE_KEYS.UPI_ID),
-            // Also link Google Drive storage keys for seamless cross-feature access
             AsyncStorage.setItem('@google_drive_email', profile.email),
-        ]);
+        ];
+        if (profile.customDisplayName && profile.customDisplayName.trim()) {
+            ops.push(AsyncStorage.setItem(STORAGE_KEYS.CUSTOM_NAME, profile.customDisplayName.trim()));
+        } else {
+            ops.push(AsyncStorage.removeItem(STORAGE_KEYS.CUSTOM_NAME));
+        }
+        await Promise.all(ops);
     } catch (e) {
         console.warn('Failed to cache user profile:', e);
     }
@@ -88,6 +101,52 @@ const saveUserProfile = async (profile: UserProfile) => {
 /**
  * Saves or updates the user's UPI ID and syncs it to Firestore if online.
  */
+/**
+ * Saves or updates the user\'s custom group display name.
+ * If empty or matches googleName, removes the custom override so default Google name is used.
+ */
+export const saveUserCustomDisplayName = async (customName: string): Promise<string> => {
+    const cleaned = customName.trim();
+    const currentGoogleName = inMemoryProfile?.googleName || (await AsyncStorage.getItem(STORAGE_KEYS.NAME)) || inMemoryProfile?.displayName || 'User';
+    const isCustom = Boolean(cleaned && cleaned.toLowerCase() !== currentGoogleName.toLowerCase());
+
+    if (isCustom) {
+        await AsyncStorage.setItem(STORAGE_KEYS.CUSTOM_NAME, cleaned);
+    } else {
+        await AsyncStorage.removeItem(STORAGE_KEYS.CUSTOM_NAME);
+    }
+
+    const activeName = isCustom ? cleaned : currentGoogleName;
+
+    if (inMemoryProfile) {
+        inMemoryProfile = {
+            ...inMemoryProfile,
+            displayName: activeName,
+            customDisplayName: isCustom ? cleaned : null,
+        };
+    }
+
+    const currentUid = inMemoryProfile?.uid || getFirebaseAuth()?.currentUser?.uid;
+    if (currentUid) {
+        try {
+            const { getDb } = require('../config/firebase');
+            const { doc, setDoc, serverTimestamp } = require('@react-native-firebase/firestore');
+            const db = getDb();
+            if (db) {
+                await setDoc(doc(db, 'users', currentUid), {
+                    displayName: activeName,
+                    customDisplayName: isCustom ? cleaned : null,
+                    updatedAt: serverTimestamp(),
+                }, { merge: true });
+            }
+        } catch (cloudErr) {
+            console.warn('[AuthService] Could not sync custom display name to cloud:', cloudErr);
+        }
+    }
+
+    return activeName;
+};
+
 export const saveUserUpiId = async (upiId: string): Promise<string | null> => {
     const cleaned = upiId.trim();
     if (inMemoryProfile) {
@@ -153,6 +212,7 @@ const clearUserProfile = async () => {
             AsyncStorage.removeItem(STORAGE_KEYS.EMAIL),
             AsyncStorage.removeItem(STORAGE_KEYS.PHOTO),
             AsyncStorage.removeItem(STORAGE_KEYS.UPI_ID),
+            AsyncStorage.removeItem(STORAGE_KEYS.CUSTOM_NAME),
             AsyncStorage.removeItem('@google_drive_token'),
             AsyncStorage.removeItem('@google_drive_email'),
         ]);
@@ -174,7 +234,9 @@ export const signInWithGoogle = async (): Promise<UserProfile | null> => {
         const googleUser = (signInResult as any)?.data?.user || (signInResult as any)?.user;
         const rawEmail = googleUser?.email || (await AsyncStorage.getItem('@google_drive_email')) || '';
         const email = rawEmail.trim().toLowerCase();
-        const displayName = googleUser?.name || (email ? email.split('@')[0] : 'CleverCash User');
+        const googleName = googleUser?.name || (email ? email.split('@')[0] : 'CleverCash User');
+        const savedCustomName = await AsyncStorage.getItem(STORAGE_KEYS.CUSTOM_NAME);
+        const displayName = (savedCustomName && savedCustomName.trim()) ? savedCustomName.trim() : googleName;
         const photoURL = googleUser?.photo || null;
 
         // Resolve ID token and Access token from either signInResult or getTokens()
@@ -232,6 +294,8 @@ export const signInWithGoogle = async (): Promise<UserProfile | null> => {
         const profile: UserProfile = {
             uid: userUid,
             displayName,
+            googleName,
+            customDisplayName: savedCustomName?.trim() || null,
             email,
             photoURL,
             upiId: savedUpi?.trim() || null,
@@ -336,10 +400,17 @@ export const subscribeToAuthState = (callback: (profile: UserProfile | null) => 
                 if (!isSubscribed) return;
                 if (user) {
                     const normalizedEmail = (user.email || '').trim().toLowerCase();
-                    const savedUpi = await AsyncStorage.getItem(STORAGE_KEYS.UPI_ID);
+                    const googleName = user.displayName || (normalizedEmail ? normalizedEmail.split('@')[0] : 'User');
+                    const [savedUpi, savedCustomName] = await Promise.all([
+                        AsyncStorage.getItem(STORAGE_KEYS.UPI_ID),
+                        AsyncStorage.getItem(STORAGE_KEYS.CUSTOM_NAME),
+                    ]);
+                    const cleanCustom = savedCustomName?.trim() || null;
                     const profile: UserProfile = {
                         uid: user.uid,
-                        displayName: user.displayName || (normalizedEmail ? normalizedEmail.split('@')[0] : 'User'),
+                        displayName: cleanCustom || googleName,
+                        googleName,
+                        customDisplayName: cleanCustom,
                         email: normalizedEmail,
                         photoURL: user.photoURL || null,
                         upiId: savedUpi?.trim() || null,

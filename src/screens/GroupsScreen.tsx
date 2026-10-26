@@ -36,8 +36,9 @@ import {
     onFirestorePermissionDenied,
     isUserGroupAdmin, kickGroupMember, banGroupMember,
     unbanGroupMember, setMemberAdminRole, updateGroupSettings, addMemberToGroup, formatCloudGroupSettlementSummary,
+    updateUserNameInAllGroups,
 } from '../services/GroupService';
-import { saveUserUpiId, getUserUpiId } from '../services/AuthService';
+import { saveUserUpiId, getUserUpiId, saveUserCustomDisplayName } from '../services/AuthService';
 import {
     getAccounts, getCategories, addTransaction,
 } from '../database/services';
@@ -47,7 +48,7 @@ import { useAuth } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { formatTxDateTime } from '../utils/dateUtils';
-import { formatWhatsAppExpenseShare } from '../services/LocalSplitService';
+import { formatWhatsAppExpenseShare, updateYourNameToAllGroups, updateYourUpiToAllGroups } from '../services/LocalSplitService';
 import { pickAndCompressReceipt } from '../services/ReceiptImageService';
 import {
     sanitizeText,
@@ -57,16 +58,6 @@ import {
     ReportReason,
     loadReportedImagesCache,
 } from '../services/ContentSafetyService';
-
-
-export const formatGroupMemberName = (displayName?: string | null, isCurrentUser?: boolean): string => {
-    const clean = (displayName || '').trim() || 'Member';
-    if (!isCurrentUser) return clean;
-    if (clean.toLowerCase() === 'you') return 'You';
-    return `${clean} (You)`;
-};
-
-// ─── Group categories matching main app ───────────────────────────
 import {
     GroupCategoryDef,
     GROUP_CATEGORIES,
@@ -79,6 +70,15 @@ export {
     LEGACY_EMOJI_MAP,
     getCategoryMeta,
 };
+
+
+export const formatGroupMemberName = (displayName?: string | null, isCurrentUser?: boolean): string => {
+    const clean = (displayName || '').trim() || 'Member';
+    if (!isCurrentUser) return clean;
+    if (clean.toLowerCase() === 'you') return 'You';
+    return `${clean} (You)`;
+};
+
 
 // ─── Emoji palette for group avatars ──────────────────────────────
 const GROUP_EMOJIS = ['👥', '🏠', '✈️', '🍕', '🎉', '💼', '🏖️', '🎓', '❤️', '⚽', '🛒', '🎬', '🏋️', '🚗', '🎵', '🍔'];
@@ -1492,7 +1492,7 @@ export default function GroupsScreen() {
     const { formatAmount, currencySymbol } = useCurrency();
     const { t } = useLanguage();
     const insets = useSafeAreaInsets();
-    const { user, isSigningIn, signIn } = useAuth();
+    const { user, isSigningIn, signIn, refreshAuth } = useAuth();
     const styles = useMemo(() => createGroupsStyles(colors, isDark), [colors, isDark]);
     const route = useRoute<any>();
     const navigation = useNavigation<any>();
@@ -1704,7 +1704,14 @@ export default function GroupsScreen() {
     const [showProfileUpiModal, setShowProfileUpiModal] = useState(false);
     const [myUpiId, setMyUpiId] = useState<string>('');
     const [tempMyUpiId, setTempMyUpiId] = useState<string>('');
-    const [isSavingMyUpi, setIsSavingMyUpi] = useState(false);
+    const [tempCustomName, setTempCustomName] = useState<string>('');
+    const [isSavingProfile, setIsSavingProfile] = useState(false);
+
+    const openProfileModal = () => {
+        setTempMyUpiId(myUpiId);
+        setTempCustomName(user?.customDisplayName || '');
+        setShowProfileUpiModal(true);
+    };
 
     // Add expense form
     const [expenseTitle, setExpenseTitle] = useState('');
@@ -1960,6 +1967,38 @@ export default function GroupsScreen() {
         });
     };
 
+    const handleShowMyQrToFriends = (amount?: number, customNote?: string) => {
+        const currentUserMember = selectedGroup?.members.find(m => m.uid === user?.uid);
+        const upi = myUpiId || currentUserMember?.upiId;
+        const myName = user?.displayName || currentUserMember?.displayName || 'You';
+
+        if (!upi || !upi.trim()) {
+            Alert.alert(
+                'Set Your UPI ID',
+                'Please set your UPI ID so your friends can scan your QR code and transfer money directly to your account.',
+                [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                        text: 'Set UPI ID',
+                        onPress: () => {
+                            setTempMyUpiId(myUpiId || '');
+                            setShowProfileUpiModal(true);
+                        }
+                    }
+                ]
+            );
+            return;
+        }
+
+        setOnlineQrModalData({
+            visible: true,
+            upiId: upi.trim(),
+            amount: amount || 0,
+            payeeName: myName,
+            groupName: customNote || (selectedGroup ? `${selectedGroup.name} Settlement` : 'CleverCash Settlement'),
+        });
+    };
+
     const handlePayViaUpi = async (upiId: string | null | undefined, payeeName: string, amount: number) => {
         if (!upiId || !upiId.trim()) {
             Alert.alert('No UPI ID', `${payeeName} has not added a UPI ID in their profile yet.`);
@@ -2083,22 +2122,43 @@ export default function GroupsScreen() {
         );
     };
 
-    const handleSaveMyUpiId = async () => {
-        setIsSavingMyUpi(true);
+    const handleSaveProfile = async () => {
+        setIsSavingProfile(true);
         try {
-            const cleaned = tempMyUpiId.trim();
-            await saveUserUpiId(cleaned);
+            // 1. Save custom display name (or revert to google name if empty or matches googleName)
+            const newActiveName = await saveUserCustomDisplayName(tempCustomName);
+
+            // 2. Save UPI ID
+            const cleanedUpi = tempMyUpiId.trim();
+            const savedUpi = await saveUserUpiId(cleanedUpi);
+            setMyUpiId(savedUpi || '');
+
+            // 3. Sync to all online groups in Firestore
             if (user?.uid) {
-                await updateUserUpiInAllGroups(user.uid, cleaned);
+                await updateUserNameInAllGroups(user.uid, newActiveName);
+                if (savedUpi !== null) {
+                    await updateUserUpiInAllGroups(user.uid, savedUpi || '');
+                }
             }
-            setMyUpiId(cleaned);
+
+            // 4. Sync to all offline groups in SQLite
+            await updateYourNameToAllGroups(newActiveName);
+            if (savedUpi !== null) {
+                await updateYourUpiToAllGroups(savedUpi || '');
+            }
+
+            // 5. Refresh auth context so all screens update active displayName
+            await refreshAuth();
+            if (user?.uid) {
+                await refreshGroups();
+            }
+
             setShowProfileUpiModal(false);
-            toast(cleaned ? 'UPI ID saved & synced with groups!' : 'UPI ID removed.');
-            await refreshGroups();
+            toast('Group Profile updated successfully!');
         } catch (e: any) {
-            Alert.alert('Error', e.message || 'Failed to save UPI ID.');
+            Alert.alert('Error', e.message || 'Failed to update profile.');
         } finally {
-            if (isMounted.current) setIsSavingMyUpi(false);
+            if (isMounted.current) setIsSavingProfile(false);
         }
     };
 
@@ -3059,6 +3119,126 @@ export default function GroupsScreen() {
     const isMyExpDetail = expDetail ? expDetail.paidBy === currentUserId : false;
     const mySplitDetail = useMemo(() => expDetail ? expDetail.splits.find(s => s.uid === currentUserId) : null, [expDetail, currentUserId]);
 
+    // ─── Reusable Profile & Settings Modal ───────────────────────
+    const renderProfileModal = () => (
+        <Modal visible={showProfileUpiModal} animationType="fade" transparent onRequestClose={() => setShowProfileUpiModal(false)}>
+            <KeyboardAvoidingView
+                behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                style={styles.centerModalAvoidContainer}
+            >
+                <Pressable style={styles.modalBackdrop} onPress={() => setShowProfileUpiModal(false)} />
+                <View style={[styles.centerJoinCard, { maxHeight: '90%' }]}>
+                    <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
+                        {/* Header: User Info & Close */}
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                                {user?.photoURL ? (
+                                    <Image source={{ uri: user.photoURL }} style={{ width: 44, height: 44, borderRadius: 22 }} />
+                                ) : (
+                                    <View style={[styles.userHeaderAvatarFallback, { backgroundColor: isDark ? '#6366f1' : colors.primary, width: 44, height: 44, borderRadius: 22 }]}>
+                                        <Text style={[styles.userHeaderAvatarInitial, { fontSize: 18 }]}>
+                                            {(user?.displayName || user?.email || 'U')[0].toUpperCase()}
+                                        </Text>
+                                    </View>
+                                )}
+                                <View style={{ flex: 1 }}>
+                                    <Text variant="titleMedium" style={{ fontWeight: '900', color: colors.text }} numberOfLines={1}>
+                                        {user?.displayName || 'Group Profile'}
+                                    </Text>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                                        {user?.googleName ? (
+                                            <>
+                                                <MaterialCommunityIcons name="google" size={11} color="#4285F4" />
+                                                <Text style={{ fontSize: 11, color: colors.textSecondary }} numberOfLines={1}>
+                                                    Google: {user.googleName}
+                                                </Text>
+                                            </>
+                                        ) : (
+                                            <Text style={{ fontSize: 11, color: colors.textSecondary }}>{user?.email || 'Offline Profile'}</Text>
+                                        )}
+                                    </View>
+                                </View>
+                            </View>
+                            <TouchableOpacity onPress={() => setShowProfileUpiModal(false)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+                                <MaterialCommunityIcons name="close" size={22} color={colors.textSecondary} />
+                            </TouchableOpacity>
+                        </View>
+
+                        {/* SECTION 1: GROUP DISPLAY NAME */}
+                        <View style={{ marginBottom: 16 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                                <Text style={styles.inputLabel}>GROUP DISPLAY NAME</Text>
+                                {tempCustomName && user?.googleName && tempCustomName !== user.googleName ? (
+                                    <TouchableOpacity
+                                        onPress={() => setTempCustomName('')}
+                                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                    >
+                                        <Text style={{ fontSize: 11, fontWeight: '700', color: isDark ? '#818cf8' : colors.primary }}>
+                                            Reset to Google Name
+                                        </Text>
+                                    </TouchableOpacity>
+                                ) : null}
+                            </View>
+                            <Text style={{ fontSize: 11, color: colors.textSecondary, marginBottom: 8, lineHeight: 16 }}>
+                                By default, your Google name ({user?.googleName || user?.displayName || 'Google Account'}) is used everywhere. Set a custom name below to use a different name in groups.
+                            </Text>
+                            <TextInput
+                                style={[styles.textInput, { fontSize: 15, fontWeight: '700' }]}
+                                placeholder={user?.googleName ? `Default: ${user.googleName}` : 'Enter your name'}
+                                placeholderTextColor={colors.textMuted}
+                                value={tempCustomName}
+                                onChangeText={setTempCustomName}
+                                autoCapitalize="words"
+                                autoCorrect={false}
+                            />
+                        </View>
+
+                        {/* SECTION 2: MY UPI ID */}
+                        <View style={{ marginBottom: 16 }}>
+                            <Text style={styles.inputLabel}>MY UPI ID (FOR SETTLEMENTS & QR)</Text>
+                            <Text style={{ fontSize: 11, color: colors.textSecondary, marginBottom: 8, lineHeight: 16 }}>
+                                When other group members owe you money, CleverSplit generates your personal UPI QR code and payment link so they can pay you instantly.
+                            </Text>
+                            <TextInput
+                                style={[styles.textInput, { fontSize: 15, fontWeight: '700' }]}
+                                placeholder="e.g. name@okhdfcbank or 9876543210@paytm"
+                                placeholderTextColor={colors.textMuted}
+                                value={tempMyUpiId}
+                                onChangeText={setTempMyUpiId}
+                                autoCapitalize="none"
+                                autoCorrect={false}
+                            />
+                        </View>
+
+                        {/* Action Buttons */}
+                        <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+                            <Button
+                                mode="outlined"
+                                style={{ flex: 1, borderRadius: 12, borderColor: colors.border }}
+                                textColor={colors.textSecondary}
+                                onPress={() => setShowProfileUpiModal(false)}
+                                disabled={isSavingProfile}
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                mode="contained"
+                                buttonColor={isDark ? '#6366f1' : colors.primary}
+                                textColor="#ffffff"
+                                style={{ flex: 2, borderRadius: 12 }}
+                                loading={isSavingProfile}
+                                disabled={isSavingProfile}
+                                onPress={handleSaveProfile}
+                            >
+                                Save Profile
+                            </Button>
+                        </View>
+                    </ScrollView>
+                </View>
+            </KeyboardAvoidingView>
+        </Modal>
+    );
+
     // ─── Top Mode Switcher Component ─────────────────────────────
     const renderModeSwitcher = () => (
         <View style={styles.topModeBar}>
@@ -3101,7 +3281,8 @@ export default function GroupsScreen() {
         return (
             <View style={styles.container}>
                 {renderModeSwitcher()}
-                <LocalSplitGroupsList userUpiId={myUpiId} />
+                <LocalSplitGroupsList userUpiId={myUpiId} onOpenProfile={openProfileModal} />
+                {renderProfileModal()}
             </View>
         );
     }
@@ -3260,10 +3441,7 @@ export default function GroupsScreen() {
 
                             <TouchableOpacity
                                 activeOpacity={0.8}
-                                onPress={() => {
-                                    setTempMyUpiId(myUpiId);
-                                    setShowProfileUpiModal(true);
-                                }}
+                                onPress={openProfileModal}
                                 style={styles.userProfilePill}
                             >
                                 {user.photoURL ? (
@@ -3938,6 +4116,21 @@ export default function GroupsScreen() {
                                                             }
                                                             return null;
                                                         })()}
+
+                                                        {isYouReceiving && (
+                                                            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+                                                                <TouchableOpacity
+                                                                    style={[styles.settleBalanceBtn, { flex: 1, backgroundColor: '#059669', marginBottom: 0 }]}
+                                                                    onPress={() => handleShowMyQrToFriends(bal.amount, `${selectedGroup?.name} Settlement from ${bal.fromName}`)}
+                                                                    activeOpacity={0.8}
+                                                                >
+                                                                    <MaterialCommunityIcons name="qrcode-scan" size={16} color="#ffffff" />
+                                                                    <Text style={styles.settleBalanceBtnText} numberOfLines={1}>
+                                                                        Show My QR ({formatCurrency(bal.amount)})
+                                                                    </Text>
+                                                                </TouchableOpacity>
+                                                            </View>
+                                                        )}
 
                                                         <TouchableOpacity
                                                             style={styles.settleBalanceBtn}
@@ -5586,6 +5779,66 @@ export default function GroupsScreen() {
                                 </View>
                             )}
 
+                            {settlingBalance && settlingBalance.from === currentUserId && (() => {
+                                const toMember = selectedGroup?.members.find(m => m.uid === settlingBalance.to);
+                                if (toMember?.upiId) {
+                                    return (
+                                        <TouchableOpacity
+                                            style={{
+                                                flexDirection: 'row',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                gap: 8,
+                                                backgroundColor: isDark ? '#2e1065' : '#f3e8ff',
+                                                borderColor: '#a855f7',
+                                                borderWidth: 1,
+                                                borderRadius: 12,
+                                                paddingVertical: 10,
+                                                marginBottom: 14,
+                                            }}
+                                            onPress={() => {
+                                                const amt = parseFloat(settleAmount) || settlingBalance.amount;
+                                                handleOpenOnlineQrModal(toMember.upiId, settlingBalance.toName, amt, selectedGroup?.name);
+                                            }}
+                                            activeOpacity={0.8}
+                                        >
+                                            <MaterialCommunityIcons name="qrcode-scan" size={18} color="#9333ea" />
+                                            <Text style={{ fontSize: 13, fontWeight: '800', color: '#9333ea' }}>
+                                                Scan & Pay Receiver via UPI QR
+                                            </Text>
+                                        </TouchableOpacity>
+                                    );
+                                }
+                                return null;
+                            })()}
+
+                            {settlingBalance && settlingBalance.to === currentUserId && (
+                                <TouchableOpacity
+                                    style={{
+                                        flexDirection: 'row',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        gap: 8,
+                                        backgroundColor: isDark ? '#064e3b' : '#ecfdf5',
+                                        borderColor: '#059669',
+                                        borderWidth: 1,
+                                        borderRadius: 12,
+                                        paddingVertical: 10,
+                                        marginBottom: 14,
+                                    }}
+                                    onPress={() => {
+                                        const amt = parseFloat(settleAmount) || settlingBalance.amount;
+                                        handleShowMyQrToFriends(amt, `${selectedGroup?.name} Settlement from ${settlingBalance.fromName}`);
+                                    }}
+                                    activeOpacity={0.8}
+                                >
+                                    <MaterialCommunityIcons name="qrcode-scan" size={18} color="#059669" />
+                                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#059669' }}>
+                                        Show My UPI QR Code to Friend
+                                    </Text>
+                                </TouchableOpacity>
+                            )}
+
                             <Text style={styles.inputLabel}>AMOUNT TO SETTLE ({currencySymbol})</Text>
                             <TextInput
                                 style={[styles.textInput, { fontSize: 24, fontWeight: '900' }]}
@@ -6049,7 +6302,17 @@ export default function GroupsScreen() {
                                                                     <MaterialCommunityIcons name="bell-ring-outline" size={15} color={colors.primary} />
                                                                 )}
                                                                 <Text style={[styles.debtSecondaryBtnText, { color: colors.primary, fontWeight: '800' }]}>
-                                                                    Remind to Settle
+                                                                    Remind
+                                                                </Text>
+                                                            </TouchableOpacity>
+                                                            <TouchableOpacity
+                                                                style={[styles.debtSecondaryBtn, { flex: 1, paddingVertical: 10, borderColor: '#059669' }]}
+                                                                onPress={() => handleShowMyQrToFriends(item.amount, `${item.groupName} Settlement from ${item.otherName}`)}
+                                                                activeOpacity={0.7}
+                                                            >
+                                                                <MaterialCommunityIcons name="qrcode-scan" size={15} color="#059669" />
+                                                                <Text style={[styles.debtSecondaryBtnText, { color: '#059669', fontWeight: '800' }]}>
+                                                                    Show QR
                                                                 </Text>
                                                             </TouchableOpacity>
                                                             <TouchableOpacity
@@ -6059,7 +6322,7 @@ export default function GroupsScreen() {
                                                             >
                                                                 <MaterialCommunityIcons name="check-circle-outline" size={16} color="#ffffff" />
                                                                 <Text style={styles.settleBalanceBtnText}>
-                                                                    Record Received
+                                                                    Record
                                                                 </Text>
                                                             </TouchableOpacity>
                                                         </>
@@ -6205,81 +6468,7 @@ export default function GroupsScreen() {
             {/* ══════════════════════════════════════════════════════ */}
             {/* ─── MY PROFILE & UPI ID MODAL ─── */}
             {/* ══════════════════════════════════════════════════════ */}
-            <Modal visible={showProfileUpiModal} animationType="fade" transparent onRequestClose={() => setShowProfileUpiModal(false)}>
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-                    style={styles.centerModalAvoidContainer}
-                >
-                    <Pressable style={styles.modalBackdrop} onPress={() => setShowProfileUpiModal(false)} />
-                    <View style={styles.centerJoinCard}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                                {user?.photoURL ? (
-                                    <Image source={{ uri: user.photoURL }} style={{ width: 40, height: 40, borderRadius: 20 }} />
-                                ) : (
-                                    <View style={[styles.userHeaderAvatarFallback, { backgroundColor: isDark ? '#6366f1' : colors.primary, width: 40, height: 40, borderRadius: 20 }]}>
-                                        <Text style={styles.userHeaderAvatarInitial}>
-                                            {(user?.displayName || user?.email || 'U')[0].toUpperCase()}
-                                        </Text>
-                                    </View>
-                                )}
-                                <View>
-                                    <Text variant="titleMedium" style={{ fontWeight: '900', color: colors.text }}>
-                                        {user?.displayName || 'User'}
-                                    </Text>
-                                    <Text style={{ fontSize: 11, color: colors.textSecondary }}>{user?.email}</Text>
-                                </View>
-                            </View>
-                            <TouchableOpacity onPress={() => setShowProfileUpiModal(false)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-                                <MaterialCommunityIcons name="close" size={22} color={colors.textSecondary} />
-                            </TouchableOpacity>
-                        </View>
-
-                        <Text style={[styles.inputLabel, { marginTop: 8 }]}>MY UPI ID (FOR SETTLEMENTS)</Text>
-                        <Text style={{ fontSize: 12, color: colors.textSecondary, marginBottom: 10, lineHeight: 16 }}>
-                            When other group members owe you money, CleverCash shows a &quot;Pay via UPI&quot; button so they can send money straight into your UPI app.
-                        </Text>
-
-                        <TextInput
-                            style={[styles.textInput, { fontSize: 16, fontWeight: '700' }]}
-                            placeholder="e.g. name@okhdfcbank or 9876543210@paytm"
-                            placeholderTextColor={colors.textMuted}
-                            value={tempMyUpiId}
-                            onChangeText={setTempMyUpiId}
-                            autoCapitalize="none"
-                            autoCorrect={false}
-                        />
-
-                        <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
-                            {myUpiId ? (
-                                <Button
-                                    mode="outlined"
-                                    textColor={colors.error}
-                                    style={{ flex: 1, borderRadius: 10, borderColor: colors.error }}
-                                    onPress={async () => {
-                                        setTempMyUpiId('');
-                                        await handleSaveMyUpiId();
-                                    }}
-                                    disabled={isSavingMyUpi}
-                                >
-                                    Remove
-                                </Button>
-                            ) : null}
-                            <Button
-                                mode="contained"
-                                buttonColor={isDark ? '#6366f1' : colors.primary}
-                                textColor="#ffffff"
-                                style={{ flex: 2, borderRadius: 10 }}
-                                loading={isSavingMyUpi}
-                                disabled={isSavingMyUpi}
-                                onPress={handleSaveMyUpiId}
-                            >
-                                Save UPI ID
-                            </Button>
-                        </View>
-                    </View>
-                </KeyboardAvoidingView>
-            </Modal>
+            {renderProfileModal()}
 
             {/* ══════════════════════════════════════════════════════ */}
             {/* ─── FULL SCREEN RECEIPT / PROOF VIEWER MODAL ─── */}
@@ -6469,6 +6658,11 @@ export default function GroupsScreen() {
                 amount={onlineQrModalData.amount}
                 payeeName={onlineQrModalData.payeeName}
                 groupName={onlineQrModalData.groupName}
+                onSaveUpiId={async (newUpi) => {
+                    await saveUserUpiId(newUpi);
+                    setMyUpiId(newUpi);
+                }}
+                onOpenProfile={() => openProfileModal()}
             />
         </View>
     );

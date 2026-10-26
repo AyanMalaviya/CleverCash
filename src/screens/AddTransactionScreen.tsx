@@ -17,6 +17,7 @@ import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import CategoryIcon from '../components/CategoryIcon';
 import AppIcon3D from '../components/AppIcon3D';
+import { predictCategoryForTitle } from '../services/CleverQueryService';
 
 export default function AddTransactionScreen({ route, navigation }: any) {
     const { colors, isDark, themeMode } = useAppTheme();
@@ -53,6 +54,8 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     const [accountSystemMode, setAccountSystemMode] = useState<'SINGLE' | 'MULTIPLE'>('MULTIPLE');
 
     const [isIouMode, setIsIouMode] = useState(!!preselectedIouAccountId || isParamIou);
+    const [hasManuallySelectedCategory, setHasManuallySelectedCategory] = useState(!!editingTx?.category_id);
+    const [autoCategorizedName, setAutoCategorizedName] = useState<string | null>(null);
     const [iouSourceAccountId, setIouSourceAccountId] = useState<number | null>(null);
     const [showSingleAccountSelector, setShowSingleAccountSelector] = useState(false);
     const [showIouSourceSelector, setShowIouSourceSelector] = useState(false);
@@ -155,6 +158,13 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                     if (isActive && isMounted.current) {
                         setAccounts(sortedAccounts); 
                         setCategories(fetchedCategories);
+                        if (initialTitle && !editingTx && !selectedCategoryId) {
+                            const predicted = predictCategoryForTitle(initialTitle, fetchedCategories);
+                            if (predicted) {
+                                setSelectedCategoryId(predicted.id);
+                                setAutoCategorizedName(predicted.name);
+                            }
+                        }
                         
                         if (editingTx) {
                             const toAcc = editingTx.to_account_id ? sortedAccounts.find(a => a.id === editingTx.to_account_id) : null;
@@ -246,6 +256,26 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     }, [realAccounts]);
 
     const visibleAccounts = useMemo(() => isIouMode ? iouAccounts : realAccounts, [isIouMode, iouAccounts, realAccounts]);
+
+    const handleTitleChange = (newTitle: string) => {
+        setTitle(newTitle);
+        if (!hasManuallySelectedCategory) {
+            const clean = newTitle.trim();
+            if (clean.length >= 2) {
+                const predicted = predictCategoryForTitle(clean, categories);
+                if (predicted) {
+                    setSelectedCategoryId(predicted.id);
+                    setAutoCategorizedName(predicted.name);
+                } else if (autoCategorizedName) {
+                    setSelectedCategoryId(null);
+                    setAutoCategorizedName(null);
+                }
+            } else if (autoCategorizedName) {
+                setSelectedCategoryId(null);
+                setAutoCategorizedName(null);
+            }
+        }
+    };
 
     const handleIouToggle = (val: boolean) => {
         Keyboard.dismiss();
@@ -472,7 +502,8 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                 <Card.Content style={{ gap: 16 }}>
                     <TextInput 
                         label={isIouMode ? "Reason (e.g. Dinner, Movie Tickets)" : t('addTransaction.description')} 
-                        value={title} onChangeText={setTitle} 
+                        value={title}
+                        onChangeText={handleTitleChange}
                         mode="outlined" 
                         textColor={colors.text}
                         outlineColor={colors.border}
@@ -937,18 +968,28 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             {/* --- CATEGORY PICKER --- available for normal transactions and IOU expenses ("They Paid for Me") */}
             <View style={styles.sectionContainer}>
                 <View style={styles.headerRow}>
-                    <Text variant="titleMedium" style={styles.label}>
-                        {isIouMode 
-                            ? (type === 'INCOME' ? 'Expense Category ' : 'Category ') 
-                            : 'Category '}
-                        <Text style={{color: isIouMode && type === 'INCOME' ? '#f59e0b' : colors.textMuted, fontSize: 12}}>
-                            {isIouMode && type === 'INCOME' 
-                                ? '(Included in Expense Analysis)' 
-                                : isIouMode && type === 'EXPENSE'
-                                ? '(Optional - Not an expense)'
-                                : '(Optional)'}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', flex: 1 }}>
+                        <Text variant="titleMedium" style={styles.label}>
+                            {isIouMode 
+                                ? (type === 'INCOME' ? 'Expense Category ' : 'Category ') 
+                                : 'Category '}
+                            <Text style={{color: isIouMode && type === 'INCOME' ? '#f59e0b' : colors.textMuted, fontSize: 12}}>
+                                {isIouMode && type === 'INCOME' 
+                                    ? '(Included in Expense Analysis)' 
+                                    : isIouMode && type === 'EXPENSE'
+                                    ? '(Optional - Not an expense)'
+                                    : '(Optional)'}
+                            </Text>
                         </Text>
-                    </Text>
+                        {autoCategorizedName && (
+                            <View style={[styles.autoCategoryBadge, { backgroundColor: isDark ? '#2e1065' : '#ede9fe' }]}>
+                                <MaterialCommunityIcons name="auto-fix" size={11} color="#8b5cf6" />
+                                <Text style={[styles.autoCategoryBadgeText, { color: isDark ? '#c4b5fd' : '#6d28d9' }]}>
+                                    Auto: {autoCategorizedName}
+                                </Text>
+                            </View>
+                        )}
+                    </View>
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                         <TouchableOpacity
                             onPress={() => navigateSafely('ManageCategories')}
@@ -1004,7 +1045,12 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                 return (
                                     <Chip 
                                         key={cat.id} selected={isSelected} 
-                                        onPress={() => { Keyboard.dismiss(); setSelectedCategoryId(isSelected ? null : cat.id); }} 
+                                        onPress={() => {
+                                            Keyboard.dismiss();
+                                            setHasManuallySelectedCategory(true);
+                                            setAutoCategorizedName(null);
+                                            setSelectedCategoryId(isSelected ? null : cat.id);
+                                        }} 
                                         style={[styles.gridChip, { backgroundColor: colors.chipBg }, isSelected && { backgroundColor: cat.color || colors.primary }]} 
                                         showSelectedOverlay 
                                         icon={() => (
@@ -1111,6 +1157,19 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     formCard: { backgroundColor: colors.card, borderRadius: 16, marginBottom: 20, elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder },
     sectionContainer: { marginBottom: 24 },
     label: { color: colors.text, fontWeight: 'bold' },
+    autoCategoryBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 3,
+        paddingHorizontal: 7,
+        paddingVertical: 2,
+        borderRadius: 8,
+        marginLeft: 8,
+    },
+    autoCategoryBadgeText: {
+        fontSize: 10,
+        fontWeight: '800',
+    },
     headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
     gridChip: { backgroundColor: colors.chipBg, margin: 4, borderRadius: 8 },
     iouChip: { backgroundColor: isDark ? colors.surfaceElevated : '#eef2ff', margin: 4, borderRadius: 10, borderWidth: 1, borderColor: isDark ? colors.border : '#c7d2fe' },

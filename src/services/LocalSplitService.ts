@@ -272,6 +272,39 @@ export const addLocalMember = async (
     return result.lastInsertRowId;
 };
 
+/**
+ * Updates the user's ("You" / is_you = 1) display name across all offline split groups.
+ */
+export const updateYourNameToAllGroups = async (newYourName: string): Promise<void> => {
+    const cleanName = newYourName.trim();
+    if (!cleanName) return;
+    try {
+        const db = await openDatabase();
+        await db.runAsync(
+            `UPDATE local_split_members SET name = ? WHERE is_you = 1`,
+            [cleanName]
+        );
+    } catch (e) {
+        console.warn('Failed to update your name in offline groups:', e);
+    }
+};
+
+/**
+ * Updates the user's ("You" / is_you = 1) UPI ID across all offline split groups.
+ */
+export const updateYourUpiToAllGroups = async (newUpiId: string): Promise<void> => {
+    const cleanUpi = newUpiId.trim();
+    try {
+        const db = await openDatabase();
+        await db.runAsync(
+            `UPDATE local_split_members SET upi_id = ? WHERE is_you = 1`,
+            [cleanUpi || null]
+        );
+    } catch (e) {
+        console.warn('Failed to update your UPI ID in offline groups:', e);
+    }
+};
+
 export const updateLocalMember = async (
     memberId: number,
     name: string,

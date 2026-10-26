@@ -3,7 +3,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     View, StyleSheet, ScrollView, TouchableOpacity, Alert,
     Modal, TextInput, Platform, ToastAndroid, KeyboardAvoidingView,
-    Share, Pressable,
+    Share, Pressable, Image,
 } from 'react-native';
 import { Text, FAB, Button, IconButton, ActivityIndicator, Card } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -18,6 +18,7 @@ import {
     recordLocalSettlement,
     getAllLocalAggregatedDebts,
     AggregatedLocalDebtItem,
+    updateYourUpiToAllGroups,
 } from '../services/LocalSplitService';
 import { LocalSplitGroupDetailView } from './LocalSplitGroupDetailView';
 import { getUserUpiId } from '../services/AuthService';
@@ -29,9 +30,10 @@ const POPULAR_EMOJIS = ['🏖️', '🍕', '🏠', '🚗', '✈️', '💼', '�
 
 interface LocalSplitGroupsListProps {
     userUpiId?: string | null;
+    onOpenProfile?: () => void;
 }
 
-export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ userUpiId }) => {
+export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ userUpiId, onOpenProfile }) => {
     const { colors, isDark } = useAppTheme();
     const { formatAmount } = useCurrency();
     const insets = useSafeAreaInsets();
@@ -71,7 +73,13 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [groupName, setGroupName] = useState('');
     const [selectedEmoji, setSelectedEmoji] = useState('🏖️');
+    const [prevDefaultName, setPrevDefaultName] = useState(defaultUserName);
     const [yourName, setYourName] = useState(() => defaultUserName);
+
+    if (defaultUserName !== prevDefaultName) {
+        setPrevDefaultName(defaultUserName);
+        setYourName(defaultUserName);
+    }
     const [upiIdInput, setUpiIdInput] = useState('');
     const [friendInput, setFriendInput] = useState('');
     const [friendsList, setFriendsList] = useState<string[]>([]);
@@ -236,15 +244,7 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
     };
 
     const handleOpenQr = (item: AggregatedLocalDebtItem) => {
-        const upi = userUpiId || upiIdInput;
-        if (!upi) {
-            Alert.alert(
-                'UPI ID Missing',
-                'Please set your UPI ID in CleverCash settings so your friend can scan your QR code to pay.',
-                [{ text: 'OK' }]
-            );
-            return;
-        }
+        const upi = userUpiId || upiIdInput || '';
         setQrModalData({
             visible: true,
             upiId: upi,
@@ -271,6 +271,7 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                 }}
                 userUpiId={upiIdInput || userUpiId}
                 initialTab={detailInitialTab}
+                onOpenProfile={onOpenProfile}
             />
         );
     }
@@ -279,8 +280,33 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
         <View style={styles.container}>
             {/* Header Section */}
             <View style={styles.header}>
-                <Text style={styles.screenSubtitle}>OFFLINE EXPENSES & SETTLEMENTS</Text>
-                <Text style={styles.headerTitle}>Active Groups</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <View>
+                        <Text style={styles.screenSubtitle}>OFFLINE EXPENSES & SETTLEMENTS</Text>
+                        <Text style={styles.headerTitle}>Active Groups</Text>
+                    </View>
+                    {onOpenProfile && (
+                        <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={onOpenProfile}
+                            style={styles.userProfilePill}
+                        >
+                            {user?.photoURL ? (
+                                <Image source={{ uri: user.photoURL }} style={styles.userHeaderAvatar} resizeMode="cover" />
+                            ) : (
+                                <View style={[styles.userHeaderAvatarFallback, { backgroundColor: isDark ? '#6366f1' : colors.primary }]}>
+                                    <Text style={styles.userHeaderAvatarInitial}>
+                                        {(user?.displayName || user?.email || 'U')[0].toUpperCase()}
+                                    </Text>
+                                </View>
+                            )}
+                            <Text style={styles.userHeaderName} numberOfLines={1}>
+                                {user?.displayName?.split(' ')[0] || 'Profile'}
+                            </Text>
+                            <MaterialCommunityIcons name="chevron-down" size={14} color={colors.textSecondary} style={{ marginLeft: 2 }} />
+                        </TouchableOpacity>
+                    )}
+                </View>
             </View>
 
             {/* Overall Balance Summary Bar (Tap for Breakdown) */}
@@ -718,6 +744,11 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                 amount={qrModalData.amount}
                 payeeName={qrModalData.payeeName}
                 onClose={() => setQrModalData(prev => ({ ...prev, visible: false }))}
+                onSaveUpiId={async (newUpi) => {
+                    await updateYourUpiToAllGroups(newUpi);
+                    setUpiIdInput(newUpi);
+                }}
+                onOpenProfile={onOpenProfile}
             />
         </View>
     );
@@ -1078,5 +1109,39 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         marginBottom: 12,
+    },
+    userProfilePill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: colors.surfaceVariant,
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 20,
+        borderWidth: 1,
+        borderColor: colors.border,
+        gap: 8,
+    },
+    userHeaderAvatar: {
+        width: 26,
+        height: 26,
+        borderRadius: 13,
+    },
+    userHeaderAvatarFallback: {
+        width: 26,
+        height: 26,
+        borderRadius: 13,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    userHeaderAvatarInitial: {
+        fontSize: 12,
+        fontWeight: '900',
+        color: '#ffffff',
+    },
+    userHeaderName: {
+        fontSize: 13,
+        fontWeight: '700',
+        color: colors.text,
+        maxWidth: 90,
     },
 });
