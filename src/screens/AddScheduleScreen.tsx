@@ -1,6 +1,6 @@
 // src/screens/AddScheduleScreen.tsx
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
-import { View, StyleSheet, Alert, ScrollView, Keyboard, Linking } from 'react-native';
+import { View, StyleSheet, Alert, ScrollView, Keyboard, Linking, Platform } from 'react-native';
 import { TextInput as PaperInput, Button, SegmentedButtons, Text, Chip, ActivityIndicator } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
@@ -63,7 +63,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
             let isActive = true;
             const loadFormData = async () => {
                 try {
-                    const fetchedAccounts = await getAccounts();
+                    const fetchedAccounts = (await getAccounts()).filter(a => a.type !== 'IOU');
                     const fetchedCategories = await getCategoriesOrdered();
                     
                     if (isActive) {
@@ -95,12 +95,14 @@ export default function AddScheduleScreen({ route, navigation }: any) {
 
         setIsSaving(true);
         try {
+            let savedScheduleId: number | undefined = undefined;
             if (editingItem) {
                 await updateScheduledPayment(
                     editingItem.id, numericAmount, type, selectedAccountId, title.trim(), frequency, startDate.toISOString(), null, editingItem.is_active, selectedCategoryId
                 );
+                savedScheduleId = editingItem.id;
             } else {
-                await addScheduledPayment(
+                savedScheduleId = await addScheduledPayment(
                     numericAmount, type, selectedAccountId, title.trim(), frequency, startDate.toISOString(), selectedCategoryId
                 );
             }
@@ -132,7 +134,12 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                     ]
                 );
             } else {
-                await schedulePaymentNotification(title.trim(), numericAmount, startDate, frequency);
+                await schedulePaymentNotification(title.trim(), numericAmount, startDate, frequency, {
+                    scheduleId: savedScheduleId,
+                    accountId: selectedAccountId,
+                    categoryId: selectedCategoryId,
+                    paymentType: type,
+                });
                 
                 if (!isMounted.current) return;
                 
@@ -168,7 +175,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
             contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 40 }}
             keyboardShouldPersistTaps="handled"
             enableOnAndroid={true}
-            extraScrollHeight={20}
+            extraScrollHeight={Platform.OS === 'ios' ? 20 : 60}
         >
             <SegmentedButtons
                 value={type}

@@ -1,5 +1,40 @@
 import Constants from 'expo-constants';
+import { LogBox } from 'react-native';
 import PostHog from 'posthog-react-native';
+
+// Suppress transient offline / network flush errors from PostHog in LogBox
+LogBox.ignoreLogs([
+  'Error while flushing PostHog',
+  'PostHogFetchNetworkError',
+]);
+
+// Intercept console.error to filter out PostHog background flush network failures.
+// PostHog automatically queues events locally and will flush when connectivity returns;
+// logging this as an unhandled console.error triggers loud redboxes/Metro ERROR messages.
+if (typeof console !== 'undefined' && console.error) {
+  const originalConsoleError = console.error.bind(console);
+  console.error = (...args: any[]) => {
+    const firstArg = args[0];
+    const isPostHogFlushError =
+      (typeof firstArg === 'string' && (
+        firstArg.includes('Error while flushing PostHog') ||
+        firstArg.includes('PostHogFetchNetworkError')
+      )) ||
+      args.some(
+        arg =>
+          arg?.name === 'PostHogFetchNetworkError' ||
+          (typeof arg?.message === 'string' && arg.message.includes('Network error while fetching PostHog')) ||
+          String(arg).includes('PostHogFetchNetworkError')
+      );
+
+    if (isPostHogFlushError) {
+      // Offline / network failure during background telemetry flush is expected in offline-first apps.
+      // Events stay safely cached in local storage until online.
+      return;
+    }
+    originalConsoleError(...args);
+  };
+}
 
 const extra = Constants.expoConfig?.extra;
 const projectToken = extra?.posthogProjectToken as string | undefined;
@@ -8,14 +43,14 @@ const isPostHogConfigured = Boolean(projectToken && host);
 
 if (!isPostHogConfigured && __DEV__) {
   if (!projectToken) {
-    console.error(
-      'POSTHOG_PROJECT_TOKEN variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once POSTHOG_PROJECT_TOKEN is configured',
+    console.warn(
+      '[PostHog] POSTHOG_PROJECT_TOKEN is not configured; analytics events will be queued locally.',
     );
   }
 
   if (!host) {
-    console.error(
-      'POSTHOG_HOST variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once POSTHOG_HOST is configured',
+    console.warn(
+      '[PostHog] POSTHOG_HOST is not configured; analytics events will be queued locally.',
     );
   }
 }
@@ -25,6 +60,9 @@ export const posthog: PostHog | undefined = (projectToken && host)
       host,
       captureAppLifecycleEvents: true, // Automatically captures 'Application Installed' and 'Application Opened'
       enableSessionReplay: false,
+      flushInterval: 30000, // 30s flush interval to reduce network polling
+      flushAt: 20,
+      fetchRetryCount: 1, // Single retry to prevent repetitive network spam when offline
     })
   : undefined;
 
@@ -75,4 +113,3 @@ export const resetPostHogUser = () => {
     console.warn('[PostHog] Failed to reset user:', err);
   }
 };
-

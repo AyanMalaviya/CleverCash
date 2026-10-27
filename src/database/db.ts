@@ -62,6 +62,7 @@ export const initializeDatabase = async () => {
                 title TEXT NOT NULL,
                 notes TEXT,
                 image_uri TEXT,
+                is_ai_generated INTEGER DEFAULT 0,
                 date DATETIME DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY(account_id) REFERENCES accounts(id),
                 FOREIGN KEY(to_account_id) REFERENCES accounts(id),
@@ -179,12 +180,35 @@ export const initializeDatabase = async () => {
                 FOREIGN KEY(payer_member_id) REFERENCES local_split_members(id) ON DELETE CASCADE,
                 FOREIGN KEY(payee_member_id) REFERENCES local_split_members(id) ON DELETE CASCADE
             );
+
+            -- Recycle Bin Table (Preserves deleted transactions/transfers for 7 days)
+            CREATE TABLE IF NOT EXISTS recycle_bin (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                item_type TEXT NOT NULL,
+                original_id INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                amount REAL NOT NULL,
+                type TEXT,
+                account_name TEXT,
+                category_name TEXT,
+                payload TEXT NOT NULL,
+                deleted_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_recycle_bin_deleted_at ON recycle_bin(deleted_at);
         `);
         
         // Migration to add image_uri to existing databases without losing data
         try {
             await db.execAsync(`ALTER TABLE transactions ADD COLUMN image_uri TEXT;`);
             console.log("Migration: Added image_uri column to transactions table.");
+        } catch (e) {
+            // Column already exists, safe to ignore
+        }
+
+        // Migration to add is_ai_generated to existing databases without losing data
+        try {
+            await db.execAsync(`ALTER TABLE transactions ADD COLUMN is_ai_generated INTEGER DEFAULT 0;`);
+            console.log("Migration: Added is_ai_generated column to transactions table.");
         } catch (e) {
             // Column already exists, safe to ignore
         }
@@ -326,6 +350,25 @@ export const initializeDatabase = async () => {
         } catch (idxErr) {
             console.warn("Migration index creation note:", idxErr);
         }
+
+        // Migration to ensure recycle_bin table exists on existing databases
+        try {
+            await db.execAsync(`
+                CREATE TABLE IF NOT EXISTS recycle_bin (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    item_type TEXT NOT NULL,
+                    original_id INTEGER NOT NULL,
+                    title TEXT NOT NULL,
+                    amount REAL NOT NULL,
+                    type TEXT,
+                    account_name TEXT,
+                    category_name TEXT,
+                    payload TEXT NOT NULL,
+                    deleted_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS idx_recycle_bin_deleted_at ON recycle_bin(deleted_at);
+            `);
+        } catch { /* Table already exists */ }
 
         console.log("Database initialized successfully.");
     } catch (error: any) {

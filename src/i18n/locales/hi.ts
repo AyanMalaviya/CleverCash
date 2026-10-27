@@ -76,6 +76,8 @@ const hi: TranslationKeys = {
     analyticsSub: 'खर्चे की इनसाइट्स और चार्ट्स',
     splitGroups: 'स्प्लिट ग्रुप्स',
     splitGroupsSub: 'दोस्तों के साथ खर्चा बाँटें',
+    aiAssistant: 'एआई सहायक',
+    aiAssistantSub: 'ऑफ़लाइन विश्लेषण और अक्सर पूछे जाने वाले प्रश्न',
     accounts: 'अकाउंट्स',
     accountsSub: 'बैंक, कैश, क्रेडिट और उधार',
     categories: 'कैटेगरी',

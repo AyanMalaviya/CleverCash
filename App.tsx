@@ -18,7 +18,7 @@ import { AppStartupLoadingScreen } from './src/components/AppStartupLoadingScree
 import { setupThemedAlert } from './src/services/ThemedAlertService';
 import { ThemedAlertModal } from './src/components/ThemedAlertModal';
 import { sendBugReportEmail } from './src/services/ErrorReporterService';
-import { setupNotificationCategories, scheduleDelayNotification } from './src/services/NotificationService';
+import { setupNotificationCategories, scheduleDelayNotification, handlePaymentNotificationAction } from './src/services/NotificationService';
 import { checkAppUpdate } from './src/services/UpdateService';
 import {
     setupQuickActionCategories,
@@ -391,29 +391,22 @@ const RootHarness = () => {
                 return;
             }
 
-            if (!data || !data.title) return;
-
-            if (action === 'ACCEPT') {
-                await Notifications.dismissNotificationAsync(notificationId);
-                
-                try {
-                    await processScheduledPayments();
-                    const pending = await getPendingApprovals();
-                    const match = pending.find(p => p.title === data.title && Number(p.amount) === Number(data.amount));
-                    
-                    if (match) {
-                        await approvePendingPayment(match.id);
+            // Handle Scheduled Payment Quick Action Buttons & tap
+            if (action === 'ACCEPT' || action === 'DELAY_1H' || data?.type === 'SCHEDULED_PAYMENT') {
+                if (action === 'ACCEPT' || action === 'DELAY_1H') {
+                    const result = await handlePaymentNotificationAction(action, data, notificationId);
+                    if (result.handled && result.success && action === 'ACCEPT') {
                         Alert.alert("Payment Logged! ✅", `Your payment for ${data.title} was successfully processed.`);
-                    } 
-                } catch (e) {
-                    console.error("Auto-approve failed:", e);
+                    }
+                    return;
+                } else {
+                    // Regular tap on scheduled payment notification -> navigate to Dashboard
+                    navigate('Root', { screen: 'MainTabs', params: { screen: 'Dashboard' } });
+                    return;
                 }
-
-            } else if (action === 'DELAY_1H') {
-                await Notifications.dismissNotificationAsync(notificationId);
-                await scheduleDelayNotification(data.title, data.amount);
-                Alert.alert("Reminder Set ⏰", `We'll remind you about ${data.title} in 1 hour.`);
             }
+
+            if (!data || !data.title) return;
         });
 
         // 6. Native Phone Home Screen App Shortcuts (Launcher Long-Press Quick Actions)

@@ -97,9 +97,11 @@ export const isDevelopmentOrPreviewApp = isDevelopmentApp;
  * If an update is available:
  * - If manual=true: prompts the user to download and immediately restart.
  * - If manual=false: downloads silently in background for the next cold restart.
+ *
+ * NOTE: EAS updates are not supported in development builds (__DEV__ or dev-client).
  */
 export const checkOTAUpdate = async (manual: boolean = false): Promise<boolean> => {
-    if (!Updates.isEnabled) {
+    if (__DEV__ || !Updates.isEnabled) {
         return false;
     }
     try {
@@ -129,9 +131,10 @@ export const checkOTAUpdate = async (manual: boolean = false): Promise<boolean> 
             }
             return true;
         }
-    } catch (e) {
-        if (manual) {
-            console.warn('[Updates] Failed to check for EAS update:', e);
+    } catch (e: any) {
+        // Development builds throw "Updates.checkForUpdateAsync() is not supported in development builds."
+        if (manual && !__DEV__) {
+            console.warn('[Updates] Failed to check for EAS update:', e?.message || e);
         }
     }
     return false;
@@ -151,8 +154,8 @@ export const checkAppUpdate = async (manual: boolean = false): Promise<UpdateChe
         return { updateAvailable: false, currentVersion, info: null };
     }
 
-    // Check EAS OTA first
-    if (Updates.isEnabled) {
+    // Check EAS OTA first (only in production / preview builds)
+    if (!__DEV__ && Updates.isEnabled) {
         const otaAvailable = await checkOTAUpdate(manual);
         if (otaAvailable) {
             return { updateAvailable: true, currentVersion, info: null };

@@ -76,6 +76,8 @@ const gu: TranslationKeys = {
     analyticsSub: 'ખર્ચની ઇનસાઇટ્સ અને ચાર્ટ્સ',
     splitGroups: 'સ્પ્લિટ ગ્રૂપ્સ',
     splitGroupsSub: 'દોસ્તો સાથે વહેંચાયેલા ખર્ચ',
+    aiAssistant: 'એઆઈ સહાયક',
+    aiAssistantSub: 'ઑફલાઇન વિશ્લેષણ અને વારંવાર પૂછાતા પ્રશ્નો',
     accounts: 'ખાતાઓ',
     accountsSub: 'બેંક, કેશ, ક્રેડિટ અને IOU',
     categories: 'કેટેગરીઓ',

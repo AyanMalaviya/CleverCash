@@ -1,6 +1,6 @@
 // src/screens/AddCategoryScreen.tsx
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { View, StyleSheet, Alert, TouchableOpacity, Keyboard } from 'react-native';
+import { View, StyleSheet, Alert, TouchableOpacity, Keyboard, Platform } from 'react-native';
 import { TextInput, Button, Text, IconButton } from 'react-native-paper';
 import * as ImagePicker from 'expo-image-picker';
 import { addCategory } from '../database/services';
@@ -129,7 +129,7 @@ export default function AddCategoryScreen({ navigation }: any) {
             contentContainerStyle={[styles.contentContainer, { paddingBottom: Math.max(insets.bottom, 24) + 40 }]}
             keyboardShouldPersistTaps="handled"
             enableOnAndroid={true}
-            extraScrollHeight={20}
+            extraScrollHeight={Platform.OS === 'ios' ? 20 : 60}
         >
             <TextInput
                 label={t('manageCategories.categoryNamePlaceholder')}

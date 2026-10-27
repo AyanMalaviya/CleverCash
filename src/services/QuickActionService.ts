@@ -12,16 +12,20 @@ export const QUICK_ACTION_CHANNEL_ID = 'quick-actions-channel';
 
 /**
  * Registers the Quick Actions notification category and action buttons.
+ * Configured with LOW importance to be 100% silent (no vibration, no sound, no popup).
  */
 export const setupQuickActionCategories = async () => {
     if (Platform.OS === 'android') {
+        // Delete previously created channel to clear any cached DEFAULT importance / vibration
+        await Notifications.deleteNotificationChannelAsync(QUICK_ACTION_CHANNEL_ID).catch(() => {});
         await Notifications.setNotificationChannelAsync(QUICK_ACTION_CHANNEL_ID, {
             name: 'Quick Access & Shortcuts',
-            description: 'Quick-action buttons for logging transactions directly from your lock screen and notification panel',
-            importance: Notifications.AndroidImportance.DEFAULT,
+            description: 'Silent quick-action buttons for logging transactions directly from lock screen and notification panel',
+            importance: Notifications.AndroidImportance.LOW,
             lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
             showBadge: false,
             enableVibrate: false,
+            vibrationPattern: [0],
             sound: null,
         });
     }
@@ -111,9 +115,13 @@ export const publishQuickActionNotification = async () => {
                 categoryIdentifier: QUICK_ACTION_CATEGORY_ID,
                 sticky: true,
                 autoDismiss: false,
+                sound: false,
+                priority: Notifications.AndroidNotificationPriority.LOW,
                 data: { type: 'QUICK_ACTION_SHORTCUT' },
             },
-            trigger: null,
+            trigger: {
+                channelId: QUICK_ACTION_CHANNEL_ID,
+            } as any,
         });
     } catch (e) {
         console.warn('Failed to post Quick Action notification:', e);

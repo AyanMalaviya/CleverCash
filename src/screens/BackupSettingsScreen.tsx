@@ -1,6 +1,7 @@
 // src/screens/BackupSettingsScreen.tsx
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { StyleSheet, View, ScrollView, TouchableOpacity, Alert, Linking, ActivityIndicator } from 'react-native';
+import { StyleSheet, View, ScrollView, TouchableOpacity, Alert, Linking, ActivityIndicator, Platform } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { Card, Text, Switch, Dialog, Portal, Button, TextInput as PaperInput, Divider, Checkbox, RadioButton, IconButton } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -549,7 +550,9 @@ export default function BackupSettingsScreen({ navigation }: any) {
     };
 
     return (
-        <ScrollView
+        <KeyboardAwareScrollView
+            enableOnAndroid={true}
+            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
             style={styles.container}
             contentContainerStyle={[styles.contentContainer, { paddingBottom: insets.bottom + 40 }]}
             keyboardShouldPersistTaps="handled"
@@ -812,7 +815,15 @@ export default function BackupSettingsScreen({ navigation }: any) {
             <Portal>
                 <Dialog visible={showManualExportDialog} onDismiss={() => setShowManualExportDialog(false)} style={styles.dialog}>
                     <Dialog.Title style={styles.dialogTitle}>Encrypt Backup File</Dialog.Title>
-                    <Dialog.Content>
+                    <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            keyboardShouldPersistTaps="handled"
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
+
                         <Text style={[styles.dialogDesc, { color: colors.textSecondary }]}>
                             Enter a secure password to encrypt your financial data with AES-256.
                         </Text>
@@ -832,7 +843,8 @@ export default function BackupSettingsScreen({ navigation }: any) {
                             mode="outlined"
                             style={[styles.input, { marginTop: 10 }]}
                         />
-                    </Dialog.Content>
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => setShowManualExportDialog(false)}>Cancel</Button>
                         <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={executeManualExport} style={{ marginLeft: 8 }}>Export File</Button>
@@ -842,7 +854,15 @@ export default function BackupSettingsScreen({ navigation }: any) {
                 {/* Manual Restore Password Dialog */}
                 <Dialog visible={showManualRestoreDialog} onDismiss={() => setShowManualRestoreDialog(false)} style={styles.dialog}>
                     <Dialog.Title style={styles.dialogTitle}>Decrypt & Restore</Dialog.Title>
-                    <Dialog.Content>
+                    <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            keyboardShouldPersistTaps="handled"
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
+
                         <Text style={[styles.dialogDesc, { color: colors.textSecondary }]}>
                             Enter the encryption password used when creating this backup.
                         </Text>
@@ -854,7 +874,8 @@ export default function BackupSettingsScreen({ navigation }: any) {
                             mode="outlined"
                             style={styles.input}
                         />
-                    </Dialog.Content>
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => setShowManualRestoreDialog(false)}>Cancel</Button>
                         <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={performActualManualRestore} style={{ marginLeft: 8 }}>Restore Data</Button>
@@ -864,7 +885,15 @@ export default function BackupSettingsScreen({ navigation }: any) {
                 {/* Cloud Restore Password Dialog */}
                 <Dialog visible={showCloudRestoreDialog} onDismiss={() => setShowCloudRestoreDialog(false)} style={styles.dialog}>
                     <Dialog.Title style={styles.dialogTitle}>Cloud Restore Password</Dialog.Title>
-                    <Dialog.Content>
+                    <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            keyboardShouldPersistTaps="handled"
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
+
                         <Text style={[styles.dialogDesc, { color: colors.textSecondary }]}>
                             Enter your encryption password to restore this Google Drive backup.
                         </Text>
@@ -876,7 +905,8 @@ export default function BackupSettingsScreen({ navigation }: any) {
                             mode="outlined"
                             style={styles.input}
                         />
-                    </Dialog.Content>
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => setShowCloudRestoreDialog(false)}>Cancel</Button>
                         <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={performActualCloudRestore} style={{ marginLeft: 8 }}>Restore Cloud Data</Button>
@@ -887,7 +917,9 @@ export default function BackupSettingsScreen({ navigation }: any) {
                 <Dialog visible={showSelectCloudBackupDialog} onDismiss={() => setShowSelectCloudBackupDialog(false)} style={styles.dialog}>
                     <Dialog.Title style={styles.dialogTitle}>Select Cloud Backup</Dialog.Title>
                     <Dialog.ScrollArea style={{ maxHeight: 320, paddingHorizontal: 0 }}>
-                        <ScrollView showsVerticalScrollIndicator={false}>
+                        <KeyboardAwareScrollView
+            enableOnAndroid={true}
+            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40} showsVerticalScrollIndicator={false}>
                             {availableCloudBackups.map(b => (
                                 <View
                                     key={b.id}
@@ -920,7 +952,7 @@ export default function BackupSettingsScreen({ navigation }: any) {
                                     />
                                 </View>
                             ))}
-                        </ScrollView>
+                        </KeyboardAwareScrollView>
                     </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => setShowSelectCloudBackupDialog(false)}>Cancel</Button>
@@ -930,7 +962,15 @@ export default function BackupSettingsScreen({ navigation }: any) {
                 {/* Auto-Backup Frequency Dialog */}
                 <Dialog visible={showAutoBackupFreqDialog} onDismiss={() => setShowAutoBackupFreqDialog(false)} style={styles.dialog}>
                     <Dialog.Title style={styles.dialogTitle}>Backup Frequency</Dialog.Title>
-                    <Dialog.Content>
+                    <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            keyboardShouldPersistTaps="handled"
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
+
                         <Text style={[styles.dialogDesc, { color: colors.textSecondary, marginBottom: 8 }]}>
                             Choose a regular schedule or specify custom days:
                         </Text>
@@ -1009,7 +1049,8 @@ export default function BackupSettingsScreen({ navigation }: any) {
                             style={styles.input}
                             placeholder="e.g. 3, 5, 14"
                         />
-                    </Dialog.Content>
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => setShowAutoBackupFreqDialog(false)}>Cancel</Button>
                         <Button 
@@ -1039,7 +1080,15 @@ export default function BackupSettingsScreen({ navigation }: any) {
                 {/* Auto-Backup Retention Dialog */}
                 <Dialog visible={showAutoBackupRetentionDialog} onDismiss={() => setShowAutoBackupRetentionDialog(false)} style={styles.dialog}>
                     <Dialog.Title style={styles.dialogTitle}>Cloud Retention Days</Dialog.Title>
-                    <Dialog.Content>
+                    <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            keyboardShouldPersistTaps="handled"
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
+
                         <Text style={[styles.dialogDesc, { color: colors.textSecondary }]}>
                             Automatically remove Google Drive backups older than this number of days:
                         </Text>
@@ -1051,7 +1100,8 @@ export default function BackupSettingsScreen({ navigation }: any) {
                             mode="outlined"
                             style={styles.input}
                         />
-                    </Dialog.Content>
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => setShowAutoBackupRetentionDialog(false)}>Cancel</Button>
                         <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={() => {
@@ -1067,7 +1117,15 @@ export default function BackupSettingsScreen({ navigation }: any) {
                 {/* Auto-Backup Password Setup Dialog */}
                 <Dialog visible={showAutoBackupPasswordDialog} onDismiss={() => setShowAutoBackupPasswordDialog(false)} style={styles.dialog}>
                     <Dialog.Title style={styles.dialogTitle}>Auto-Backup Password</Dialog.Title>
-                    <Dialog.Content>
+                    <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            keyboardShouldPersistTaps="handled"
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
+
                         <Text style={[styles.dialogDesc, { color: colors.textSecondary }]}>
                             Set a master password to encrypt your cloud backups automatically.
                         </Text>
@@ -1087,7 +1145,8 @@ export default function BackupSettingsScreen({ navigation }: any) {
                             mode="outlined"
                             style={[styles.input, { marginTop: 10 }]}
                         />
-                    </Dialog.Content>
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => setShowAutoBackupPasswordDialog(false)}>Cancel</Button>
                         <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSaveAutoBackupPassword} style={{ marginLeft: 8 }}>Enable</Button>
@@ -1097,7 +1156,15 @@ export default function BackupSettingsScreen({ navigation }: any) {
                 {/* Factory Reset Confirmation Dialog */}
                 <Dialog visible={showResetDialog} onDismiss={() => setShowResetDialog(false)} style={styles.dialog}>
                     <Dialog.Title style={[styles.dialogTitle, { color: colors.error }]}>Confirm Full Data Wipe</Dialog.Title>
-                    <Dialog.Content>
+                    <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            keyboardShouldPersistTaps="handled"
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
+
                         <Text style={[styles.dialogDesc, { color: colors.error, fontWeight: 'bold' }]}>
                             ⚠️ This action will permanently erase all transactions, accounts, categories, and split groups. This cannot be undone.
                         </Text>
@@ -1112,7 +1179,8 @@ export default function BackupSettingsScreen({ navigation }: any) {
                             style={styles.input}
                             autoCapitalize="none"
                         />
-                    </Dialog.Content>
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => setShowResetDialog(false)}>Cancel</Button>
                         <Button mode="contained" buttonColor={colors.error} textColor="#fff" onPress={executeHardReset} style={{ marginLeft: 8 }}>Reset Everything</Button>
@@ -1124,19 +1192,28 @@ export default function BackupSettingsScreen({ navigation }: any) {
                     <Dialog.Title style={[styles.dialogTitle, { color: feedback.type === 'ERROR' ? colors.error : feedback.type === 'SUCCESS' ? colors.success : colors.primary }]}>
                         {feedback.title}
                     </Dialog.Title>
-                    <Dialog.Content>
+                    <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            keyboardShouldPersistTaps="handled"
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
+
                         {typeof feedback.message === 'string' ? (
                             <Text style={[styles.dialogDesc, { color: colors.text }]}>{feedback.message}</Text>
                         ) : (
                             feedback.message
                         )}
-                    </Dialog.Content>
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => setFeedback(prev => ({ ...prev, visible: false }))}>OK</Button>
                     </Dialog.Actions>
                 </Dialog>
             </Portal>
-        </ScrollView>
+        </KeyboardAwareScrollView>
     );
 }
 

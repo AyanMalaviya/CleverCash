@@ -29,12 +29,20 @@
         "POST_NOTIFICATIONS",
         "VIBRATE",
         "CAMERA",
-        "RECORD_AUDIO"
+        "RECORD_AUDIO",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_DATA_SYNC"
       ]
     },
     "ios": {
       "supportsTablet": false,
-      "buildNumber": "1"
+      "buildNumber": "1",
+      "infoPlist": {
+        "UIBackgroundModes": [
+          "fetch",
+          "processing"
+        ]
+      }
     },
     "web": {
       "favicon": "./assets/favicon.png",

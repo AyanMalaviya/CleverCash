@@ -1,6 +1,6 @@
 // src/screens/AddTransactionScreen.tsx
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
-import { View, StyleSheet, Alert, Keyboard, Image, TouchableOpacity, Modal } from 'react-native';
+import { View, StyleSheet, Alert, Keyboard, Image, TouchableOpacity, Modal, Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { TextInput, Button, SegmentedButtons, Text, Chip, HelperText, IconButton, Card, Divider, Switch, ActivityIndicator } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -454,7 +454,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             showsVerticalScrollIndicator={false} 
             keyboardShouldPersistTaps="handled"
             enableOnAndroid={true} 
-            extraScrollHeight={20} 
+            extraScrollHeight={Platform.OS === 'ios' ? 20 : 60} 
         >
             
             <View style={{ marginBottom: 24, marginTop: 8 }}>

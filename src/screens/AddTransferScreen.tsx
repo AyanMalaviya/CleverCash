@@ -1,6 +1,6 @@
 // src/screens/AddTransferScreen.tsx
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
-import { View, StyleSheet, Alert, Keyboard, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, Alert, Keyboard, TouchableOpacity, Platform } from 'react-native';
 import { TextInput, Button, Text, Chip, HelperText, Card, Switch, ActivityIndicator } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
@@ -283,7 +283,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
             showsVerticalScrollIndicator={false} 
             keyboardShouldPersistTaps="handled"
             enableOnAndroid={true}
-            extraScrollHeight={20}
+            extraScrollHeight={Platform.OS === 'ios' ? 20 : 60}
         >
             <Card style={styles.formCard}>
                 <Card.Content style={{ gap: 16 }}>

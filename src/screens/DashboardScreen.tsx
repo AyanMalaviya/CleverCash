@@ -11,7 +11,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { 
     getAccounts, getAllTransactions, deleteTransaction, getCategories, addTransaction,
     processScheduledPayments, getPendingApprovals, approvePendingPayment, rejectPendingPayment,
-    parseTxDate, getTransactionsByAccount, addAccount
+    snoozePendingApproval, parseTxDate, getTransactionsByAccount, addAccount
 } from '../database/services';
 import { formatTxDate, formatTxDateTime, getTxDateSeparatorLabel, loadStoredTimezone } from '../utils/dateUtils';
 import { Account, Transaction, Category, PendingApproval } from "../types/database";
@@ -23,6 +23,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { OverlapAvatar } from '../components/OverlapAvatar';
 import CategoryIcon from '../components/CategoryIcon';
 import { AppIcon3D } from '../components/AppIcon3D';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Notifications from 'expo-notifications';
 import { isNotificationWarningDisabled, setNotificationWarningDisabled } from '../services/QuickActionService';
@@ -46,6 +47,8 @@ import {
 } from '../services/UpiService';
 import { UpiQrScannerModal } from '../components/UpiQrScannerModal';
 import { UpiLogo } from '../components/UpiLogo';
+import { SnoozePaymentModal, SnoozeTargetPayment } from '../components/SnoozePaymentModal';
+import { scheduleCustomDelayNotification } from '../services/NotificationService';
 
 type TimeFilter = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 type AccountFilter = "ALL" | "CASH" | "BANK" | string;
@@ -358,6 +361,16 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
   ledgerCard: { backgroundColor: colors.card, borderRadius: 18, elevation: 1, paddingVertical: 0, marginTop: 4, borderWidth: isDark ? 1 : 0, borderColor: colors.border, overflow: 'hidden' },
   txItem: { paddingVertical: 6, paddingHorizontal: 12 },
   txTitle: { fontSize: 14, fontWeight: '700', color: colors.text, marginBottom: 2 },
+  aiLedgerBadge: {
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+    alignSelf: 'center',
+  },
+  aiLedgerBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
   txDesc: { fontSize: 11, color: colors.textSecondary },
   transactionIconBox: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', marginRight: 10, alignSelf: 'center' },
   transactionAmount: { fontWeight: "900", fontSize: 14 },
@@ -694,7 +707,18 @@ const TransactionRow = React.memo(function TransactionRow({
         </View>
       )}
       <List.Item
-        title={t.title}
+        title={(titleProps) => (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <Text {...titleProps} style={styles.txTitle} numberOfLines={1}>
+              {t.title}
+            </Text>
+            {t.is_ai_generated === 1 && (
+              <View style={[styles.aiLedgerBadge, { backgroundColor: isDark ? '#2e1065' : '#ede9fe' }]}>
+                <Text style={[styles.aiLedgerBadgeText, { color: isDark ? '#c084fc' : '#7c3aed' }]}>✨ AI</Text>
+              </View>
+            )}
+          </View>
+        )}
         titleNumberOfLines={1}
         onPress={handlePress}
         titleStyle={styles.txTitle}
@@ -789,6 +813,8 @@ export default function DashboardScreen({ navigation, route }: any) {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [pendingApprovals, setPendingApprovals] = useState<PendingApproval[]>([]);
+  const [snoozeModalVisible, setSnoozeModalVisible] = useState(false);
+  const [snoozeTarget, setSnoozeTarget] = useState<SnoozeTargetPayment | null>(null);
 
   const [layout, setLayout] = useState<WidgetConfig[]>(DEFAULT_LAYOUT);
   const [isEditingLayout, setIsEditingLayout] = useState(false);
@@ -1523,6 +1549,48 @@ export default function DashboardScreen({ navigation, route }: any) {
       ]);
   };
 
+  const handleOpenSnooze = (pending: PendingApproval) => {
+      setSnoozeTarget({
+          id: pending.id,
+          title: pending.title,
+          amount: pending.amount,
+          dueDate: pending.due_date,
+          scheduleId: pending.schedule_id,
+          accountId: pending.account_id,
+          categoryId: pending.category_id,
+          type: pending.type,
+      });
+      setSnoozeModalVisible(true);
+  };
+
+  const handleConfirmSnooze = async (newDate: Date) => {
+      if (!snoozeTarget) return;
+      try {
+          await snoozePendingApproval(snoozeTarget.id, newDate.toISOString());
+          await scheduleCustomDelayNotification(
+              snoozeTarget.title,
+              snoozeTarget.amount,
+              newDate,
+              {
+                  pendingId: snoozeTarget.id,
+                  scheduleId: snoozeTarget.scheduleId,
+                  accountId: snoozeTarget.accountId,
+                  categoryId: snoozeTarget.categoryId,
+                  paymentType: snoozeTarget.type,
+              }
+          );
+          if (isMounted.current) {
+              await loadDashboardData();
+              Alert.alert(
+                  "Reminder Delayed ⏰",
+                  `Payment reminder for "${snoozeTarget.title}" was delayed to ${newDate.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`
+              );
+          }
+      } catch (err) {
+          if (isMounted.current) Alert.alert("Error", "Could not delay payment reminder.");
+      }
+  };
+
   const realAccounts = useMemo(() => {
       return accounts.filter(a => a.type !== 'IOU');
   }, [accounts]);
@@ -1882,9 +1950,9 @@ export default function DashboardScreen({ navigation, route }: any) {
   }, []);
 
   const handleDeleteTransaction = useCallback((id: number) => {
-    Alert.alert("Delete", "Are you sure?", [
+    Alert.alert("Move to Recycle Bin", "This transaction will be moved to the Recycle Bin and preserved for 7 days before permanent deletion.", [
       { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: async () => {
+      { text: "Move to Bin", style: "destructive", onPress: async () => {
           try {
               await deleteTransaction(id);
               if (isMounted.current) {
@@ -1892,7 +1960,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                   await loadDashboardData();
               }
           } catch (error) {
-              if (isMounted.current) Alert.alert('Error', 'Failed to delete transaction.');
+              if (isMounted.current) Alert.alert('Error', 'Failed to move transaction to Recycle Bin.');
           }
       }}
     ]);
@@ -2153,6 +2221,16 @@ export default function DashboardScreen({ navigation, route }: any) {
                     </View>
                     <View style={styles.pendingActionRow}>
                         <Button mode="text" compact textColor={colors.error} onPress={() => handleReject(pending.id)}>Skip</Button>
+                        <Button
+                            mode="outlined"
+                            compact
+                            textColor={colors.textSecondary}
+                            icon="clock-outline"
+                            onPress={() => handleOpenSnooze(pending)}
+                            style={{ borderRadius: 8, borderColor: colors.border, marginHorizontal: 4 }}
+                        >
+                            Delay
+                        </Button>
                         <Button mode="contained" compact buttonColor={colors.primary} textColor={colors.onPrimary} onPress={() => handleApprove(pending.id)} style={{ borderRadius: 8 }}>Approve</Button>
                     </View>
                     {index < pendingApprovals.length - 1 && <Divider style={{ marginTop: 8, backgroundColor: colors.divider }} />}
@@ -3011,10 +3089,12 @@ export default function DashboardScreen({ navigation, route }: any) {
             />
           </View>
 
-          <ScrollView 
+          <KeyboardAwareScrollView 
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingBottom: 16 }}
+            enableOnAndroid={true}
+            extraScrollHeight={Platform.OS === 'ios' ? 30 : 60}
+            contentContainerStyle={{ paddingBottom: 24 }}
           >
             {/* TOP SCAN QR SHORTCUT */}
             <TouchableOpacity
@@ -3380,7 +3460,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                 ))}
               </ScrollView>
             </View>
-          </ScrollView>
+          </KeyboardAwareScrollView>
         </View>
       </Modal>
 
@@ -4944,7 +5024,14 @@ export default function DashboardScreen({ navigation, route }: any) {
                             size="small"
                           />
                           <View style={{ flex: 1 }}>
-                            <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }} numberOfLines={1}>{tx.title}</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }} numberOfLines={1}>{tx.title}</Text>
+                              {tx.is_ai_generated === 1 && (
+                                <View style={[styles.aiLedgerBadge, { backgroundColor: isDark ? '#2e1065' : '#ede9fe' }]}>
+                                  <Text style={[styles.aiLedgerBadgeText, { color: isDark ? '#c084fc' : '#7c3aed' }]}>✨ AI</Text>
+                                </View>
+                              )}
+                            </View>
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
                               <Text style={{ fontSize: 10, color: isDark ? '#818cf8' : '#6366f1', fontWeight: 'bold' }}>{badgeLabel}</Text>
                               {txCat && (
@@ -5017,6 +5104,15 @@ export default function DashboardScreen({ navigation, route }: any) {
           </View>
       </Modal>
       
+      {/* SNOOZE / DELAY SCHEDULED PAYMENT MODAL */}
+      <SnoozePaymentModal
+          visible={snoozeModalVisible}
+          onClose={() => setSnoozeModalVisible(false)}
+          target={snoozeTarget}
+          onConfirmDelay={handleConfirmSnooze}
+          mode="pending"
+      />
+
     </View>
   );
 }

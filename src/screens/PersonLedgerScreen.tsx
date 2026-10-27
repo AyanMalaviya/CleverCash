@@ -28,6 +28,7 @@ import { useDatabase } from '../context/DatabaseContext';
 import { Account, Transaction, Category } from '../types/database';
 import { getAccounts, getTransactionsByAccount, getCategories, addPocketMoneyTransaction } from '../database/services';
 import { getUserUpiId } from '../services/AuthService';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import AppIcon3D from '../components/AppIcon3D';
 import { UpiQrDisplayModal } from '../components/UpiQrDisplayModal';
 import { ExportStatementModal } from '../components/ExportStatementModal';
@@ -623,7 +624,14 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                                         <View style={styles.txRow}>
                                             {/* Details Column */}
                                             <View style={{ flex: 2, marginRight: 8 }}>
-                                                <Text style={styles.txTitle} numberOfLines={1}>{tx.title}</Text>
+                                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                                    <Text style={styles.txTitle} numberOfLines={1}>{tx.title}</Text>
+                                                    {tx.is_ai_generated === 1 && (
+                                                        <View style={[styles.aiLedgerBadge, { backgroundColor: isDark ? '#2e1065' : '#ede9fe' }]}>
+                                                            <Text style={[styles.aiLedgerBadgeText, { color: isDark ? '#c084fc' : '#7c3aed' }]}>✨ AI</Text>
+                                                        </View>
+                                                    )}
+                                                </View>
                                                 <View style={styles.txMetaRow}>
                                                     <Text style={styles.txDate}>{tx.date.substring(0, 10)}</Text>
                                                     {isSettlement && (
@@ -700,86 +708,94 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
                             style={styles.modalCard}
                         >
-                            <View style={styles.modalHeader}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                                    <MaterialCommunityIcons name="gift-outline" size={22} color="#8b5cf6" />
-                                    <Text style={styles.modalTitle}>Receive Pocket Money</Text>
+                            <KeyboardAwareScrollView
+                                showsVerticalScrollIndicator={false}
+                                enableOnAndroid={true}
+                                extraScrollHeight={Platform.OS === 'ios' ? 20 : 50}
+                                keyboardShouldPersistTaps="handled"
+                                bounces={false}
+                            >
+                                <View style={styles.modalHeader}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                        <MaterialCommunityIcons name="gift-outline" size={22} color="#8b5cf6" />
+                                        <Text style={styles.modalTitle}>Receive Pocket Money</Text>
+                                    </View>
+                                    <TouchableOpacity onPress={() => setPocketMoneyModalVisible(false)}>
+                                        <MaterialCommunityIcons name="close" size={20} color={colors.textSecondary} />
+                                    </TouchableOpacity>
                                 </View>
-                                <TouchableOpacity onPress={() => setPocketMoneyModalVisible(false)}>
-                                    <MaterialCommunityIcons name="close" size={20} color={colors.textSecondary} />
-                                </TouchableOpacity>
-                            </View>
 
-                            <Text style={styles.modalSub}>
-                                Record pocket money or an allowance from {account?.name}. It will be added to your balance as income without creating a debt!
-                            </Text>
+                                <Text style={styles.modalSub}>
+                                    Record pocket money or an allowance from {account?.name}. It will be added to your balance as income without creating a debt!
+                                </Text>
 
-                            <Text style={styles.inputLabel}>AMOUNT</Text>
-                            <TextInput
-                                style={[styles.textInput, { fontSize: 20, fontWeight: '700' }]}
-                                placeholder="₹ 0.00"
-                                placeholderTextColor={colors.textMuted}
-                                keyboardType="numeric"
-                                value={pocketAmount}
-                                onChangeText={setPocketAmount}
-                                autoFocus
-                            />
+                                <Text style={styles.inputLabel}>AMOUNT</Text>
+                                <TextInput
+                                    style={[styles.textInput, { fontSize: 20, fontWeight: '700' }]}
+                                    placeholder="₹ 0.00"
+                                    placeholderTextColor={colors.textMuted}
+                                    keyboardType="numeric"
+                                    value={pocketAmount}
+                                    onChangeText={setPocketAmount}
+                                    autoFocus
+                                />
 
-                            <Text style={styles.inputLabel}>NOTE / TITLE</Text>
-                            <TextInput
-                                style={styles.textInput}
-                                placeholder={`e.g. Pocket Money for ${new Date().toLocaleString('default', { month: 'long' })}`}
-                                placeholderTextColor={colors.textMuted}
-                                value={pocketTitle}
-                                onChangeText={setPocketTitle}
-                            />
+                                <Text style={styles.inputLabel}>NOTE / TITLE</Text>
+                                <TextInput
+                                    style={styles.textInput}
+                                    placeholder={`e.g. Pocket Money for ${new Date().toLocaleString('default', { month: 'long' })}`}
+                                    placeholderTextColor={colors.textMuted}
+                                    value={pocketTitle}
+                                    onChangeText={setPocketTitle}
+                                />
 
-                            <Text style={styles.inputLabel}>DEPOSIT INTO ACCOUNT</Text>
-                            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 16 }}>
-                                {realAccounts.map(acc => {
-                                    const selected = pocketTargetAccountId === acc.id;
-                                    return (
-                                        <TouchableOpacity
-                                            key={acc.id}
-                                            style={[
-                                                styles.accSelectChip,
-                                                selected && { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.25)' : '#e0e7ff', borderColor: colors.primary }
-                                            ]}
-                                            onPress={() => setPocketTargetAccountId(acc.id)}
-                                        >
-                                            <MaterialCommunityIcons
-                                                name={acc.type === 'BANK' ? "bank-outline" : "cash"}
-                                                size={15}
-                                                color={selected ? colors.primary : colors.textSecondary}
-                                            />
-                                            <Text style={[styles.accSelectChipText, selected && { color: colors.primary, fontWeight: '700' }]}>
-                                                {acc.name}
-                                            </Text>
-                                        </TouchableOpacity>
-                                    );
-                                })}
-                            </ScrollView>
+                                <Text style={styles.inputLabel}>DEPOSIT INTO ACCOUNT</Text>
+                                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 16 }}>
+                                    {realAccounts.map(acc => {
+                                        const selected = pocketTargetAccountId === acc.id;
+                                        return (
+                                            <TouchableOpacity
+                                                key={acc.id}
+                                                style={[
+                                                    styles.accSelectChip,
+                                                    selected && { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.25)' : '#e0e7ff', borderColor: colors.primary }
+                                                ]}
+                                                onPress={() => setPocketTargetAccountId(acc.id)}
+                                            >
+                                                <MaterialCommunityIcons
+                                                    name={acc.type === 'BANK' ? "bank-outline" : "cash"}
+                                                    size={15}
+                                                    color={selected ? colors.primary : colors.textSecondary}
+                                                />
+                                                <Text style={[styles.accSelectChipText, selected && { color: colors.primary, fontWeight: '700' }]}>
+                                                    {acc.name}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
+                                </ScrollView>
 
-                            <View style={{ flexDirection: 'row', gap: 10 }}>
-                                <Button
-                                    mode="outlined"
-                                    style={{ flex: 1, borderRadius: 12 }}
-                                    onPress={() => setPocketMoneyModalVisible(false)}
-                                >
-                                    Cancel
-                                </Button>
-                                <Button
-                                    mode="contained"
-                                    buttonColor="#8b5cf6"
-                                    textColor="#ffffff"
-                                    loading={isSavingPocket}
-                                    disabled={isSavingPocket}
-                                    style={{ flex: 1, borderRadius: 12 }}
-                                    onPress={handleSavePocketMoney}
-                                >
-                                    Save
-                                </Button>
-                            </View>
+                                <View style={{ flexDirection: 'row', gap: 10 }}>
+                                    <Button
+                                        mode="outlined"
+                                        style={{ flex: 1, borderRadius: 12 }}
+                                        onPress={() => setPocketMoneyModalVisible(false)}
+                                    >
+                                        Cancel
+                                    </Button>
+                                    <Button
+                                        mode="contained"
+                                        buttonColor="#8b5cf6"
+                                        textColor="#ffffff"
+                                        loading={isSavingPocket}
+                                        disabled={isSavingPocket}
+                                        style={{ flex: 1, borderRadius: 12 }}
+                                        onPress={handleSavePocketMoney}
+                                    >
+                                        Save
+                                    </Button>
+                                </View>
+                            </KeyboardAwareScrollView>
                         </KeyboardAvoidingView>
                     </View>
                 </TouchableWithoutFeedback>
@@ -1038,6 +1054,16 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         fontSize: 13,
         fontWeight: '700',
         color: colors.text,
+    },
+    aiLedgerBadge: {
+        paddingHorizontal: 5,
+        paddingVertical: 1.5,
+        borderRadius: 6,
+        alignSelf: 'center',
+    },
+    aiLedgerBadgeText: {
+        fontSize: 10,
+        fontWeight: '800',
     },
     txMetaRow: {
         flexDirection: 'row',

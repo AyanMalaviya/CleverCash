@@ -449,7 +449,12 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                             <IconButton icon="close" size={22} onPress={() => setShowCreateModal(false)} />
                         </View>
 
-                        <KeyboardAwareScrollView showsVerticalScrollIndicator={false} extraScrollHeight={30}>
+                        <KeyboardAwareScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 30 : 60}
+                        >
                             {/* Group Name */}
                             <Text style={styles.fieldLabel}>GROUP / TRIP NAME</Text>
                             <TextInput

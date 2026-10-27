@@ -74,6 +74,8 @@ const en = {
     analyticsSub: 'Spending insights & charts',
     splitGroups: 'Split Groups',
     splitGroupsSub: 'Shared expenses with friends',
+    aiAssistant: 'AI Assistant',
+    aiAssistantSub: 'Offline insights & app FAQs',
     accounts: 'Accounts',
     accountsSub: 'Bank, Cash, Credit & IOU',
     categories: 'Categories',

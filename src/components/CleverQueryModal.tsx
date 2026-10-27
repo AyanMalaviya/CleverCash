@@ -498,7 +498,9 @@ const styles = StyleSheet.create({
         flex: 1,
         fontSize: 14,
         fontWeight: '600',
-        paddingVertical: 8,
+        paddingVertical: Platform.OS === 'ios' ? 8 : 4,
+        textAlignVertical: 'center',
+        includeFontPadding: false,
     },
     sendBtn: {
         width: 32,

@@ -3128,7 +3128,13 @@ export default function GroupsScreen() {
             >
                 <Pressable style={styles.modalBackdrop} onPress={() => setShowProfileUpiModal(false)} />
                 <View style={[styles.centerJoinCard, { maxHeight: '90%' }]}>
-                    <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
+                    <KeyboardAwareScrollView
+                        showsVerticalScrollIndicator={false}
+                        bounces={false}
+                        keyboardShouldPersistTaps="handled"
+                        enableOnAndroid={true}
+                        extraScrollHeight={Platform.OS === 'ios' ? 30 : 60}
+                    >
                         {/* Header: User Info & Close */}
                         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
@@ -3233,7 +3239,7 @@ export default function GroupsScreen() {
                                 Save Profile
                             </Button>
                         </View>
-                    </ScrollView>
+                    </KeyboardAwareScrollView>
                 </View>
             </KeyboardAvoidingView>
         </Modal>
@@ -5507,6 +5513,7 @@ export default function GroupsScreen() {
             >
                 <Pressable style={styles.modalBackdrop} onPress={() => setShowBanModal(false)} />
                 <View style={styles.centerModal}>
+                    <KeyboardAwareScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" enableOnAndroid={true} extraScrollHeight={Platform.OS === 'ios' ? 20 : 50} bounces={false}>
                     {selectedMemberForAction && (
                         <>
                             <View style={{ alignItems: 'center', marginBottom: 14 }}>
@@ -5558,6 +5565,7 @@ export default function GroupsScreen() {
                             </View>
                         </>
                     )}
+                    </KeyboardAwareScrollView>
                 </View>
             </Modal>
 
@@ -6560,6 +6568,7 @@ export default function GroupsScreen() {
                         }}
                     />
                     <View style={styles.centerJoinCard}>
+                        <KeyboardAwareScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" enableOnAndroid={true} extraScrollHeight={Platform.OS === 'ios' ? 20 : 50} bounces={false}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
                             <View style={{
                                 width: 38,
@@ -6646,6 +6655,7 @@ export default function GroupsScreen() {
                                 Report & Hide
                             </Button>
                         </View>
+                        </KeyboardAwareScrollView>
                     </View>
                 </KeyboardAvoidingView>
             </Modal>

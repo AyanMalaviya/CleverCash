@@ -33,6 +33,7 @@ export interface Transaction {
     notes?: string;
     image_uri?: string | null;
     date: string;
+    is_ai_generated?: number;
 }
 
 export interface MerchantRule {
@@ -52,6 +53,7 @@ export interface ScheduledPayment {
     frequency: FrequencyType;
     next_due_date: string;
     is_active: number; 
+    pending_due_date?: string | null;
 }
 
 // NEW: Holds payments waiting for user action on the Dashboard
@@ -105,4 +107,20 @@ export interface BudgetPeriodSummary {
     isOverBudget: boolean;
     budgetsCount: number;
     overBudgetCount: number;
+}
+
+// ==========================================
+// --- RECYCLE BIN TYPES ---
+// ==========================================
+export interface RecycleBinItem {
+    id: number;
+    item_type: 'TRANSACTION' | 'TRANSFER' | 'SCHEDULE';
+    original_id: number;
+    title: string;
+    amount: number;
+    type?: 'EXPENSE' | 'INCOME' | 'TRANSFER';
+    account_name?: string | null;
+    category_name?: string | null;
+    payload: string; // JSON string containing complete original item
+    deleted_at: string; // ISO 8601 string timestamp
 }

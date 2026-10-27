@@ -1,6 +1,7 @@
 // src/screens/SecuritySettingsScreen.tsx
 import React, { useState, useEffect, useRef } from 'react';
-import { StyleSheet, View, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { StyleSheet, View, ScrollView, TouchableOpacity, Alert, Platform } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { Card, Text, Switch, Dialog, Portal, Button, TextInput as PaperInput, Divider } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -126,7 +127,9 @@ export default function SecuritySettingsScreen({ navigation }: any) {
     };
 
     return (
-        <ScrollView 
+        <KeyboardAwareScrollView 
+            enableOnAndroid={true}
+            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
             style={styles.container}
             contentContainerStyle={[styles.contentContainer, { paddingBottom: insets.bottom + 40 }]}
             keyboardShouldPersistTaps="handled"
@@ -251,7 +254,14 @@ export default function SecuritySettingsScreen({ navigation }: any) {
             <Portal>
                 <Dialog visible={showPinSetupDialog} onDismiss={() => setShowPinSetupDialog(false)} style={styles.dialog}>
                     <Dialog.Title style={styles.dialogTitle}>Set Security PIN</Dialog.Title>
-                    <Dialog.Content>
+                    <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            keyboardShouldPersistTaps="handled"
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
                         <Text style={[styles.dialogDesc, { color: colors.textSecondary }]}>
                             Create a PIN with at least 4 digits to lock CleverCash.
                         </Text>
@@ -275,7 +285,8 @@ export default function SecuritySettingsScreen({ navigation }: any) {
                             mode="outlined"
                             style={[styles.input, { marginTop: 10 }]}
                         />
-                    </Dialog.Content>
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => setShowPinSetupDialog(false)}>Cancel</Button>
                         <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleConfirmPinSetup} style={{ marginLeft: 8 }}>Set PIN</Button>
@@ -285,7 +296,14 @@ export default function SecuritySettingsScreen({ navigation }: any) {
                 {/* Change PIN Dialog */}
                 <Dialog visible={showChangePinDialog} onDismiss={() => setShowChangePinDialog(false)} style={styles.dialog}>
                     <Dialog.Title style={styles.dialogTitle}>Change Security PIN</Dialog.Title>
-                    <Dialog.Content>
+                    <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            keyboardShouldPersistTaps="handled"
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
                         <PaperInput
                             label="Current PIN"
                             value={oldPinEntry}
@@ -316,7 +334,8 @@ export default function SecuritySettingsScreen({ navigation }: any) {
                             mode="outlined"
                             style={[styles.input, { marginTop: 10 }]}
                         />
-                    </Dialog.Content>
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => setShowChangePinDialog(false)}>Cancel</Button>
                         <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleConfirmChangePin} style={{ marginLeft: 8 }}>Update PIN</Button>
@@ -326,7 +345,14 @@ export default function SecuritySettingsScreen({ navigation }: any) {
                 {/* Disable PIN Dialog */}
                 <Dialog visible={showDisablePinDialog} onDismiss={() => setShowDisablePinDialog(false)} style={styles.dialog}>
                     <Dialog.Title style={styles.dialogTitle}>Enter Current PIN</Dialog.Title>
-                    <Dialog.Content>
+                    <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            keyboardShouldPersistTaps="handled"
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
                         <Text style={[styles.dialogDesc, { color: colors.textSecondary }]}>
                             Enter your security PIN to confirm turning off App Lock.
                         </Text>
@@ -340,14 +366,15 @@ export default function SecuritySettingsScreen({ navigation }: any) {
                             mode="outlined"
                             style={styles.input}
                         />
-                    </Dialog.Content>
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => setShowDisablePinDialog(false)}>Cancel</Button>
                         <Button mode="contained" buttonColor={colors.error} onPress={handleConfirmDisablePin} style={{ marginLeft: 8 }}>Turn Off</Button>
                     </Dialog.Actions>
                 </Dialog>
             </Portal>
-        </ScrollView>
+        </KeyboardAwareScrollView>
     );
 }
 

@@ -1,6 +1,7 @@
 // src/screens/SettingsScreen.tsx
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { StyleSheet, View, ScrollView, TouchableOpacity, Alert, Linking, Image } from 'react-native';
+import { StyleSheet, View, ScrollView, TouchableOpacity, Alert, Linking, Image, Platform } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { Card, Text, Dialog, Portal, Button, TextInput as PaperInput } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -203,7 +204,9 @@ export default function SettingsScreen({ navigation }: any) {
     );
 
     return (
-        <ScrollView
+        <KeyboardAwareScrollView
+            enableOnAndroid={true}
+            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
             style={styles.container}
             contentContainerStyle={[styles.contentContainer, { paddingBottom: insets.bottom + 40 }]}
             showsVerticalScrollIndicator={false}
@@ -280,8 +283,17 @@ export default function SettingsScreen({ navigation }: any) {
                     statusBadge: googleDriveEmail ? t('settings.googleDrive') : t('settings.offline'),
                     statusBadgeBg: isDark ? colors.surfaceVariant : '#e0f2fe',
                     statusBadgeColor: '#0284c7',
-                    showDivider: false,
+                    showDivider: true,
                     onPress: () => navigation.navigate('BackupSettings'),
+                })}
+                {renderSettingRow({
+                    icon: "delete-restore",
+                    iconBg: isDark ? colors.surfaceVariant : '#fef2f2',
+                    iconColor: colors.error,
+                    title: "Recycle Bin",
+                    subtitle: "Restore or permanently delete binned items (7-day safety net)",
+                    showDivider: false,
+                    onPress: () => navigation.navigate('RecycleBin'),
                 })}
             </View>
 
@@ -418,7 +430,14 @@ export default function SettingsScreen({ navigation }: any) {
             <Portal>
                 <Dialog visible={showLanguageDialog} onDismiss={() => setShowLanguageDialog(false)} style={styles.dialog}>
                     <Dialog.Title style={styles.dialogTitle}>{t('settings.selectLanguage')}</Dialog.Title>
-                    <Dialog.Content>
+                    <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            keyboardShouldPersistTaps="handled"
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
                         <View style={{ gap: 10 }}>
                             {languageOptions.map((opt) => {
                                 const isSelected = currentLanguage === opt.code;
@@ -474,7 +493,8 @@ export default function SettingsScreen({ navigation }: any) {
                                 {t('settings.suggestLanguageBtn')}
                             </Button>
                         </View>
-                    </Dialog.Content>
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => setShowLanguageDialog(false)}>{t('common.cancel')}</Button>
                     </Dialog.Actions>
@@ -485,7 +505,14 @@ export default function SettingsScreen({ navigation }: any) {
             <Portal>
                 <Dialog visible={showUpiDialog} onDismiss={() => setShowUpiDialog(false)} style={styles.dialog}>
                     <Dialog.Title style={styles.dialogTitle}>{t('settings.primaryUpiId')}</Dialog.Title>
-                    <Dialog.Content>
+                    <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
+                        <KeyboardAwareScrollView
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            keyboardShouldPersistTaps="handled"
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
+                        >
                         <Text style={[styles.dialogDesc, { color: colors.textSecondary }]}>
                             {t('settings.upiDescription')}
                         </Text>
@@ -498,14 +525,15 @@ export default function SettingsScreen({ navigation }: any) {
                             mode="outlined"
                             style={styles.input}
                         />
-                    </Dialog.Content>
+                        </KeyboardAwareScrollView>
+                    </Dialog.ScrollArea>
                     <Dialog.Actions>
                         <Button onPress={() => setShowUpiDialog(false)}>{t('common.cancel')}</Button>
                         <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSaveUpi} style={{ marginLeft: 8 }}>{t('settings.saveUpi')}</Button>
                     </Dialog.Actions>
                 </Dialog>
             </Portal>
-        </ScrollView>
+        </KeyboardAwareScrollView>
     );
 }
 

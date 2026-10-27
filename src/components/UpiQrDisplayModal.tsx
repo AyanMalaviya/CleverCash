@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 import { Text, IconButton, Button } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import QRCode from 'react-native-qrcode-svg';
 import * as Clipboard from 'expo-clipboard';
 import { useAppTheme } from '../context/ThemeContext';
@@ -162,10 +163,12 @@ export const UpiQrDisplayModal: React.FC<UpiQrDisplayModalProps> = ({
                     style={{ width: '100%', alignItems: 'center' }}
                 >
                     <View style={[styles.modalCard, { backgroundColor: isDark ? '#1e1e24' : '#ffffff' }]}>
-                        <ScrollView
-                            contentContainerStyle={{ alignItems: 'center', width: '100%' }}
+                        <KeyboardAwareScrollView
+                            contentContainerStyle={{ alignItems: 'center', width: '100%', paddingBottom: 16 }}
                             showsVerticalScrollIndicator={false}
                             keyboardShouldPersistTaps="handled"
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 50}
                         >
                             {/* Header */}
                             <View style={styles.header}>
@@ -422,7 +425,7 @@ export const UpiQrDisplayModal: React.FC<UpiQrDisplayModalProps> = ({
                                     Done
                                 </Button>
                             </View>
-                        </ScrollView>
+                        </KeyboardAwareScrollView>
                     </View>
                 </KeyboardAvoidingView>
             </View>

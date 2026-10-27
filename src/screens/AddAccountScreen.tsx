@@ -1,6 +1,6 @@
 // src/screens/AddAccountScreen.tsx
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { StyleSheet, Alert, Keyboard } from 'react-native';
+import { StyleSheet, Alert, Keyboard, Platform } from 'react-native';
 import { TextInput, Button, SegmentedButtons } from 'react-native-paper';
 import { addAccount } from '../database/services';
 import { AccountType } from '../types/database';
@@ -83,7 +83,7 @@ export default function AddAccountScreen({ navigation, route }: any) {
             contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 40 }}
             keyboardShouldPersistTaps="handled"
             enableOnAndroid={true}
-            extraScrollHeight={20}
+            extraScrollHeight={Platform.OS === 'ios' ? 20 : 60}
         >
             <SegmentedButtons
                 value={type}

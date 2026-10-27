@@ -3,7 +3,7 @@ import { openDatabase } from './db';
 import { 
     Account, Transaction, AccountType, TransactionType, Category, CategorySortMode,
     ScheduledPayment, PendingApproval, BudgetPeriod, CategoryBudget, 
-    CategoryBudgetProgress, BudgetPeriodSummary 
+    CategoryBudgetProgress, BudgetPeriodSummary, RecycleBinItem 
 } from '../types/database';
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -424,7 +424,7 @@ export const hasExistingAppData = async (): Promise<boolean> => {
 // ==========================================
 
 export const addTransaction = async (
-    amount: number, type: TransactionType, accountId: number, title: string, categoryId?: number | null, notes?: string | null, imageUri?: string | null, date?: string | null
+    amount: number, type: TransactionType, accountId: number, title: string, categoryId?: number | null, notes?: string | null, imageUri?: string | null, date?: string | null, isAiGenerated: number = 0
 ): Promise<number> => {
     if (!accountId || isNaN(accountId)) throw new Error("No valid account selected.");
     const db = await openDatabase();
@@ -434,8 +434,8 @@ export const addTransaction = async (
     await db.execAsync('BEGIN TRANSACTION;');
     try {
         const result = await db.runAsync(
-            `INSERT INTO transactions (amount, type, account_id, category_id, title, notes, image_uri, date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            [safeAmount, type ?? 'EXPENSE', Number(accountId), categoryId ? Number(categoryId) : null, title?.trim() || 'Untitled', notes?.trim() || null, imageUri || null, finalDate]
+            `INSERT INTO transactions (amount, type, account_id, category_id, title, notes, image_uri, date, is_ai_generated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [safeAmount, type ?? 'EXPENSE', Number(accountId), categoryId ? Number(categoryId) : null, title?.trim() || 'Untitled', notes?.trim() || null, imageUri || null, finalDate, isAiGenerated ? 1 : 0]
         );
         const balanceModifier = type === 'EXPENSE' ? -safeAmount : safeAmount;
         await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [balanceModifier, Number(accountId)]);
@@ -683,18 +683,14 @@ export const updateTransfer = async (
     }
 };
 
-export const deleteTransaction = async (id: number): Promise<void> => {
+export const deleteTransaction = async (id: number, permanent: boolean = false): Promise<void> => {
     if (!id || isNaN(id)) throw new Error("Invalid ID.");
     const db = await openDatabase();
     await db.execAsync('BEGIN TRANSACTION;');
     try {
         const tx = await db.getFirstAsync<Transaction>('SELECT * FROM transactions WHERE id = ?', [id]);
         if (tx) {
-            // --- STORAGE LEAK FIX: Delete image when transaction is permanently deleted ---
-            if (tx.image_uri) {
-                await deleteOldImageSafely(tx.image_uri);
-            }
-
+            // Revert account balances so current financial state remains 100% accurate
             if (tx.type === 'TRANSFER' && tx.to_account_id) {
                 await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [tx.amount, tx.account_id]); 
                 await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [tx.amount, tx.to_account_id]);
@@ -702,6 +698,41 @@ export const deleteTransaction = async (id: number): Promise<void> => {
                 const balanceModifier = tx.type === 'EXPENSE' ? tx.amount : -tx.amount;
                 await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [balanceModifier, tx.account_id]);
             }
+
+            if (permanent) {
+                // Permanently delete: also delete receipt image from disk
+                if (tx.image_uri) {
+                    await deleteOldImageSafely(tx.image_uri);
+                }
+            } else {
+                // Move to Recycle Bin: preserve complete record and retain receipt image
+                let accountName: string | null = null;
+                const acc = await db.getFirstAsync<{ name: string }>('SELECT name FROM accounts WHERE id = ?', [tx.account_id]);
+                if (acc) accountName = acc.name;
+
+                let categoryName: string | null = null;
+                if (tx.category_id) {
+                    const cat = await db.getFirstAsync<{ name: string }>('SELECT name FROM categories WHERE id = ?', [tx.category_id]);
+                    if (cat) categoryName = cat.name;
+                }
+
+                await db.runAsync(
+                    `INSERT INTO recycle_bin (item_type, original_id, title, amount, type, account_name, category_name, payload, deleted_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    [
+                        tx.type === 'TRANSFER' ? 'TRANSFER' : 'TRANSACTION',
+                        tx.id,
+                        tx.title,
+                        tx.amount,
+                        tx.type,
+                        accountName,
+                        categoryName,
+                        JSON.stringify(tx),
+                        new Date().toISOString()
+                    ]
+                );
+            }
+
             await db.runAsync('DELETE FROM transactions WHERE id = ?', [id]);
         }
         await db.execAsync('COMMIT;');
@@ -713,6 +744,160 @@ export const deleteTransaction = async (id: number): Promise<void> => {
         await db.execAsync('ROLLBACK;');
         throw error;
     }
+};
+
+// ==========================================
+// --- RECYCLE BIN SERVICES (7-Day Safety Net) ---
+// ==========================================
+
+export const purgeExpiredRecycleBinItems = async (retentionDays: number = 7): Promise<number> => {
+    try {
+        const db = await openDatabase();
+        const cutoffDate = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
+        const expiredItems = await db.getAllAsync<RecycleBinItem>(
+            'SELECT * FROM recycle_bin WHERE deleted_at <= ?',
+            [cutoffDate]
+        );
+
+        for (const item of expiredItems) {
+            try {
+                const payload = JSON.parse(item.payload);
+                if (payload.image_uri) {
+                    await deleteOldImageSafely(payload.image_uri);
+                }
+            } catch { /* ignore parse error */ }
+        }
+
+        const result = await db.runAsync('DELETE FROM recycle_bin WHERE deleted_at <= ?', [cutoffDate]);
+        return result.changes;
+    } catch (error) {
+        console.warn('[RecycleBin] Purge expired error:', error);
+        return 0;
+    }
+};
+
+export const getRecycleBinItems = async (): Promise<RecycleBinItem[]> => {
+    try {
+        await purgeExpiredRecycleBinItems(7).catch(() => {});
+        const db = await openDatabase();
+        return await db.getAllAsync<RecycleBinItem>(
+            'SELECT * FROM recycle_bin ORDER BY deleted_at DESC'
+        );
+    } catch (error) {
+        return [];
+    }
+};
+
+export const getRecycleBinCount = async (): Promise<number> => {
+    try {
+        await purgeExpiredRecycleBinItems(7).catch(() => {});
+        const db = await openDatabase();
+        const row = await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) as count FROM recycle_bin');
+        return row?.count ?? 0;
+    } catch {
+        return 0;
+    }
+};
+
+export const restoreRecycleBinItem = async (binId: number): Promise<boolean> => {
+    const db = await openDatabase();
+    await db.execAsync('BEGIN TRANSACTION;');
+    try {
+        const item = await db.getFirstAsync<RecycleBinItem>('SELECT * FROM recycle_bin WHERE id = ?', [binId]);
+        if (!item) throw new Error('Item not found in Recycle Bin.');
+
+        const tx = JSON.parse(item.payload) as Transaction;
+
+        // Verify primary account exists; fallback to first available if it was deleted
+        let targetAccountId = tx.account_id;
+        const accCheck = await db.getFirstAsync<{ id: number }>('SELECT id FROM accounts WHERE id = ?', [targetAccountId]);
+        if (!accCheck) {
+            const fallbackAcc = await db.getFirstAsync<{ id: number }>('SELECT id FROM accounts LIMIT 1');
+            if (!fallbackAcc) throw new Error('No account available to restore transaction to.');
+            targetAccountId = fallbackAcc.id;
+        }
+
+        let targetToAccountId: number | null = tx.to_account_id ?? null;
+        if (tx.type === 'TRANSFER' && targetToAccountId) {
+            const toAccCheck = await db.getFirstAsync<{ id: number }>('SELECT id FROM accounts WHERE id = ?', [targetToAccountId]);
+            if (!toAccCheck) {
+                targetToAccountId = null;
+            }
+        }
+
+        let targetCategoryId: number | null = tx.category_id ?? null;
+        if (targetCategoryId) {
+            const catCheck = await db.getFirstAsync<{ id: number }>('SELECT id FROM categories WHERE id = ?', [targetCategoryId]);
+            if (!catCheck) targetCategoryId = null;
+        }
+
+        await db.runAsync(
+            `INSERT INTO transactions (amount, type, account_id, to_account_id, category_id, title, notes, image_uri, is_ai_generated, date)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+                tx.amount,
+                tx.type,
+                targetAccountId,
+                targetToAccountId ?? null,
+                targetCategoryId ?? null,
+                tx.title,
+                tx.notes ?? null,
+                tx.image_uri ?? null,
+                tx.is_ai_generated ?? 0,
+                tx.date || new Date().toISOString()
+            ]
+        );
+
+        // Re-apply the restored transaction to account balance
+        if (tx.type === 'TRANSFER' && targetToAccountId) {
+            await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [tx.amount, targetAccountId]);
+            await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [tx.amount, targetToAccountId]);
+        } else {
+            const balanceModifier = tx.type === 'EXPENSE' ? -tx.amount : tx.amount;
+            await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [balanceModifier, targetAccountId]);
+        }
+
+        await db.runAsync('DELETE FROM recycle_bin WHERE id = ?', [binId]);
+        await db.execAsync('COMMIT;');
+
+        triggerAutoBackupAfterTransaction();
+        if (targetCategoryId) {
+            checkAndNotifyBudgetCrossing(targetCategoryId).catch(() => {});
+        }
+        return true;
+    } catch (error) {
+        await db.execAsync('ROLLBACK;');
+        throw error;
+    }
+};
+
+export const permanentlyDeleteRecycleBinItem = async (binId: number): Promise<void> => {
+    const db = await openDatabase();
+    const item = await db.getFirstAsync<RecycleBinItem>('SELECT * FROM recycle_bin WHERE id = ?', [binId]);
+    if (item) {
+        try {
+            const payload = JSON.parse(item.payload);
+            if (payload.image_uri) {
+                await deleteOldImageSafely(payload.image_uri);
+            }
+        } catch { /* ignore parse error */ }
+        await db.runAsync('DELETE FROM recycle_bin WHERE id = ?', [binId]);
+    }
+};
+
+export const emptyRecycleBin = async (): Promise<number> => {
+    const db = await openDatabase();
+    const items = await db.getAllAsync<RecycleBinItem>('SELECT * FROM recycle_bin');
+    for (const item of items) {
+        try {
+            const payload = JSON.parse(item.payload);
+            if (payload.image_uri) {
+                await deleteOldImageSafely(payload.image_uri);
+            }
+        } catch { /* ignore parse error */ }
+    }
+    const result = await db.runAsync('DELETE FROM recycle_bin');
+    return result.changes;
 };
 
 export const getTransactionsByAccount = async (accountId: number): Promise<Transaction[]> => {
@@ -730,6 +915,34 @@ export const getAllTransactions = async (): Promise<Transaction[]> => {
         const db = await openDatabase();
         return await db.getAllAsync<Transaction>('SELECT * FROM transactions ORDER BY date DESC, id DESC');
     } catch (error) { return []; }
+};
+
+export const getAiGeneratedTransactions = async (limit: number = 20): Promise<Transaction[]> => {
+    try {
+        const db = await openDatabase();
+        return await db.getAllAsync<Transaction>(
+            'SELECT * FROM transactions WHERE is_ai_generated = 1 ORDER BY date DESC, id DESC LIMIT ?',
+            [limit]
+        );
+    } catch (error) { return []; }
+};
+
+export const deleteAiGeneratedTransactions = async (specificIds?: number[]): Promise<number> => {
+    const list = await getAiGeneratedTransactions(50);
+    const toDelete = specificIds && specificIds.length > 0
+        ? list.filter(tx => specificIds.includes(tx.id))
+        : list;
+    
+    let count = 0;
+    for (const tx of toDelete) {
+        try {
+            await deleteTransaction(tx.id);
+            count++;
+        } catch (e) {
+            console.warn('[deleteAiGeneratedTransactions] Failed to delete tx', tx.id, e);
+        }
+    }
+    return count;
 };
 
 // ==========================================
@@ -943,7 +1156,24 @@ export const addScheduledPayment = async (
 export const getScheduledPayments = async (): Promise<ScheduledPayment[]> => {
     try {
         const db = await openDatabase();
-        return await db.getAllAsync<ScheduledPayment>('SELECT * FROM scheduled_payments ORDER BY next_due_date ASC');
+        // Auto-heal any schedules that were prematurely marked inactive while still pending in inbox
+        await db.runAsync(`
+            UPDATE scheduled_payments 
+            SET is_active = 1,
+                next_due_date = COALESCE(
+                    (SELECT due_date FROM pending_approvals WHERE pending_approvals.schedule_id = scheduled_payments.id LIMIT 1),
+                    next_due_date
+                )
+            WHERE id IN (SELECT schedule_id FROM pending_approvals WHERE schedule_id IS NOT NULL)
+              AND is_active = 0
+        `).catch(() => {});
+
+        return await db.getAllAsync<ScheduledPayment>(`
+            SELECT s.*, 
+                   (SELECT p.due_date FROM pending_approvals p WHERE p.schedule_id = s.id ORDER BY p.due_date DESC LIMIT 1) as pending_due_date
+            FROM scheduled_payments s
+            ORDER BY s.next_due_date ASC
+        `);
     } catch (error) { return []; }
 };
 
@@ -990,6 +1220,15 @@ export const processScheduledPayments = async (): Promise<void> => {
     );
 
     for (const schedule of dueSchedules) {
+        // Prevent duplicate pending entries for the same schedule
+        const existing = await db.getFirstAsync<PendingApproval>(
+            'SELECT id FROM pending_approvals WHERE schedule_id = ?',
+            [schedule.id]
+        );
+        if (existing) {
+            continue;
+        }
+
         await db.execAsync('BEGIN TRANSACTION;');
         try {
             await db.runAsync(
@@ -997,9 +1236,9 @@ export const processScheduledPayments = async (): Promise<void> => {
                 [schedule.id, schedule.title, schedule.amount, schedule.type, schedule.next_due_date, schedule.account_id, schedule.category_id ?? null]
             );
 
-            if (schedule.frequency === 'ONCE') {
-                await db.runAsync('UPDATE scheduled_payments SET is_active = 0 WHERE id = ?', [schedule.id]);
-            } else {
+            // Do NOT mark ONCE schedules as inactive (completed) before the user accepts them.
+            // A one-time schedule is only marked completed once approved or skipped.
+            if (schedule.frequency !== 'ONCE') {
                 const nextDate = new Date(schedule.next_due_date);
                 if (schedule.frequency === 'DAILY') nextDate.setDate(nextDate.getDate() + 1);
                 else if (schedule.frequency === 'WEEKLY') nextDate.setDate(nextDate.getDate() + 7);
@@ -1015,10 +1254,18 @@ export const processScheduledPayments = async (): Promise<void> => {
     }
 };
 
-export const getPendingApprovals = async (): Promise<PendingApproval[]> => {
+export const getPendingApprovals = async (onlyDueNow: boolean = true): Promise<PendingApproval[]> => {
     try {
         const db = await openDatabase();
-        return await db.getAllAsync<PendingApproval>('SELECT * FROM pending_approvals ORDER BY due_date ASC');
+        const all = await db.getAllAsync<PendingApproval>('SELECT * FROM pending_approvals ORDER BY due_date ASC');
+        if (onlyDueNow) {
+            const nowTime = Date.now();
+            return all.filter((p) => {
+                const dueTime = parseTxDate(p.due_date).getTime();
+                return dueTime <= nowTime;
+            });
+        }
+        return all;
     } catch (error) { return []; }
 };
 
@@ -1037,6 +1284,14 @@ export const approvePendingPayment = async (pendingId: number): Promise<void> =>
         const balanceModifier = pending.type === 'EXPENSE' ? -pending.amount : pending.amount;
         await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [balanceModifier, pending.account_id]);
 
+        // If this pending approval was for a ONCE schedule, now mark the schedule completed
+        if (pending.schedule_id) {
+            const sched = await db.getFirstAsync<ScheduledPayment>('SELECT * FROM scheduled_payments WHERE id = ?', [pending.schedule_id]);
+            if (sched && sched.frequency === 'ONCE') {
+                await db.runAsync('UPDATE scheduled_payments SET is_active = 0 WHERE id = ?', [sched.id]);
+            }
+        }
+
         await db.runAsync('DELETE FROM pending_approvals WHERE id = ?', [pendingId]);
         await db.execAsync('COMMIT;');
         triggerAutoBackupAfterTransaction();
@@ -1048,7 +1303,36 @@ export const approvePendingPayment = async (pendingId: number): Promise<void> =>
 
 export const rejectPendingPayment = async (pendingId: number): Promise<void> => {
     const db = await openDatabase();
+    const pending = await db.getFirstAsync<PendingApproval>('SELECT * FROM pending_approvals WHERE id = ?', [pendingId]);
+    if (pending && pending.schedule_id) {
+        const sched = await db.getFirstAsync<ScheduledPayment>('SELECT * FROM scheduled_payments WHERE id = ?', [pending.schedule_id]);
+        if (sched && sched.frequency === 'ONCE') {
+            await db.runAsync('UPDATE scheduled_payments SET is_active = 0 WHERE id = ?', [sched.id]);
+        }
+    }
     await db.runAsync('DELETE FROM pending_approvals WHERE id = ?', [pendingId]);
+};
+
+export const snoozePendingApproval = async (pendingId: number, newDueDate: string): Promise<PendingApproval | null> => {
+    const db = await openDatabase();
+    const pending = await db.getFirstAsync<PendingApproval>('SELECT * FROM pending_approvals WHERE id = ?', [pendingId]);
+    await db.runAsync('UPDATE pending_approvals SET due_date = ? WHERE id = ?', [newDueDate, pendingId]);
+    if (pending && pending.schedule_id) {
+        // Also update parent schedule's next_due_date and ensure it is active (not marked completed)
+        await db.runAsync(
+            'UPDATE scheduled_payments SET next_due_date = ?, is_active = 1 WHERE id = ?',
+            [newDueDate, pending.schedule_id]
+        );
+    }
+    return await db.getFirstAsync<PendingApproval>('SELECT * FROM pending_approvals WHERE id = ?', [pendingId]);
+};
+
+export const delayScheduledPayment = async (scheduleId: number, newDueDate: string): Promise<ScheduledPayment | null> => {
+    const db = await openDatabase();
+    await db.runAsync('UPDATE scheduled_payments SET next_due_date = ?, is_active = 1 WHERE id = ?', [newDueDate, scheduleId]);
+    // Also update any pending approvals associated with this schedule if present
+    await db.runAsync('UPDATE pending_approvals SET due_date = ? WHERE schedule_id = ?', [newDueDate, scheduleId]).catch(() => {});
+    return await db.getFirstAsync<ScheduledPayment>('SELECT * FROM scheduled_payments WHERE id = ?', [scheduleId]);
 };
 
 // ==========================================
@@ -1067,6 +1351,7 @@ export const factoryResetDatabase = async (): Promise<void> => {
         }
 
         await db.runAsync('DROP TABLE IF EXISTS transactions;');
+        await db.runAsync('DROP TABLE IF EXISTS recycle_bin;');
         await db.runAsync('DROP TABLE IF EXISTS pending_approvals;'); 
         await db.runAsync('DROP TABLE IF EXISTS scheduled_payments;'); 
         await db.runAsync('DROP TABLE IF EXISTS category_budgets;');
