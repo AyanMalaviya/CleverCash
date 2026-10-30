@@ -33,6 +33,12 @@ service cloud.firestore {
       allow read: if true;
       allow write: if true;
     }
+
+    // Push Notification Token Subscriptions (Broadcast & Targeting)
+    match /push_subscriptions/{tokenId} {
+      allow read: if true;
+      allow write: if true;
+    }
   }
 }
 

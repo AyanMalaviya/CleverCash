@@ -4,10 +4,16 @@ import { StyleSheet, View, ScrollView, Alert } from 'react-native';
 import { Card, Text, Switch, Divider, Button } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
+import * as Clipboard from 'expo-clipboard';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { isBudgetAlertsEnabled, setBudgetAlertsEnabled } from '../services/BudgetAlertService';
 import { isQuickActionsEnabled, setQuickActionsEnabled } from '../services/QuickActionService';
+import {
+    getCachedPushTokens,
+    registerForPushNotificationsAsync,
+    syncPushTokenWithBackend,
+} from '../services/PushNotificationService';
 import { AppIcon3D } from '../components/AppIcon3D';
 
 export default function NotificationSettingsScreen({ navigation }: any) {
@@ -19,15 +25,21 @@ export default function NotificationSettingsScreen({ navigation }: any) {
     const [budgetAlertsActive, setBudgetAlertsActive] = useState(true);
     const [quickActionsActive, setQuickActionsActive] = useState(false);
     const [isTestingNotification, setIsTestingNotification] = useState(false);
+    const [expoPushToken, setExpoPushToken] = useState<string | null>(null);
+    const [fcmToken, setFcmToken] = useState<string | null>(null);
+    const [isSyncingPush, setIsSyncingPush] = useState(false);
 
     useEffect(() => {
         const load = async () => {
-            const [savedBudget, savedQuick] = await Promise.all([
+            const [savedBudget, savedQuick, tokens] = await Promise.all([
                 isBudgetAlertsEnabled(),
                 isQuickActionsEnabled(),
+                getCachedPushTokens(),
             ]);
             setBudgetAlertsActive(savedBudget);
             setQuickActionsActive(savedQuick);
+            setExpoPushToken(tokens.expoPushToken);
+            setFcmToken(tokens.fcmToken);
         };
         load();
     }, []);
@@ -40,6 +52,47 @@ export default function NotificationSettingsScreen({ navigation }: any) {
     const handleToggleQuickActions = async (val: boolean) => {
         setQuickActionsActive(val);
         await setQuickActionsEnabled(val);
+    };
+
+    const handleCopyPushToken = async () => {
+        const tokenToCopy = expoPushToken || fcmToken;
+        if (!tokenToCopy) {
+            Alert.alert(
+                'No Push Token Found',
+                'Please tap "Sync Push Service" to register your device token first.'
+            );
+            return;
+        }
+        await Clipboard.setStringAsync(tokenToCopy);
+        Alert.alert(
+            'Push Token Copied! 📋',
+            'Your device push token has been copied to clipboard. You can paste it into backend scripts or the Expo Push tool to send notifications to this phone.'
+        );
+    };
+
+    const handleSyncPushRegistration = async () => {
+        setIsSyncingPush(true);
+        try {
+            const reg = await registerForPushNotificationsAsync();
+            if (reg.success) {
+                await syncPushTokenWithBackend();
+                setExpoPushToken(reg.expoPushToken);
+                setFcmToken(reg.fcmToken);
+                Alert.alert(
+                    'Push Service Active! ✅',
+                    'Your device token has been successfully registered and synced with the backend cloud.'
+                );
+            } else {
+                Alert.alert(
+                    'Push Registration Incomplete',
+                    reg.error || 'Please grant notification permissions in Android settings.'
+                );
+            }
+        } catch (err: any) {
+            Alert.alert('Error', err?.message || 'Failed to sync push token.');
+        } finally {
+            setIsSyncingPush(false);
+        }
     };
 
     const handleTestNotification = async () => {
@@ -93,6 +146,66 @@ export default function NotificationSettingsScreen({ navigation }: any) {
                         <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]}>
                             Stay on top of monthly budgets and scheduled payment reminders
                         </Text>
+                    </View>
+                </View>
+            </Card>
+
+            {/* Remote Push Notifications (FCM / Backend) */}
+            <View style={styles.sectionHeaderArea}>
+                <Text style={styles.sectionHeaderText}>REMOTE PUSH NOTIFICATIONS (FCM / BACKEND)</Text>
+            </View>
+
+            <Card style={styles.card}>
+                <View style={{ padding: 16 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+                        <View style={{ marginRight: 10 }}>
+                            <AppIcon3D name="bell" size="small" customColor="#8b5cf6" />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                            <Text style={styles.settingTitle}>Backend Cloud Notifications (FCM v1)</Text>
+                            <Text style={{ fontSize: 11, color: expoPushToken ? '#10b981' : '#f59e0b', fontWeight: '700', marginTop: 2 }}>
+                                {expoPushToken ? '● Push Service Connected & Active' : '○ Push Token Not Yet Synced'}
+                            </Text>
+                        </View>
+                    </View>
+
+                    <Text style={[styles.settingSubtitle, { marginBottom: 14, lineHeight: 18 }]}>
+                        CleverCash supports backend-driven push notifications via Firebase Cloud Messaging (FCM v1) and Expo EAS. You can receive official announcements, group split updates, and reminders even when the app is completely closed.
+                    </Text>
+
+                    {expoPushToken ? (
+                        <View style={{ backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.03)', padding: 10, borderRadius: 10, marginBottom: 14, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}>
+                            <Text style={{ fontSize: 10, color: colors.textSecondary, marginBottom: 4, fontWeight: '700' }}>
+                                EXPO PUSH TOKEN:
+                            </Text>
+                            <Text numberOfLines={2} ellipsizeMode="middle" style={{ fontSize: 11, fontFamily: 'monospace', color: colors.text }}>
+                                {expoPushToken}
+                            </Text>
+                        </View>
+                    ) : null}
+
+                    <View style={{ flexDirection: 'row', gap: 10 }}>
+                        <Button
+                            mode="outlined"
+                            icon="content-copy"
+                            onPress={handleCopyPushToken}
+                            textColor={colors.primary}
+                            style={{ flex: 1, borderRadius: 12, borderColor: colors.primary }}
+                        >
+                            Copy Token
+                        </Button>
+                        <Button
+                            mode="contained-tonal"
+                            icon="sync"
+                            loading={isSyncingPush}
+                            disabled={isSyncingPush}
+                            onPress={handleSyncPushRegistration}
+                            buttonColor={isDark ? 'rgba(139, 92, 246, 0.2)' : 'rgba(139, 92, 246, 0.15)'}
+                            textColor="#8b5cf6"
+                            style={{ flex: 1, borderRadius: 12 }}
+                        >
+                            Sync Push
+                        </Button>
                     </View>
                 </View>
             </Card>
@@ -152,7 +265,7 @@ export default function NotificationSettingsScreen({ navigation }: any) {
 
             {/* Notification Preview & Test */}
             <View style={styles.sectionHeaderArea}>
-                <Text style={styles.sectionHeaderText}>NOTIFICATION PREVIEW</Text>
+                <Text style={styles.sectionHeaderText}>LOCAL PREVIEW TEST</Text>
             </View>
 
             <Card style={styles.card}>
@@ -267,4 +380,3 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         backgroundColor: isDark ? colors.border : '#f1f5f9',
     },
 });
-

@@ -19,6 +19,10 @@ import { setupThemedAlert } from './src/services/ThemedAlertService';
 import { ThemedAlertModal } from './src/components/ThemedAlertModal';
 import { sendBugReportEmail } from './src/services/ErrorReporterService';
 import { setupNotificationCategories, scheduleDelayNotification, handlePaymentNotificationAction } from './src/services/NotificationService';
+import {
+    registerForPushNotificationsAsync,
+    syncPushTokenWithBackend,
+} from './src/services/PushNotificationService';
 import { checkAppUpdate } from './src/services/UpdateService';
 import {
     setupQuickActionCategories,
@@ -284,7 +288,16 @@ const RootHarness = () => {
                     await dismissQuickActionNotification();
                 }
 
-                // 3. Important payment reminder alerts: if notifications are disabled and user has active bills, alert them
+                // 3. Register for remote push notifications (FCM & Expo push tokens for backend messaging)
+                if (finalStatus === 'granted') {
+                    registerForPushNotificationsAsync()
+                        .then(() => syncPushTokenWithBackend())
+                        .catch((pushErr) => {
+                            console.warn('[App] Remote push token setup error:', pushErr);
+                        });
+                }
+
+                // 4. Important payment reminder alerts: if notifications are disabled and user has active bills, alert them
                 if (finalStatus !== 'granted') {
                     const warningDisabled = await isNotificationWarningDisabled();
                     if (!warningDisabled) {
@@ -320,6 +333,14 @@ const RootHarness = () => {
         Notifications.getLastNotificationResponseAsync().then((response) => {
             if (response) {
                 const data = response.notification.request.content.data as any;
+                if (data?.url && typeof data.url === 'string') {
+                    Linking.openURL(data.url).catch(() => {});
+                    return;
+                }
+                if (data?.screen && typeof data.screen === 'string') {
+                    navigate(data.screen, data.params);
+                    return;
+                }
                 if (data?.type === 'OPEN_GROUP_SETTLEMENT') {
                     navigate('Root', {
                         screen: 'MainTabs',
@@ -342,6 +363,23 @@ const RootHarness = () => {
             const action = response.actionIdentifier;
             const data = response.notification.request.content.data as any;
             const notificationId = response.notification.request.identifier;
+
+            // Handle remote push navigation or external link
+            if (data?.url && typeof data.url === 'string') {
+                Linking.openURL(data.url).catch(() => {});
+                return;
+            }
+            if (data?.screen && typeof data.screen === 'string') {
+                navigate(data.screen, data.params);
+                return;
+            }
+            if (data?.type === 'ANNOUNCEMENT') {
+                Alert.alert(
+                    response.notification.request.content.title || 'Announcement',
+                    response.notification.request.content.body || ''
+                );
+                return;
+            }
 
             // Handle Budget Alert notification tap
             if (data?.type === 'BUDGET_ALERT') {
