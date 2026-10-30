@@ -1,5 +1,5 @@
 // App.tsx
-import React, { Component, ErrorInfo, ReactNode, useEffect, useState } from 'react';
+import React, { Component, ErrorInfo, ReactNode, useEffect, useState, useRef } from 'react';
 import { StatusBar, View, StyleSheet, Alert, Linking, AppState, AppStateStatus, TouchableOpacity, Platform } from 'react-native'; 
 // --- FIXED IMPORT: Added processScheduledPayments ---
 import { getScheduledPayments, setupDefaultCategories, getPendingApprovals, approvePendingPayment, processScheduledPayments } from './src/database/services';
@@ -112,6 +112,7 @@ const RootHarness = () => {
     const { isDbReady, error } = useDatabase();
     const { user } = useAuth();
     const [isLocked, setIsLocked] = useState(false);
+    const processedNotificationResponses = useRef<Set<string>>(new Set());
 
     // Subscribe to group settlement notifications across groups
     useEffect(() => {
@@ -329,42 +330,26 @@ const RootHarness = () => {
         
         setupNotifications();
 
-        // Check if app was opened by tapping a notification while closed
-        Notifications.getLastNotificationResponseAsync().then((response) => {
-            if (response) {
-                const data = response.notification.request.content.data as any;
-                if (data?.url && typeof data.url === 'string') {
-                    Linking.openURL(data.url).catch(() => {});
-                    return;
-                }
-                if (data?.screen && typeof data.screen === 'string') {
-                    navigate(data.screen, data.params);
-                    return;
-                }
-                if (data?.type === 'OPEN_GROUP_SETTLEMENT') {
-                    navigate('Root', {
-                        screen: 'MainTabs',
-                        params: {
-                            screen: 'Groups',
-                            params: {
-                                openGroupId: data.groupId,
-                                openTab: 'balances',
-                            },
-                        },
-                    });
-                } else if (data?.type === 'BUDGET_ALERT') {
-                    navigate('ManageBudgets');
-                }
-            }
-        });
+        // Unified notification response handler (for both cold start and background/foreground taps)
+        const handleIncomingNotificationResponse = async (response: Notifications.NotificationResponse) => {
+            if (!response || !response.notification) return;
 
-        // 5. Notification action buttons listener (Quick actions & scheduled payment actions)
-        const responseListener = Notifications.addNotificationResponseReceivedListener(async (response) => {
+            const responseId = response.notification.request.identifier;
             const action = response.actionIdentifier;
             const data = response.notification.request.content.data as any;
-            const notificationId = response.notification.request.identifier;
+            const dedupeKey = `${responseId}_${action}`;
 
-            // Handle remote push navigation or external link
+            // Prevent double-processing if both getLastNotificationResponseAsync and addNotificationResponseReceivedListener fire
+            if (processedNotificationResponses.current.has(dedupeKey)) {
+                return;
+            }
+            processedNotificationResponses.current.add(dedupeKey);
+            if (processedNotificationResponses.current.size > 50) {
+                const first = processedNotificationResponses.current.values().next().value;
+                if (first) processedNotificationResponses.current.delete(first);
+            }
+
+            // 1. Remote push navigation or external link
             if (data?.url && typeof data.url === 'string') {
                 Linking.openURL(data.url).catch(() => {});
                 return;
@@ -381,13 +366,13 @@ const RootHarness = () => {
                 return;
             }
 
-            // Handle Budget Alert notification tap
+            // 2. Budget Alert notification tap
             if (data?.type === 'BUDGET_ALERT') {
                 navigate('ManageBudgets');
                 return;
             }
 
-            // Handle Group Settlement Notification tap (navigates straight to settling balances)
+            // 3. Group Settlement Notification tap (navigates straight to settling balances)
             if (data?.type === 'OPEN_GROUP_SETTLEMENT') {
                 navigate('Root', {
                     screen: 'MainTabs',
@@ -402,7 +387,7 @@ const RootHarness = () => {
                 return;
             }
 
-            // Handle Quick Action Notification Buttons & tap
+            // 4. Quick Action Notification Buttons & launcher shortcuts
             if (action === 'SCAN_UPI') {
                 navigate('Root', {
                     screen: 'MainTabs',
@@ -430,23 +415,46 @@ const RootHarness = () => {
                 return;
             }
 
-            // Handle Scheduled Payment Quick Action Buttons & tap
+            // 5. Scheduled Payment Quick Action Buttons (ACCEPT, DELAY_1H) & notification tap
             if (action === 'ACCEPT' || action === 'DELAY_1H' || data?.type === 'SCHEDULED_PAYMENT') {
                 if (action === 'ACCEPT' || action === 'DELAY_1H') {
-                    const result = await handlePaymentNotificationAction(action, data, notificationId);
-                    if (result.handled && result.success && action === 'ACCEPT') {
-                        Alert.alert("Payment Logged! ✅", `Your payment for ${data.title} was successfully processed.`);
+                    const result = await handlePaymentNotificationAction(action, data, responseId);
+                    if (result.handled && result.success) {
+                        if (action === 'ACCEPT') {
+                            Alert.alert("Payment Logged! ✅", `Your payment for ${data.title} was successfully processed.`);
+                        } else if (action === 'DELAY_1H') {
+                            Alert.alert("Reminder Snoozed ⏰", `We will remind you about ${data.title} in 1 hour.`);
+                        }
+                    } else if (result.handled && !result.success && result.message) {
+                        Alert.alert("Notice", result.message);
                     }
+                    navigate('Root', {
+                        screen: 'MainTabs',
+                        params: { screen: 'Dashboard', params: { _refresh: Date.now() } }
+                    });
                     return;
                 } else {
-                    // Regular tap on scheduled payment notification -> navigate to Dashboard
-                    navigate('Root', { screen: 'MainTabs', params: { screen: 'Dashboard' } });
+                    // Regular tap on scheduled payment notification body -> navigate to Dashboard
+                    navigate('Root', {
+                        screen: 'MainTabs',
+                        params: { screen: 'Dashboard', params: { _refresh: Date.now() } }
+                    });
                     return;
                 }
             }
 
             if (!data || !data.title) return;
+        };
+
+        // Check if app was opened by tapping a notification while closed (cold boot)
+        Notifications.getLastNotificationResponseAsync().then((response) => {
+            if (response) {
+                handleIncomingNotificationResponse(response);
+            }
         });
+
+        // 5. Notification action buttons listener (warm boot / background / foreground)
+        const responseListener = Notifications.addNotificationResponseReceivedListener(handleIncomingNotificationResponse);
 
         // 6. Native Phone Home Screen App Shortcuts (Launcher Long-Press Quick Actions)
         const setupHomeScreenShortcuts = async () => {

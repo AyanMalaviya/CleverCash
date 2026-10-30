@@ -10,6 +10,9 @@ import {
     delayScheduledPayment,
     addTransaction,
 } from '../database/services';
+import { openDatabase } from '../database/db';
+import { triggerAutoBackupAfterTransaction } from './AutoBackupService';
+import { ScheduledPayment } from '../types/database';
 
 export interface PaymentNotificationMetadata {
     [key: string]: unknown;
@@ -57,7 +60,7 @@ export const setupNotificationCategories = async () => {
             {
                 identifier: 'DELAY_1H',
                 buttonTitle: 'Remind in 1 Hour ⏰',
-                options: { opensAppToForeground: false },
+                options: { opensAppToForeground: true },
             },
         ]);
     } catch (e) {
@@ -73,40 +76,44 @@ const getTrigger = (
     const now = new Date();
     let safeDate = date;
     if (frequency === 'ONCE' && date.getTime() <= now.getTime()) {
-        safeDate = new Date(now.getTime() + 60000);
+        safeDate = new Date(now.getTime() + 5000); // Trigger within 5s if in past/now
     }
 
     if (frequency === 'DAILY') {
         return {
-            type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-            seconds: 60 * 60 * 24,
-            repeats: true,
+            type: Notifications.SchedulableTriggerInputTypes.DAILY,
+            hour: safeDate.getHours(),
+            minute: safeDate.getMinutes(),
             channelId: 'payment-alarms',
         };
     }
     if (frequency === 'WEEKLY') {
+        // In Expo Notifications, Sunday is 1, Monday is 2, ..., Saturday is 7.
+        // In JS Date, Sunday is 0, Monday is 1, ..., Saturday is 6.
         return {
-            type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-            seconds: 60 * 60 * 24 * 7,
-            repeats: true,
+            type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
+            weekday: safeDate.getDay() + 1,
+            hour: safeDate.getHours(),
+            minute: safeDate.getMinutes(),
             channelId: 'payment-alarms',
         };
     }
     if (frequency === 'MONTHLY') {
-        const nextMonth = new Date(safeDate);
-        nextMonth.setMonth(nextMonth.getMonth() + 1);
         return {
-            type: Notifications.SchedulableTriggerInputTypes.DATE,
-            date: nextMonth,
+            type: Notifications.SchedulableTriggerInputTypes.MONTHLY,
+            day: safeDate.getDate(),
+            hour: safeDate.getHours(),
+            minute: safeDate.getMinutes(),
             channelId: 'payment-alarms',
         };
     }
     if (frequency === 'YEARLY') {
-        const nextYear = new Date(safeDate);
-        nextYear.setFullYear(nextYear.getFullYear() + 1);
         return {
-            type: Notifications.SchedulableTriggerInputTypes.DATE,
-            date: nextYear,
+            type: Notifications.SchedulableTriggerInputTypes.YEARLY,
+            day: safeDate.getDate(),
+            month: safeDate.getMonth(),
+            hour: safeDate.getHours(),
+            minute: safeDate.getMinutes(),
             channelId: 'payment-alarms',
         };
     }
@@ -258,8 +265,9 @@ export const handlePaymentNotificationAction = async (
 
     if (action === 'ACCEPT') {
         try {
+            const db = await openDatabase();
             await processScheduledPayments();
-            const pending = await getPendingApprovals();
+            const pending = await getPendingApprovals(false);
 
             let targetPending = data.pendingId ? pending.find((p) => p.id === data.pendingId) : null;
             if (!targetPending && data.scheduleId) {
@@ -273,8 +281,55 @@ export const handlePaymentNotificationAction = async (
 
             if (targetPending) {
                 await approvePendingPayment(targetPending.id);
+            } else if (data.scheduleId) {
+                // If schedule exists in scheduled_payments, process transaction and advance schedule
+                const sched = await db.getFirstAsync<ScheduledPayment>(
+                    'SELECT * FROM scheduled_payments WHERE id = ?',
+                    [data.scheduleId]
+                );
+                if (sched) {
+                    await db.execAsync('BEGIN TRANSACTION;');
+                    try {
+                        await db.runAsync(
+                            `INSERT INTO transactions (amount, type, account_id, category_id, title, notes, date) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                            [sched.amount, sched.type, sched.account_id, sched.category_id ?? null, sched.title, 'Approved Scheduled Payment', new Date().toISOString()]
+                        );
+
+                        const balanceModifier = sched.type === 'EXPENSE' ? -sched.amount : sched.amount;
+                        await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [balanceModifier, sched.account_id]);
+
+                        if (sched.frequency === 'ONCE') {
+                            await db.runAsync('UPDATE scheduled_payments SET is_active = 0 WHERE id = ?', [sched.id]);
+                        } else {
+                            const nextDate = new Date(sched.next_due_date);
+                            if (sched.frequency === 'DAILY') nextDate.setDate(nextDate.getDate() + 1);
+                            else if (sched.frequency === 'WEEKLY') nextDate.setDate(nextDate.getDate() + 7);
+                            else if (sched.frequency === 'MONTHLY') nextDate.setMonth(nextDate.getMonth() + 1);
+                            else if (sched.frequency === 'YEARLY') nextDate.setFullYear(nextDate.getFullYear() + 1);
+                            await db.runAsync('UPDATE scheduled_payments SET next_due_date = ? WHERE id = ?', [nextDate.toISOString(), sched.id]);
+                        }
+
+                        await db.runAsync('DELETE FROM pending_approvals WHERE schedule_id = ?', [sched.id]);
+                        await db.execAsync('COMMIT;');
+                        triggerAutoBackupAfterTransaction();
+                    } catch (err) {
+                        await db.execAsync('ROLLBACK;');
+                        throw err;
+                    }
+                } else if (data.accountId) {
+                    await addTransaction(
+                        Number(data.amount),
+                        data.paymentType || 'EXPENSE',
+                        Number(data.accountId),
+                        data.title,
+                        data.categoryId ?? null,
+                        'Approved via Scheduled Payment Notification',
+                        null,
+                        new Date().toISOString()
+                    );
+                }
             } else if (data.accountId) {
-                // Record transaction directly
+                // Direct fallback
                 await addTransaction(
                     Number(data.amount),
                     data.paymentType || 'EXPENSE',
@@ -313,7 +368,7 @@ export const handlePaymentNotificationAction = async (
             if (data.pendingId) {
                 await snoozePendingApproval(data.pendingId, newDueDate).catch(() => {});
             } else {
-                const pending = await getPendingApprovals().catch(() => []);
+                const pending = await getPendingApprovals(false).catch(() => []);
                 const match = pending.find(
                     (p) => (data.scheduleId && p.schedule_id === data.scheduleId) ||
                            (p.title === data.title && Math.abs(Number(p.amount) - Number(data.amount)) < 0.01)

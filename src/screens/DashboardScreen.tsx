@@ -1228,6 +1228,13 @@ export default function DashboardScreen({ navigation, route }: any) {
 
   // Handle direct openScanner request from navbar header or homescreen shortcuts
   useEffect(() => {
+    if (route?.params?._refresh) {
+      loadDashboardData();
+      navigation.setParams({ _refresh: undefined });
+    }
+  }, [route?.params?._refresh, loadDashboardData, navigation]);
+
+  useEffect(() => {
     if (route?.params?.openScanner) {
       const timer = setTimeout(() => {
         handleOpenScanner();
