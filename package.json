@@ -78,7 +78,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "build:apk": "expo prebuild --platform android --no-install && cd android && gradlew.bat assembleRelease"
+    "build:apk": "expo prebuild --platform android --no-install && cd android && gradlew.bat assembleRelease && cd .. && node scripts/copy-release-apk.js"
   },
   "private": true,
   "expo": {
