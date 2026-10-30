@@ -1,9 +1,8 @@
 // src/components/DeleteAccountDataDialog.tsx
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, Alert, Keyboard, Platform } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Alert, Keyboard, Dimensions } from 'react-native';
 import { Dialog, Portal, Text, Button, TextInput as PaperInput, Switch, ActivityIndicator, Divider } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { 
@@ -179,11 +178,9 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                 </Dialog.Title>
 
                 <Dialog.ScrollArea style={styles.scrollArea}>
-                    <KeyboardAwareScrollView 
-                        showsVerticalScrollIndicator={false}
+                    <ScrollView 
+                        showsVerticalScrollIndicator={true}
                         keyboardShouldPersistTaps="handled"
-                        enableOnAndroid={true}
-                        extraScrollHeight={Platform.OS === 'ios' ? 40 : 30}
                         contentContainerStyle={{ paddingVertical: 12 }}
                     >
                         {isLoadingAccounts ? (
@@ -351,7 +348,7 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                                 )}
                             </View>
                         )}
-                    </KeyboardAwareScrollView>
+                    </ScrollView>
                 </Dialog.ScrollArea>
 
                 <Dialog.Actions style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
@@ -379,12 +376,15 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
     );
 });
 
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+
 const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     dialogCard: {
         backgroundColor: colors.surface,
         borderRadius: 16,
-        maxHeight: '85%',
+        maxHeight: SCREEN_HEIGHT * 0.85,
         marginHorizontal: 16,
+        overflow: 'hidden',
     },
     dialogTitle: {
         fontSize: 18,
@@ -394,7 +394,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     },
     scrollArea: {
         paddingHorizontal: 16,
-        maxHeight: 460,
+        flexShrink: 1,
     },
     selectionHeaderRow: {
         flexDirection: 'row',
@@ -420,7 +420,6 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         borderColor: colors.border,
         overflow: 'hidden',
         marginBottom: 10,
-        maxHeight: 180,
     },
     accountRow: {
         flexDirection: 'row',

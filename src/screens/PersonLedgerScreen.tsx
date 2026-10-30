@@ -26,7 +26,15 @@ import { useCurrency } from '../context/CurrencyContext';
 import { useDatabase } from '../context/DatabaseContext';
 
 import { Account, Transaction, Category } from '../types/database';
-import { getAccounts, getTransactionsByAccount, getCategories, addPocketMoneyTransaction } from '../database/services';
+import { 
+    getAccounts, 
+    getTransactionsByAccount, 
+    getCategories, 
+    addDirectIncomeTransaction,
+    deleteTransaction,
+    clearIouTransactionsUpToSettlement,
+    clearIouHistoryKeepBalance 
+} from '../database/services';
 import { getUserUpiId } from '../services/AuthService';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import AppIcon3D from '../components/AppIcon3D';
@@ -60,12 +68,18 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
     // Export Statement Modal State
     const [exportModalVisible, setExportModalVisible] = useState(false);
 
-    // Pocket Money Modal State
+    // Direct Income / Receive Modal State (Generalized)
     const [pocketMoneyModalVisible, setPocketMoneyModalVisible] = useState(false);
     const [pocketAmount, setPocketAmount] = useState('');
     const [pocketTitle, setPocketTitle] = useState('');
     const [pocketTargetAccountId, setPocketTargetAccountId] = useState<number | null>(null);
     const [isSavingPocket, setIsSavingPocket] = useState(false);
+
+    // Transaction Action Modal State
+    const [selectedTxForAction, setSelectedTxForAction] = useState<Transaction | null>(null);
+
+    // Ledger More Menu Modal State
+    const [isMenuModalVisible, setIsMenuModalVisible] = useState(false);
 
     const isMounted = useRef(true);
     const hasLoadedRef = useRef(false);
@@ -312,7 +326,7 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
         }
     }, [account, formatAmount, userUpiId, metrics]);
 
-    // ── Save Pocket Money / Allowance ────────────────────────────────────
+    // ── Save Direct Income / Received Money (Generalized) ─────────────
     const handleSavePocketMoney = async () => {
         if (!account || !pocketTargetAccountId) return;
         const amt = parseFloat(pocketAmount);
@@ -323,26 +337,149 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
 
         setIsSavingPocket(true);
         try {
-            await addPocketMoneyTransaction(
+            await addDirectIncomeTransaction(
                 amt,
                 account.id,
                 pocketTargetAccountId,
-                pocketTitle.trim() || `Pocket Money from ${account.name}`,
+                pocketTitle.trim() || `Received from ${account.name}`,
                 null,
-                'Recorded as Pocket Money / Allowance'
+                'Direct Income / Received'
             );
 
             setPocketMoneyModalVisible(false);
             setPocketAmount('');
             setPocketTitle('');
             await loadLedgerData(false);
-            Alert.alert('Saved! 🎉', `${formatAmount(amt)} pocket money recorded into your account.`);
+            Alert.alert('Saved! 🎉', `${formatAmount(amt)} recorded into your account.`);
         } catch (e: any) {
-            console.error('Pocket money save failed:', e);
-            Alert.alert('Error', e.message || 'Could not record pocket money.');
+            console.error('Income save failed:', e);
+            Alert.alert('Error', e.message || 'Could not record income.');
         } finally {
             setIsSavingPocket(false);
         }
+    };
+
+    // ── Delete Transaction with Balance Options ──────────────────────────
+    const handleDeleteTransaction = (tx: Transaction) => {
+        Alert.alert(
+            'Delete IOU Entry',
+            `Delete "${tx.title}" (${formatAmount(tx.amount)}) from this ledger?\n\nChoose how to handle account balances:`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Keep Current Balances',
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            await deleteTransaction(tx.id, false, false);
+                            setSelectedTxForAction(null);
+                            await loadLedgerData(false);
+                            Alert.alert('Deleted ✅', 'Transaction removed. Your account balances remain untouched.');
+                        } catch (e: any) {
+                            Alert.alert('Error', e.message || 'Could not delete transaction.');
+                        }
+                    },
+                },
+                {
+                    text: 'Revert Balances',
+                    style: 'default',
+                    onPress: async () => {
+                        try {
+                            await deleteTransaction(tx.id, false, true);
+                            setSelectedTxForAction(null);
+                            await loadLedgerData(false);
+                            Alert.alert('Deleted ✅', 'Transaction removed and account balances were reverted.');
+                        } catch (e: any) {
+                            Alert.alert('Error', e.message || 'Could not delete transaction.');
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    // ── Clean Past Settlements (Keep Balance) ─────────────────────────────
+    const handleCleanPastSettlements = async () => {
+        setIsMenuModalVisible(false);
+        if (!account) return;
+
+        const latestSettlement = transactions.find(tx => 
+            (tx.type === 'TRANSFER' && tx.account_id === account.id) || 
+            tx.title.toLowerCase().includes('settle')
+        );
+
+        if (!latestSettlement) {
+            Alert.alert(
+                'No Past Settlements Found',
+                `No settlement transaction was detected in ${account.name}'s ledger yet.\n\nWould you like to clear all past transactions while keeping your current balance (${formatAmount(account.balance)}) intact?`,
+                [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                        text: 'Clear All & Keep Balance',
+                        style: 'destructive',
+                        onPress: async () => {
+                            try {
+                                const count = await clearIouHistoryKeepBalance(account.id);
+                                await loadLedgerData(false);
+                                Alert.alert('Cleaned ✅', `Removed ${count} transactions. Your current balance remains ${formatAmount(account.balance)}.`);
+                            } catch (e: any) {
+                                Alert.alert('Error', e.message || 'Failed to clear history.');
+                            }
+                        },
+                    },
+                ]
+            );
+            return;
+        }
+
+        const pastCount = transactions.filter(tx => tx.date <= latestSettlement.date).length;
+
+        Alert.alert(
+            'Keep Only Active Ledger',
+            `Latest settlement was on ${latestSettlement.date.substring(0, 10)}.\n\nDelete ${pastCount} past transaction(s) up to this settlement?\n\n• Your IOU balance (${formatAmount(account.balance)}) will remain 100% unchanged.\n• All Bank and Cash balances will NOT be altered.\n• Only active transactions after the settlement will show.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: `Clean ${pastCount} Past Entries`,
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            const res = await clearIouTransactionsUpToSettlement(account.id, latestSettlement.date);
+                            await loadLedgerData(false);
+                            Alert.alert('Cleaned ✅', `Cleaned ${res.count} past transaction(s). Only your current active IOU records remain.`);
+                        } catch (e: any) {
+                            Alert.alert('Error', e.message || 'Failed to clean past settlements.');
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    // ── Clear All History Keep Balance ────────────────────────────────────
+    const handleClearAllHistoryKeepBalance = () => {
+        setIsMenuModalVisible(false);
+        if (!account) return;
+        Alert.alert(
+            'Clear All Ledger History',
+            `Delete all ${transactions.length} entries for ${account.name}?\n\nYour current net balance (${formatAmount(account.balance)}) and all Bank/Cash accounts will NOT change.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Clear All & Keep Balance',
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            const count = await clearIouHistoryKeepBalance(account.id);
+                            await loadLedgerData(false);
+                            Alert.alert('Cleaned ✅', `Cleared ${count} transactions. Your current balance of ${formatAmount(account.balance)} is preserved.`);
+                        } catch (e: any) {
+                            Alert.alert('Error', e.message || 'Failed to clear history.');
+                        }
+                    },
+                },
+            ]
+        );
     };
 
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
@@ -397,6 +534,14 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     >
                         <MaterialCommunityIcons name="whatsapp" size={18} color="#25D366" />
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        style={styles.iconBtn}
+                        onPress={() => setIsMenuModalVisible(true)}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                        <MaterialCommunityIcons name="dots-vertical" size={20} color={colors.text} />
                     </TouchableOpacity>
                 </View>
             </View>
@@ -465,12 +610,12 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                         </View>
                     </View>
 
-                    {/* Pocket Money Banner if present */}
+                    {/* Direct Income Banner if present */}
                     {metrics.totalPocketMoney > 0 && (
                         <View style={styles.pocketMoneyBanner}>
-                            <MaterialCommunityIcons name="gift-outline" size={16} color={colors.primary} />
-                            <Text style={[styles.pocketMoneyBannerText, { color: colors.primary }]}>
-                                Pocket Money / Allowance Received: {formatAmount(metrics.totalPocketMoney)} ({metrics.countPocketMoney} times)
+                            <MaterialCommunityIcons name="cash-plus" size={16} color="#8b5cf6" />
+                            <Text style={[styles.pocketMoneyBannerText, { color: '#8b5cf6' }]}>
+                                Direct Income Received: {formatAmount(metrics.totalPocketMoney)} ({metrics.countPocketMoney} times)
                             </Text>
                         </View>
                     )}
@@ -508,13 +653,13 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                     <TouchableOpacity
                         style={[styles.actionBtn, styles.actionBtnOutlined, { borderColor: '#8b5cf6' }]}
                         onPress={() => {
-                            setPocketTitle(`Pocket Money from ${account?.name || 'Parents'}`);
+                            setPocketTitle(`Received from ${account?.name || 'Party'}`);
                             setPocketMoneyModalVisible(true);
                         }}
                         activeOpacity={0.7}
                     >
-                        <MaterialCommunityIcons name="gift-outline" size={16} color="#8b5cf6" />
-                        <Text style={[styles.actionBtnText, { color: '#8b5cf6' }]}>+ Pocket Money</Text>
+                        <MaterialCommunityIcons name="cash-plus" size={16} color="#8b5cf6" />
+                        <Text style={[styles.actionBtnText, { color: '#8b5cf6' }]}>+ Receive</Text>
                     </TouchableOpacity>
                 </View>
 
@@ -571,7 +716,7 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                                 onPress={() => setFilter('POCKET_MONEY')}
                             >
                                 <Text style={[styles.filterChipText, filter === 'POCKET_MONEY' && styles.filterChipTextActive]}>
-                                    Pocket Money ({metrics.countPocketMoney})
+                                    Income ({metrics.countPocketMoney})
                                 </Text>
                             </TouchableOpacity>
                         )}
@@ -619,7 +764,11 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                                 const txCat = tx.category_id ? categoriesMap.get(tx.category_id) : null;
 
                                 return (
-                                    <View key={tx.id}>
+                                    <TouchableOpacity 
+                                        key={tx.id} 
+                                        activeOpacity={0.7}
+                                        onPress={() => setSelectedTxForAction(tx)}
+                                    >
                                         {idx > 0 && <Divider style={styles.rowDivider} />}
                                         <View style={styles.txRow}>
                                             {/* Details Column */}
@@ -641,7 +790,7 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                                                     )}
                                                     {isPocketMoney && (
                                                         <View style={[styles.settlePill, { backgroundColor: isDark ? 'rgba(139, 92, 246, 0.2)' : '#ede9fe' }]}>
-                                                            <Text style={[styles.settlePillText, { color: '#8b5cf6' }]}>Pocket Money</Text>
+                                                            <Text style={[styles.settlePillText, { color: '#8b5cf6' }]}>Income</Text>
                                                         </View>
                                                     )}
                                                     {txCat && (
@@ -687,7 +836,7 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                                                 )}
                                             </View>
                                         </View>
-                                    </View>
+                                    </TouchableOpacity>
                                 );
                             })}
                         </Card>
@@ -717,8 +866,8 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                             >
                                 <View style={styles.modalHeader}>
                                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                                        <MaterialCommunityIcons name="gift-outline" size={22} color="#8b5cf6" />
-                                        <Text style={styles.modalTitle}>Receive Pocket Money</Text>
+                                        <MaterialCommunityIcons name="cash-plus" size={22} color="#8b5cf6" />
+                                        <Text style={styles.modalTitle}>Receive Money</Text>
                                     </View>
                                     <TouchableOpacity onPress={() => setPocketMoneyModalVisible(false)}>
                                         <MaterialCommunityIcons name="close" size={20} color={colors.textSecondary} />
@@ -726,7 +875,7 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                                 </View>
 
                                 <Text style={styles.modalSub}>
-                                    Record pocket money or an allowance from {account?.name}. It will be added to your balance as income without creating a debt!
+                                    Record money received from {account?.name} (e.g. gift, reimbursement, allowance, payment) into your account without adding to their IOU debt.
                                 </Text>
 
                                 <Text style={styles.inputLabel}>AMOUNT</Text>
@@ -743,7 +892,7 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                                 <Text style={styles.inputLabel}>NOTE / TITLE</Text>
                                 <TextInput
                                     style={styles.textInput}
-                                    placeholder={`e.g. Pocket Money for ${new Date().toLocaleString('default', { month: 'long' })}`}
+                                    placeholder={`e.g. Payment from ${account?.name || 'Party'}`}
                                     placeholderTextColor={colors.textMuted}
                                     value={pocketTitle}
                                     onChangeText={setPocketTitle}
@@ -819,6 +968,187 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                     initialPartyAccount={account}
                 />
             )}
+
+            {/* ── Transaction Action Bottom Sheet / Modal ─────────────────── */}
+            <Modal
+                visible={!!selectedTxForAction}
+                animationType="fade"
+                transparent={true}
+                onRequestClose={() => setSelectedTxForAction(null)}
+            >
+                <TouchableWithoutFeedback onPress={() => setSelectedTxForAction(null)}>
+                    <View style={styles.modalOverlay}>
+                        <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
+                            <View style={styles.txActionCard}>
+                                <View style={styles.modalHandle} />
+                                {selectedTxForAction && (() => {
+                                    const isTransferToIou = selectedTxForAction.type === 'TRANSFER' && selectedTxForAction.to_account_id === accountId;
+                                    const isExpenseOnIou = selectedTxForAction.type === 'EXPENSE' && selectedTxForAction.account_id === accountId;
+                                    const isSettlement = selectedTxForAction.type === 'TRANSFER' && selectedTxForAction.account_id === accountId;
+
+                                    const typeLabel = isTransferToIou 
+                                        ? 'Lent (You Gave)' 
+                                        : isExpenseOnIou 
+                                        ? 'Borrowed (You Took)' 
+                                        : isSettlement 
+                                        ? 'Settlement' 
+                                        : 'Direct Income';
+
+                                    const typeColor = isTransferToIou 
+                                        ? colors.success 
+                                        : isExpenseOnIou 
+                                        ? colors.error 
+                                        : isSettlement 
+                                        ? colors.primary 
+                                        : '#8b5cf6';
+
+                                    return (
+                                        <View>
+                                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                                                <View style={{ flex: 1, marginRight: 10 }}>
+                                                    <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }} numberOfLines={1}>
+                                                        {selectedTxForAction.title}
+                                                    </Text>
+                                                    <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>
+                                                        {selectedTxForAction.date.substring(0, 10)} • {typeLabel}
+                                                    </Text>
+                                                </View>
+                                                <Text style={{ fontSize: 18, fontWeight: '900', color: typeColor }}>
+                                                    {formatAmount(selectedTxForAction.amount)}
+                                                </Text>
+                                            </View>
+
+                                            {selectedTxForAction.notes && (
+                                                <View style={{ backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc', padding: 10, borderRadius: 8, marginBottom: 16 }}>
+                                                    <Text style={{ fontSize: 12, color: colors.textSecondary, fontStyle: 'italic' }}>
+                                                        💬 {selectedTxForAction.notes}
+                                                    </Text>
+                                                </View>
+                                            )}
+
+                                            <View style={{ gap: 10, marginTop: 8 }}>
+                                                <TouchableOpacity
+                                                    style={[styles.txActionOptionBtn, { borderColor: colors.primary }]}
+                                                    onPress={() => {
+                                                        const tx = selectedTxForAction;
+                                                        setSelectedTxForAction(null);
+                                                        navigation.navigate('AddTransaction', { transactionToEdit: tx });
+                                                    }}
+                                                    activeOpacity={0.7}
+                                                >
+                                                    <MaterialCommunityIcons name="pencil-outline" size={18} color={colors.primary} />
+                                                    <Text style={[styles.txActionOptionText, { color: colors.primary }]}>
+                                                        Edit Transaction
+                                                    </Text>
+                                                </TouchableOpacity>
+
+                                                <TouchableOpacity
+                                                    style={[styles.txActionOptionBtn, { borderColor: colors.error, backgroundColor: isDark ? 'rgba(239, 68, 68, 0.1)' : '#fef2f2' }]}
+                                                    onPress={() => handleDeleteTransaction(selectedTxForAction)}
+                                                    activeOpacity={0.7}
+                                                >
+                                                    <MaterialCommunityIcons name="delete-outline" size={18} color={colors.error} />
+                                                    <Text style={[styles.txActionOptionText, { color: colors.error }]}>
+                                                        Delete Transaction
+                                                    </Text>
+                                                </TouchableOpacity>
+
+                                                <Button
+                                                    mode="text"
+                                                    textColor={colors.textSecondary}
+                                                    onPress={() => setSelectedTxForAction(null)}
+                                                    style={{ marginTop: 4 }}
+                                                >
+                                                    Close
+                                                </Button>
+                                            </View>
+                                        </View>
+                                    );
+                                })()}
+                            </View>
+                        </TouchableWithoutFeedback>
+                    </View>
+                </TouchableWithoutFeedback>
+            </Modal>
+
+            {/* ── Ledger More Actions Menu Modal ──────────────────────────── */}
+            <Modal
+                visible={isMenuModalVisible}
+                animationType="fade"
+                transparent={true}
+                onRequestClose={() => setIsMenuModalVisible(false)}
+            >
+                <TouchableWithoutFeedback onPress={() => setIsMenuModalVisible(false)}>
+                    <View style={styles.modalOverlay}>
+                        <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
+                            <View style={styles.menuModalCard}>
+                                <View style={styles.modalHandle} />
+                                <Text style={styles.menuModalTitle}>Ledger Options</Text>
+
+                                <TouchableOpacity
+                                    style={styles.menuModalItem}
+                                    onPress={handleCleanPastSettlements}
+                                    activeOpacity={0.7}
+                                >
+                                    <View style={[styles.menuItemIconBox, { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.2)' : '#e0e7ff' }]}>
+                                        <MaterialCommunityIcons name="broom" size={20} color={colors.primary} />
+                                    </View>
+                                    <View style={{ flex: 1 }}>
+                                        <Text style={styles.menuItemTitle}>Keep Only Since Last Settlement</Text>
+                                        <Text style={styles.menuItemSubtitle}>
+                                            Deletes historical transactions up to last settlement without altering any account balances.
+                                        </Text>
+                                    </View>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                    style={styles.menuModalItem}
+                                    onPress={handleClearAllHistoryKeepBalance}
+                                    activeOpacity={0.7}
+                                >
+                                    <View style={[styles.menuItemIconBox, { backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : '#fee2e2' }]}>
+                                        <MaterialCommunityIcons name="delete-sweep-outline" size={20} color={colors.error} />
+                                    </View>
+                                    <View style={{ flex: 1 }}>
+                                        <Text style={[styles.menuItemTitle, { color: colors.error }]}>Clear All History (Keep Balance)</Text>
+                                        <Text style={styles.menuItemSubtitle}>
+                                            Clears all transaction logs while preserving current balance ({formatAmount(account?.balance || 0)}).
+                                        </Text>
+                                    </View>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                    style={styles.menuModalItem}
+                                    onPress={() => {
+                                        setIsMenuModalVisible(false);
+                                        setExportModalVisible(true);
+                                    }}
+                                    activeOpacity={0.7}
+                                >
+                                    <View style={[styles.menuItemIconBox, { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.2)' : '#d1fae5' }]}>
+                                        <MaterialCommunityIcons name="file-export-outline" size={20} color={colors.success} />
+                                    </View>
+                                    <View style={{ flex: 1 }}>
+                                        <Text style={styles.menuItemTitle}>Export Statement</Text>
+                                        <Text style={styles.menuItemSubtitle}>
+                                            Download PDF, Excel, or CSV ledger report.
+                                        </Text>
+                                    </View>
+                                </TouchableOpacity>
+
+                                <Button
+                                    mode="outlined"
+                                    onPress={() => setIsMenuModalVisible(false)}
+                                    style={{ marginTop: 12, borderRadius: 12 }}
+                                    textColor={colors.textSecondary}
+                                >
+                                    Cancel
+                                </Button>
+                            </View>
+                        </TouchableWithoutFeedback>
+                    </View>
+                </TouchableWithoutFeedback>
+            </Modal>
         </View>
     );
 }
@@ -1209,6 +1539,80 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     accSelectChipText: {
         fontSize: 12,
         color: colors.text,
+    },
+    modalHandle: {
+        width: 36,
+        height: 4,
+        borderRadius: 2,
+        backgroundColor: colors.border,
+        alignSelf: 'center',
+        marginBottom: 14,
+    },
+    txActionCard: {
+        backgroundColor: colors.surface,
+        borderRadius: 20,
+        padding: 20,
+        width: '90%',
+        maxWidth: 400,
+        elevation: 6,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    txActionOptionBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 11,
+        borderRadius: 12,
+        borderWidth: 1,
+        gap: 8,
+    },
+    txActionOptionText: {
+        fontSize: 13,
+        fontWeight: '700',
+    },
+    menuModalCard: {
+        backgroundColor: colors.surface,
+        borderRadius: 20,
+        padding: 20,
+        width: '90%',
+        maxWidth: 420,
+        elevation: 6,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    menuModalTitle: {
+        fontSize: 16,
+        fontWeight: '800',
+        color: colors.text,
+        marginBottom: 14,
+    },
+    menuModalItem: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        paddingVertical: 10,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.divider,
+        gap: 12,
+    },
+    menuItemIconBox: {
+        width: 36,
+        height: 36,
+        borderRadius: 10,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginTop: 2,
+    },
+    menuItemTitle: {
+        fontSize: 13,
+        fontWeight: '700',
+        color: colors.text,
+    },
+    menuItemSubtitle: {
+        fontSize: 11,
+        color: colors.textSecondary,
+        marginTop: 2,
+        lineHeight: 15,
     },
 });
 

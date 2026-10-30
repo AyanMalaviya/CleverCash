@@ -26,7 +26,7 @@ import {
 } from '../services/GoogleDriveService';
 import { 
     getAutoBackupConfig, saveAutoBackupConfig, performAutoBackup, setBackupAfterTransaction,
-    AutoBackupConfig, DEFAULT_FREQUENCY_DAYS, DEFAULT_RETENTION_DAYS 
+    getAutoBackupPassword, AutoBackupConfig, DEFAULT_FREQUENCY_DAYS, DEFAULT_RETENTION_DAYS 
 } from '../services/AutoBackupService';
 import { showProperErrorModal } from '../services/ErrorReporterService';
 
@@ -116,6 +116,9 @@ export default function BackupSettingsScreen({ navigation }: any) {
     const [availableCloudBackups, setAvailableCloudBackups] = useState<DriveBackupFile[]>([]);
     const [showSelectCloudBackupDialog, setShowSelectCloudBackupDialog] = useState(false);
     const [selectedCloudBackupFileId, setSelectedCloudBackupFileId] = useState<string | null>(null);
+    const [isBackupSelectionMode, setIsBackupSelectionMode] = useState(false);
+    const [selectedBackupIds, setSelectedBackupIds] = useState<Set<string>>(new Set());
+    const [isDeletingBackups, setIsDeletingBackups] = useState(false);
 
     useEffect(() => {
         isMounted.current = true;
@@ -291,17 +294,33 @@ export default function BackupSettingsScreen({ navigation }: any) {
         setIsUpdatingAutoBackup(true);
         try {
             await saveAutoBackupConfig(
-                true,
+                autoBackupConfig.enabled,
                 autoBackupConfig.frequencyDays,
                 autoBackupConfig.retentionDays,
                 autoBackupPasswordInput,
                 autoBackupConfig.backupAfterTransaction
             );
             setShowAutoBackupPasswordDialog(false);
+            const pwd = autoBackupPasswordInput;
             setAutoBackupPasswordInput('');
             setAutoBackupConfirmPasswordInput('');
             await reloadAutoBackupSettings();
-            showFeedback("Auto-Backup Active", "Automatic Google Drive backup is now active with your secure encryption key.", "SUCCESS");
+
+            // Run manual backup immediately with the newly provided password!
+            setIsPerformingManualAutoBackup(true);
+            try {
+                const result = await performAutoBackup(true, pwd);
+                await reloadAutoBackupSettings();
+                if (result.success) {
+                    showFeedback("Backup Succeeded", result.message, "SUCCESS");
+                } else {
+                    showFeedback("Password Saved", "Encryption password set. " + result.message, "INFO");
+                }
+            } catch (err: any) {
+                showFeedback("Password Saved", "Password saved, but backup could not be completed: " + err.message, "ERROR");
+            } finally {
+                if (isMounted.current) setIsPerformingManualAutoBackup(false);
+            }
         } catch (e: any) {
             Alert.alert("Error", e.message || "Failed to save password");
         } finally {
@@ -310,6 +329,17 @@ export default function BackupSettingsScreen({ navigation }: any) {
     };
 
     const handleRunAutoBackupNow = async () => {
+        if (!accessToken) {
+            connectGoogleDrive();
+            return;
+        }
+        const savedPassword = await getAutoBackupPassword();
+        if (!savedPassword) {
+            setAutoBackupPasswordInput('');
+            setAutoBackupConfirmPasswordInput('');
+            setShowAutoBackupPasswordDialog(true);
+            return;
+        }
         setIsPerformingManualAutoBackup(true);
         try {
             const result = await performAutoBackup(true);
@@ -319,14 +349,14 @@ export default function BackupSettingsScreen({ navigation }: any) {
             } else {
                 showProperErrorModal({
                     error: result.errorDetail || result.message,
-                    context: "Auto Backup",
+                    context: "Cloud Backup",
                     customTitle: "Backup Failed",
                 });
             }
         } catch (e: any) {
             showProperErrorModal({
                 error: e,
-                context: "Auto Backup",
+                context: "Cloud Backup",
                 customTitle: "Backup Failed",
             });
         } finally {
@@ -403,6 +433,59 @@ export default function BackupSettingsScreen({ navigation }: any) {
                             });
                         } finally {
                             if (isMounted.current) setLoadingMessage(null);
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    const handleDeleteSelectedCloudBackups = () => {
+        if (selectedBackupIds.size === 0) return;
+        const count = selectedBackupIds.size;
+        Alert.alert(
+            "Delete Selected Backups",
+            `Permanently delete ${count} backup file(s) from your Google Drive? This action cannot be undone.`,
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: `Delete (${count})`,
+                    style: "destructive",
+                    onPress: async () => {
+                        setIsDeletingBackups(true);
+                        setLoadingMessage(`Deleting ${count} cloud backup(s)...`);
+                        try {
+                            const validToken = (await getValidGoogleAccessToken()) || accessToken;
+                            if (!validToken) {
+                                showFeedback("Session Expired", "Please re-connect your Google Drive account.", "ERROR");
+                                return;
+                            }
+                            let deletedCount = 0;
+                            const idsToDelete = Array.from(selectedBackupIds);
+                            for (const id of idsToDelete) {
+                                const ok = await deleteBackupFromDrive(validToken, id);
+                                if (ok) deletedCount++;
+                            }
+                            if (!isMounted.current) return;
+                            const remaining = availableCloudBackups.filter(b => !selectedBackupIds.has(b.id));
+                            setAvailableCloudBackups(remaining);
+                            setSelectedBackupIds(new Set());
+                            setIsBackupSelectionMode(false);
+                            if (remaining.length === 0) {
+                                setShowSelectCloudBackupDialog(false);
+                            }
+                            showFeedback("Backups Deleted", `Successfully removed ${deletedCount} backup file(s) from Google Drive.`, "SUCCESS");
+                        } catch (e: any) {
+                            showProperErrorModal({
+                                error: e,
+                                context: "Google Drive Multi-Backup Delete",
+                                customTitle: "Delete Failed",
+                            });
+                        } finally {
+                            if (isMounted.current) {
+                                setLoadingMessage(null);
+                                setIsDeletingBackups(false);
+                            }
                         }
                     },
                 },
@@ -913,49 +996,146 @@ export default function BackupSettingsScreen({ navigation }: any) {
                     </Dialog.Actions>
                 </Dialog>
 
-                {/* Multi-backup selection dialog for Cloud Restore */}
-                <Dialog visible={showSelectCloudBackupDialog} onDismiss={() => setShowSelectCloudBackupDialog(false)} style={styles.dialog}>
-                    <Dialog.Title style={styles.dialogTitle}>Select Cloud Backup</Dialog.Title>
+                {/* Multi-backup selection dialog for Cloud Restore & Delete */}
+                <Dialog 
+                    visible={showSelectCloudBackupDialog} 
+                    onDismiss={() => {
+                        setShowSelectCloudBackupDialog(false);
+                        setIsBackupSelectionMode(false);
+                        setSelectedBackupIds(new Set());
+                    }} 
+                    style={styles.dialog}
+                >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingRight: 8 }}>
+                        <Dialog.Title style={styles.dialogTitle}>
+                            {isBackupSelectionMode ? `Select Backups (${selectedBackupIds.size})` : 'Select Cloud Backup'}
+                        </Dialog.Title>
+                        {availableCloudBackups.length > 0 && (
+                            <Button 
+                                mode="text" 
+                                compact 
+                                textColor={colors.primary}
+                                onPress={() => {
+                                    setIsBackupSelectionMode(!isBackupSelectionMode);
+                                    setSelectedBackupIds(new Set());
+                                }}
+                            >
+                                {isBackupSelectionMode ? 'Cancel' : 'Select'}
+                            </Button>
+                        )}
+                    </View>
+
+                    {isBackupSelectionMode && availableCloudBackups.length > 0 && (
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingBottom: 8 }}>
+                            <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                                {selectedBackupIds.size === availableCloudBackups.length ? 'All backups selected' : `${selectedBackupIds.size} of ${availableCloudBackups.length} selected`}
+                            </Text>
+                            <TouchableOpacity
+                                onPress={() => {
+                                    if (selectedBackupIds.size === availableCloudBackups.length) {
+                                        setSelectedBackupIds(new Set());
+                                    } else {
+                                        setSelectedBackupIds(new Set(availableCloudBackups.map(b => b.id)));
+                                    }
+                                }}
+                            >
+                                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.primary }}>
+                                    {selectedBackupIds.size === availableCloudBackups.length ? 'Deselect All' : 'Select All'}
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
+                    )}
+
                     <Dialog.ScrollArea style={{ maxHeight: 320, paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
-            enableOnAndroid={true}
-            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40} showsVerticalScrollIndicator={false}>
-                            {availableCloudBackups.map(b => (
-                                <View
-                                    key={b.id}
-                                    style={styles.backupPickItem}
-                                >
-                                    <TouchableOpacity
-                                        activeOpacity={0.7}
-                                        style={{ flexDirection: 'row', alignItems: 'center', flex: 1, paddingVertical: 4 }}
-                                        onPress={() => {
-                                            setSelectedCloudBackupFileId(b.id);
-                                            setShowSelectCloudBackupDialog(false);
-                                            setRestorePassword('');
-                                            setShowCloudRestoreDialog(true);
-                                        }}
+                            enableOnAndroid={true}
+                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            showsVerticalScrollIndicator={false}
+                        >
+                            {availableCloudBackups.map(b => {
+                                const isSelected = selectedBackupIds.has(b.id);
+                                return (
+                                    <View
+                                        key={b.id}
+                                        style={[styles.backupPickItem, isSelected && { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.15)' : '#ede9fe' }]}
                                     >
-                                        <AppIcon3D name="google-drive" size="small" />
-                                        <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
-                                            <Text style={[styles.backupPickName, { color: colors.text }]} numberOfLines={1}>{b.name}</Text>
-                                            <Text style={[styles.backupPickMeta, { color: colors.textSecondary }]}>
-                                                {formatLastBackup(new Date(b.createdTime).getTime())} {b.size ? `• ${formatBytes(b.size)}` : ''}
-                                            </Text>
-                                        </View>
-                                    </TouchableOpacity>
-                                    <IconButton
-                                        icon="trash-can-outline"
-                                        iconColor={colors.error}
-                                        size={20}
-                                        onPress={() => handleDeleteCloudBackup(b.id, b.name)}
-                                        style={{ margin: 0 }}
-                                    />
-                                </View>
-                            ))}
+                                        {isBackupSelectionMode && (
+                                            <Checkbox
+                                                status={isSelected ? 'checked' : 'unchecked'}
+                                                onPress={() => {
+                                                    const next = new Set(selectedBackupIds);
+                                                    if (next.has(b.id)) next.delete(b.id);
+                                                    else next.add(b.id);
+                                                    setSelectedBackupIds(next);
+                                                }}
+                                                color={colors.primary}
+                                            />
+                                        )}
+                                        <TouchableOpacity
+                                            activeOpacity={0.7}
+                                            style={{ flexDirection: 'row', alignItems: 'center', flex: 1, paddingVertical: 4 }}
+                                            onPress={() => {
+                                                if (isBackupSelectionMode) {
+                                                    const next = new Set(selectedBackupIds);
+                                                    if (next.has(b.id)) next.delete(b.id);
+                                                    else next.add(b.id);
+                                                    setSelectedBackupIds(next);
+                                                } else {
+                                                    setSelectedCloudBackupFileId(b.id);
+                                                    setShowSelectCloudBackupDialog(false);
+                                                    setRestorePassword('');
+                                                    setShowCloudRestoreDialog(true);
+                                                }
+                                            }}
+                                        >
+                                            <AppIcon3D name="google-drive" size="small" />
+                                            <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
+                                                <Text style={[styles.backupPickName, { color: colors.text }]} numberOfLines={1}>{b.name}</Text>
+                                                <Text style={[styles.backupPickMeta, { color: colors.textSecondary }]}>
+                                                    {formatLastBackup(new Date(b.createdTime).getTime())} {b.size ? `• ${formatBytes(b.size)}` : ''}
+                                                </Text>
+                                            </View>
+                                        </TouchableOpacity>
+                                        {!isBackupSelectionMode && (
+                                            <IconButton
+                                                icon="trash-can-outline"
+                                                iconColor={colors.error}
+                                                size={20}
+                                                onPress={() => handleDeleteCloudBackup(b.id, b.name)}
+                                                style={{ margin: 0 }}
+                                            />
+                                        )}
+                                    </View>
+                                );
+                            })}
                         </KeyboardAwareScrollView>
                     </Dialog.ScrollArea>
                     <Dialog.Actions>
-                        <Button onPress={() => setShowSelectCloudBackupDialog(false)}>Cancel</Button>
+                        {isBackupSelectionMode ? (
+                            <>
+                                <Button 
+                                    onPress={() => {
+                                        setIsBackupSelectionMode(false);
+                                        setSelectedBackupIds(new Set());
+                                    }}
+                                >
+                                    Cancel
+                                </Button>
+                                <Button 
+                                    mode="contained" 
+                                    buttonColor={colors.error} 
+                                    textColor="#ffffff"
+                                    disabled={selectedBackupIds.size === 0 || isDeletingBackups}
+                                    loading={isDeletingBackups}
+                                    onPress={handleDeleteSelectedCloudBackups}
+                                    style={{ marginLeft: 8 }}
+                                >
+                                    Delete ({selectedBackupIds.size})
+                                </Button>
+                            </>
+                        ) : (
+                            <Button onPress={() => setShowSelectCloudBackupDialog(false)}>Cancel</Button>
+                        )}
                     </Dialog.Actions>
                 </Dialog>
 

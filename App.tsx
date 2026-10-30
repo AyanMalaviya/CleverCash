@@ -35,6 +35,7 @@ import { LanguageProvider } from './src/context/LanguageContext';
 import { formatCurrencyAmount } from './src/services/CurrencyService';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { subscribeToMyGroupNotifications } from './src/services/GroupService';
+import './src/services/AiModelService';
 // Keep native splash visible until theme is ready
 SplashScreen.preventAutoHideAsync().catch(() => {});
 SystemUI.setBackgroundColorAsync('#000000').catch(() => {});

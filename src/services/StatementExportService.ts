@@ -1157,7 +1157,7 @@ export const exportPartyIouStatement = async (params: {
             borrowedAmt = tx.amount;
             totalPocketMoney += tx.amount;
             runningBalance -= tx.amount;
-            labelSuffix = ' (Allowance / Pocket Money)';
+            labelSuffix = ' (Direct Income Received)';
         }
 
         ledgerRows.push({
@@ -1196,7 +1196,7 @@ export const exportPartyIouStatement = async (params: {
             ['Current Net Due', formatAccountingAmount(partyAccount.balance, sym)],
             ['Total Lent / Disbursed (Dr)', formatAccountingAmount(totalLent, sym)],
             ['Total Repaid / Borrowed (Cr)', formatAccountingAmount(totalBorrowed, sym)],
-            ...(totalPocketMoney > 0 ? [['Total Allowance / Pocket Money', formatAccountingAmount(totalPocketMoney, sym)] as [string, string]] : []),
+            ...(totalPocketMoney > 0 ? [['Total Direct Income Received', formatAccountingAmount(totalPocketMoney, sym)] as [string, string]] : []),
         ];
         const headers = ['Date', 'Reference ID', 'Particulars / Description', 'Lent / Paid (Debit)', 'Repaid / Borrowed (Credit)', 'Net Due Balance'];
         const rows = [
@@ -1218,7 +1218,7 @@ export const exportPartyIouStatement = async (params: {
                 ['Reporting Period:', periodLabel],
                 ['Total Funds Advanced (Debit):', formatAccountingAmount(totalLent, sym)],
                 ['Total Recoveries / Borrowed (Credit):', formatAccountingAmount(totalBorrowed, sym)],
-                ...(totalPocketMoney > 0 ? [['Total Allowance / Pocket Money:', formatAccountingAmount(totalPocketMoney, sym)] as [string, string]] : []),
+                ...(totalPocketMoney > 0 ? [['Total Direct Income Received:', formatAccountingAmount(totalPocketMoney, sym)] as [string, string]] : []),
                 ['Net Outstanding Due:', formatAccountingAmount(partyAccount.balance, sym)],
                 ['Audit Reference Code:', docRef],
             ],

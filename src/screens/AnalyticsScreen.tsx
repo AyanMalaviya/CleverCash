@@ -1,6 +1,6 @@
 // src/screens/AnalyticsScreen.tsx
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
-import { View, StyleSheet, ScrollView, Dimensions, TouchableOpacity, Modal, Pressable } from 'react-native';
+import { View, StyleSheet, ScrollView, Dimensions, TouchableOpacity, Modal, Pressable, TextInput } from 'react-native';
 import { Text, Card, Divider, List, Button, Chip, Switch, ActivityIndicator, ProgressBar } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { PieChart, LineChart } from 'react-native-gifted-charts';
@@ -40,6 +40,29 @@ const DEFAULT_LAYOUT: WidgetConfig[] = [
     { id: 'TREND', title: 'Spending Trend', visible: true },
     { id: 'PEAK_DAY', title: 'Highest Spend Day', visible: true },
     { id: 'TOP_EXPENSES', title: 'Top Expenses', visible: true },
+];
+
+export type CategoryWidgetId = 
+    | 'CONTROLS'
+    | 'SUMMARY'
+    | 'DISTRIBUTION'
+    | 'CATEGORY_PILLS'
+    | 'SORT'
+    | 'CATEGORY_LIST';
+
+export interface CategoryWidgetConfig {
+    id: CategoryWidgetId;
+    title: string;
+    visible: boolean;
+}
+
+const DEFAULT_CATEGORY_LAYOUT: CategoryWidgetConfig[] = [
+    { id: 'CONTROLS', title: 'Period, Type & Search', visible: true },
+    { id: 'SUMMARY', title: 'Summary Stats Banner', visible: true },
+    { id: 'DISTRIBUTION', title: 'Category Proportion Bar', visible: true },
+    { id: 'CATEGORY_PILLS', title: 'Quick Category Filter Pills', visible: true },
+    { id: 'SORT', title: 'Sort & Direction Bar', visible: true },
+    { id: 'CATEGORY_LIST', title: 'Category Cards & Drilldown', visible: true },
 ];
 
 const { width } = Dimensions.get('window');
@@ -303,6 +326,579 @@ const createAnalyticsStyles = (colors: AppColors, isDark: boolean) => StyleSheet
     budgetEmptyCard: { backgroundColor: colors.card, borderRadius: 16, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: colors.border, alignItems: 'center' },
     budgetEmptyTitle: { fontSize: 14, fontWeight: '800', color: colors.text, marginTop: 8, marginBottom: 4 },
     budgetEmptyText: { fontSize: 12, color: colors.textSecondary, textAlign: 'center', marginBottom: 12, lineHeight: 16 },
+
+    // --- Segmented Analytics Tab Bar ---
+    analyticsTabBarContainer: {
+        flexDirection: 'row',
+        backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9',
+        borderRadius: 14,
+        padding: 4,
+        marginHorizontal: 16,
+        marginBottom: 10,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    analyticsTabBtn: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 9,
+        borderRadius: 10,
+        gap: 6,
+    },
+    analyticsTabBtnActive: {
+        backgroundColor: colors.card,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: isDark ? 0.3 : 0.08,
+        shadowRadius: 3,
+        elevation: 2,
+    },
+    analyticsTabText: {
+        fontSize: 13,
+        fontWeight: '700',
+        color: colors.textSecondary,
+    },
+    analyticsTabTextActive: {
+        color: colors.text,
+        fontWeight: '800',
+    },
+    tabBadgePill: {
+        paddingHorizontal: 6,
+        paddingVertical: 1,
+        borderRadius: 10,
+        backgroundColor: isDark ? colors.surfaceVariant : '#e2e8f0',
+    },
+    tabBadgePillActive: {
+        backgroundColor: isDark ? '#312e81' : '#ede9fe',
+    },
+    tabBadgeText: {
+        fontSize: 10,
+        fontWeight: '800',
+        color: colors.textSecondary,
+    },
+    tabBadgeTextActive: {
+        color: colors.primary,
+    },
+
+    // --- Category Analysis Screen Styles ---
+    categoryControlsCard: {
+        backgroundColor: colors.card,
+        borderRadius: 16,
+        padding: 12,
+        marginBottom: 14,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    categorySearchRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc',
+        borderRadius: 10,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderWidth: 1,
+        borderColor: colors.border,
+        marginBottom: 10,
+    },
+    categorySearchInput: {
+        flex: 1,
+        fontSize: 13,
+        color: colors.text,
+        marginLeft: 8,
+        padding: 0,
+    },
+    categoryTypeToggleRow: {
+        flexDirection: 'row',
+        backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9',
+        borderRadius: 10,
+        padding: 3,
+        marginBottom: 10,
+    },
+    categoryTypeBtn: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 7,
+        borderRadius: 8,
+        gap: 6,
+    },
+    categoryTypeBtnActive: {
+        backgroundColor: colors.card,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: isDark ? 0.25 : 0.06,
+        shadowRadius: 2,
+        elevation: 1,
+    },
+    categoryTypeText: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: colors.textSecondary,
+    },
+    categoryTypeTextActive: {
+        color: colors.text,
+        fontWeight: '800',
+    },
+    categoryChipsScroll: {
+        flexDirection: 'row',
+        paddingBottom: 2,
+        gap: 6,
+    },
+    categoryChipItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 20,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: isDark ? colors.surfaceVariant : '#ffffff',
+        gap: 6,
+    },
+    categoryChipItemActive: {
+        backgroundColor: colors.primary,
+        borderColor: colors.primary,
+    },
+    categoryChipText: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: colors.textSecondary,
+    },
+    categoryChipTextActive: {
+        color: '#ffffff',
+    },
+
+    // --- Category Period Pills ---
+    categoryPeriodRow: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 6,
+        marginBottom: 10,
+    },
+    categoryPeriodBtn: {
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 20,
+        backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9',
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    categoryPeriodBtnActive: {
+        backgroundColor: colors.primary,
+        borderColor: colors.primary,
+    },
+    categoryPeriodBtnText: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: colors.textSecondary,
+    },
+    categoryPeriodBtnTextActive: {
+        color: '#ffffff',
+        fontWeight: '800',
+    },
+
+    categorySortRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginTop: 10,
+        paddingTop: 8,
+        borderTopWidth: 1,
+        borderTopColor: colors.divider,
+        flexWrap: 'wrap',
+        gap: 6,
+    },
+    categorySortLabel: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: colors.textSecondary,
+        marginRight: 4,
+    },
+    categorySortBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 8,
+        paddingVertical: 5,
+        borderRadius: 8,
+        backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9',
+        borderWidth: 1,
+        borderColor: colors.border,
+        gap: 4,
+    },
+    categorySortBtnActive: {
+        backgroundColor: isDark ? '#312e81' : '#ede9fe',
+        borderColor: isDark ? '#6366f1' : colors.primary,
+    },
+    categorySortBtnText: {
+        fontSize: 10,
+        fontWeight: '700',
+        color: colors.textSecondary,
+    },
+    categorySortBtnTextActive: {
+        color: colors.primary,
+        fontWeight: '800',
+    },
+    categoryDirectionBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 8,
+        paddingVertical: 5,
+        borderRadius: 8,
+        backgroundColor: isDark ? '#1e293b' : '#f8fafc',
+        borderWidth: 1,
+        borderColor: colors.primary,
+        marginLeft: 'auto',
+        gap: 4,
+    },
+    categoryDirectionBtnText: {
+        fontSize: 10,
+        fontWeight: '800',
+        color: colors.primary,
+    },
+
+    // --- Category Summary Banner ---
+    categorySummaryBanner: {
+        flexDirection: 'row',
+        backgroundColor: colors.card,
+        borderRadius: 14,
+        padding: 12,
+        marginBottom: 14,
+        borderWidth: 1,
+        borderColor: colors.border,
+        justifyContent: 'space-around',
+    },
+    categorySummaryCol: {
+        alignItems: 'center',
+        flex: 1,
+    },
+    categorySummaryLabel: {
+        fontSize: 10,
+        fontWeight: '700',
+        color: colors.textSecondary,
+        textTransform: 'uppercase',
+        letterSpacing: 0.4,
+        marginBottom: 3,
+    },
+    categorySummaryVal: {
+        fontSize: 14,
+        fontWeight: '800',
+        color: colors.text,
+    },
+
+    // --- Category Cards ---
+    categoryCardItem: {
+        backgroundColor: colors.card,
+        borderRadius: 16,
+        padding: 14,
+        marginBottom: 12,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    categoryCardHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 10,
+    },
+    categoryIconWrapper: {
+        width: 40,
+        height: 40,
+        borderRadius: 12,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginRight: 10,
+    },
+    categoryTitleRow: {
+        flex: 1,
+    },
+    categoryCardName: {
+        fontSize: 14,
+        fontWeight: '800',
+        color: colors.text,
+        marginBottom: 2,
+    },
+    categoryCardShare: {
+        fontSize: 11,
+        color: colors.textSecondary,
+        fontWeight: '600',
+    },
+    categoryCardAmountCol: {
+        alignItems: 'flex-end',
+    },
+    categoryCardAmount: {
+        fontSize: 15,
+        fontWeight: '900',
+    },
+    categoryProgressBarBg: {
+        height: 7,
+        borderRadius: 3.5,
+        backgroundColor: isDark ? '#374151' : '#e5e7eb',
+        overflow: 'hidden',
+        marginBottom: 8,
+    },
+    categoryProgressBarFill: {
+        height: '100%',
+        borderRadius: 3.5,
+    },
+    categoryMetricsRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingVertical: 4,
+    },
+    categoryMetricText: {
+        fontSize: 11,
+        color: colors.textSecondary,
+        fontWeight: '600',
+    },
+    categoryBudgetRow: {
+        marginTop: 6,
+        paddingTop: 8,
+        borderTopWidth: 1,
+        borderTopColor: colors.divider,
+    },
+    categoryBudgetHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 4,
+    },
+    categoryBudgetText: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: colors.textSecondary,
+    },
+    categoryOverBudgetBadge: {
+        paddingHorizontal: 6,
+        paddingVertical: 1.5,
+        borderRadius: 6,
+        backgroundColor: isDark ? '#450a0a' : '#fee2e2',
+    },
+    categoryOverBudgetText: {
+        fontSize: 10,
+        fontWeight: '800',
+        color: colors.error,
+    },
+    categoryBudgetBarBg: {
+        height: 5,
+        borderRadius: 2.5,
+        backgroundColor: isDark ? '#374151' : '#e5e7eb',
+        overflow: 'hidden',
+    },
+    categoryBudgetBarFill: {
+        height: '100%',
+        borderRadius: 2.5,
+    },
+    categoryActionRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginTop: 10,
+        paddingTop: 8,
+        borderTopWidth: 1,
+        borderTopColor: colors.divider,
+    },
+    catActionBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 8,
+        backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc',
+        borderWidth: 1,
+        borderColor: colors.border,
+        gap: 4,
+    },
+    catActionBtnText: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: colors.primary,
+    },
+    categoryTxAccordion: {
+        marginTop: 10,
+        paddingTop: 8,
+        borderTopWidth: 1,
+        borderTopColor: colors.divider,
+    },
+    categoryTxItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 7,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.divider,
+    },
+    categoryTxTitle: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: colors.text,
+    },
+    categoryTxSub: {
+        fontSize: 10,
+        color: colors.textSecondary,
+        marginTop: 1,
+    },
+    categoryTxAmount: {
+        fontSize: 12,
+        fontWeight: '800',
+    },
+    catEmptyCard: {
+        backgroundColor: colors.card,
+        borderRadius: 16,
+        padding: 24,
+        alignItems: 'center',
+        borderWidth: 1,
+        borderColor: colors.border,
+        marginTop: 8,
+    },
+    catEmptyTitle: {
+        fontSize: 15,
+        fontWeight: '800',
+        color: colors.text,
+        marginTop: 10,
+        marginBottom: 4,
+    },
+    catEmptyText: {
+        fontSize: 12,
+        color: colors.textSecondary,
+        textAlign: 'center',
+        lineHeight: 18,
+    },
+
+    // --- Category Proportion / Distribution Card ---
+    categoryDistributionCard: {
+        backgroundColor: colors.card,
+        borderRadius: 16,
+        padding: 12,
+        marginBottom: 14,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    categoryDistributionHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 10,
+    },
+    categoryDistributionTitle: {
+        fontSize: 12,
+        fontWeight: '800',
+        color: colors.text,
+        letterSpacing: 0.3,
+    },
+    categoryDistributionSubtitle: {
+        fontSize: 11,
+        color: colors.textSecondary,
+        fontWeight: '600',
+    },
+    categoryDistributionBar: {
+        flexDirection: 'row',
+        height: 10,
+        borderRadius: 5,
+        overflow: 'hidden',
+        backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)',
+        marginBottom: 10,
+    },
+    categoryDistributionLegend: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 6,
+    },
+    categoryDistributionLegendItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 8,
+        backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc',
+        borderWidth: 1,
+        borderColor: colors.border,
+        gap: 5,
+    },
+    categoryDistributionDot: {
+        width: 7,
+        height: 7,
+        borderRadius: 3.5,
+    },
+    categoryDistributionLegendText: {
+        fontSize: 11,
+        color: colors.text,
+        fontWeight: '600',
+        maxWidth: 110,
+    },
+    categoryDistributionLegendShare: {
+        fontSize: 11,
+        fontWeight: '800',
+    },
+
+    // --- Category Quick Filter Pills Card ---
+    categoryPillsCard: {
+        backgroundColor: colors.card,
+        borderRadius: 16,
+        padding: 12,
+        marginBottom: 14,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    categoryPillsSectionTitle: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: colors.textSecondary,
+        textTransform: 'uppercase',
+        letterSpacing: 0.5,
+    },
+
+    // --- Category Sort Card ---
+    categorySortCard: {
+        backgroundColor: colors.card,
+        borderRadius: 16,
+        padding: 10,
+        marginBottom: 14,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    categorySortRowClean: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: 6,
+    },
+
+    // --- Category Card Options (In Edit Layout Modal) ---
+    categoryCardOptionsContainer: {
+        marginBottom: 14,
+        backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc',
+        padding: 12,
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    categoryCardOptionRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+    },
+
+    // --- Category Edit Layout Footer Button ---
+    catEditLayoutFooterBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 12,
+        paddingHorizontal: 16,
+        borderRadius: 14,
+        backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff',
+        borderWidth: 1,
+        borderColor: isDark ? colors.border : '#e0e7ff',
+        marginTop: 6,
+        marginBottom: 16,
+        gap: 6,
+    },
+    catEditLayoutFooterText: {
+        fontSize: 13,
+        fontWeight: '700',
+        color: isDark ? colors.text : colors.primary,
+    },
 });
 
 interface AnalyticsTxRowProps {
@@ -396,6 +992,10 @@ const AnalyticsTxRow = React.memo(function AnalyticsTxRow({
   );
 });
 
+export type CategorySortCriterion = 'AMOUNT' | 'MODIFIED' | 'DATE' | 'NAME';
+export type CategorySortDirection = 'ASC' | 'DESC';
+export type CategoryTimeFilter = 'ALL' | 'THIS_MONTH' | 'PAST_30_DAYS' | 'THIS_YEAR';
+
 export default function AnalyticsScreen({ navigation }: any) {
     const { colors, isDark } = useAppTheme();
     const { formatAmount, formatCompact } = useCurrency();
@@ -409,6 +1009,10 @@ export default function AnalyticsScreen({ navigation }: any) {
     
     const [layout, setLayout] = useState<WidgetConfig[]>(DEFAULT_LAYOUT);
     const [isEditingLayout, setIsEditingLayout] = useState(false);
+    const [categoryLayout, setCategoryLayout] = useState<CategoryWidgetConfig[]>(DEFAULT_CATEGORY_LAYOUT);
+    const [isEditingCategoryLayout, setIsEditingCategoryLayout] = useState(false);
+    const [showCardMetrics, setShowCardMetrics] = useState(true);
+    const [showCardActions, setShowCardActions] = useState(true);
     const [balanceDisplayMode, setBalanceDisplayMode] = useState<BalanceDisplayMode>('ACCOUNT');
     const [accountSystemMode, setAccountSystemMode] = useState<AccountSystemMode>('MULTIPLE');
     const [isBankExpanded, setIsBankExpanded] = useState(false);
@@ -431,6 +1035,15 @@ export default function AnalyticsScreen({ navigation }: any) {
     const [budgetSummary, setBudgetSummary] = useState<BudgetPeriodSummary | null>(null);
     const [budgetItems, setBudgetItems] = useState<CategoryBudgetProgress[]>([]);
     const [isBudgetsExpanded, setIsBudgetsExpanded] = useState(false);
+    // --- Category Analysis Tab State (Open-source Cashew / Paisa / Ivy Wallet inspired) ---
+    const [analyticsTab, setAnalyticsTab] = useState<'OVERVIEW' | 'CATEGORY'>('OVERVIEW');
+    const [categoryType, setCategoryType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE');
+    const [categoryTimeFilter, setCategoryTimeFilter] = useState<CategoryTimeFilter>('ALL');
+    const [categorySortBy, setCategorySortBy] = useState<CategorySortCriterion>('AMOUNT');
+    const [categorySortDirection, setCategorySortDirection] = useState<CategorySortDirection>('DESC');
+    const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<number | null>(null);
+    const [expandedCategoryId, setExpandedCategoryId] = useState<number | null>(null);
+    const [categorySearchQuery, setCategorySearchQuery] = useState('');
     const [lastMonthSavingsInfo, setLastMonthSavingsInfo] = useState<{
         hasData: boolean;
         monthName: string;
@@ -466,12 +1079,21 @@ export default function AnalyticsScreen({ navigation }: any) {
     useEffect(() => {
         const loadLayout = async () => {
             try {
-                const [savedLayout, savedMode] = await Promise.all([
+                const [savedLayout, savedCatLayout, savedMode, savedCardMetrics, savedCardActions] = await Promise.all([
                     AsyncStorage.getItem('@analytics_layout'),
-                    AsyncStorage.getItem('@transaction_balance_mode')
+                    AsyncStorage.getItem('@analytics_category_layout'),
+                    AsyncStorage.getItem('@transaction_balance_mode'),
+                    AsyncStorage.getItem('@analytics_cat_show_metrics'),
+                    AsyncStorage.getItem('@analytics_cat_show_actions'),
                 ]);
                 if (savedMode && (savedMode === 'ACCOUNT' || savedMode === 'TOTAL' || savedMode === 'TYPE_TOTAL')) {
                     if (isMounted.current) setBalanceDisplayMode(savedMode as BalanceDisplayMode);
+                }
+                if (savedCardMetrics !== null && isMounted.current) {
+                    setShowCardMetrics(savedCardMetrics === 'true');
+                }
+                if (savedCardActions !== null && isMounted.current) {
+                    setShowCardActions(savedCardActions === 'true');
                 }
                 if (savedLayout && isMounted.current) {
                     let parsed: WidgetConfig[] = JSON.parse(savedLayout);
@@ -490,6 +1112,15 @@ export default function AnalyticsScreen({ navigation }: any) {
                     });
                     setLayout(parsed);
                 }
+                if (savedCatLayout && isMounted.current) {
+                    let parsedCat: CategoryWidgetConfig[] = JSON.parse(savedCatLayout);
+                    DEFAULT_CATEGORY_LAYOUT.forEach(defaultW => {
+                        if (!parsedCat.find(w => w.id === defaultW.id)) {
+                            parsedCat.push(defaultW);
+                        }
+                    });
+                    setCategoryLayout(parsedCat);
+                }
             } catch (e) { 
                 if (isMounted.current) console.error("Failed to load layout", e); 
             }
@@ -500,6 +1131,20 @@ export default function AnalyticsScreen({ navigation }: any) {
     useEffect(() => {
         AsyncStorage.setItem('@analytics_layout', JSON.stringify(layout));
     }, [layout]);
+
+    useEffect(() => {
+        AsyncStorage.setItem('@analytics_category_layout', JSON.stringify(categoryLayout));
+    }, [categoryLayout]);
+
+    const handleToggleCardMetrics = useCallback((val: boolean) => {
+        setShowCardMetrics(val);
+        AsyncStorage.setItem('@analytics_cat_show_metrics', String(val)).catch(() => {});
+    }, []);
+
+    const handleToggleCardActions = useCallback((val: boolean) => {
+        setShowCardActions(val);
+        AsyncStorage.setItem('@analytics_cat_show_actions', String(val)).catch(() => {});
+    }, []);
 
     const handleBalanceDisplayModeChange = useCallback(async (mode: BalanceDisplayMode) => {
         setBalanceDisplayMode(mode);
@@ -1198,6 +1843,7 @@ export default function AnalyticsScreen({ navigation }: any) {
             const fallbackColor = palette[idx % palette.length];
             const safeColor = getSafeCategoryColor(cat?.color, isDark, fallbackColor);
             return { 
+                catId,
                 value: totals[catId], 
                 color: safeColor, 
                 text: cat?.name || (catId === 0 ? 'Uncategorized' : `Category ${catId}`), 
@@ -1205,7 +1851,7 @@ export default function AnalyticsScreen({ navigation }: any) {
             };
         }).filter(d => d.value > 0).sort((a, b) => b.value - a.value);
 
-        return data.length > 0 ? data : [{ value: 1, color: isDark ? colors.surfaceVariant : '#e5e7eb', text: 'No Data' }];
+        return data.length > 0 ? data : [{ catId: 0, value: 1, color: isDark ? colors.surfaceVariant : '#e5e7eb', text: 'No Data' }];
     }, [expenseTransactions, categoriesMap, isDark, colors]);
 
     const trendData = useMemo(() => {
@@ -1307,6 +1953,169 @@ export default function AnalyticsScreen({ navigation }: any) {
         grouped[maxKey].transactions.sort((a,b) => b.amount - a.amount);
         return grouped[maxKey];
     }, [expenseTransactions]);
+
+    // --- CATEGORY ANALYSIS DATA ENGINE (Cashew / Paisa / Ivy Wallet inspired) ---
+    // Scoped transactions for Category Analysis (Defaults to All Time)
+    const categoryTransactions = useMemo(() => {
+        let list = transactions;
+        const now = new Date();
+        if (categoryTimeFilter === 'THIS_MONTH') {
+            list = list.filter(t => {
+                const d = parseTxDate(t.date);
+                return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+            });
+        } else if (categoryTimeFilter === 'PAST_30_DAYS') {
+            const past30 = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+            past30.setHours(0, 0, 0, 0);
+            list = list.filter(t => {
+                const d = parseTxDate(t.date);
+                return d >= past30;
+            });
+        } else if (categoryTimeFilter === 'THIS_YEAR') {
+            list = list.filter(t => {
+                const d = parseTxDate(t.date);
+                return d.getFullYear() === now.getFullYear();
+            });
+        }
+        if (accountFilter !== 'ALL') {
+            list = list.filter(t => {
+                const acc = accountsMap.get(t.account_id);
+                if (accountFilter === 'BANK') return acc?.type === 'BANK';
+                if (accountFilter === 'CASH') return acc?.type === 'CASH';
+                if (accountFilter.startsWith('ID:')) {
+                    const targetId = parseInt(accountFilter.replace('ID:', ''), 10);
+                    return t.account_id === targetId || t.to_account_id === targetId;
+                }
+                return true;
+            });
+        }
+        return list;
+    }, [transactions, categoryTimeFilter, accountFilter, accountsMap]);
+
+    const categoryAnalysisData = useMemo(() => {
+        // Filter by selected type (EXPENSE or INCOME)
+        const relevantTxs = categoryTransactions.filter(t => t.type === categoryType);
+        const totalAmount = relevantTxs.reduce((sum, t) => sum + Math.abs(Number(t.amount) || 0), 0);
+
+        // Group by category
+        const groups: Record<number, {
+            catId: number;
+            category: Category | null;
+            txs: Transaction[];
+            total: number;
+        }> = {};
+
+        relevantTxs.forEach(t => {
+            const catId = t.category_id ? Number(t.category_id) : 0;
+            if (!groups[catId]) {
+                groups[catId] = {
+                    catId,
+                    category: categoriesMap.get(catId) || null,
+                    txs: [],
+                    total: 0,
+                };
+            }
+            groups[catId].txs.push(t);
+            groups[catId].total += Math.abs(Number(t.amount) || 0);
+        });
+
+        const palette = isDark ? DARK_VIBRANT_PALETTE : VIBRANT_PALETTE;
+        let items = Object.values(groups).map((group, idx) => {
+            const cat = group.category;
+            const fallbackColor = palette[idx % palette.length];
+            const safeColor = getSafeCategoryColor(cat?.color, isDark, fallbackColor);
+            const share = totalAmount > 0 ? (group.total / totalAmount) * 100 : 0;
+            const avg = group.txs.length > 0 ? group.total / group.txs.length : 0;
+
+            let maxTx: Transaction | null = null;
+            let latestTxId = 0;
+            let latestTxDateMs = 0;
+            let latestTxDateStr = '';
+
+            group.txs.forEach(t => {
+                if (!maxTx || Math.abs(t.amount) > Math.abs(maxTx.amount)) {
+                    maxTx = t;
+                }
+                if (t.id > latestTxId) {
+                    latestTxId = t.id;
+                }
+                const dMs = parseTxDate(t.date).getTime();
+                if (dMs > latestTxDateMs) {
+                    latestTxDateMs = dMs;
+                    latestTxDateStr = t.date;
+                }
+            });
+
+            const sortedTxs = [...group.txs].sort((a, b) => {
+                return parseTxDate(b.date).getTime() - parseTxDate(a.date).getTime();
+            });
+
+            return {
+                catId: group.catId,
+                name: cat?.name || (group.catId === 0 ? 'Uncategorized' : `Category ${group.catId}`),
+                icon: cat?.icon || (group.catId === 0 ? 'help-circle-outline' : 'folder-outline'),
+                color: safeColor,
+                total: group.total,
+                txCount: group.txs.length,
+                share,
+                avg,
+                maxAmount: maxTx ? Math.abs((maxTx as Transaction).amount) : 0,
+                latestTxId,
+                latestTxDateMs,
+                latestTxDateStr,
+                txs: sortedTxs,
+            };
+        });
+
+        // Search query filtering
+        const query = categorySearchQuery.trim().toLowerCase();
+        if (query) {
+            items = items.filter(item => {
+                const nameMatches = item.name.toLowerCase().includes(query);
+                const txMatches = item.txs.some(t => t.title.toLowerCase().includes(query) || (t.notes && t.notes.toLowerCase().includes(query)));
+                return nameMatches || txMatches;
+            });
+        }
+
+        // Selected category filter
+        if (selectedCategoryFilter !== null) {
+            items = items.filter(item => item.catId === selectedCategoryFilter);
+        }
+
+        // Sorting (Amount, Latest Modified, Date, Alphabetical with ASC/DESC)
+        items.sort((a, b) => {
+            let diff = 0;
+            if (categorySortBy === 'AMOUNT') {
+                diff = categorySortDirection === 'DESC' ? b.total - a.total : a.total - b.total;
+            } else if (categorySortBy === 'MODIFIED') {
+                diff = categorySortDirection === 'DESC' ? b.latestTxId - a.latestTxId : a.latestTxId - b.latestTxId;
+            } else if (categorySortBy === 'DATE') {
+                diff = categorySortDirection === 'DESC' ? b.latestTxDateMs - a.latestTxDateMs : a.latestTxDateMs - b.latestTxDateMs;
+            } else if (categorySortBy === 'NAME') {
+                diff = categorySortDirection === 'ASC' ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
+            }
+            return diff;
+        });
+
+        const allCategoryPills = Object.values(groups).map(g => ({
+            catId: g.catId,
+            name: g.category?.name || (g.catId === 0 ? 'Uncategorized' : `Category ${g.catId}`),
+            icon: g.category?.icon || (g.catId === 0 ? 'help-circle-outline' : 'folder-outline'),
+            count: g.txs.length,
+            total: g.total,
+        })).sort((a, b) => b.total - a.total);
+
+        const highestCategory = items.length > 0 ? items.reduce((max, it) => it.total > max.total ? it : max, items[0]) : null;
+
+        return {
+            items,
+            totalAmount,
+            txCount: relevantTxs.length,
+            categoryCount: Object.keys(groups).length,
+            highestCategory,
+            allCategoryPills,
+        };
+    }, [categoryTransactions, categoryType, categoriesMap, isDark, categorySearchQuery, selectedCategoryFilter, categorySortBy, categorySortDirection]);
 
     if (isLoading) {
         return (
@@ -1589,19 +2398,46 @@ export default function AnalyticsScreen({ navigation }: any) {
                             ) : (
                                 <View>
                                     {categoryData.slice(0, 5).map((item, idx) => (
-                                        <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 3 }}>
+                                        <TouchableOpacity 
+                                            key={idx} 
+                                            style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 3 }}
+                                            activeOpacity={0.7}
+                                            onPress={() => {
+                                                if (item.catId !== undefined) {
+                                                    setSelectedCategoryFilter(item.catId);
+                                                    setExpandedCategoryId(item.catId);
+                                                }
+                                                setAnalyticsTab('CATEGORY');
+                                            }}
+                                        >
                                             <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: item.color, marginRight: 8 }} />
                                             <View style={{ flex: 1 }}>
                                                 <Text variant="labelSmall" numberOfLines={1} style={{ color: colors.textSecondary }}>{item.text}</Text>
                                             </View>
                                             <Text variant="labelMedium" style={{ fontWeight: 'bold', color: colors.text }}>{formatAmount(item.value)}</Text>
-                                        </View>
+                                        </TouchableOpacity>
                                     ))}
                                     {categoryData.length > 5 && (
-                                        <Text variant="labelSmall" style={{ color: colors.textSecondary, fontStyle: 'italic', marginTop: 2, paddingLeft: 18 }}>
-                                            +{categoryData.length - 5} more categories
-                                        </Text>
+                                        <TouchableOpacity
+                                            onPress={() => setAnalyticsTab('CATEGORY')}
+                                            style={{ marginTop: 2, paddingLeft: 18 }}
+                                            activeOpacity={0.7}
+                                        >
+                                            <Text variant="labelSmall" style={{ color: colors.primary, fontStyle: 'italic', fontWeight: '700' }}>
+                                                +{categoryData.length - 5} more categories →
+                                            </Text>
+                                        </TouchableOpacity>
                                     )}
+                                    <TouchableOpacity 
+                                        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.divider }}
+                                        onPress={() => setAnalyticsTab('CATEGORY')}
+                                        activeOpacity={0.7}
+                                    >
+                                        <MaterialCommunityIcons name="shape-outline" size={14} color={colors.primary} style={{ marginRight: 4 }} />
+                                        <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>
+                                            Analyze by Categories →
+                                        </Text>
+                                    </TouchableOpacity>
                                 </View>
                             )}
                         </View>
@@ -1942,6 +2778,540 @@ export default function AnalyticsScreen({ navigation }: any) {
         );
     };
 
+
+    const renderCategoryAnalysis = () => {
+        const { items, totalAmount, categoryCount, highestCategory, allCategoryPills } = categoryAnalysisData;
+        const isExpense = categoryType === 'EXPENSE';
+        const avgPerCategory = categoryCount > 0 ? totalAmount / categoryCount : 0;
+
+        const toggleSort = (criterion: CategorySortCriterion) => {
+            if (categorySortBy === criterion) {
+                setCategorySortDirection(prev => prev === 'DESC' ? 'ASC' : 'DESC');
+            } else {
+                setCategorySortBy(criterion);
+                setCategorySortDirection(criterion === 'NAME' ? 'ASC' : 'DESC');
+            }
+        };
+
+        const getSortIndicator = (criterion: CategorySortCriterion) => {
+            if (categorySortBy !== criterion) return '';
+            return categorySortDirection === 'ASC' ? ' ↑' : ' ↓';
+        };
+
+        const renderCategoryControls = () => (
+            <View style={styles.categoryControlsCard}>
+                {/* Period Selector Chips (Cashew / Paisa style - Default: All Time) */}
+                <View style={styles.categoryPeriodRow}>
+                    {([
+                        { key: 'ALL', label: 'All Time' },
+                        { key: 'THIS_MONTH', label: 'This Month' },
+                        { key: 'PAST_30_DAYS', label: 'Past 30 Days' },
+                        { key: 'THIS_YEAR', label: 'This Year' },
+                    ] as const).map(p => {
+                        const isActive = categoryTimeFilter === p.key;
+                        return (
+                            <TouchableOpacity
+                                key={p.key}
+                                activeOpacity={0.7}
+                                style={[styles.categoryPeriodBtn, isActive && styles.categoryPeriodBtnActive]}
+                                onPress={() => setCategoryTimeFilter(p.key)}
+                            >
+                                <Text style={[styles.categoryPeriodBtnText, isActive && styles.categoryPeriodBtnTextActive]}>
+                                    {p.label}
+                                </Text>
+                            </TouchableOpacity>
+                        );
+                    })}
+                </View>
+
+                {/* Search Bar */}
+                <View style={styles.categorySearchRow}>
+                    <MaterialCommunityIcons name="magnify" size={18} color={colors.textSecondary} />
+                    <TextInput
+                        style={styles.categorySearchInput}
+                        placeholder="Search category or transaction..."
+                        placeholderTextColor={colors.textMuted}
+                        value={categorySearchQuery}
+                        onChangeText={setCategorySearchQuery}
+                        autoCorrect={false}
+                    />
+                    {categorySearchQuery.length > 0 && (
+                        <TouchableOpacity onPress={() => setCategorySearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                            <MaterialCommunityIcons name="close-circle" size={16} color={colors.textMuted} />
+                        </TouchableOpacity>
+                    )}
+                </View>
+
+                {/* Expense vs Income Toggle */}
+                <View style={styles.categoryTypeToggleRow}>
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        style={[styles.categoryTypeBtn, isExpense && styles.categoryTypeBtnActive]}
+                        onPress={() => {
+                            setCategoryType('EXPENSE');
+                            setSelectedCategoryFilter(null);
+                        }}
+                    >
+                        <MaterialCommunityIcons
+                            name="arrow-up-circle-outline"
+                            size={15}
+                            color={isExpense ? colors.error : colors.textSecondary}
+                        />
+                        <Text style={[styles.categoryTypeText, isExpense && styles.categoryTypeTextActive]}>
+                            Expenses ({categoryTransactions.filter(t => t.type === 'EXPENSE').length})
+                        </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        style={[styles.categoryTypeBtn, !isExpense && styles.categoryTypeBtnActive]}
+                        onPress={() => {
+                            setCategoryType('INCOME');
+                            setSelectedCategoryFilter(null);
+                        }}
+                    >
+                        <MaterialCommunityIcons
+                            name="arrow-down-circle-outline"
+                            size={15}
+                            color={!isExpense ? colors.success : colors.textSecondary}
+                        />
+                        <Text style={[styles.categoryTypeText, !isExpense && styles.categoryTypeTextActive]}>
+                            Income ({categoryTransactions.filter(t => t.type === 'INCOME').length})
+                        </Text>
+                    </TouchableOpacity>
+                </View>
+            </View>
+        );
+
+        const renderCategorySummary = () => {
+            if (categoryCount === 0 && totalAmount === 0) return null;
+            return (
+                <View style={styles.categorySummaryBanner}>
+                    <View style={styles.categorySummaryCol}>
+                        <Text style={styles.categorySummaryLabel}>{isExpense ? 'Total Spent' : 'Total Earned'}</Text>
+                        <Text style={[styles.categorySummaryVal, { color: isExpense ? colors.error : colors.success }]} numberOfLines={1} adjustsFontSizeToFit>
+                            {formatAmount(totalAmount)}
+                        </Text>
+                    </View>
+                    <View style={styles.categorySummaryCol}>
+                        <Text style={styles.categorySummaryLabel}>Categories</Text>
+                        <Text style={styles.categorySummaryVal}>{categoryCount}</Text>
+                    </View>
+                    <View style={styles.categorySummaryCol}>
+                        <Text style={styles.categorySummaryLabel}>Avg / Category</Text>
+                        <Text style={styles.categorySummaryVal} numberOfLines={1} adjustsFontSizeToFit>
+                            {formatAmount(avgPerCategory)}
+                        </Text>
+                    </View>
+                    {highestCategory && (
+                        <View style={styles.categorySummaryCol}>
+                            <Text style={styles.categorySummaryLabel}>Top Category</Text>
+                            <Text style={[styles.categorySummaryVal, { color: colors.primary }]} numberOfLines={1}>
+                                {highestCategory.name}
+                            </Text>
+                        </View>
+                    )}
+                </View>
+            );
+        };
+
+        const renderCategoryDistribution = () => {
+            if (totalAmount <= 0 || items.length === 0) return null;
+            const significantItems = items.filter(it => it.share >= 0.5);
+            if (significantItems.length === 0) return null;
+
+            return (
+                <View style={styles.categoryDistributionCard}>
+                    <View style={styles.categoryDistributionHeader}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <AppIcon3D name="chart-pie" size="xsmall" />
+                            <Text style={styles.categoryDistributionTitle}>Wallet Distribution</Text>
+                        </View>
+                        <Text style={styles.categoryDistributionSubtitle}>
+                            {significantItems.length} {significantItems.length === 1 ? 'category' : 'categories'}
+                        </Text>
+                    </View>
+
+                    {/* Stacked Proportion Bar */}
+                    <View style={styles.categoryDistributionBar}>
+                        {significantItems.map((item, idx) => {
+                            const isFirst = idx === 0;
+                            const isLast = idx === significantItems.length - 1;
+                            return (
+                                <View
+                                    key={item.catId}
+                                    style={{
+                                        flex: Math.max(item.share, 1),
+                                        backgroundColor: item.color || colors.primary,
+                                        height: 10,
+                                        borderTopLeftRadius: isFirst ? 5 : 0,
+                                        borderBottomLeftRadius: isFirst ? 5 : 0,
+                                        borderTopRightRadius: isLast ? 5 : 0,
+                                        borderBottomRightRadius: isLast ? 5 : 0,
+                                        marginRight: isLast ? 0 : 2,
+                                    }}
+                                />
+                            );
+                        })}
+                    </View>
+
+                    {/* Top Categories Legend Chips */}
+                    <View style={styles.categoryDistributionLegend}>
+                        {items.slice(0, 6).map(item => {
+                            const isSelected = selectedCategoryFilter === item.catId;
+                            return (
+                                <TouchableOpacity
+                                    key={item.catId}
+                                    activeOpacity={0.7}
+                                    onPress={() => setSelectedCategoryFilter(isSelected ? null : item.catId)}
+                                    style={[
+                                        styles.categoryDistributionLegendItem,
+                                        isSelected && { backgroundColor: item.color + '25', borderColor: item.color }
+                                    ]}
+                                >
+                                    <View style={[styles.categoryDistributionDot, { backgroundColor: item.color || colors.primary }]} />
+                                    <Text style={styles.categoryDistributionLegendText} numberOfLines={1}>
+                                        {item.name}
+                                    </Text>
+                                    <Text style={[styles.categoryDistributionLegendShare, { color: item.color || colors.primary }]}>
+                                        {item.share.toFixed(0)}%
+                                    </Text>
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </View>
+                </View>
+            );
+        };
+
+        const renderCategoryPills = () => {
+            if (allCategoryPills.length === 0) return null;
+            return (
+                <View style={styles.categoryPillsCard}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                        <Text style={styles.categoryPillsSectionTitle}>
+                            Quick Filter
+                        </Text>
+                        {selectedCategoryFilter !== null && (
+                            <TouchableOpacity onPress={() => setSelectedCategoryFilter(null)} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+                                <Text style={{ fontSize: 11, color: colors.primary, fontWeight: '700' }}>Show All</Text>
+                            </TouchableOpacity>
+                        )}
+                    </View>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryChipsScroll}>
+                        <TouchableOpacity
+                            activeOpacity={0.7}
+                            style={[styles.categoryChipItem, selectedCategoryFilter === null && styles.categoryChipItemActive]}
+                            onPress={() => setSelectedCategoryFilter(null)}
+                        >
+                            <MaterialCommunityIcons
+                                name="view-grid-outline"
+                                size={14}
+                                color={selectedCategoryFilter === null ? '#ffffff' : colors.textSecondary}
+                            />
+                            <Text style={[styles.categoryChipText, selectedCategoryFilter === null && styles.categoryChipTextActive]}>
+                                All ({allCategoryPills.length})
+                            </Text>
+                        </TouchableOpacity>
+
+                        {allCategoryPills.map(pill => {
+                            const isSelected = selectedCategoryFilter === pill.catId;
+                            return (
+                                <TouchableOpacity
+                                    key={pill.catId}
+                                    activeOpacity={0.7}
+                                    style={[styles.categoryChipItem, isSelected && styles.categoryChipItemActive]}
+                                    onPress={() => setSelectedCategoryFilter(isSelected ? null : pill.catId)}
+                                >
+                                    <MaterialCommunityIcons
+                                        name={(pill.icon as any) || 'folder-outline'}
+                                        size={14}
+                                        color={isSelected ? '#ffffff' : colors.textSecondary}
+                                    />
+                                    <Text style={[styles.categoryChipText, isSelected && styles.categoryChipTextActive]}>
+                                        {pill.name}
+                                    </Text>
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </ScrollView>
+                </View>
+            );
+        };
+
+        const renderCategorySort = () => (
+            <View style={styles.categorySortCard}>
+                <View style={styles.categorySortRowClean}>
+                    <Text style={styles.categorySortLabel}>SORT:</Text>
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        style={[styles.categorySortBtn, categorySortBy === 'AMOUNT' && styles.categorySortBtnActive]}
+                        onPress={() => toggleSort('AMOUNT')}
+                    >
+                        <Text style={[styles.categorySortBtnText, categorySortBy === 'AMOUNT' && styles.categorySortBtnTextActive]}>
+                            Amount{getSortIndicator('AMOUNT')}
+                        </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        style={[styles.categorySortBtn, categorySortBy === 'MODIFIED' && styles.categorySortBtnActive]}
+                        onPress={() => toggleSort('MODIFIED')}
+                    >
+                        <Text style={[styles.categorySortBtnText, categorySortBy === 'MODIFIED' && styles.categorySortBtnTextActive]}>
+                            Latest Modified{getSortIndicator('MODIFIED')}
+                        </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        style={[styles.categorySortBtn, categorySortBy === 'DATE' && styles.categorySortBtnActive]}
+                        onPress={() => toggleSort('DATE')}
+                    >
+                        <Text style={[styles.categorySortBtnText, categorySortBy === 'DATE' && styles.categorySortBtnTextActive]}>
+                            Date{getSortIndicator('DATE')}
+                        </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        style={[styles.categorySortBtn, categorySortBy === 'NAME' && styles.categorySortBtnActive]}
+                        onPress={() => toggleSort('NAME')}
+                    >
+                        <Text style={[styles.categorySortBtnText, categorySortBy === 'NAME' && styles.categorySortBtnTextActive]}>
+                            {categorySortBy === 'NAME' && categorySortDirection === 'DESC' ? 'Z-A' : 'A-Z'}{getSortIndicator('NAME')}
+                        </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        style={styles.categoryDirectionBtn}
+                        onPress={() => setCategorySortDirection(prev => prev === 'DESC' ? 'ASC' : 'DESC')}
+                    >
+                        <MaterialCommunityIcons
+                            name={categorySortDirection === 'DESC' ? 'arrow-down' : 'arrow-up'}
+                            size={13}
+                            color={colors.primary}
+                        />
+                        <Text style={styles.categoryDirectionBtnText}>
+                            {categorySortDirection === 'DESC' ? 'Desc' : 'Asc'}
+                        </Text>
+                    </TouchableOpacity>
+                </View>
+            </View>
+        );
+
+        const renderCategoryList = () => {
+            if (items.length === 0) {
+                return (
+                    <View style={styles.catEmptyCard}>
+                        <AppIcon3D name="category" size="large" style={{ marginBottom: 8 }} />
+                        <Text style={styles.catEmptyTitle}>No Categories Match</Text>
+                        <Text style={styles.catEmptyText}>
+                            {categorySearchQuery || selectedCategoryFilter !== null
+                                ? 'No category transactions match your current search or category filter. Try clearing filters.'
+                                : `There are no ${categoryType.toLowerCase()} transactions logged in this selected period.`}
+                        </Text>
+                        {(categorySearchQuery || selectedCategoryFilter !== null) && (
+                            <Button
+                                mode="outlined"
+                                compact
+                                style={{ marginTop: 12, borderColor: colors.primary }}
+                                textColor={colors.primary}
+                                onPress={() => {
+                                    setCategorySearchQuery('');
+                                    setSelectedCategoryFilter(null);
+                                }}
+                            >
+                                Clear Category Filters
+                            </Button>
+                        )}
+                    </View>
+                );
+            }
+
+            return items.map(item => {
+                const isExpanded = expandedCategoryId === item.catId;
+
+                return (
+                    <View key={item.catId} style={styles.categoryCardItem}>
+                        {/* Header */}
+                        <TouchableOpacity
+                            activeOpacity={0.7}
+                            style={styles.categoryCardHeader}
+                            onPress={() => setExpandedCategoryId(isExpanded ? null : item.catId)}
+                        >
+                            <View style={[styles.categoryIconWrapper, { backgroundColor: item.color + '22' }]}>
+                                <CategoryIcon
+                                    icon={item.icon}
+                                    color={item.color}
+                                    size={22}
+                                />
+                            </View>
+                            <View style={styles.categoryTitleRow}>
+                                <Text style={styles.categoryCardName} numberOfLines={1}>
+                                    {item.name}
+                                </Text>
+                                <Text style={styles.categoryCardShare}>
+                                    {item.share.toFixed(1)}% of wallet • {item.txCount} tx{item.txCount === 1 ? '' : 's'}
+                                </Text>
+                            </View>
+                            <View style={styles.categoryCardAmountCol}>
+                                <Text style={[styles.categoryCardAmount, { color: isExpense ? colors.error : colors.success }]}>
+                                    {formatAmount(item.total)}
+                                </Text>
+                                <MaterialCommunityIcons
+                                    name={isExpanded ? 'chevron-up' : 'chevron-down'}
+                                    size={18}
+                                    color={colors.textSecondary}
+                                />
+                            </View>
+                        </TouchableOpacity>
+
+                        {/* Visual Wallet Share Progress Bar (Cashew / Paisa style) */}
+                        <View style={styles.categoryProgressBarBg}>
+                            <View
+                                style={[
+                                    styles.categoryProgressBarFill,
+                                    { width: `${Math.min(item.share, 100)}%`, backgroundColor: item.color },
+                                ]}
+                            />
+                        </View>
+
+                        {/* Metrics Row (Conditional based on showCardMetrics) */}
+                        {showCardMetrics && (
+                            <View style={styles.categoryMetricsRow}>
+                                <Text style={styles.categoryMetricText}>
+                                    Avg: {formatAmount(item.avg)}
+                                </Text>
+                                {item.maxAmount > 0 && (
+                                    <Text style={styles.categoryMetricText}>
+                                        Largest: {formatAmount(item.maxAmount)}
+                                    </Text>
+                                )}
+                                {item.latestTxDateStr ? (
+                                    <Text style={styles.categoryMetricText}>
+                                        Latest: {formatTxDate(item.latestTxDateStr)}
+                                    </Text>
+                                ) : null}
+                            </View>
+                        )}
+
+                        {/* Quick Actions Row (Conditional based on showCardActions) */}
+                        {showCardActions && (
+                            <View style={styles.categoryActionRow}>
+                                <TouchableOpacity
+                                    activeOpacity={0.7}
+                                    style={styles.catActionBtn}
+                                    onPress={() => {
+                                        navigation.navigate('AddTransaction', {
+                                            categoryId: item.catId > 0 ? item.catId : undefined,
+                                            type: categoryType,
+                                        });
+                                    }}
+                                >
+                                    <MaterialCommunityIcons name="plus" size={13} color={colors.primary} />
+                                    <Text style={styles.catActionBtnText}>
+                                        Add in {item.name.length > 10 ? item.name.slice(0, 9) + '…' : item.name}
+                                    </Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                    activeOpacity={0.7}
+                                    style={styles.catActionBtn}
+                                    onPress={() => setExpandedCategoryId(isExpanded ? null : item.catId)}
+                                >
+                                    <MaterialCommunityIcons
+                                        name={isExpanded ? 'eye-off-outline' : 'history'}
+                                        size={13}
+                                        color={colors.primary}
+                                    />
+                                    <Text style={styles.catActionBtnText}>
+                                        {isExpanded ? 'Hide' : `${item.txCount} txs`}
+                                    </Text>
+                                </TouchableOpacity>
+                            </View>
+                        )}
+
+                        {/* Accordion Transaction Drilldown (Ivy Wallet style) */}
+                        {isExpanded && (
+                            <View style={styles.categoryTxAccordion}>
+                                <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary, marginBottom: 6 }}>
+                                    Transactions in selected period:
+                                </Text>
+                                {item.txs.map((t, tIdx) => {
+                                    const fromAcc = accountsMap.get(t.account_id);
+                                    return (
+                                        <TouchableOpacity
+                                            key={t.id}
+                                            activeOpacity={0.7}
+                                            style={[styles.categoryTxItem, tIdx === item.txs.length - 1 && { borderBottomWidth: 0 }]}
+                                            onPress={() => navigation.navigate('AddTransaction', { transactionToEdit: t })}
+                                        >
+                                            <View style={{ flex: 1, marginRight: 8 }}>
+                                                <Text style={styles.categoryTxTitle} numberOfLines={1}>
+                                                    {t.title}
+                                                </Text>
+                                                <Text style={styles.categoryTxSub} numberOfLines={1}>
+                                                    {formatTxDate(t.date)} {fromAcc ? `• ${fromAcc.name}` : ''}
+                                                </Text>
+                                                {t.notes ? (
+                                                    <Text style={[styles.categoryTxSub, { fontStyle: 'italic', color: colors.textMuted }]} numberOfLines={1}>
+                                                        💬 {t.notes}
+                                                    </Text>
+                                                ) : null}
+                                            </View>
+                                            <View style={{ alignItems: 'flex-end' }}>
+                                                <Text style={[styles.categoryTxAmount, { color: isExpense ? colors.error : colors.success }]}>
+                                                    {formatAmount(Math.abs(t.amount))}
+                                                </Text>
+                                                <MaterialCommunityIcons name="pencil-outline" size={12} color={colors.textMuted} style={{ marginTop: 2 }} />
+                                            </View>
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </View>
+                        )}
+                    </View>
+                );
+            });
+        };
+
+        return (
+            <View style={{ paddingHorizontal: 16 }}>
+                {/* DYNAMIC CATEGORY LAYOUT ENGINE */}
+                {categoryLayout.filter(w => w.visible).map(widget => {
+                    switch (widget.id) {
+                        case 'CONTROLS':
+                            return <View key="CAT_CONTROLS">{renderCategoryControls()}</View>;
+                        case 'SUMMARY':
+                            return <View key="CAT_SUMMARY">{renderCategorySummary()}</View>;
+                        case 'DISTRIBUTION':
+                            return <View key="CAT_DISTRIBUTION">{renderCategoryDistribution()}</View>;
+                        case 'CATEGORY_PILLS':
+                            return <View key="CAT_PILLS">{renderCategoryPills()}</View>;
+                        case 'SORT':
+                            return <View key="CAT_SORT">{renderCategorySort()}</View>;
+                        case 'CATEGORY_LIST':
+                            return <View key="CAT_LIST">{renderCategoryList()}</View>;
+                        default:
+                            return null;
+                    }
+                })}
+
+                {/* Footer trigger to customize category layout */}
+                <TouchableOpacity
+                    activeOpacity={0.7}
+                    style={styles.catEditLayoutFooterBtn}
+                    onPress={() => setIsEditingCategoryLayout(true)}
+                >
+                    <AppIcon3D name="tune" size="xsmall" />
+                    <Text style={styles.catEditLayoutFooterText}>Customize Category Layout</Text>
+                </TouchableOpacity>
+            </View>
+        );
+    };
+
     return (
         <View style={styles.container}>
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
@@ -1951,117 +3321,169 @@ export default function AnalyticsScreen({ navigation }: any) {
                     <TouchableOpacity 
                         activeOpacity={0.7} 
                         style={styles.editLayoutBtnSmall} 
-                        onPress={() => setIsEditingLayout(true)}
+                        onPress={() => {
+                            if (analyticsTab === 'OVERVIEW') {
+                                setIsEditingLayout(true);
+                            } else {
+                                setIsEditingCategoryLayout(true);
+                            }
+                        }}
                         accessibilityRole="button"
-                        accessibilityLabel="Customize analytics layout"
+                        accessibilityLabel={analyticsTab === 'OVERVIEW' ? "Customize analytics layout" : "Customize category layout"}
                     >
                         <AppIcon3D name="tune" size="xsmall" />
                         <Text style={styles.editLayoutText}>{t('analytics.editLayout')}</Text>
                     </TouchableOpacity>
                 </View>
 
-                {/* COMBINED FILTER & PERIOD BAR */}
-                <View style={styles.filterHeaderBar}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                        <Text variant="labelSmall" style={styles.filterSectionTitle}>{t('analytics.timePeriod')}</Text>
-                        <View style={styles.countPill}>
-                            <Text style={styles.countPillText}>{filteredTransactions.length} tx</Text>
-                        </View>
-                    </View>
+                {/* --- SEGMENTED ANALYTICS TAB BAR (Overview vs By Category) --- */}
+                <View style={styles.analyticsTabBarContainer}>
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        style={[styles.analyticsTabBtn, analyticsTab === 'OVERVIEW' && styles.analyticsTabBtnActive]}
+                        onPress={() => setAnalyticsTab('OVERVIEW')}
+                    >
+                        <MaterialCommunityIcons
+                            name="chart-pie"
+                            size={16}
+                            color={analyticsTab === 'OVERVIEW' ? colors.primary : colors.textSecondary}
+                        />
+                        <Text style={[styles.analyticsTabText, analyticsTab === 'OVERVIEW' && styles.analyticsTabTextActive]}>
+                            Overview
+                        </Text>
+                    </TouchableOpacity>
 
-                    <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1, justifyContent: 'flex-end' }}>
-                        {['DAY', 'WEEK', 'MONTH'].includes(timeFilter) ? (
-                            <View style={styles.dateNavigatorPill}>
-                                <TouchableOpacity 
-                                    onPress={() => shiftPeriod(-1)} 
-                                    disabled={isPrevDisabled}
-                                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
-                                    style={{ opacity: isPrevDisabled ? 0.35 : 1, paddingHorizontal: 2 }}
-                                >
-                                    <MaterialCommunityIcons name="chevron-left" size={18} color={isDark ? colors.text : colors.textSecondary} />
-                                </TouchableOpacity>
-                                
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        style={[styles.analyticsTabBtn, analyticsTab === 'CATEGORY' && styles.analyticsTabBtnActive]}
+                        onPress={() => setAnalyticsTab('CATEGORY')}
+                    >
+                        <MaterialCommunityIcons
+                            name="shape-outline"
+                            size={16}
+                            color={analyticsTab === 'CATEGORY' ? colors.primary : colors.textSecondary}
+                        />
+                        <Text style={[styles.analyticsTabText, analyticsTab === 'CATEGORY' && styles.analyticsTabTextActive]}>
+                            By Category
+                        </Text>
+                        {categoryAnalysisData.categoryCount > 0 && (
+                            <View style={[styles.tabBadgePill, analyticsTab === 'CATEGORY' && styles.tabBadgePillActive]}>
+                                <Text style={[styles.tabBadgeText, analyticsTab === 'CATEGORY' && styles.tabBadgeTextActive]}>
+                                    {categoryAnalysisData.categoryCount}
+                                </Text>
+                            </View>
+                        )}
+                    </TouchableOpacity>
+                </View>
+
+                {/* COMBINED FILTER & PERIOD BAR (Overview Only) */}
+                {analyticsTab === 'OVERVIEW' && (
+                    <View style={styles.filterHeaderBar}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                            <Text variant="labelSmall" style={styles.filterSectionTitle}>{t('analytics.timePeriod')}</Text>
+                            <View style={styles.countPill}>
+                                <Text style={styles.countPillText}>{filteredTransactions.length} tx</Text>
+                            </View>
+                        </View>
+
+                        <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1, justifyContent: 'flex-end' }}>
+                            {['DAY', 'WEEK', 'MONTH'].includes(timeFilter) ? (
+                                <View style={styles.dateNavigatorPill}>
+                                    <TouchableOpacity 
+                                        onPress={() => shiftPeriod(-1)} 
+                                        disabled={isPrevDisabled}
+                                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
+                                        style={{ opacity: isPrevDisabled ? 0.35 : 1, paddingHorizontal: 2 }}
+                                    >
+                                        <MaterialCommunityIcons name="chevron-left" size={18} color={isDark ? colors.text : colors.textSecondary} />
+                                    </TouchableOpacity>
+                                    
+                                    <TouchableOpacity 
+                                        onPress={() => setIsFilterModalVisible(true)} 
+                                        style={styles.dateLabelTrigger}
+                                        activeOpacity={0.7}
+                                    >
+                                        <AppIcon3D name="calendar" size="xsmall" />
+                                        <Text style={styles.dateLabelText} numberOfLines={1} ellipsizeMode="tail">
+                                            {getPeriodLabel()}
+                                        </Text>
+                                        {accountFilter !== 'ALL' && <View style={styles.activeFilterDot} />}
+                                        <MaterialCommunityIcons name="menu-down" size={15} color={isDark ? colors.text : colors.textSecondary} />
+                                    </TouchableOpacity>
+
+                                    <TouchableOpacity 
+                                        onPress={() => shiftPeriod(1)} 
+                                        disabled={isNextDisabled}
+                                        hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
+                                        style={{ opacity: isNextDisabled ? 0.35 : 1, paddingHorizontal: 2 }}
+                                    >
+                                        <MaterialCommunityIcons name="chevron-right" size={18} color={isDark ? colors.text : colors.textSecondary} />
+                                    </TouchableOpacity>
+                                </View>
+                            ) : (
                                 <TouchableOpacity 
                                     onPress={() => setIsFilterModalVisible(true)} 
-                                    style={styles.dateLabelTrigger}
+                                    style={styles.dateLabelTriggerSolo}
                                     activeOpacity={0.7}
                                 >
                                     <AppIcon3D name="calendar" size="xsmall" />
                                     <Text style={styles.dateLabelText} numberOfLines={1} ellipsizeMode="tail">
-                                        {getPeriodLabel()}
+                                        {timeFilter === 'CUSTOM' ? `${formatDateStr(customStart.toISOString())} - ${formatDateStr(customEnd.toISOString())}` : 'All Time'}
                                     </Text>
                                     {accountFilter !== 'ALL' && <View style={styles.activeFilterDot} />}
                                     <MaterialCommunityIcons name="menu-down" size={15} color={isDark ? colors.text : colors.textSecondary} />
                                 </TouchableOpacity>
-
-                                <TouchableOpacity 
-                                    onPress={() => shiftPeriod(1)} 
-                                    disabled={isNextDisabled}
-                                    hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
-                                    style={{ opacity: isNextDisabled ? 0.35 : 1, paddingHorizontal: 2 }}
-                                >
-                                    <MaterialCommunityIcons name="chevron-right" size={18} color={isDark ? colors.text : colors.textSecondary} />
-                                </TouchableOpacity>
-                            </View>
-                        ) : (
-                            <TouchableOpacity 
-                                onPress={() => setIsFilterModalVisible(true)} 
-                                style={styles.dateLabelTriggerSolo}
-                                activeOpacity={0.7}
-                            >
-                                <AppIcon3D name="calendar" size="xsmall" />
-                                <Text style={styles.dateLabelText} numberOfLines={1} ellipsizeMode="tail">
-                                    {timeFilter === 'CUSTOM' ? `${formatDateStr(customStart.toISOString())} - ${formatDateStr(customEnd.toISOString())}` : 'All Time'}
-                                </Text>
-                                {accountFilter !== 'ALL' && <View style={styles.activeFilterDot} />}
-                                <MaterialCommunityIcons name="menu-down" size={15} color={isDark ? colors.text : colors.textSecondary} />
-                            </TouchableOpacity>
-                        )}
-                    </View>
-                </View>
-
-                <View style={{ paddingHorizontal: 16 }}>
-                    {/* DYNAMIC LAYOUT ENGINE */}
-                    {layout.filter(w => w.visible).map(widget => {
-                        if (widget.id === 'BUDGET') {
-                            return renderBudgetBarsWidget();
-                        }
-                        if (filteredTransactions.length === 0) {
-                            return null;
-                        }
-                        switch(widget.id) {
-                            case 'WEALTH': return renderWealthFlow();
-                            case 'CHART': return renderChart();
-                            case 'TREND': return renderTrend();
-                            case 'PEAK_DAY': return renderPeakDay();
-                            case 'TOP_EXPENSES': return renderTopExpenses();
-                            default: return null;
-                        }
-                    })}
-
-                    {filteredTransactions.length === 0 && (
-                        <View style={styles.emptyStateContainer}>
-                            <AppIcon3D name="analytics" size="xlarge" style={{ marginBottom: 16 }} />
-                            <Text variant="titleMedium" style={styles.emptyStateTitle}>{t('analytics.noDataForPeriod')}</Text>
-                            <Text variant="bodyMedium" style={styles.emptyStateText}>
-                                {transactions.length > 0 && timeFilter !== 'ALL'
-                                    ? `No transactions found for the selected ${timeFilter.toLowerCase()} period, but you have ${transactions.length} total transaction${transactions.length === 1 ? '' : 's'} recorded.`
-                                    : 'There are no transactions logged for this specific time period.'}
-                            </Text>
-                            {transactions.length > 0 && timeFilter !== 'ALL' && (
-                                <Button
-                                    mode="contained"
-                                    onPress={() => handleTimeFilterChange('ALL')}
-                                    buttonColor={colors.primary}
-                                    textColor={colors.onPrimary}
-                                    style={{ marginTop: 16 }}
-                                >
-                                    View All Time ({transactions.length})
-                                </Button>
                             )}
                         </View>
-                    )}
-                </View>
+                    </View>
+                )}
+
+                {analyticsTab === 'OVERVIEW' ? (
+                    <View style={{ paddingHorizontal: 16 }}>
+                        {/* DYNAMIC LAYOUT ENGINE */}
+                        {layout.filter(w => w.visible).map(widget => {
+                            if (widget.id === 'BUDGET') {
+                                return renderBudgetBarsWidget();
+                            }
+                            if (filteredTransactions.length === 0) {
+                                return null;
+                            }
+                            switch(widget.id) {
+                                case 'WEALTH': return renderWealthFlow();
+                                case 'CHART': return renderChart();
+                                case 'TREND': return renderTrend();
+                                case 'PEAK_DAY': return renderPeakDay();
+                                case 'TOP_EXPENSES': return renderTopExpenses();
+                                default: return null;
+                            }
+                        })}
+
+                        {filteredTransactions.length === 0 && (
+                            <View style={styles.emptyStateContainer}>
+                                <AppIcon3D name="analytics" size="xlarge" style={{ marginBottom: 16 }} />
+                                <Text variant="titleMedium" style={styles.emptyStateTitle}>{t('analytics.noDataForPeriod')}</Text>
+                                <Text variant="bodyMedium" style={styles.emptyStateText}>
+                                    {transactions.length > 0 && timeFilter !== 'ALL'
+                                        ? `No transactions found for the selected ${timeFilter.toLowerCase()} period, but you have ${transactions.length} total transaction${transactions.length === 1 ? '' : 's'} recorded.`
+                                        : 'There are no transactions logged for this specific time period.'}
+                                </Text>
+                                {transactions.length > 0 && timeFilter !== 'ALL' && (
+                                    <Button
+                                        mode="contained"
+                                        onPress={() => handleTimeFilterChange('ALL')}
+                                        buttonColor={colors.primary}
+                                        textColor={colors.onPrimary}
+                                        style={{ marginTop: 16 }}
+                                    >
+                                        View All Time ({transactions.length})
+                                    </Button>
+                                )}
+                            </View>
+                        )}
+                    </View>
+                ) : (
+                    renderCategoryAnalysis()
+                )}
                 
                 <View style={{ height: Math.max(insets.bottom, 16) + 60 }} />
                 
@@ -2179,6 +3601,107 @@ export default function AnalyticsScreen({ navigation }: any) {
                         <Button mode="contained" buttonColor={isDark ? '#6366f1' : colors.primary} textColor="#ffffff" style={{ marginTop: 12, borderRadius: 12 }} onPress={() => setIsEditingLayout(false)}>
                             Done
                         </Button>
+                    </View>
+                </GestureHandlerRootView>
+            </Modal>
+
+            {/* EDIT CATEGORY LAYOUT MODAL */}
+            <Modal visible={isEditingCategoryLayout} animationType="fade" transparent={true} onRequestClose={() => setIsEditingCategoryLayout(false)}>
+                <GestureHandlerRootView style={{ flex: 1 }}>
+                    <Pressable style={styles.modalBackdrop} onPress={() => setIsEditingCategoryLayout(false)} />
+                    <View style={[styles.bottomSheetContainer, { paddingBottom: Math.max(insets.bottom, 24) }]}>
+                        <View style={styles.modalHandleBar} />
+                        <View style={styles.editLayoutHeader}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                <AppIcon3D name="tune" size="small" />
+                                <Text variant="titleMedium" style={{ fontWeight: 'bold', color: colors.text }}>Customize By Category</Text>
+                            </View>
+                            <Text variant="labelSmall" style={{ color: colors.textSecondary, marginTop: 4 }}>Drag to reorder sections. Toggle to show or hide.</Text>
+                        </View>
+
+                        {/* Card Detail Toggles */}
+                        <View style={styles.categoryCardOptionsContainer}>
+                            <View style={styles.categoryCardOptionRow}>
+                                <View style={{ flex: 1, marginRight: 8 }}>
+                                    <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Show Card Metrics</Text>
+                                    <Text style={{ fontSize: 11, color: colors.textSecondary }}>Display Avg, Largest, and Latest date inside cards</Text>
+                                </View>
+                                <Switch
+                                    value={showCardMetrics}
+                                    color={isDark ? '#6366f1' : colors.primary}
+                                    onValueChange={handleToggleCardMetrics}
+                                />
+                            </View>
+
+                            <View style={[styles.categoryCardOptionRow, { borderTopWidth: 1, borderTopColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)', paddingTop: 8, marginTop: 8 }]}>
+                                <View style={{ flex: 1, marginRight: 8 }}>
+                                    <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Show Quick Action Buttons</Text>
+                                    <Text style={{ fontSize: 11, color: colors.textSecondary }}>{"Quick 'Add in...' and transaction list toggle buttons"}</Text>
+                                </View>
+                                <Switch
+                                    value={showCardActions}
+                                    color={isDark ? '#6366f1' : colors.primary}
+                                    onValueChange={handleToggleCardActions}
+                                />
+                            </View>
+                        </View>
+
+                        <View style={{ height: 260 }}>
+                            <DraggableFlatList
+                                data={categoryLayout}
+                                onDragEnd={({ data }) => setCategoryLayout(data)}
+                                keyExtractor={(item) => item.id}
+                                showsVerticalScrollIndicator={false}
+                                renderItem={({ item, drag, isActive }) => (
+                                    <ScaleDecorator>
+                                        <View style={[
+                                            styles.editRow, 
+                                            isActive && { 
+                                                backgroundColor: isDark ? colors.surfaceElevated : '#f1f5f9', 
+                                                borderColor: colors.primary, 
+                                                elevation: 4,
+                                                transform: [{ scale: 1.02 }] 
+                                            }
+                                        ]}>
+                                            <TouchableOpacity onLongPress={drag} delayLongPress={100} style={styles.dragHandle}>
+                                                <MaterialCommunityIcons name="drag-horizontal" size={24} color={isActive ? (isDark ? '#818cf8' : colors.primary) : (isDark ? colors.textSecondary : '#64748b')} />
+                                            </TouchableOpacity>
+                                            <Text style={{ flex: 1, fontSize: 14, color: colors.text, fontWeight: '700', marginRight: 8 }} numberOfLines={1}>
+                                                {item.title}
+                                            </Text>
+                                            <Switch
+                                                value={item.visible}
+                                                color={isDark ? '#6366f1' : colors.primary}
+                                                onValueChange={(val) => {
+                                                    const newLayout = categoryLayout.map(w => w.id === item.id ? { ...w, visible: val } : w);
+                                                    setCategoryLayout(newLayout);
+                                                }}
+                                            />
+                                        </View>
+                                    </ScaleDecorator>
+                                )}
+                            />
+                        </View>
+
+                        <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                            <Button 
+                                mode="outlined" 
+                                style={{ flex: 1, borderRadius: 12, borderColor: isDark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.15)' }} 
+                                textColor={colors.text}
+                                onPress={() => setCategoryLayout(DEFAULT_CATEGORY_LAYOUT)}
+                            >
+                                Reset Default
+                            </Button>
+                            <Button 
+                                mode="contained" 
+                                buttonColor={isDark ? '#6366f1' : colors.primary} 
+                                textColor="#ffffff" 
+                                style={{ flex: 1, borderRadius: 12 }} 
+                                onPress={() => setIsEditingCategoryLayout(false)}
+                            >
+                                Done
+                            </Button>
+                        </View>
                     </View>
                 </GestureHandlerRootView>
             </Modal>

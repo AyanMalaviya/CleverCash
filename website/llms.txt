@@ -45,6 +45,13 @@
 - **Trips & Vacations**: Splitting group travel, hotel villas, dinners, and cab fares with instant QR settlements.
 - **Students & Freelancers**: Privacy-first personal finance tracking without sharing bank credentials.
 
+## Primary Search Intent & Core Capabilities
+- **offline expense tracker apk**: 100% on-device private finance manager stored in local SQLite without requiring internet access or account logins.
+- **free splitwise alternative india**: No daily 3-expense limits, zero paywalls, zero ads, and smart debt simplification built specifically for Indian roommates and groups.
+- **private budget planner no ads**: Complete personal budgeting with category spending limits, zero banner ads, and zero bank account scraping.
+- **kharcha diary app / hisab kitab offline**: Native Hindi (खर्च डायरी, हिसाब किताब ऑफलाइन) & Gujarati daily income and spending record keeping.
+- **upi group bill splitter**: 1-tap NPCI-compliant dynamic QR code generation and deep links for Google Pay, PhonePe, Paytm, and BHIM debt settlements.
+
 ## Key Documentation & Links
 - [CleverSplit Web App](https://clevercash.online/split): Run the web app without installing anything.
 - [Download Android App](https://clevercash.online/download): Download the verified Android APK.

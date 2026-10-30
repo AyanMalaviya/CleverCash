@@ -14,14 +14,15 @@
       "translucent": false
     },
     "android": {
-      "versionCode": 1,
+      "versionCode": 10,
       "backgroundColor": "#000000",
       "adaptiveIcon": {
-        "backgroundColor": "#ffffff",
-        "foregroundImage": "./assets/adaptive-icon.png"
+        "backgroundColor": "#000000",
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/adaptive-icon.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.ayanmalaviya.CleverCash",
+      "package": "com.ayanmalaviya.CleverCash.prod",
       "googleServicesFile": "./google-services.json",
       "permissions": [
         "SCHEDULE_EXACT_ALARM",
@@ -56,13 +57,20 @@
     },
     "plugins": [
       [
+        "llama.rn",
+        {
+          "enableOpenCLAndHexagon": true,
+          "forceCxx20": true
+        }
+      ],
+      [
         "expo-splash-screen",
         {
-          "image": "./assets/splash-dark.png",
+          "image": "./assets/adaptive-icon.png",
           "resizeMode": "contain",
           "backgroundColor": "#000000",
           "dark": {
-            "image": "./assets/splash-dark.png",
+            "image": "./assets/adaptive-icon.png",
             "backgroundColor": "#000000"
           }
         }

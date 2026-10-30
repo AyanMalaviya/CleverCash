@@ -13,8 +13,13 @@ Allow: /terms
 Allow: /assets/
 Allow: /favicon.ico
 
-# Explicitly allow Googlebot and Googlebot-Image to crawl favicons and site brand icons for Search snippets
+# Explicitly allow Googlebot, Googlebot-Image, and Googlebot-Favicons to crawl favicons and site brand icons for Search snippets
 User-agent: Googlebot
+Allow: /
+Allow: /assets/
+Allow: /favicon.ico
+
+User-agent: Googlebot-Favicons
 Allow: /
 Allow: /assets/
 Allow: /favicon.ico

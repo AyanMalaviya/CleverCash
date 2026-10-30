@@ -17,7 +17,7 @@ import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import CategoryIcon from '../components/CategoryIcon';
 import AppIcon3D from '../components/AppIcon3D';
-import { predictCategoryForTitle } from '../services/CleverQueryService';
+import { predictCategoryForTitle } from '../utils/categoryPredictor';
 
 export default function AddTransactionScreen({ route, navigation }: any) {
     const { colors, isDark, themeMode } = useAppTheme();
@@ -43,7 +43,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     const [notes, setNotes] = useState(editingTx ? (editingTx.notes || '') : ''); 
     
     const [selectedAccountId, setSelectedAccountId] = useState<number | null>(editingTx ? editingTx.account_id : null);
-    const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(editingTx ? (editingTx.category_id || null) : null);
+    const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(editingTx ? (editingTx.category_id || null) : (route.params?.categoryId ?? null));
     
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
@@ -54,7 +54,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     const [accountSystemMode, setAccountSystemMode] = useState<'SINGLE' | 'MULTIPLE'>('MULTIPLE');
 
     const [isIouMode, setIsIouMode] = useState(!!preselectedIouAccountId || isParamIou);
-    const [hasManuallySelectedCategory, setHasManuallySelectedCategory] = useState(!!editingTx?.category_id);
+    const [hasManuallySelectedCategory, setHasManuallySelectedCategory] = useState(!!editingTx?.category_id || !!route.params?.categoryId);
     const [autoCategorizedName, setAutoCategorizedName] = useState<string | null>(null);
     const [iouSourceAccountId, setIouSourceAccountId] = useState<number | null>(null);
     const [showSingleAccountSelector, setShowSingleAccountSelector] = useState(false);

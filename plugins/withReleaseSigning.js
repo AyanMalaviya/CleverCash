@@ -1,4 +1,6 @@
-const { withAppBuildGradle } = require('@expo/config-plugins');
+const { withAppBuildGradle, withDangerousMod } = require('@expo/config-plugins');
+const fs = require('fs');
+const path = require('path');
 
 /**
  * Expo Config Plugin to automatically configure signing with your EAS Keystore
@@ -11,6 +13,21 @@ const { withAppBuildGradle } = require('@expo/config-plugins');
  *   keyPassword=******
  */
 const withReleaseSigning = (config) => {
+  config = withDangerousMod(config, [
+    'android',
+    async (modConfig) => {
+      const proguardPath = path.join(modConfig.modRequest.platformProjectRoot, 'app', 'proguard-rules.pro');
+      if (fs.existsSync(proguardPath)) {
+        let content = fs.readFileSync(proguardPath, 'utf8');
+        if (!content.includes('com.rnllama')) {
+          content += '\n\n# llama.rn Keep Rules\n-keep class com.rnllama.** { *; }\n-keepclassmembers class com.rnllama.** { *; }\n-dontwarn com.rnllama.**\n';
+          fs.writeFileSync(proguardPath, content, 'utf8');
+        }
+      }
+      return modConfig;
+    },
+  ]);
+
   return withAppBuildGradle(config, (modConfig) => {
     let buildGradle = modConfig.modResults.contents;
 
@@ -39,6 +56,8 @@ const withReleaseSigning = (config) => {
                 storePassword keystoreProperties['storePassword']
                 keyAlias keystoreProperties['keyAlias']
                 keyPassword keystoreProperties['keyPassword']
+                v1SigningEnabled true
+                v2SigningEnabled true
             } else {
                 storeFile file('debug.keystore')
                 storePassword 'android'
@@ -60,6 +79,8 @@ const withReleaseSigning = (config) => {
                 storePassword keystoreProperties['storePassword']
                 keyAlias keystoreProperties['keyAlias']
                 keyPassword keystoreProperties['keyPassword']
+                v1SigningEnabled true
+                v2SigningEnabled true
             }
         }
     }`;
@@ -75,12 +96,7 @@ const withReleaseSigning = (config) => {
             signingConfig signingConfigs.debug`;
 
       const replacementReleaseSigning = `        release {
-            def keystorePropertiesFile = rootProject.file("../keystore.properties")
-            if (keystorePropertiesFile.exists()) {
-                signingConfig signingConfigs.release
-            } else {
-                signingConfig signingConfigs.debug
-            }`;
+            signingConfig signingConfigs.release`;
 
       if (buildGradle.includes(targetReleaseSigning)) {
         buildGradle = buildGradle.replace(targetReleaseSigning, replacementReleaseSigning);

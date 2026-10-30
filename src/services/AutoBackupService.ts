@@ -170,7 +170,8 @@ export const setAutoBackupPassword = async (password: string): Promise<void> => 
  * 5. Updates status and timestamp.
  */
 export const performAutoBackup = async (
-    manual: boolean = false
+    manual: boolean = false,
+    customPassword?: string
 ): Promise<{ success: boolean; message: string; timestamp?: number; errorDetail?: string; isUserIssue?: boolean }> => {
     const config = await getAutoBackupConfig();
 
@@ -187,9 +188,15 @@ export const performAutoBackup = async (
         return { success: false, message: msg, errorDetail: msg, isUserIssue: true };
     }
 
-    const password = await getAutoBackupPassword();
+    let password = customPassword || (await getAutoBackupPassword());
+    if (customPassword && customPassword.trim().length >= 4) {
+        try {
+            await SecureStore.setItemAsync(SECURE_STORE_PASSWORD_KEY, customPassword.trim());
+        } catch { /* ignore secure store write error */ }
+    }
+
     if (!password) {
-        const msg = 'No encryption password set for automatic backups.';
+        const msg = 'No encryption password set. Please set an encryption password to secure your backup.';
         await AsyncStorage.setItem(STORAGE_KEY_LAST_STATUS, 'FAILED');
         await AsyncStorage.setItem(STORAGE_KEY_LAST_MESSAGE, msg);
         await AsyncStorage.setItem(STORAGE_KEY_LAST_ERROR_DETAIL, msg);

@@ -3,30 +3,43 @@ import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform, AppState, AppStateStatus } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { Tier3LocalSLMProvider, registerTier3SLMProvider } from './CleverQueryService';
-import { getAllTransactions, getAccounts, getCategories } from '../database/services';
-import { Transaction, Account, Category } from '../types/database';
+import { initLlama, LlamaContext } from 'llama.rn';
+import { openDatabase } from '../database/db';
+import { getCategories, getAccounts } from '../database/services';
+import {
+    loadStoredTimezone,
+    getUserLocalTimeDetails,
+    convertUtcIsoToLocal,
+    LocalTimeDetails,
+} from '../utils/dateUtils';
 
-export type ModelId = 'gemma-4-e2b' | 'gemma-4-e4b';
+export type ModelId = 'qwen-3.5-2b' | 'qwen-3.5-4b' | 'gemma-4-e2b';
 export type ModelStatus = 'not_downloaded' | 'downloading' | 'paused' | 'ready' | 'error';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// REAL ON-DEVICE LLAMA.RN INFERENCE CONTEXT FOR CLEVERAI CORE
+// ─────────────────────────────────────────────────────────────────────────────
+let activeLlamaContext: LlamaContext | null = null;
+let activeLlamaModelId: string | null = null;
+
+export const getActiveLlamaContext = (): LlamaContext | null => {
+    return activeLlamaContext;
+};
 
 export interface AiModelSpec {
     id: ModelId;
     name: string;
     tagline: string;
     provider: string;
-    parameters: string;
+    ramUsage: string;
+    deviceRequirement: string;
+    speedRating: string;
     sizeBytes: number;
     sizeFormatted: string;
-    precision: string;
-    ramRequired: string;
-    speedRating: string;
     badge: string;
     badgeColor: string;
     badgeBg: string;
     description: string;
-    accurateFor: string[];
-    recommendedPrompts: string[];
     downloadUrl: string;
     status: ModelStatus;
     progressPercent: number; // 0 - 100
@@ -35,6 +48,10 @@ export interface AiModelSpec {
     filePath?: string;
     verifiedOnDisk?: boolean;
     isActive: boolean;
+    // Optional compatibility aliases
+    parameters?: string;
+    precision?: string;
+    ramRequired?: string;
 }
 
 const STORAGE_KEY_PREFIX_STATUS = '@clevercash_model_status_';
@@ -43,65 +60,62 @@ const STORAGE_KEY_PREFIX_RESUME = '@clevercash_model_resume_';
 const STORAGE_KEY_ACTIVE_MODEL = '@clevercash_active_model_id';
 
 const MODEL_SPECS_BASE: Record<ModelId, Omit<AiModelSpec, 'status' | 'progressPercent' | 'downloadedBytes' | 'downloadSpeed' | 'filePath' | 'verifiedOnDisk' | 'isActive'>> = {
+    'qwen-3.5-2b': {
+        id: 'qwen-3.5-2b',
+        name: 'Fast AI',
+        tagline: 'Instant financial answers with the lowest memory footprint',
+        provider: 'On-Device Engine',
+        ramUsage: '~1.2 GB RAM',
+        deviceRequirement: 'Works smoothly on all 4 GB+ phones (Recommended)',
+        speedRating: 'Ultra Fast',
+        sizeBytes: 1280835840, // ~1.19 GB
+        sizeFormatted: '1.19 GB',
+        badge: 'RECOMMENDED • FASTEST',
+        badgeColor: '#059669',
+        badgeBg: '#d1fae5',
+        downloadUrl: 'https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf',
+        description: 'Optimized for instant responses and daily spending queries. Extremely lightweight on battery and memory, running smoothly on virtually any phone without memory pressure.',
+        parameters: '~1.2 GB RAM',
+        precision: 'Fast Offline',
+        ramRequired: '~1.2 GB RAM',
+    },
+    'qwen-3.5-4b': {
+        id: 'qwen-3.5-4b',
+        name: 'Pro AI',
+        tagline: 'Deep financial analysis, budget allocations & debt strategies',
+        provider: 'On-Device Engine',
+        ramUsage: '~2.5 GB RAM',
+        deviceRequirement: 'Requires 8 GB+ RAM phone (Heavy on 4-6 GB phones)',
+        speedRating: 'Fast (Deep Analysis)',
+        sizeBytes: 2740937888, // ~2.55 GB
+        sizeFormatted: '2.55 GB',
+        badge: 'PRO • 8 GB+ RAM',
+        badgeColor: '#7c3aed',
+        badgeBg: '#ede9fe',
+        downloadUrl: 'https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf',
+        description: 'Provides thorough multi-step reasoning for customized 50/30/20 budgets. Due to its large 2.55 GB footprint, it requires a phone with at least 8 GB RAM to avoid out-of-memory pressure.',
+        parameters: '~2.5 GB RAM',
+        precision: 'Deep Reasoning',
+        ramRequired: '~2.5 GB RAM',
+    },
     'gemma-4-e2b': {
         id: 'gemma-4-e2b',
-        name: 'CleverAI Core',
-        tagline: 'High-speed on-device intelligence for instant queries, daily spending & auto-categorization',
-        provider: 'CleverCash Neural Engine',
-        parameters: 'Standard On-Device Capacity',
+        name: 'Standard AI',
+        tagline: 'Balanced on-device offline intelligence for daily tracking',
+        provider: 'On-Device Engine',
+        ramUsage: '~2.2 GB RAM',
+        deviceRequirement: 'Recommended for 6 GB+ RAM phones',
+        speedRating: 'Fast',
         sizeBytes: 3106738272, // ~2.89 GB
         sizeFormatted: '2.89 GB',
-        precision: 'Balanced Precision (Optimized)',
-        ramRequired: '~2.2 GB RAM',
-        speedRating: '⚡⚡ Instant (~40 tokens/s)',
-        badge: 'FAST & ACCURATE',
+        badge: 'BALANCED',
         badgeColor: '#0284c7',
         badgeBg: '#e0f2fe',
         downloadUrl: 'https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q4_K_M.gguf',
-        description: 'CleverCash proprietary on-device AI engine. Runs 100% locally on your phone with zero cloud dependence or latency. Delivers high-accuracy natural language query understanding, auto-categorization, and daily cash flow insights.',
-        accurateFor: [
-            'Fast merchant & category intelligence without lag',
-            'Live cash flow & daily burn rate tracking',
-            'Week-over-week spending velocity and trend alerts',
-            'Instant query answers and budget threshold checks',
-            'Fuzzy keyword mapping for local expenses & slang',
-        ],
-        recommendedPrompts: [
-            'How is my spending this week?',
-            'Top expense in the past 3 days',
-            'Compare food vs transportation',
-            'When was my last salary credited?',
-        ],
-    },
-    'gemma-4-e4b': {
-        id: 'gemma-4-e4b',
-        name: 'CleverAI Max',
-        tagline: 'Deep financial reasoning engine for 50/30/20 budgets, wealth roadmaps & debt optimization',
-        provider: 'CleverCash Neural Engine Pro',
-        parameters: 'Extended Reasoning Capacity',
-        sizeBytes: 4977171584, // ~4.63 GB
-        sizeFormatted: '4.63 GB',
-        precision: 'High-Fidelity Reasoning',
-        ramRequired: '~3.8 GB RAM',
-        speedRating: '🧠 Deep Reasoning (~25 tokens/s)',
-        badge: 'DEEP REASONING • PRO',
-        badgeColor: '#7c3aed',
-        badgeBg: '#ede9fe',
-        downloadUrl: 'https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf',
-        description: 'CleverCash flagship on-device intelligence. Performs multi-step financial reasoning directly from your private ledger data, providing personalized 50/30/20 wealth roadmaps, discretionary cost-cutting plans, and comprehensive financial health audits.',
-        accurateFor: [
-            'Personalized 50/30/20 wealth roadmaps based on live ledger data',
-            'Complex debt payoff optimization & IOU reconciliation',
-            'Discretionary cost-cutting strategies and savings simulations',
-            'Multi-step answers to intricate, ambiguous, or lengthy financial questions',
-            'Comprehensive liquid net worth & reserve adequacy analysis',
-        ],
-        recommendedPrompts: [
-            'Create a 50/30/20 budget plan based on my data',
-            'How can I cut expenses to save more?',
-            'Plan to settle my IOU balances and debts',
-            'Comprehensive financial health audit',
-        ],
+        description: 'A balanced offline engine for transaction categorization, spending velocity, and category thresholds.',
+        parameters: '~2.2 GB RAM',
+        precision: 'Standard Offline',
+        ramRequired: '~2.2 GB RAM',
     },
 };
 
@@ -115,11 +129,12 @@ interface ModelState {
 }
 
 const modelStates: Record<ModelId, ModelState> = {
+    'qwen-3.5-2b': { status: 'not_downloaded', progressPercent: 0, downloadedBytes: 0 },
+    'qwen-3.5-4b': { status: 'not_downloaded', progressPercent: 0, downloadedBytes: 0 },
     'gemma-4-e2b': { status: 'not_downloaded', progressPercent: 0, downloadedBytes: 0 },
-    'gemma-4-e4b': { status: 'not_downloaded', progressPercent: 0, downloadedBytes: 0 },
 };
 
-let activeModelId: ModelId = 'gemma-4-e2b';
+let activeModelId: ModelId = 'qwen-3.5-2b';
 let activeDownloadResumable: FileSystem.DownloadResumable | null = null;
 let activeDownloadingId: ModelId | null = null;
 let isUserInitiatedPause = false;
@@ -127,9 +142,6 @@ let isUserInitiatedPause = false;
 type ModelRegistryListener = (models: AiModelSpec[], active: AiModelSpec) => void;
 const listeners = new Set<ModelRegistryListener>();
 
-// ─────────────────────────────────────────────────────────────────────────────
-// FILE SYSTEM STORAGE HELPERS
-// ─────────────────────────────────────────────────────────────────────────────
 const getModelsDirectory = (): string => {
     const base = FileSystem.documentDirectory || '';
     return `${base}ai_models/`;
@@ -152,6 +164,1049 @@ const ensureModelsDirectory = async (): Promise<boolean> => {
     } catch (e) {
         console.warn('[AiModelService] ensureModelsDirectory error:', e);
         return false;
+    }
+};
+
+/**
+ * Matches a filename to its corresponding ModelId, supporting standard names, original HF names, and keywords.
+ */
+export const matchModelIdFromFileName = (fileName: string): ModelId | null => {
+    const clean = fileName.toLowerCase().replace(/[\-_]/g, '');
+    for (const id of Object.keys(MODEL_SPECS_BASE) as ModelId[]) {
+        if (fileName === `${id}.gguf` || fileName.toLowerCase() === `${id}.gguf`.toLowerCase()) return id;
+        const spec = MODEL_SPECS_BASE[id];
+        const orig = spec.downloadUrl.split('/').pop();
+        if (orig && fileName.toLowerCase() === orig.toLowerCase()) return id;
+    }
+    // Keyword fallback
+    if (clean.includes('qwen') && clean.includes('2b')) return 'qwen-3.5-2b';
+    if (clean.includes('qwen') && clean.includes('4b')) return 'qwen-3.5-4b';
+    if (clean.includes('gemma') && (clean.includes('e2b') || clean.includes('2b'))) return 'gemma-4-e2b';
+    return null;
+};
+
+/**
+ * Scans storage directories to locate model weights for the specified ID.
+ * If found in an alternate directory or with an alternate name, relocates it to standard path.
+ */
+export const resolveModelFileOnDisk = async (
+    id: ModelId
+): Promise<{ path: string; size: number; exists: boolean } | null> => {
+    if (Platform.OS === 'web') return null;
+
+    const baseDoc = FileSystem.documentDirectory || '';
+    const standardPath = getModelFilePath(id);
+
+    // 1. Direct standard path check
+    try {
+        const directInfo = await FileSystem.getInfoAsync(standardPath);
+        if (directInfo.exists && typeof directInfo.size === 'number' && directInfo.size > 0) {
+            return { path: standardPath, size: directInfo.size, exists: true };
+        }
+    } catch {}
+
+    const searchDirs = [
+        `${baseDoc}ai_models/`,
+        `${baseDoc}models/`,
+        baseDoc,
+    ];
+
+    // 2. Scan search directories for matching files
+    for (const dir of searchDirs) {
+        try {
+            const dirInfo = await FileSystem.getInfoAsync(dir);
+            if (!dirInfo.exists) continue;
+
+            const fileNames = await FileSystem.readDirectoryAsync(dir);
+            for (const name of fileNames) {
+                if (!name.endsWith('.gguf')) continue;
+                const matched = matchModelIdFromFileName(name);
+                if (matched === id) {
+                    const filePath = `${dir}${name}`;
+                    const info = await FileSystem.getInfoAsync(filePath);
+                    if (info.exists && typeof info.size === 'number' && info.size > 0) {
+                        // Relocate to standard path so all future checks are instant
+                        if (filePath !== standardPath) {
+                            try {
+                                await ensureModelsDirectory();
+                                await FileSystem.moveAsync({ from: filePath, to: standardPath });
+                                return { path: standardPath, size: info.size, exists: true };
+                            } catch {
+                                return { path: filePath, size: info.size, exists: true };
+                            }
+                        }
+                        return { path: filePath, size: info.size, exists: true };
+                    }
+                }
+            }
+        } catch {}
+    }
+
+    return null;
+};
+
+export const loadOnDeviceGemmaModel = async (
+    modelId: ModelId = 'qwen-3.5-2b',
+    onProgress?: (progress: number) => void
+): Promise<LlamaContext> => {
+    const spec = MODEL_SPECS_BASE[modelId];
+    const resolved = await resolveModelFileOnDisk(modelId);
+
+    if (!resolved || !resolved.exists || resolved.size < spec.sizeBytes * 0.70) {
+        modelStates[modelId].status = 'not_downloaded';
+        notifyListeners();
+        throw new Error(
+            `Model weights file for ${spec?.name || modelId} was deleted or not found on device storage. Please select another downloaded model or re-download.`
+        );
+    }
+
+    const filePath = resolved.path;
+
+    if (activeLlamaContext && activeLlamaModelId === modelId) {
+        return activeLlamaContext;
+    }
+
+    if (activeLlamaContext) {
+        try {
+            await activeLlamaContext.release();
+        } catch {}
+        activeLlamaContext = null;
+        activeLlamaModelId = null;
+    }
+
+    try {
+        // Dynamic context sizing: 1536 for 4B, 2048 for 2B to prevent memory pressure
+        const ctxSize = modelId === 'qwen-3.5-4b' ? 1536 : 2048;
+
+        const initPromise = initLlama(
+            {
+                model: filePath,
+                n_ctx: ctxSize,
+                n_batch: 256,
+                n_ubatch: 256,
+                n_parallel: 1, // Single sequence slot: reduces KV cache memory by up to ~87.5%
+                n_threads: 4,
+                n_gpu_layers: 0,
+                no_extra_bufts: true, // Disables redundant weight repacking buffers to save RAM
+                use_mmap: true, // Memory-map weights from flash storage rather than copying entire model to anonymous RAM
+                use_mlock: false,
+                ctx_shift: true,
+            },
+            onProgress
+        );
+
+        activeLlamaContext = await Promise.race([
+            initPromise,
+            new Promise<never>((_, reject) =>
+                setTimeout(
+                    () =>
+                        reject(
+                            new Error(
+                                `Model initialization timed out after 45 seconds. Your device may be low on available RAM to run ${spec?.name || modelId}. Try using Fast AI.`
+                            )
+                        ),
+                    45000
+                )
+            ),
+        ]);
+        activeLlamaModelId = modelId;
+        return activeLlamaContext;
+    } catch (err: any) {
+        activeLlamaContext = null;
+        activeLlamaModelId = null;
+        console.error(`[AiModelService] Failed to load ${spec?.name || modelId}:`, err);
+        throw new Error(
+            `Failed to load ${spec?.name || modelId} into device memory: ${err?.message || 'Out of memory or unsupported model architecture'}.`
+        );
+    }
+};
+
+/**
+ * Explicitly releases active Llama model context from device RAM.
+ * Frees 1.2 GB - 2.8 GB back to the Android OS.
+ */
+export const unloadActiveAiModel = async (): Promise<void> => {
+    if (activeLlamaContext) {
+        try {
+            await activeLlamaContext.release();
+        } catch (e) {
+            console.warn('[AiModelService] Error releasing Llama context:', e);
+        }
+        activeLlamaContext = null;
+        activeLlamaModelId = null;
+        console.log('[AiModelService] Released active AI model context from device memory.');
+    }
+};
+
+let modelUnloadTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Schedules unloading the AI model after a grace delay (e.g. after exiting AI Chat).
+ */
+export const scheduleAiModelUnload = (delayMs: number = 30000) => {
+    cancelAiModelUnload();
+    modelUnloadTimer = setTimeout(() => {
+        unloadActiveAiModel().catch(() => {});
+        modelUnloadTimer = null;
+    }, delayMs);
+};
+
+/**
+ * Cancels any scheduled AI model unload (e.g. when user re-enters AI Chat).
+ */
+export const cancelAiModelUnload = () => {
+    if (modelUnloadTimer) {
+        clearTimeout(modelUnloadTimer);
+        modelUnloadTimer = null;
+    }
+};
+
+export const cleanAiOutput = (text: string): string => {
+    if (!text) return '';
+    let cleaned = text;
+
+    // 1. Strip complete thought & reasoning blocks
+    cleaned = cleaned.replace(/<think>[\s\S]*?<\/think>/gi, '');
+    cleaned = cleaned.replace(/<thought>[\s\S]*?<\/thought>/gi, '');
+    cleaned = cleaned.replace(/<\|channel\>thought[\s\S]*?<channel\|>/gi, '');
+
+    // 2. Strip unclosed / truncated thought blocks (e.g. if generation hit max tokens)
+    cleaned = cleaned.replace(/<think>[\s\S]*$/gi, '');
+    cleaned = cleaned.replace(/<thought>[\s\S]*$/gi, '');
+    cleaned = cleaned.replace(/<\|channel\>thought[\s\S]*$/gi, '');
+
+    // 3. Strip stray "Thinking Process:" headers or monologue traces
+    cleaned = cleaned.replace(/(?:^|\n)(?:Thinking Process:?|Reasoning Process:?)[\s\S]*?(?=\n\n[A-Z0-9#*-]|\n\n\d\.|$)/gi, '');
+
+    // 4. Strip turn boundaries and special tokens
+    cleaned = cleaned
+        .replace(/<\/?(?:start|end)_of_(?:turn|text)>/gi, '')
+        .replace(/<\/?(?:eos|bos|im_end|im_start|endoftext|channel|thought|think)>/gi, '')
+        .replace(/<\|(?:channel|thought|think|im_end|im_start|endoftext)[^>]*>/gi, '')
+        .replace(/\[\/?s\]/gi, '')
+        .replace(/<\|[^>]+>/g, '')
+        .trim();
+
+    // 5. Strip trailing "Note:" / "**Note:**" / "*(Note:...)*" / "Note that..." / disclaimers
+    cleaned = cleaned
+        .replace(/(?:\r?\n)+\s*[*_(\[]*\s*(?:Note:?|Notes:?|Note that|Please note:?|Important note:?|Disclaimer:?)[\s\S]*$/i, '')
+        .trim();
+
+    // 6. Strip standalone note lines or bullets (e.g. "• Note: ...", "- Note: ...")
+    cleaned = cleaned.replace(/(?:\r?\n)\s*[-*•]\s*[*_(\[]*\s*(?:Note|Notes)\s*:\s*[^\r\n]*/gi, '');
+
+    // 7. Strip inline note suffixes in transaction lines (e.g. ", Note: foo", " - Note: foo", "(Note: foo)")
+    cleaned = cleaned.replace(/[,;-]?\s*\(?[*_]*\b(?:Note|Notes)\b\s*:\s*[^)\r\n]+\)?/gi, '');
+
+    return cleaned.trim();
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RAW ON-DEVICE INFERENCE ENGINE
+// Connects directly to the loaded model without RAG, tool calling, or parsing
+// ─────────────────────────────────────────────────────────────────────────────
+export const runRawAiInference = async (
+    prompt: string,
+    onToken?: (token: string) => void
+): Promise<string> => {
+    const activeId = activeModelId;
+    const spec = MODEL_SPECS_BASE[activeId];
+
+    if (modelStates[activeId].status !== 'ready') {
+        throw new Error(
+            `${spec.name} is not downloaded or ready. Please download the model first from the model switcher.`
+        );
+    }
+
+    if (!activeLlamaContext || activeLlamaModelId !== activeId) {
+        await loadOnDeviceGemmaModel(activeId);
+    }
+
+    if (!activeLlamaContext) {
+        throw new Error('On-device AI engine could not be initialized.');
+    }
+
+    const currentModelId = (activeLlamaModelId || activeModelId || '').toLowerCase();
+    const isQwen = currentModelId.includes('qwen');
+
+    const stopTokens = [
+        '<end_of_turn>',
+        '</end_of_turn>',
+        '<start_of_turn>',
+        '</start_of_turn>',
+        '<end_of_text>',
+        '</end_of_text>',
+        '<eos>',
+        '</eos>',
+        '<|im_end|>',
+        '<|im_start|>',
+        '<|endoftext|>',
+        'User:',
+        'user\n',
+        'Model:',
+        'model\n',
+        'Assistant:',
+        'assistant\n',
+    ];
+
+    let formattedPrompt: string;
+    if (isQwen) {
+        // Fast Mode: suppresses CoT reasoning monologue so model replies instantly
+        formattedPrompt = `<|im_start|>system\nYou are a helpful on-device AI assistant.<|im_end|>\n<|im_start|>user\n/no_think\n${prompt}<|im_end|>\n<|im_start|>assistant\n<think>\n</think>\n`;
+    } else {
+        formattedPrompt = `<start_of_turn>system\nYou are a helpful on-device AI assistant.<end_of_turn>\n<start_of_turn>user\n${prompt}<end_of_turn>\n<start_of_turn>model\n`;
+    }
+
+    // Clear KV cache before inference
+    try {
+        await activeLlamaContext.clearCache(true);
+    } catch {}
+
+    let generatedText = '';
+    let isInsideThought = false;
+    let streamBuffer = '';
+
+    try {
+        const result = await activeLlamaContext.completion(
+            {
+                prompt: formattedPrompt,
+                n_predict: 512,
+                temperature: 0.7,
+                top_k: 64,
+                top_p: 0.95,
+                stop: stopTokens,
+            },
+            (data) => {
+                if (data.token) {
+                    generatedText += data.token;
+                    streamBuffer += data.token;
+
+                    // Filter thought blocks if model attempts internal thinking
+                    if (/<(?:think|thought)|<\|channel>thought/i.test(streamBuffer)) {
+                        isInsideThought = true;
+                    }
+                    if (isInsideThought && /<\/(?:think|thought)>|<channel\|>/i.test(streamBuffer)) {
+                        isInsideThought = false;
+                        streamBuffer = '';
+                        return;
+                    }
+
+                    if (!isInsideThought) {
+                        const sanitized = data.token
+                            .replace(/<\/?(?:start|end)_of_(?:turn|text)>/gi, '')
+                            .replace(/<\|im_(?:end|start)\|>/gi, '')
+                            .replace(/<\/?(?:channel|thought|think)>/gi, '')
+                            .replace(/<\|[^>]*>/g, '');
+                        if (sanitized && onToken) {
+                            onToken(sanitized);
+                        }
+                    }
+                }
+            }
+        );
+
+        const raw = result?.text || generatedText || '';
+        return cleanAiOutput(raw) || 'I processed your request but could not produce a response.';
+    } finally {
+        try {
+            await activeLlamaContext.clearCache(true);
+        } catch {}
+    }
+};
+
+export const runGemmaInference = runRawAiInference;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 2-TURN SQL TOOL CALLING ENGINE
+// Turn 1: On-device model translates natural question to SQL tool call
+// Execution: SQLite executes read-only query + TypeScript computes math totals
+// Turn 2: Model synthesizes verified results into clean final answer
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface TwoTurnQueryResult {
+    answer: string;
+    sqlQuery?: string;
+    queryResults?: any[];
+    rowCount?: number;
+    computedTotal?: number;
+    sqlError?: string;
+}
+
+export interface SqlExecutionResult {
+    rows: any[];
+    normalizedSql: string;
+}
+
+/**
+ * Injects timezone offset into SQLite datetime functions and ensures calculations occur in user local time.
+ */
+export const normalizeSqlTimezone = (sql: string, offset: string): string => {
+    // 1. datetime('now' ...), date('now' ...), time('now' ...)
+    let s = sql.replace(/\b(datetime|date|time)\s*\(\s*(['"])now\2(\s*\)|\s*,\s*([^)]*)\))/gi, (match, fn, q, fullRest, argsAfter) => {
+        if (!argsAfter) {
+            return `${fn}('now', '${offset}')`;
+        }
+        const trimmedArgs = argsAfter.trim();
+        if (/^['"][+-]\d{2}:\d{2}['"]/i.test(trimmedArgs) || /^['"]localtime['"]/i.test(trimmedArgs)) {
+            return match;
+        }
+        return `${fn}('now', '${offset}', ${trimmedArgs})`;
+    });
+
+    // 2. strftime(format, 'now' ...)
+    s = s.replace(/\bstrftime\s*\(\s*(['"][^'"]+['"])\s*,\s*(['"])now\2(\s*\)|\s*,\s*([^)]*)\))/gi, (match, fmt, q, fullRest, argsAfter) => {
+        if (!argsAfter) {
+            return `strftime(${fmt}, 'now', '${offset}')`;
+        }
+        const trimmedArgs = argsAfter.trim();
+        if (/^['"][+-]\d{2}:\d{2}['"]/i.test(trimmedArgs) || /^['"]localtime['"]/i.test(trimmedArgs)) {
+            return match;
+        }
+        return `strftime(${fmt}, 'now', '${offset}', ${trimmedArgs})`;
+    });
+
+    // 3. date(transactions.date), datetime(date), time(date), etc.
+    s = s.replace(/\b(datetime|date|time)\s*\(\s*([a-zA-Z0-9_]+\.)?date(\s*\)|\s*,\s*([^)]*)\))/gi, (match, fn, prefix, fullRest, argsAfter) => {
+        const col = (prefix || '') + 'date';
+        if (!argsAfter) {
+            return `${fn}(${col}, '${offset}')`;
+        }
+        const trimmedArgs = argsAfter.trim();
+        if (/^['"][+-]\d{2}:\d{2}['"]/i.test(trimmedArgs) || /^['"]localtime['"]/i.test(trimmedArgs)) {
+            return match;
+        }
+        return `${fn}(${col}, '${offset}', ${trimmedArgs})`;
+    });
+
+    // 4. strftime(format, transactions.date ...)
+    s = s.replace(/\bstrftime\s*\(\s*(['"][^'"]+['"])\s*,\s*([a-zA-Z0-9_]+\.)?date(\s*\)|\s*,\s*([^)]*)\))/gi, (match, fmt, prefix, fullRest, argsAfter) => {
+        const col = (prefix || '') + 'date';
+        if (!argsAfter) {
+            return `strftime(${fmt}, ${col}, '${offset}')`;
+        }
+        const trimmedArgs = argsAfter.trim();
+        if (/^['"][+-]\d{2}:\d{2}['"]/i.test(trimmedArgs) || /^['"]localtime['"]/i.test(trimmedArgs)) {
+            return match;
+        }
+        return `strftime(${fmt}, ${col}, '${offset}', ${trimmedArgs})`;
+    });
+
+    return s;
+};
+
+export const repairSqlSyntax = (sql: string): string => {
+    if (!sql) return sql;
+    let s = sql.trim().replace(/;+$/, '');
+
+    // 1. Fix misplaced JOIN clauses appearing after WHERE clause
+    const whereMatch = s.match(/\bWHERE\b/i);
+    if (whereMatch && whereMatch.index !== undefined) {
+        const whereIdx = whereMatch.index;
+        const afterWhere = s.slice(whereIdx);
+
+        // Match any [LEFT|RIGHT|INNER|CROSS] JOIN <table> [alias] ON <condition>
+        const joinRegex = /\b((?:LEFT\s+|RIGHT\s+|INNER\s+|CROSS\s+)?JOIN\s+[a-zA-Z0-9_]+(?:\s+[a-zA-Z0-9_]+)?\s+ON\s+[\s\S]+?)(?=\s+(?:WHERE|GROUP\s+BY|ORDER\s+BY|LIMIT\b|HAVING\b|$)|;|$)/gi;
+
+        const foundJoins: string[] = [];
+        let match: RegExpExecArray | null;
+        while ((match = joinRegex.exec(afterWhere)) !== null) {
+            foundJoins.push(match[1].trim());
+        }
+
+        if (foundJoins.length > 0) {
+            let cleanedAfterWhere = afterWhere.replace(joinRegex, '').trim();
+            // Remove any dangling AND/OR left behind
+            cleanedAfterWhere = cleanedAfterWhere.replace(/\b(?:AND|OR)\s*$/i, '').trim();
+            const beforeWhere = s.slice(0, whereIdx).trim();
+            s = `${beforeWhere} ${foundJoins.join(' ')} ${cleanedAfterWhere}`.trim();
+        }
+    }
+
+    // 2. Wrap unparenthesized OR chains in WHERE when preceded by AND
+    s = s.replace(
+        /\bAND\s+(?![\s(])((?:(?:LOWER\([^)]+\)|[a-zA-Z0-9_.]+)\s+LIKE\s+['"][^'"]+['"]\s+OR\s+)+(?:(?:LOWER\([^)]+\)|[a-zA-Z0-9_.]+)\s+LIKE\s+['"][^'"]+['"]))/gi,
+        'AND ($1)'
+    );
+
+    return s;
+};
+
+export const executeReadOnlySql = async (
+    sql: string,
+    tzOffset: string = '+00:00',
+    userTz?: string
+): Promise<SqlExecutionResult> => {
+    let trimmed = sql.trim().replace(/;+$/, '');
+    trimmed = trimmed.replace(/^```(?:sql)?/i, '').replace(/```$/, '').trim();
+
+    // Repair syntax quirks (e.g. model outputting JOIN after WHERE)
+    trimmed = repairSqlSyntax(trimmed);
+
+    const firstWord = trimmed.split(/\s+/)[0]?.toUpperCase();
+    if (firstWord !== 'SELECT' && firstWord !== 'WITH') {
+        throw new Error('Only read-only SELECT queries are permitted.');
+    }
+
+    const forbiddenPatterns = [
+        /\bINSERT\b/i,
+        /\bUPDATE\b/i,
+        /\bDELETE\b/i,
+        /\bDROP\b/i,
+        /\bALTER\b/i,
+        /\bCREATE\b/i,
+        /\bREPLACE\b/i,
+        /\bTRUNCATE\b/i,
+        /\bATTACH\b/i,
+        /\bDETACH\b/i,
+        /\bPRAGMA\b/i,
+    ];
+    for (const pattern of forbiddenPatterns) {
+        if (pattern.test(trimmed)) {
+            throw new Error('Query contains forbidden modification keywords.');
+        }
+    }
+
+    // Automatically ensure SQLite queries compute and return user local timezone
+    const normalizedSql = normalizeSqlTimezone(trimmed, tzOffset);
+
+    let finalSql = normalizedSql;
+    const isAggregate = /\b(?:SUM|COUNT|AVG|MIN|MAX)\s*\(/i.test(finalSql);
+    if (!isAggregate && !/\bLIMIT\b/i.test(finalSql)) {
+        finalSql += ' LIMIT 50';
+    }
+
+    const db = await openDatabase();
+    const rawRows = await db.getAllAsync(finalSql);
+
+    // Normalize any UTC ISO date strings in returned rows to user local timezone format
+    const rows = rawRows.map((row: any) => {
+        if (!row || typeof row !== 'object') return row;
+        const normalizedRow: any = { ...row };
+        for (const [key, val] of Object.entries(normalizedRow)) {
+            if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/i.test(val)) {
+                normalizedRow[key] = convertUtcIsoToLocal(val, userTz);
+            }
+        }
+        return normalizedRow;
+    });
+
+    return { rows, normalizedSql };
+};
+
+export const extractSqlQuery = (rawText: string): string | null => {
+    if (!rawText) return null;
+
+    // 1. Tool call tag: <tool_call> ... </tool_call>
+    const toolCallMatch = rawText.match(/<tool_call>([\s\S]*?)(?:<\/tool_call>|$)/i);
+    if (toolCallMatch) {
+        const inner = toolCallMatch[1].trim();
+        if (inner.startsWith('{') && inner.endsWith('}')) {
+            try {
+                const parsed = JSON.parse(inner);
+                if (parsed.sql) return cleanSql(parsed.sql);
+                if (parsed.arguments?.sql) return cleanSql(parsed.arguments.sql);
+            } catch {}
+        }
+        if (isPotentialSql(inner)) {
+            return cleanSql(inner);
+        }
+    }
+
+    // 2. Code block ```sql ... ```
+    const codeBlockMatch = rawText.match(/```(?:sql)?\s*([\s\S]*?)```/i);
+    if (codeBlockMatch && isPotentialSql(codeBlockMatch[1])) {
+        return cleanSql(codeBlockMatch[1]);
+    }
+
+    // 3. JSON format
+    const jsonMatch = rawText.match(/\{[\s\S]*?"sql"\s*:\s*"([\s\S]*?)"[\s\S]*?\}/);
+    if (jsonMatch) {
+        try {
+            const parsed = JSON.parse(jsonMatch[0]);
+            if (parsed.sql) return cleanSql(parsed.sql);
+            if (parsed.arguments?.sql) return cleanSql(parsed.arguments.sql);
+        } catch {}
+    }
+
+    // 4. Raw SQL starting with SELECT or WITH
+    const trimmed = rawText.trim();
+    if (isPotentialSql(trimmed)) {
+        return cleanSql(trimmed);
+    }
+
+    return null;
+};
+
+const isPotentialSql = (text: string): boolean => {
+    const clean = text.trim();
+    return /^SELECT\b/i.test(clean) || /^WITH\b/i.test(clean);
+};
+
+const cleanSql = (sql: string): string => {
+    return sql
+        .replace(/^```(?:sql)?/i, '')
+        .replace(/```$/, '')
+        .trim()
+        .replace(/;+$/, '');
+};
+
+const buildTurn1SystemPrompt = (
+    categories: string[],
+    accounts: string[],
+    currencySymbol: string,
+    tzDetails: LocalTimeDetails,
+    recentTitles: string[] = []
+): string => {
+    const titlesSnippet = recentTitles.length > 0
+        ? `\nRECENT TRANSACTION TITLES IN DATABASE (USER-RECORDED TITLES):\n[${recentTitles.map((t) => `'${t}'`).join(', ')}]\n`
+        : '';
+
+    return `You are CleverAI, an expert on-device financial assistant for CleverCash.
+You convert user financial questions into SQLite queries to retrieve accurate numbers from their database.
+
+USER TIMEZONE & LOCAL TIME (CRITICAL):
+- Timezone: ${tzDetails.tzDisplay} (${tzDetails.tzShortCode}, offset: ${tzDetails.offset})
+- Current Local Time: ${tzDetails.localTime} (${tzDetails.localTime12h})
+- Today: ${tzDetails.localDate} (${tzDetails.dayOfWeek})
+- Start of this week (Monday): ${tzDetails.startOfWeekDate}
+- Start of this month: ${tzDetails.startOfMonthDate}
+- Start of this year: ${tzDetails.startOfYearDate}
+- 7 days ago: ${tzDetails.sevenDaysAgoDate}
+- 30 days ago: ${tzDetails.thirtyDaysAgoDate}
+- Currency: ${currencySymbol}
+
+DATABASE SCHEMA & EXACT TABLE/COLUMN NAMES:
+- transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    amount REAL NOT NULL, -- monetary amount
+    type TEXT CHECK(type IN ('INCOME', 'EXPENSE', 'TRANSFER')) NOT NULL,
+    account_id INTEGER NOT NULL REFERENCES accounts(id),
+    to_account_id INTEGER REFERENCES accounts(id), -- used only for TRANSFER
+    category_id INTEGER REFERENCES categories(id),
+    title TEXT NOT NULL, -- user-typed transaction title / merchant / item (e.g. 'Movie tickets', 'Fuel Shell', 'Coffee', 'Grocery', 'Salary')
+    notes TEXT, -- remarks or additional notes
+    date TEXT NOT NULL -- UTC ISO8601 string, e.g. '2026-10-30T09:20:00.000Z'
+  )
+- categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL -- e.g. 'Food & Dining', 'Transportation', 'Entertainment', 'Groceries', 'Utilities', 'Shopping'
+  )
+- accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL, -- e.g. 'Cash', 'Bank Account', 'Credit Card'
+    type TEXT CHECK(type IN ('CASH', 'BANK', 'CREDIT', 'IOU')) NOT NULL,
+    balance REAL DEFAULT 0.0,
+    currency TEXT DEFAULT 'USD'
+  )
+- scheduled_payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    amount REAL NOT NULL,
+    type TEXT CHECK(type IN ('INCOME', 'EXPENSE')) NOT NULL,
+    account_id INTEGER NOT NULL,
+    category_id INTEGER,
+    title TEXT NOT NULL,
+    frequency TEXT CHECK(frequency IN ('DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY', 'ONCE')) NOT NULL,
+    next_due_date DATETIME NOT NULL,
+    is_active INTEGER DEFAULT 1
+  )
+- category_budgets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    category_id INTEGER NOT NULL REFERENCES categories(id),
+    amount REAL NOT NULL,
+    period TEXT CHECK(period IN ('WEEKLY', 'MONTHLY', 'YEARLY')) NOT NULL
+  )
+
+AVAILABLE CATEGORIES IN USER DATABASE:
+[${categories.join(', ')}]
+${titlesSnippet}
+EXISTING ACCOUNTS IN USER DATABASE:
+[${accounts.join(', ')}]
+
+CRITICAL RULES:
+0. MANDATORY SQL CLAUSE ORDER & SYNTAX RULES (EXTREMELY CRITICAL):
+   - SQLite queries MUST strictly follow this exact clause order:
+     1. SELECT <columns / aggregate functions>
+     2. FROM transactions
+     3. [LEFT JOIN categories c ON transactions.category_id = c.id]
+     4. WHERE <filter conditions>
+     5. [GROUP BY <columns>]
+     6. [ORDER BY <columns> [ASC|DESC]]
+     7. [LIMIT <number>]
+   - NEVER place 'LEFT JOIN' after 'WHERE' or at the end of the query! 'LEFT JOIN' MUST immediately follow 'FROM transactions'. Placing 'LEFT JOIN' after 'WHERE' causes a fatal SQLite syntax error!
+   - When combining AND with multiple OR conditions, ALWAYS wrap the entire OR block in parentheses:
+     AND (
+       LOWER(transactions.title) LIKE '%...%'
+       OR LOWER(transactions.notes) LIKE '%...%'
+       OR LOWER(c.name) LIKE '%...%'
+     )
+
+1. CATEGORY SEARCH vs TRANSACTION TITLE SEARCH:
+   - Carefully check the AVAILABLE CATEGORIES list: [${categories.join(', ')}].
+   - If the user's search word is NOT an exact category name from that list (for example, user asks for "movie expenses", "fuel expenses", "uber expenses", "coffee expenses", "tea expenses", "starbucks expenses"):
+     THE USER IS SEARCHING FOR MATCHING TRANSACTION TITLES (OR NOTES), NOT CATEGORIES!
+     (For example: in the database, the category is 'Entertainment', but transaction titles are 'Movie', 'Movie tickets', 'Avengers Movie', etc.)
+   - When searching for a keyword/topic/merchant (e.g. "movie", "fuel", "uber", "coffee"):
+     You MUST search the transaction title using a wildcard substring match:
+     LOWER(transactions.title) LIKE '%<keyword>%'
+   - For maximum robustness and to never miss user transactions, ALWAYS search across title, notes, and category name:
+     (
+       LOWER(transactions.title) LIKE '%<keyword>%'
+       OR LOWER(transactions.notes) LIKE '%<keyword>%'
+       OR LOWER(c.name) LIKE '%<keyword>%'
+     )
+   - EXAMPLE 1: User asks "movie expenses" or "how much did I spend on movie":
+     SELECT SUM(transactions.amount) AS total
+     FROM transactions
+     LEFT JOIN categories c ON transactions.category_id = c.id
+     WHERE transactions.type = 'EXPENSE'
+       AND (
+         LOWER(transactions.title) LIKE '%movie%'
+         OR LOWER(transactions.notes) LIKE '%movie%'
+         OR LOWER(c.name) LIKE '%movie%'
+       );
+     (DO NOT search only "WHERE c.name LIKE '%movie%'", because 'movie' is NOT a category in the database! It is in transaction titles!).
+   - EXAMPLE 2: User asks "how many times did I go to watch movies in last 2 months" or "movie count last 2 months":
+     SELECT COUNT(*) AS movie_count
+     FROM transactions
+     LEFT JOIN categories c ON transactions.category_id = c.id
+     WHERE transactions.type = 'EXPENSE'
+       AND date(transactions.date, '${tzDetails.offset}') >= date('now', '${tzDetails.offset}', '-2 months')
+       AND (
+         LOWER(transactions.title) LIKE '%movie%'
+         OR LOWER(transactions.notes) LIKE '%movie%'
+         OR LOWER(c.name) LIKE '%movie%'
+       );
+   - Keyword Stemming: Use root words (e.g. for "movies", use '%movie%') so that "Movie", "Movies", "Movie night", "Movie tickets" all match.
+
+2. ONLY filter by category name when the user specifically mentions an existing category from the AVAILABLE CATEGORIES list (e.g. "how much did I spend on Entertainment" or "Transportation expenses"):
+   LOWER(c.name) LIKE '%entertainment%' OR LOWER(transactions.title) LIKE '%entertainment%'
+
+3. CRITICAL TABLE & COLUMN INTEGRITY:
+   - The 'transactions' table does NOT have a column named 'category'. Always use: LEFT JOIN categories c ON transactions.category_id = c.id
+   - The 'transactions' table does NOT have a column named 'account'. Always use: LEFT JOIN accounts a ON transactions.account_id = a.id
+   - NEVER query non-existent columns. Only query columns defined in the schema above.
+
+4. TOOL CALL WRAPPING:
+   For ANY financial question, generate the SQLite query inside:
+   <tool_call>
+   SELECT ...
+   </tool_call>
+
+5. TIMEZONE HANDLING IN SQL:
+   - When querying current time or date, ALWAYS pass the timezone offset '${tzDetails.offset}':
+     * Current time: SELECT time('now', '${tzDetails.offset}') AS current_time
+     * Current date & time: SELECT datetime('now', '${tzDetails.offset}') AS current_datetime
+     * Current date: SELECT date('now', '${tzDetails.offset}') AS current_date
+     DO NOT write bare datetime('now') or time('now').
+   - When selecting transaction dates or times, ALWAYS convert using '${tzDetails.offset}':
+     * SELECT datetime(transactions.date, '${tzDetails.offset}') AS date
+   - When filtering by date, use user timezone:
+     * Today: date(transactions.date, '${tzDetails.offset}') = '${tzDetails.localDate}' (or date('now', '${tzDetails.offset}'))
+     * Last 7 days: date(transactions.date, '${tzDetails.offset}') >= date('now', '${tzDetails.offset}', '-7 days')
+     * Last X days: date(transactions.date, '${tzDetails.offset}') >= date('now', '${tzDetails.offset}', '-X days')
+     * Last X months: date(transactions.date, '${tzDetails.offset}') >= date('now', '${tzDetails.offset}', '-X months') (e.g. '-2 months', '-3 months')
+     * This month: date(transactions.date, '${tzDetails.offset}') >= '${tzDetails.startOfMonthDate}'
+     * This week: date(transactions.date, '${tzDetails.offset}') >= '${tzDetails.startOfWeekDate}'
+     * This year: date(transactions.date, '${tzDetails.offset}') >= '${tzDetails.startOfYearDate}'
+
+6. AGGREGATES & MATH:
+   Do math in SQL using SUM(transactions.amount), COUNT(*), AVG(transactions.amount), MIN(transactions.amount), MAX(transactions.amount).
+
+7. EXPENSE / INCOME FILTERING:
+   Filter transactions.type = 'EXPENSE' for expenses/spending, transactions.type = 'INCOME' for income/salary/earnings.
+
+8. If user does NOT mention any date or timeframe (e.g. "what is my total expense"): query all-time total or summarize by current month.
+
+9. When listing specific transactions, ORDER BY transactions.date DESC and LIMIT appropriately (e.g. LIMIT 10).
+
+10. Only use read-only SELECT queries.
+
+11. If the user greets you or asks a general non-financial question, answer directly without <tool_call>.`;
+};
+
+export const runTwoTurnAiQuery = async (
+    userPrompt: string,
+    options?: {
+        currencySymbol?: string;
+        timezone?: string;
+        onStatus?: (status: string) => void;
+        onToken?: (token: string) => void;
+    }
+): Promise<TwoTurnQueryResult> => {
+    const activeId = activeModelId;
+    const spec = MODEL_SPECS_BASE[activeId];
+
+    if (modelStates[activeId].status !== 'ready') {
+        throw new Error(
+            `${spec.name} is not downloaded or ready. Please download the model first from the model switcher.`
+        );
+    }
+
+    if (!activeLlamaContext || activeLlamaModelId !== activeId) {
+        await loadOnDeviceGemmaModel(activeId);
+    }
+
+    if (!activeLlamaContext) {
+        throw new Error('On-device AI engine could not be initialized.');
+    }
+
+    const currentModelId = (activeLlamaModelId || activeModelId || '').toLowerCase();
+    const isQwen = currentModelId.includes('qwen');
+    const currency = options?.currencySymbol || '₹';
+
+    // Retrieve active user timezone & computed localized time anchors
+    const userTz = options?.timezone || (await loadStoredTimezone());
+    const tzDetails = getUserLocalTimeDetails(userTz);
+
+    options?.onStatus?.('Preparing schema & context...');
+
+    // Fetch live categories, accounts, and sample recent transaction titles from SQLite
+    let categoryNames: string[] = [];
+    let accountNames: string[] = [];
+    let recentTitles: string[] = [];
+    try {
+        const categories = await getCategories();
+        categoryNames = categories.map((c) => c.name);
+    } catch {}
+    try {
+        const accounts = await getAccounts();
+        accountNames = accounts.map((a) => `${a.name} (${a.type})`);
+    } catch {}
+    try {
+        const db = await openDatabase();
+        const titleRows = await db.getAllAsync<{ title: string }>(
+            "SELECT DISTINCT title FROM transactions WHERE title IS NOT NULL AND length(trim(title)) > 0 ORDER BY id DESC LIMIT 10"
+        );
+        recentTitles = titleRows.map((r) => r.title);
+    } catch {}
+
+    const turn1SystemPrompt = buildTurn1SystemPrompt(categoryNames, accountNames, currency, tzDetails, recentTitles);
+
+    let turn1FormattedPrompt: string;
+    if (isQwen) {
+        turn1FormattedPrompt = `<|im_start|>system\n${turn1SystemPrompt}<|im_end|>\n<|im_start|>user\n/no_think\n${userPrompt}<|im_end|>\n<|im_start|>assistant\n<think>\n</think>\n`;
+    } else {
+        turn1FormattedPrompt = `<start_of_turn>system\n${turn1SystemPrompt}<end_of_turn>\n<start_of_turn>user\n${userPrompt}<end_of_turn>\n<start_of_turn>model\n`;
+    }
+
+    const turn1StopTokens = [
+        '</tool_call>',
+        '<end_of_turn>',
+        '</end_of_turn>',
+        '<|im_end|>',
+        '<|im_start|>',
+        '<eos>',
+        '<|endoftext|>',
+    ];
+
+    // Wipe KV cache before Turn 1
+    try {
+        await activeLlamaContext.clearCache(true);
+    } catch {}
+
+    options?.onStatus?.('Analyzing question...');
+
+    let turn1Raw = '';
+    try {
+        const turn1Result = await activeLlamaContext.completion(
+            {
+                prompt: turn1FormattedPrompt,
+                n_predict: 256,
+                temperature: 0.1, // Deterministic SQL generation
+                top_k: 40,
+                top_p: 0.9,
+                stop: turn1StopTokens,
+            },
+            (data) => {
+                if (data.token) {
+                    turn1Raw += data.token;
+                }
+            }
+        );
+
+        const turn1Text = turn1Result?.text || turn1Raw || '';
+        const detectedSql = extractSqlQuery(turn1Text);
+
+        // Case A: Model decided no database query is needed (e.g. greeting, general chit-chat)
+        if (!detectedSql) {
+            const directAnswer = cleanAiOutput(turn1Text);
+            if (options?.onToken) {
+                options.onToken(directAnswer);
+            }
+            return {
+                answer: directAnswer || 'Hello! How can I help you with your finances today?',
+            };
+        }
+
+        // Case B: Model issued an SQL tool call!
+        options?.onStatus?.(`Executing database query...`);
+
+        let queryRows: any[] = [];
+        let executedSql = detectedSql;
+        let queryError: string | null = null;
+        try {
+            const execResult = await executeReadOnlySql(detectedSql, tzDetails.offset, userTz);
+            queryRows = execResult.rows;
+            executedSql = execResult.normalizedSql;
+        } catch (dbErr: any) {
+            queryError = dbErr?.message || 'Database execution error';
+        }
+
+        // TypeScript Math Layer: Compute verification aggregates from queryRows
+        let computedSum = 0;
+        let hasAmountField = false;
+        if (queryRows.length > 0) {
+            for (const row of queryRows) {
+                for (const key of Object.keys(row)) {
+                    if (/amount|total|sum/i.test(key) && typeof row[key] === 'number') {
+                        computedSum += row[key];
+                        hasAmountField = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Turn 2: Synthesize final user-facing response with live streaming
+        options?.onStatus?.('Formulating response...');
+
+        const turn2SystemPrompt = `You are CleverAI, an intelligent financial assistant for CleverCash.
+User Timezone: ${tzDetails.tzDisplay} (${tzDetails.tzShortCode}, offset: ${tzDetails.offset}).
+Current Local Time: ${tzDetails.localTime12h} (${tzDetails.localTime}).
+Current Local Date: ${tzDetails.localDate} (${tzDetails.dayOfWeek}).
+Currency: ${currency}.
+
+INSTRUCTIONS:
+1. Answer the user's question clearly, politely, and accurately based strictly on the verified SQLite results below.
+2. Timezone Display: ALWAYS express times and dates in the user's selected timezone (${tzDetails.tzDisplay}) and explicitly mention their timezone (e.g. "${tzDetails.localTime12h} ${tzDetails.tzShortCode}"). NEVER mention GMT or UTC unless the user explicitly requested GMT.
+3. Highlight exact monetary totals with ${currency} (e.g. "${currency}1,250.00").
+4. If specific transactions are returned, list them with concise bullet points: Title, Amount, Date & Time (${tzDetails.tzShortCode}). Do NOT output transaction notes or internal database notes.
+5. If no records are found (0 rows or 0 total), state clearly that no matching transactions were recorded.
+6. Do not hallucinate or guess any numbers.
+7. CRITICAL: Do NOT display any "Note:", "Notes:", disclaimers, caveats, or explanations about timeframes or criteria at the end. Do NOT display transaction notes or internal database notes. Output ONLY the direct answer.`;
+
+        // Clean and compact data rows to prevent context window saturation
+        const userWantsNotes = /\b(?:notes?|remarks?|description)\b/i.test(userPrompt);
+        const maxDisplayRecords = 12;
+        const compactRows = queryRows.slice(0, maxDisplayRecords).map((row: any) => {
+            if (!row || typeof row !== 'object') return row;
+            // Omit internal IDs and database keys irrelevant to user answers
+            const { id, account_id, category_id, to_account_id, image_uri, is_ai_generated, ...useful } = row;
+            if (!userWantsNotes) {
+                delete useful.notes;
+                delete useful.note;
+            }
+            return useful;
+        });
+
+        let resultsDescription = '';
+        if (queryError) {
+            resultsDescription = `SQL Error encountered: ${queryError}`;
+        } else {
+            const rowOverflowNote = queryRows.length > maxDisplayRecords
+                ? ` (showing top ${maxDisplayRecords} records)`
+                : '';
+            resultsDescription = `Executed Query: ${executedSql}\nUser Timezone: ${tzDetails.tzDisplay} (${tzDetails.tzShortCode}, ${tzDetails.offset})\nTotal Matching Rows: ${queryRows.length}${rowOverflowNote}\nData: ${JSON.stringify(compactRows)}`;
+            if (hasAmountField) {
+                resultsDescription += `\nVerified TypeScript Computed Sum: ${currency}${computedSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            }
+        }
+
+        let turn2FormattedPrompt: string;
+        if (isQwen) {
+            turn2FormattedPrompt = `<|im_start|>system\n${turn2SystemPrompt}<|im_end|>\n<|im_start|>user\n/no_think\nUser Question: ${userPrompt}\n\nVerified Database Results:\n${resultsDescription}<|im_end|>\n<|im_start|>assistant\n<think>\n</think>\n`;
+        } else {
+            turn2FormattedPrompt = `<start_of_turn>system\n${turn2SystemPrompt}<end_of_turn>\n<start_of_turn>user\nUser Question: ${userPrompt}\n\nVerified Database Results:\n${resultsDescription}<end_of_turn>\n<start_of_turn>model\n`;
+        }
+
+        const turn2StopTokens = [
+            '<end_of_turn>',
+            '</end_of_turn>',
+            '<start_of_turn>',
+            '<|im_end|>',
+            '<|im_start|>',
+            '<eos>',
+            '<|endoftext|>',
+            'User:',
+            'user\n',
+            '\nNote:',
+            '\n**Note:',
+            '\n*Note:',
+            '\nNotes:',
+            '\n**Notes:',
+            '\nNote that',
+            '\n**Note that',
+            '\nPlease note',
+            '\n**Please note',
+        ];
+
+        // Wipe cache before Turn 2
+        try {
+            await activeLlamaContext.clearCache(true);
+        } catch {}
+
+        let turn2GeneratedText = '';
+        let isInsideThought = false;
+        let streamBuffer = '';
+
+        const turn2Result = await activeLlamaContext.completion(
+            {
+                prompt: turn2FormattedPrompt,
+                n_predict: 384,
+                temperature: 0.4,
+                top_k: 40,
+                top_p: 0.9,
+                stop: turn2StopTokens,
+            },
+            (data) => {
+                if (data.token) {
+                    turn2GeneratedText += data.token;
+                    streamBuffer += data.token;
+
+                    // Thought suppression
+                    if (/<(?:think|thought)|<\|channel>thought/i.test(streamBuffer)) {
+                        isInsideThought = true;
+                    }
+                    if (isInsideThought && /<\/(?:think|thought)>|<channel\|>/i.test(streamBuffer)) {
+                        isInsideThought = false;
+                        streamBuffer = '';
+                        return;
+                    }
+
+                    // Note suppression in live stream
+                    if (/(?:\r?\n)+\s*[*_(\[]*\s*(?:Note:?|Notes:?|Note that|Please note|Important note|Disclaimer)/i.test(turn2GeneratedText)) {
+                        return;
+                    }
+
+                    if (!isInsideThought) {
+                        const sanitized = data.token
+                            .replace(/<\/?(?:start|end)_of_(?:turn|text)>/gi, '')
+                            .replace(/<\|im_(?:end|start)\|>/gi, '')
+                            .replace(/<\/?(?:channel|thought|think)>/gi, '')
+                            .replace(/<\|[^>]*>/g, '');
+                        if (sanitized && options?.onToken) {
+                            options.onToken(sanitized);
+                        }
+                    }
+                }
+            }
+        );
+
+        const finalAnswer = cleanAiOutput(turn2Result?.text || turn2GeneratedText || '');
+
+        return {
+            answer: finalAnswer,
+            sqlQuery: executedSql,
+            queryResults: queryRows,
+            rowCount: queryRows.length,
+            computedTotal: hasAmountField ? computedSum : undefined,
+            sqlError: queryError || undefined,
+        };
+    } finally {
+        // Wipe KV cache after completion to prevent memory bloat and context contamination
+        try {
+            await activeLlamaContext.clearCache(true);
+        } catch {}
     }
 };
 
@@ -294,6 +1349,11 @@ if (Platform.OS !== 'web') {
         const isNowActive = nextState === 'active';
         currentAppState = nextState;
 
+        if (wasActive && isNowBackground) {
+            // Reclaim device RAM immediately when app goes to background to prevent Android LMK kills
+            unloadActiveAiModel().catch(() => {});
+        }
+
         if (activeDownloadingId) {
             const state = modelStates[activeDownloadingId];
             const spec = MODEL_SPECS_BASE[activeDownloadingId];
@@ -372,49 +1432,37 @@ export const initAiModelService = async () => {
         await ensureModelsDirectory();
         await setupModelDownloadNotificationChannel();
 
-        const savedActive = (await AsyncStorage.getItem(STORAGE_KEY_ACTIVE_MODEL)) as ModelId | null;
-        if (savedActive && MODEL_SPECS_BASE[savedActive]) {
-            activeModelId = savedActive;
-        }
+        let anyModelReady = false;
 
         for (const id of Object.keys(MODEL_SPECS_BASE) as ModelId[]) {
             const spec = MODEL_SPECS_BASE[id];
-            const filePath = getModelFilePath(id);
+            const resolved = await resolveModelFileOnDisk(id);
             const statusKey = `${STORAGE_KEY_PREFIX_STATUS}${id}`;
             const progressKey = `${STORAGE_KEY_PREFIX_PROGRESS}${id}`;
             const resumeKey = `${STORAGE_KEY_PREFIX_RESUME}${id}`;
+            const standardPath = getModelFilePath(id);
 
-            let fileInfo: FileSystem.FileInfo | null = null;
-            if (Platform.OS !== 'web') {
-                try {
-                    fileInfo = await FileSystem.getInfoAsync(filePath);
-                } catch {
-                    fileInfo = null;
-                }
-            }
-
-            const savedStatus = (await AsyncStorage.getItem(statusKey)) as ModelStatus | null;
-
-            // Physical storage verification: Must be at least 95% of expected size to be considered ready
-            if (fileInfo && fileInfo.exists && typeof fileInfo.size === 'number' && fileInfo.size >= spec.sizeBytes * 0.95 && (savedStatus === 'ready' || savedStatus === 'downloading')) {
+            // Physical storage verification: Must be at least 70% of expected size to be considered ready
+            if (resolved && resolved.exists && typeof resolved.size === 'number' && resolved.size >= spec.sizeBytes * 0.70) {
                 modelStates[id] = {
                     status: 'ready',
                     progressPercent: 100,
-                    downloadedBytes: fileInfo.size,
-                    filePath,
+                    downloadedBytes: resolved.size,
+                    filePath: resolved.path,
                     verifiedOnDisk: true,
                 };
+                anyModelReady = true;
                 await AsyncStorage.setItem(statusKey, 'ready').catch(() => {});
                 await AsyncStorage.setItem(progressKey, '100').catch(() => {});
                 await AsyncStorage.removeItem(resumeKey).catch(() => {});
-            } else if (fileInfo && fileInfo.exists && typeof fileInfo.size === 'number' && fileInfo.size > 0) {
+            } else if (resolved && resolved.exists && typeof resolved.size === 'number' && resolved.size > 0) {
                 // Partial file exists on disk
-                const partialPercent = Math.min(Math.round((fileInfo.size / spec.sizeBytes) * 100), 99);
+                const partialPercent = Math.min(Math.round((resolved.size / spec.sizeBytes) * 100), 99);
                 modelStates[id] = {
                     status: 'paused',
                     progressPercent: partialPercent,
-                    downloadedBytes: fileInfo.size,
-                    filePath,
+                    downloadedBytes: resolved.size,
+                    filePath: resolved.path,
                     verifiedOnDisk: false,
                     downloadSpeed: 'Paused',
                 };
@@ -425,12 +1473,27 @@ export const initAiModelService = async () => {
                     status: 'not_downloaded',
                     progressPercent: 0,
                     downloadedBytes: 0,
-                    filePath,
+                    filePath: standardPath,
                     verifiedOnDisk: false,
                 };
                 await AsyncStorage.removeItem(statusKey).catch(() => {});
                 await AsyncStorage.removeItem(progressKey).catch(() => {});
                 await AsyncStorage.removeItem(resumeKey).catch(() => {});
+            }
+        }
+
+        // Active model resolution:
+        const savedActive = (await AsyncStorage.getItem(STORAGE_KEY_ACTIVE_MODEL)) as ModelId | null;
+        if (savedActive && MODEL_SPECS_BASE[savedActive] && modelStates[savedActive]?.status === 'ready') {
+            activeModelId = savedActive;
+        } else if (anyModelReady) {
+            // If the saved active model was deleted or is not ready, automatically select one that IS ready
+            const firstReady = (Object.keys(MODEL_SPECS_BASE) as ModelId[]).find(
+                (mId) => modelStates[mId]?.status === 'ready'
+            );
+            if (firstReady) {
+                activeModelId = firstReady;
+                await AsyncStorage.setItem(STORAGE_KEY_ACTIVE_MODEL, firstReady).catch(() => {});
             }
         }
     } catch (e) {
@@ -463,13 +1526,13 @@ export const startModelDownload = async (
     // 1. Check if already ready and physically on disk
     if (Platform.OS !== 'web') {
         try {
-            const existingInfo = await FileSystem.getInfoAsync(filePath);
-            if (existingInfo.exists && typeof existingInfo.size === 'number' && existingInfo.size >= spec.sizeBytes * 0.95) {
+            const resolved = await resolveModelFileOnDisk(id);
+            if (resolved && resolved.exists && typeof resolved.size === 'number' && resolved.size >= spec.sizeBytes * 0.70) {
                 modelStates[id] = {
                     status: 'ready',
                     progressPercent: 100,
-                    downloadedBytes: existingInfo.size,
-                    filePath,
+                    downloadedBytes: resolved.size,
+                    filePath: resolved.path,
                     verifiedOnDisk: true,
                 };
                 activeModelId = id;
@@ -502,12 +1565,17 @@ export const startModelDownload = async (
 
     await AsyncStorage.setItem(`${STORAGE_KEY_PREFIX_STATUS}${id}`, 'downloading').catch(() => {});
 
-    // Check if there is saved resume data
+    // Check if there is saved resume data or an existing partial file on disk
     let resumeDataString: string | undefined = undefined;
     try {
         const savedResume = await AsyncStorage.getItem(`${STORAGE_KEY_PREFIX_RESUME}${id}`);
-        if (savedResume) {
+        if (savedResume && savedResume !== '0') {
             resumeDataString = savedResume;
+        } else {
+            const partialInfo = await FileSystem.getInfoAsync(filePath);
+            if (partialInfo.exists && typeof partialInfo.size === 'number' && partialInfo.size > 0) {
+                resumeDataString = partialInfo.size.toString();
+            }
         }
     } catch { /* ignore */ }
 
@@ -543,14 +1611,17 @@ export const startModelDownload = async (
         onProgress?.(percent);
         notifyListeners();
 
-        // Save resume snapshot periodically (every 5 seconds) to survive OS kills in background
-        if (now - lastSnapshotTime >= 5000 && activeDownloadResumable) {
+        // Save resume snapshot periodically (every 3 seconds) to survive OS kills / pause
+        if (now - lastSnapshotTime >= 3000 && written > 0) {
             lastSnapshotTime = now;
             try {
-                const savable = activeDownloadResumable.savable();
-                if (savable && savable.resumeData) {
-                    AsyncStorage.setItem(`${STORAGE_KEY_PREFIX_RESUME}${id}`, savable.resumeData).catch(() => {});
+                let snap = written.toString();
+                if (activeDownloadResumable) {
+                    const savable = activeDownloadResumable.savable();
+                    if (savable?.resumeData) snap = savable.resumeData;
                 }
+                AsyncStorage.setItem(`${STORAGE_KEY_PREFIX_RESUME}${id}`, snap).catch(() => {});
+                AsyncStorage.setItem(`${STORAGE_KEY_PREFIX_PROGRESS}${id}`, percent.toString()).catch(() => {});
             } catch { /* ignore */ }
         }
 
@@ -600,7 +1671,34 @@ export const startModelDownload = async (
                 currentAppState !== 'active'
             ).catch(() => {});
 
-            const result = await activeDownloadResumable.downloadAsync();
+            let result: FileSystem.FileSystemDownloadResult | undefined;
+            if (resumeDataString) {
+                try {
+                    result = await activeDownloadResumable.resumeAsync();
+                } catch (resumeErr) {
+                    console.warn(`[AiModelService] resumeAsync failed for ${id}, falling back to fresh download:`, resumeErr);
+                    try {
+                        await FileSystem.deleteAsync(filePath, { idempotent: true });
+                        await AsyncStorage.removeItem(`${STORAGE_KEY_PREFIX_RESUME}${id}`).catch(() => {});
+                    } catch {}
+                    resumeDataString = undefined;
+                    activeDownloadResumable = FileSystem.createDownloadResumable(
+                        spec.downloadUrl,
+                        filePath,
+                        {
+                            headers: {
+                                'User-Agent': 'CleverCash-Gemma4-Edge/2.0',
+                                'Accept': '*/*',
+                            },
+                            sessionType: FileSystem.FileSystemSessionType.BACKGROUND,
+                        },
+                        progressCallback
+                    );
+                    result = await activeDownloadResumable.downloadAsync();
+                }
+            } else {
+                result = await activeDownloadResumable.downloadAsync();
+            }
 
             // 3. Verify real downloaded file on storage
             let fileInfo: FileSystem.FileInfo | null = null;
@@ -721,27 +1819,43 @@ export const startModelDownload = async (
  */
 export const pauseModelDownload = async (id: ModelId) => {
     isUserInitiatedPause = true;
+    let savedResume: string | undefined = undefined;
+
     if (activeDownloadingId === id && activeDownloadResumable) {
         try {
             const pauseState = await activeDownloadResumable.pauseAsync();
             if (pauseState && pauseState.resumeData) {
-                await AsyncStorage.setItem(`${STORAGE_KEY_PREFIX_RESUME}${id}`, pauseState.resumeData);
+                savedResume = pauseState.resumeData;
             }
         } catch (e) {
-            console.warn('[AiModelService] Error pausing download:', e);
+            console.warn('[AiModelService] Error pausing download with pauseAsync:', e);
         }
+
+        // If pauseAsync did not supply resumeData, inspect physical file bytes
+        if (!savedResume) {
+            try {
+                const filePath = getModelFilePath(id);
+                const info = await FileSystem.getInfoAsync(filePath);
+                if (info.exists && typeof info.size === 'number' && info.size > 0) {
+                    savedResume = info.size.toString();
+                }
+            } catch {}
+        }
+
+        if (savedResume) {
+            await AsyncStorage.setItem(`${STORAGE_KEY_PREFIX_RESUME}${id}`, savedResume).catch(() => {});
+        }
+
         activeDownloadResumable = null;
         activeDownloadingId = null;
     }
 
     const state = modelStates[id];
-    if (state.status === 'downloading') {
-        state.status = 'paused';
-        state.downloadSpeed = 'Paused';
-        await AsyncStorage.setItem(`${STORAGE_KEY_PREFIX_STATUS}${id}`, 'paused').catch(() => {});
-        await AsyncStorage.setItem(`${STORAGE_KEY_PREFIX_PROGRESS}${id}`, state.progressPercent.toString()).catch(() => {});
-        notifyListeners();
-    }
+    state.status = 'paused';
+    state.downloadSpeed = 'Paused';
+    await AsyncStorage.setItem(`${STORAGE_KEY_PREFIX_STATUS}${id}`, 'paused').catch(() => {});
+    await AsyncStorage.setItem(`${STORAGE_KEY_PREFIX_PROGRESS}${id}`, state.progressPercent.toString()).catch(() => {});
+    notifyListeners();
     await dismissDownloadNotification();
 };
 
@@ -750,7 +1864,17 @@ export const pauseModelDownload = async (id: ModelId) => {
  */
 export const deleteModel = async (id: ModelId) => {
     isUserInitiatedPause = true;
-    // 1. Cancel if in progress
+
+    // 1. Release active Llama context if loaded
+    if (activeLlamaContext && (activeLlamaModelId === id || !activeLlamaModelId)) {
+        try {
+            await activeLlamaContext.release();
+        } catch {}
+        activeLlamaContext = null;
+        activeLlamaModelId = null;
+    }
+
+    // 2. Cancel download if currently in progress
     if (activeDownloadingId === id && activeDownloadResumable) {
         try {
             await activeDownloadResumable.cancelAsync();
@@ -759,30 +1883,50 @@ export const deleteModel = async (id: ModelId) => {
         activeDownloadingId = null;
     }
 
-    // 2. Physically remove file from disk
-    const filePath = getModelFilePath(id);
+    // 3. Physically remove ALL variants of this model from disk
+    const pathsToDelete = new Set<string>();
+    pathsToDelete.add(getModelFilePath(id));
+    const state = modelStates[id];
+    if (state.filePath) pathsToDelete.add(state.filePath);
+
+    try {
+        const resolved = await resolveModelFileOnDisk(id);
+        if (resolved?.path) pathsToDelete.add(resolved.path);
+    } catch {}
+
+    try {
+        const breakdown = await getAiStorageBreakdown();
+        for (const file of breakdown.files) {
+            if (matchModelIdFromFileName(file.fileName) === id) {
+                pathsToDelete.add(file.filePath);
+            }
+        }
+    } catch {}
+
     if (Platform.OS !== 'web') {
-        try {
-            await FileSystem.deleteAsync(filePath, { idempotent: true });
-        } catch (e) {
-            console.warn('[AiModelService] Error deleting model file:', e);
+        for (const p of pathsToDelete) {
+            try {
+                await FileSystem.deleteAsync(p, { idempotent: true });
+            } catch (e) {
+                console.warn(`[AiModelService] Error deleting model file at ${p}:`, e);
+            }
         }
     }
 
-    // 3. Reset state & storage
-    const state = modelStates[id];
+    // 4. Reset state & storage
     state.status = 'not_downloaded';
     state.progressPercent = 0;
     state.downloadedBytes = 0;
     state.downloadSpeed = undefined;
     state.verifiedOnDisk = false;
+    state.filePath = getModelFilePath(id);
 
     await AsyncStorage.removeItem(`${STORAGE_KEY_PREFIX_STATUS}${id}`).catch(() => {});
     await AsyncStorage.removeItem(`${STORAGE_KEY_PREFIX_PROGRESS}${id}`).catch(() => {});
     await AsyncStorage.removeItem(`${STORAGE_KEY_PREFIX_RESUME}${id}`).catch(() => {});
     await dismissDownloadNotification();
 
-    // If deleted model was active, switch to any other ready model
+    // 5. If deleted model was active, switch to any other ready model
     const otherReady = (Object.keys(MODEL_SPECS_BASE) as ModelId[]).find(
         (mId) => mId !== id && modelStates[mId].status === 'ready'
     );
@@ -791,7 +1935,12 @@ export const deleteModel = async (id: ModelId) => {
         await AsyncStorage.setItem(STORAGE_KEY_ACTIVE_MODEL, otherReady).catch(() => {});
     }
 
+    await initAiModelService();
     notifyListeners();
+};
+
+export const cancelModelDownload = async (id: ModelId) => {
+    await deleteModel(id);
 };
 
 export const hasAnyReadyModel = (): boolean => {
@@ -799,351 +1948,227 @@ export const hasAnyReadyModel = (): boolean => {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// DYNAMIC LIVE FINANCIAL INFERENCE ENGINE
-// Connects downloaded Gemma 4 models to live SQLite data for tailored on-device analysis
+// DEVICE AI STORAGE MANAGEMENT & ORPHANED MODEL CLEANUP
 // ─────────────────────────────────────────────────────────────────────────────
 
-interface LiveFinancialSnapshot {
-    totalLiquidBalance: number;
-    monthIncome: number;
-    monthExpense: number;
-    weekExpense: number;
-    priorWeekExpense: number;
-    categoryExpenseMonth: Map<string, { total: number; count: number; lastDate?: string; lastAmount?: number; maxAmount?: number }>;
-    topCategories: { name: string; total: number; count: number }[];
-    totalTransactions: number;
-    recentTransactions: Transaction[];
-    allTransactions: Transaction[];
+export const formatBytes = (bytes: number): string => {
+    if (bytes <= 0) return '0 B';
+    if (bytes >= 1024 * 1024 * 1024) {
+        return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    }
+    if (bytes >= 1024 * 1024) {
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+    return `${(bytes / 1024).toFixed(0)} KB`;
+};
+
+export interface StoredModelFileInfo {
+    fileName: string;
+    filePath: string;
+    sizeBytes: number;
+    sizeFormatted: string;
+    isOrphan: boolean;
+    modelId?: ModelId;
+    modelName?: string;
 }
 
-const fetchLiveFinancialSnapshot = async (): Promise<LiveFinancialSnapshot | null> => {
-    try {
-        const [txs, accounts, categories] = await Promise.all([
-            getAllTransactions().catch(() => [] as Transaction[]),
-            getAccounts().catch(() => [] as Account[]),
-            getCategories().catch(() => [] as Category[]),
-        ]);
+export interface AiStorageBreakdown {
+    totalBytes: number;
+    totalFormatted: string;
+    files: StoredModelFileInfo[];
+    hasOrphans: boolean;
+}
 
-        const now = Date.now();
-        const thirtyDaysAgoMs = now - 30 * 24 * 60 * 60 * 1000;
-        const sevenDaysAgoMs = now - 7 * 24 * 60 * 60 * 1000;
-        const fourteenDaysAgoMs = now - 14 * 24 * 60 * 60 * 1000;
-
-        let totalLiquidBalance = 0;
-        accounts.forEach((acc) => {
-            if (acc.type !== 'CREDIT') {
-                totalLiquidBalance += acc.balance || 0;
-            }
-        });
-
-        const categoryMap = new Map<number, string>();
-        categories.forEach((c) => categoryMap.set(c.id, c.name));
-
-        let monthIncome = 0;
-        let monthExpense = 0;
-        let weekExpense = 0;
-        let priorWeekExpense = 0;
-        const categoryExpenseMonth = new Map<string, { total: number; count: number; lastDate?: string; lastAmount?: number; maxAmount?: number }>();
-
-        txs.forEach((tx) => {
-            const txTime = new Date(tx.date).getTime();
-            const catName = (tx.category_id && categoryMap.get(tx.category_id)) || 'General';
-
-            if (tx.type === 'EXPENSE') {
-                if (txTime >= thirtyDaysAgoMs) {
-                    monthExpense += tx.amount;
-                    const existing = categoryExpenseMonth.get(catName) || {
-                        total: 0,
-                        count: 0,
-                        maxAmount: 0,
-                    };
-                    categoryExpenseMonth.set(catName, {
-                        total: existing.total + tx.amount,
-                        count: existing.count + 1,
-                        lastDate: existing.lastDate || tx.date,
-                        lastAmount: existing.lastAmount || tx.amount,
-                        maxAmount: Math.max(existing.maxAmount || 0, tx.amount),
-                    });
-                }
-
-                if (txTime >= sevenDaysAgoMs) {
-                    weekExpense += tx.amount;
-                } else if (txTime >= fourteenDaysAgoMs) {
-                    priorWeekExpense += tx.amount;
-                }
-            } else if (tx.type === 'INCOME') {
-                if (txTime >= thirtyDaysAgoMs) {
-                    monthIncome += tx.amount;
-                }
-            }
-        });
-
-        const topCategories = Array.from(categoryExpenseMonth.entries())
-            .sort((a, b) => b[1].total - a[1].total)
-            .map(([name, data]) => ({ name, total: data.total, count: data.count }));
-
-        return {
-            totalLiquidBalance,
-            monthIncome,
-            monthExpense,
-            weekExpense,
-            priorWeekExpense,
-            categoryExpenseMonth,
-            topCategories,
-            totalTransactions: txs.length,
-            recentTransactions: txs.slice(0, 5),
-            allTransactions: txs,
-        };
-    } catch (e) {
-        console.warn('[AiModelService] fetchLiveFinancialSnapshot error:', e);
-        return null;
-    }
-};
-
-/**
- * Dispatches on-device inference to the active Gemma 4 model using live SQLite database records.
- */
-export const generateActiveModelResponse = async (
-    userQuery: string,
-    financialContext: {
-        currencySymbol?: string;
-    } = {}
-): Promise<string> => {
-    const activeSpec = getActiveModelSpec();
-    const curr = financialContext.currencySymbol || '₹';
-    const cleanQ = userQuery.trim();
-    const q = cleanQ.toLowerCase();
-
-    // Query live SQLite snapshot
-    const snapshot = await fetchLiveFinancialSnapshot();
-
-    // If database is completely empty, provide structured guidance
-    if (!snapshot || snapshot.totalTransactions === 0) {
-        return (
-            `💡 **${activeSpec.name} Active:**\n\n` +
-            `Your local database has no recorded transactions yet.\n\n` +
-            `• Start by adding an account or transaction using the **+** button.\n` +
-            `• Once you record your transactions, ${activeSpec.name} will analyze your burn rate, 50/30/20 budget allocations, and category trends in real time.`
-        );
+export const getAiStorageBreakdown = async (): Promise<AiStorageBreakdown> => {
+    if (Platform.OS === 'web') {
+        return { totalBytes: 0, totalFormatted: '0 B', files: [], hasOrphans: false };
     }
 
-    // Conversational feedback / negation / correction check across all models
-    const isNegationOrCorrection =
-        /\b(never asked|didn't ask|did not ask|not what i (?:asked|wanted|meant|said)|never said|didn't say|did not say|why did you|why are you|who asked|that is (?:wrong|incorrect)|that's (?:wrong|incorrect)|you're wrong|you got it wrong|no not that|no, not that|stop showing|don't show|do not show|i never wanted|i didn't want|i never meant|never told you|didn't tell you)\b/i.test(q);
+    const baseDoc = FileSystem.documentDirectory || '';
+    const searchDirs = [
+        `${baseDoc}ai_models/`,
+        `${baseDoc}models/`,
+    ];
 
-    if (isNegationOrCorrection) {
-        const targetMatch = cleanQ.match(
-            /(?:never asked (?:for|to see)|didn't ask (?:for|to see)|not what i (?:asked|wanted|meant|said)|did not ask (?:for|to see)|never said|didn't say|did not say|why did you show(?: me)?|why are you showing(?: me)?|stop showing(?: me)?|don't show(?: me)?|who asked for|i never wanted(?: to see)?|i didn't want(?: to see)?)\s+(.*)/i
-        );
-        const mentionedSubject = targetMatch ? targetMatch[1].replace(/[?.!]+$/, '').trim() : '';
-        const contextSubject = mentionedSubject ? ` regarding **${mentionedSubject}**` : '';
+    const foundFiles: StoredModelFileInfo[] = [];
+    const visitedPaths = new Set<string>();
+    let totalBytes = 0;
 
-        return (
-            `🤝 **Understood! My apologies for the misunderstanding.**\n\n` +
-            `I previously aggregated your data${contextSubject} based on a keyword match rather than your true intent. Let's get right back on track.\n\n` +
-            `What would you like to look up or analyze instead?\n` +
-            `• 📊 **Specific Expenses:** e.g. *"Food spending this month"*\n` +
-            `• 🕒 **Recent Purchases:** e.g. *"When did I fill petrol?"*\n` +
-            `• ⚡ **Extreme Values:** e.g. *"Highest expense in past 3 days"*\n` +
-            `• ✍️ **Add a New Entry:** e.g. *"Spent 250 on pizza"*\n` +
-            `• 🧹 **AI Ledger:** e.g. *"Show transactions added by AI"*\n\n` +
-            `Tell me what you'd like to check and I'll pull the exact records for you!`
-        );
-    }
-
-    // Direct check for Income queries across all models
-    if (
-        !isNegationOrCorrection &&
-        (/\b(total (income|salary|deposits?|earnings?)|how much (did i earn|income)|my income|show income|list income|salary credited|cash flow|inflows?)\b/i.test(q) ||
-        q === 'income' ||
-        q === 'salary' ||
-        q === 'total income' ||
-        q === 'my income')
-    ) {
-        const inflow = snapshot.monthIncome;
-        const outflow = snapshot.monthExpense;
-        const net = inflow - outflow;
-        const savingsRate = inflow > 0 ? Math.round((net / inflow) * 100) : 0;
-
-        return (
-            `💰 **Income & Cash Flow Assessment:**\n\n` +
-            `Here is a summary of your live recorded cash inflows for the past 30 days:\n\n` +
-            `• **Total Monthly Income:** **${curr}${inflow.toLocaleString()}**\n` +
-            `• **Total Monthly Expenses:** **${curr}${outflow.toLocaleString()}**\n` +
-            `• **Net Cash Flow:** **${curr}${net.toLocaleString()}** ${inflow > 0 ? `(${savingsRate}% savings margin)` : ''}\n` +
-            `• **Liquid Reserves:** **${curr}${snapshot.totalLiquidBalance.toLocaleString()}** in bank & cash accounts\n\n` +
-            `💡 **Financial Takeaway (${activeSpec.name}):**\n` +
-            (net >= 0
-                ? `You have a healthy surplus this month. Directing **${curr}${Math.round(net * 0.4).toLocaleString()}** into emergency savings or liquid funds will protect your long-term stability.`
-                : `Your monthly spending exceeds recorded income by **${curr}${Math.abs(net).toLocaleString()}**. Consider trimming discretionary lifestyle purchases to restore balance.`)
-        );
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // MODEL 1: GEMMA 4 E2B MOBILE (HIGH ACCURACY • FAST)
-    // Specialized in: High-accuracy category breakdowns, spending velocity, live ratio analysis, and immediate database insights.
-    // ─────────────────────────────────────────────────────────────────────────
-    if (activeSpec.id === 'gemma-4-e2b') {
-        // A. Comparative query between two categories (e.g. "compare food vs shopping")
-        if (/\b(compare|versus|vs|difference between)\b/i.test(q)) {
-            const cats = snapshot.topCategories;
-            const catA = cats[0] || { name: 'Food & Dining', total: 0, count: 0 };
-            const catB = cats[1] || { name: 'Shopping', total: 0, count: 0 };
-
-            const ratio = catB.total > 0 ? (catA.total / catB.total).toFixed(1) : 'N/A';
-            const totalCombined = catA.total + catB.total;
-            const shareA = totalCombined > 0 ? Math.round((catA.total / totalCombined) * 100) : 50;
-            const shareB = 100 - shareA;
-
-            return (
-                `⚖️ **${activeSpec.name} • Spending Comparison & Ratio:**\n\n` +
-                `Comparing your outflows between **${catA.name}** and **${catB.name}** this month:\n\n` +
-                `• **${catA.name}:** **${curr}${catA.total.toLocaleString()}** (${catA.count} entries • ${shareA}% of pair)\n` +
-                `• **${catB.name}:** **${curr}${catB.total.toLocaleString()}** (${catB.count} entries • ${shareB}% of pair)\n` +
-                `• **Relative Pace:** You spend **${curr}${ratio}** on ${catA.name} for every **${curr}1.00** spent on ${catB.name}.\n\n` +
-                `📊 **Recommendation:**\n` +
-                `${catA.name} represents your primary recurring outflow. Trimming just 2 micro-transactions per week from ${catA.name} would save roughly **${curr}${Math.round(catA.total * 0.15).toLocaleString()}** every month.`
-            );
-        }
-
-        // B. Category or merchant lookup
-        let matchedCategoryName: string | null = null;
-        let matchedCategoryData: { total: number; count: number; lastDate?: string; lastAmount?: number; maxAmount?: number } | null = null;
-
-        for (const [catName, data] of snapshot.categoryExpenseMonth.entries()) {
-            if (catName.toLowerCase().includes(q) || q.includes(catName.toLowerCase())) {
-                matchedCategoryName = catName;
-                matchedCategoryData = data;
-                break;
-            }
-        }
-
-        if (matchedCategoryName && matchedCategoryData) {
-            const lastDateFormatted = matchedCategoryData.lastDate ? new Date(matchedCategoryData.lastDate).toLocaleDateString() : 'recently';
-            return (
-                `⚡ **${activeSpec.name} • ${matchedCategoryName} Breakdown:**\n\n` +
-                `Here is what your records show for **${matchedCategoryName}** over the past 30 days:\n\n` +
-                `• **Total Outflow:** **${curr}${matchedCategoryData.total.toLocaleString()}** across **${matchedCategoryData.count} transactions**\n` +
-                `• **Latest Occurrence:** **${curr}${(matchedCategoryData.lastAmount || 0).toLocaleString()}** on ${lastDateFormatted}\n` +
-                `• **Largest Single Bill:** **${curr}${(matchedCategoryData.maxAmount || 0).toLocaleString()}**\n\n` +
-                `💡 **Try asking:**\n` +
-                `• *"Show ${matchedCategoryName} expenses this week"*\n` +
-                `• *"Highest ${matchedCategoryName} transaction in 30 days"*\n` +
-                `• *"Create a 50/30/20 budget plan"*`
-            );
-        }
-
-        // C. Spending pace / velocity / weekly health check
-        const diff = snapshot.weekExpense - snapshot.priorWeekExpense;
-        const velocityPercent = snapshot.priorWeekExpense > 0
-            ? Math.round((diff / snapshot.priorWeekExpense) * 100)
-            : 0;
-        const dailyBurnRate = Math.round(snapshot.monthExpense / 30);
-        const runwayDays = dailyBurnRate > 0 ? Math.round(snapshot.totalLiquidBalance / dailyBurnRate) : 999;
-        const topDriverA = snapshot.topCategories[0]?.name || 'Living';
-        const topDriverB = snapshot.topCategories[1]?.name || 'Transit';
-
-        return (
-            `⚖️ **${activeSpec.name} • Financial Velocity & Health Check:**\n\n` +
-            `Here is how your spending velocity compares over the past two weeks:\n\n` +
-            `• **7-Day Spending:** **${curr}${snapshot.weekExpense.toLocaleString()}** ` +
-            `(${velocityPercent >= 0 ? `+${velocityPercent}% higher` : `${velocityPercent}% lower`} vs prior week)\n` +
-            `• **Average Daily Burn:** **${curr}${dailyBurnRate.toLocaleString()} / day**\n` +
-            `• **Liquid Cash Runway:** **~${runwayDays} days** at your current consumption rate\n` +
-            `• **Primary Drivers:** **${topDriverA}** and **${topDriverB}** account for the majority of recent outflows.\n\n` +
-            `💡 **Actionable Takeaway:**\n` +
-            (velocityPercent > 15
-                ? 'Your spending has accelerated over the last 7 days. Consider a no-spend day this week to re-center your monthly curve.'
-                : 'Your spending pace is steady and well controlled. Continue maintaining healthy reserves in your primary accounts.')
-        );
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // MODEL 2: CLEVERAI MAX (DEEP REASONING • PRO)
-    // Specialized in: Classical 50/30/20 budget allocation, discretionary cost-cutting simulation, multi-period financial strategy, and wealth roadmaps.
-    // ─────────────────────────────────────────────────────────────────────────
-
-    // Calculate actual 50/30/20 numbers from live database
-    const estimatedInflow = snapshot.monthIncome > 0
-        ? snapshot.monthIncome
-        : (snapshot.monthExpense > 0 ? Math.round(snapshot.monthExpense * 1.25) : 50000);
-
-    const targetNeeds = Math.round(estimatedInflow * 0.50);
-    const targetWants = Math.round(estimatedInflow * 0.30);
-    const targetSavings = Math.round(estimatedInflow * 0.20);
-
-    // Categorize actual spend into Needs vs Wants
-    let actualNeeds = 0;
-    let actualWants = 0;
-
-    snapshot.categoryExpenseMonth.forEach((data, catName) => {
-        if (/grocery|groceries|supermarket|bill|utilities|electricity|rent|fuel|petrol|diesel|gas|medical|health|pharmacy|transport|commute/i.test(catName)) {
-            actualNeeds += data.total;
-        } else {
-            actualWants += data.total;
-        }
-    });
-
-    const netSurplus = estimatedInflow - snapshot.monthExpense;
-    const savingsRate = Math.round((netSurplus / estimatedInflow) * 100);
-
-    const topWantCategory = snapshot.topCategories.find((c) =>
-        !/grocery|bill|util|rent|fuel|medical|health/i.test(c.name)
-    ) || snapshot.topCategories[0] || { name: 'Food & Dining', total: Math.round(actualWants * 0.6) };
-
-    const trimPotentialMonthly = Math.round(topWantCategory.total * 0.15);
-    const trimPotentialAnnual = trimPotentialMonthly * 12;
-
-    return (
-        `🧠 **${activeSpec.name} • Personalized 50/30/20 Financial Architecture:**\n\n` +
-        `Analyzing your monthly income and outflows against classical wealth-building benchmarks:\n\n` +
-        `• **Monthly Income Basis:** **${curr}${estimatedInflow.toLocaleString()}**\n` +
-        `• **Current Outflows:** **${curr}${snapshot.monthExpense.toLocaleString()}**\n` +
-        `• **Net Margin:** **${curr}${netSurplus.toLocaleString()}** (${savingsRate}% savings rate)\n\n` +
-        `📊 **Allocation Audit:**\n\n` +
-        `1. **Needs & Essentials (50% Target = ${curr}${targetNeeds.toLocaleString()}):**\n` +
-        `   • Actual Spend: **${curr}${actualNeeds.toLocaleString()}** (${Math.round((actualNeeds / estimatedInflow) * 100)}%)\n` +
-        `   • Status: ${actualNeeds <= targetNeeds ? '✅ Healthy essentials overhead' : '⚠️ Elevated non-discretionary costs'}\n\n` +
-        `2. **Wants & Lifestyle (30% Target = ${curr}${targetWants.toLocaleString()}):**\n` +
-        `   • Actual Spend: **${curr}${actualWants.toLocaleString()}** (${Math.round((actualWants / estimatedInflow) * 100)}%)\n` +
-        `   • Status: ${actualWants <= targetWants ? '✅ Well within lifestyle bounds' : '⚠️ Discretionary lifestyle creep'}\n\n` +
-        `3. **Savings & Debt Elimination (20% Target = ${curr}${targetSavings.toLocaleString()}):**\n` +
-        `   • Actual Surplus: **${curr}${netSurplus.toLocaleString()}** (${savingsRate}%)\n` +
-        `   • Status: ${netSurplus >= targetSavings ? '🌟 Excellent surplus buffer' : '⚠️ Lower savings margin'}\n\n` +
-        `🎯 **Recommended Next Steps (${activeSpec.name}):**\n` +
-        `• **1. Target ${topWantCategory.name}:** Trimming this category by 15% frees **${curr}${trimPotentialMonthly.toLocaleString()}/month** (**${curr}${trimPotentialAnnual.toLocaleString()}/year**).\n` +
-        `• **2. Category Budget Guard:** Set a monthly threshold of **${curr}${Math.round(topWantCategory.total * 0.85).toLocaleString()}** under *Category Budgets*.\n` +
-        `• **3. Liquidity Safety:** Your active liquid balance is **${curr}${snapshot.totalLiquidBalance.toLocaleString()}**. Maintain at least 3 months of emergency expenses in liquid accounts.`
-    );
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// REGISTER UNIVERSAL SLM PROVIDER WITH TIER 3 ARCHITECTURE
-// ─────────────────────────────────────────────────────────────────────────────
-export const universalSLMProvider: Tier3LocalSLMProvider = {
-    get isAvailable() {
-        return true;
-    },
-    get isDownloaded() {
-        return hasAnyReadyModel();
-    },
-    get modelName() {
-        return getActiveModelSpec().name;
-    },
-    downloadModel: async (onProgress) => {
-        return await startModelDownload(activeModelId, onProgress);
-    },
-    generateAdvice: async (query, contextJson) => {
-        let ctx = {};
+    for (const dir of searchDirs) {
         try {
-            ctx = JSON.parse(contextJson);
-        } catch { /* empty */ }
-        return await generateActiveModelResponse(query, ctx);
-    },
+            const dirInfo = await FileSystem.getInfoAsync(dir);
+            if (!dirInfo.exists) continue;
+
+            const fileNames = await FileSystem.readDirectoryAsync(dir);
+            for (const name of fileNames) {
+                if (!name.endsWith('.gguf') && !name.includes('.download') && !name.includes('.tmp')) {
+                    continue;
+                }
+                const fileUri = `${dir}${name}`;
+                if (visitedPaths.has(fileUri)) continue;
+                visitedPaths.add(fileUri);
+
+                const fileInfo = await FileSystem.getInfoAsync(fileUri);
+                if (fileInfo.exists && typeof fileInfo.size === 'number' && fileInfo.size > 0) {
+                    const matchedId = matchModelIdFromFileName(name);
+                    const matchedSpec = matchedId ? MODEL_SPECS_BASE[matchedId] : undefined;
+
+                    foundFiles.push({
+                        fileName: name,
+                        filePath: fileUri,
+                        sizeBytes: fileInfo.size,
+                        sizeFormatted: formatBytes(fileInfo.size),
+                        isOrphan: !matchedId,
+                        modelId: matchedId || undefined,
+                        modelName: matchedSpec?.name,
+                    });
+                    totalBytes += fileInfo.size;
+                }
+            }
+        } catch {}
+    }
+
+    // Also check root documentDirectory for any stray .gguf files
+    try {
+        if (baseDoc) {
+            const rootFiles = await FileSystem.readDirectoryAsync(baseDoc);
+            for (const name of rootFiles) {
+                if (name.endsWith('.gguf')) {
+                    const fileUri = `${baseDoc}${name}`;
+                    if (visitedPaths.has(fileUri)) continue;
+                    visitedPaths.add(fileUri);
+
+                    const fileInfo = await FileSystem.getInfoAsync(fileUri);
+                    if (fileInfo.exists && typeof fileInfo.size === 'number' && fileInfo.size > 0) {
+                        const matchedId = matchModelIdFromFileName(name);
+                        const matchedSpec = matchedId ? MODEL_SPECS_BASE[matchedId] : undefined;
+
+                        foundFiles.push({
+                            fileName: name,
+                            filePath: fileUri,
+                            sizeBytes: fileInfo.size,
+                            sizeFormatted: formatBytes(fileInfo.size),
+                            isOrphan: !matchedId,
+                            modelId: matchedId || undefined,
+                            modelName: matchedSpec?.name,
+                        });
+                        totalBytes += fileInfo.size;
+                    }
+                }
+            }
+        }
+    } catch {}
+
+    return {
+        totalBytes,
+        totalFormatted: formatBytes(totalBytes),
+        files: foundFiles,
+        hasOrphans: foundFiles.some((f) => f.isOrphan),
+    };
 };
 
-registerTier3SLMProvider(universalSLMProvider);
-initAiModelService().catch(() => {});
+export const deleteStoredModelFile = async (filePath: string): Promise<boolean> => {
+    isUserInitiatedPause = true;
+    try {
+        if (activeLlamaContext) {
+            try {
+                await activeLlamaContext.release();
+            } catch {}
+            activeLlamaContext = null;
+            activeLlamaModelId = null;
+        }
+
+        if (activeDownloadResumable) {
+            try {
+                await activeDownloadResumable.cancelAsync();
+            } catch {}
+            activeDownloadResumable = null;
+            activeDownloadingId = null;
+        }
+
+        if (Platform.OS !== 'web') {
+            await FileSystem.deleteAsync(filePath, { idempotent: true });
+        }
+
+        const fileName = filePath.split('/').pop() || '';
+        const matchedId = matchModelIdFromFileName(fileName);
+
+        for (const id of Object.keys(MODEL_SPECS_BASE) as ModelId[]) {
+            if (id === matchedId || filePath.includes(id)) {
+                const state = modelStates[id];
+                state.status = 'not_downloaded';
+                state.progressPercent = 0;
+                state.downloadedBytes = 0;
+                state.verifiedOnDisk = false;
+                state.downloadSpeed = undefined;
+                state.filePath = getModelFilePath(id);
+
+                await AsyncStorage.removeItem(`${STORAGE_KEY_PREFIX_STATUS}${id}`).catch(() => {});
+                await AsyncStorage.removeItem(`${STORAGE_KEY_PREFIX_PROGRESS}${id}`).catch(() => {});
+                await AsyncStorage.removeItem(`${STORAGE_KEY_PREFIX_RESUME}${id}`).catch(() => {});
+            }
+        }
+
+        await dismissDownloadNotification();
+        await initAiModelService();
+        notifyListeners();
+        return true;
+    } catch (e) {
+        console.warn('[AiModelService] Error deleting stored model file:', e);
+        return false;
+    }
+};
+
+export const deleteAllAiModels = async (): Promise<boolean> => {
+    isUserInitiatedPause = true;
+    try {
+        if (activeLlamaContext) {
+            try {
+                await activeLlamaContext.release();
+            } catch {}
+            activeLlamaContext = null;
+            activeLlamaModelId = null;
+        }
+
+        if (activeDownloadResumable) {
+            try {
+                await activeDownloadResumable.cancelAsync();
+            } catch {}
+            activeDownloadResumable = null;
+            activeDownloadingId = null;
+        }
+
+        const breakdown = await getAiStorageBreakdown();
+        for (const file of breakdown.files) {
+            try {
+                await FileSystem.deleteAsync(file.filePath, { idempotent: true });
+            } catch {}
+        }
+
+        for (const id of Object.keys(MODEL_SPECS_BASE) as ModelId[]) {
+            modelStates[id] = {
+                status: 'not_downloaded',
+                progressPercent: 0,
+                downloadedBytes: 0,
+                verifiedOnDisk: false,
+                filePath: getModelFilePath(id),
+            };
+            await AsyncStorage.removeItem(`${STORAGE_KEY_PREFIX_STATUS}${id}`).catch(() => {});
+            await AsyncStorage.removeItem(`${STORAGE_KEY_PREFIX_PROGRESS}${id}`).catch(() => {});
+            await AsyncStorage.removeItem(`${STORAGE_KEY_PREFIX_RESUME}${id}`).catch(() => {});
+        }
+
+        await AsyncStorage.removeItem(STORAGE_KEY_ACTIVE_MODEL).catch(() => {});
+        activeModelId = 'qwen-3.5-2b';
+
+        await dismissDownloadNotification();
+        notifyListeners();
+        return true;
+    } catch (e) {
+        console.warn('[AiModelService] Error deleting all AI models:', e);
+        return false;
+    }
+};
 
 // Backward compatibility re-exports for existing Gemma references
 export const getGemmaModelInfo = () => {
@@ -1166,9 +2191,13 @@ export const getGemmaModelInfo = () => {
 export const startGemmaDownload = (onProgress?: (p: number) => void) => startModelDownload(activeModelId, onProgress);
 export const pauseGemmaDownload = () => pauseModelDownload(activeModelId);
 export const deleteGemmaModel = () => deleteModel(activeModelId);
-export const isGemmaReady = () => modelStates['gemma-4-e2b'].status === 'ready' || modelStates['gemma-4-e4b'].status === 'ready';
+export const isGemmaReady = () => Object.values(modelStates).some((m) => m.status === 'ready');
+export const loadOnDeviceAiModel = loadOnDeviceGemmaModel;
 export const subscribeGemmaModel = (cb: any) => {
     return subscribeAiModels((models, active) => {
         cb(getGemmaModelInfo());
     });
 };
+
+// Automatically verify physical on-disk models upon app start
+initAiModelService().catch(() => {});

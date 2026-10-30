@@ -1,8 +1,8 @@
 {
-  "latestVersion": "1.1.4",
+  "latestVersion": "1.1.5",
   "downloadUrl": "https://clevercash.online/download",
-  "directApkUrl": "https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.4/CleverCash.v1.1.4.apk",
-  "releaseNotes": "• Offline CleverSplit Ledger & Settlements\n• Debt Breakdown for Debts You Owe / Owed to You\n• In-app UPI Settlement & QR Sharing\n• Performance improvements and bug fixes",
-  "publishedAt": "2026-10-23",
+  "directApkUrl": "https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.5/CleverCash.v1.1.5.apk",
+  "releaseNotes": "• Multi-select delete & restore for transactions, recycle bin, and cloud backups\n• Category expense analytics redesign & enhanced sorting\n• Intelligent AI conversational query engine\n• Performance improvements and bug fixes",
+  "publishedAt": "2026-10-30",
   "minAppVersion": "1.0.0"
 }

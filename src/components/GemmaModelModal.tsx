@@ -1,5 +1,5 @@
 // src/components/GemmaModelModal.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
     View, Text, StyleSheet, Modal, TouchableOpacity,
     ScrollView, ActivityIndicator, Alert
@@ -16,20 +16,26 @@ import {
     startModelDownload,
     pauseModelDownload,
     deleteModel,
+    cancelModelDownload,
     setActiveModel,
+    loadOnDeviceGemmaModel,
+    initAiModelService,
+    getAiStorageBreakdown,
+    deleteStoredModelFile,
+    deleteAllAiModels,
+    AiStorageBreakdown,
+    formatBytes,
 } from '../services/AiModelService';
 
 interface GemmaModelModalProps {
     visible: boolean;
     onClose: () => void;
-    onSelectPrompt?: (promptText: string) => void;
     onModelReady?: () => void;
 }
 
 export const GemmaModelModal: React.FC<GemmaModelModalProps> = ({
     visible,
     onClose,
-    onSelectPrompt,
     onModelReady,
 }) => {
     const insets = useSafeAreaInsets();
@@ -39,6 +45,28 @@ export const GemmaModelModal: React.FC<GemmaModelModalProps> = ({
     const [activeModel, setActiveModelSpec] = useState<AiModelSpec>(getActiveModelSpec());
     const [selectedTabId, setSelectedTabId] = useState<ModelId>(activeModel.id);
     const [isActionPending, setIsActionPending] = useState(false);
+    const [storageBreakdown, setStorageBreakdown] = useState<AiStorageBreakdown | null>(null);
+
+    const refreshStorage = useCallback(async () => {
+        const info = await getAiStorageBreakdown();
+        setStorageBreakdown(info);
+    }, []);
+
+    useEffect(() => {
+        let isMounted = true;
+        if (visible) {
+            initAiModelService().then(() => {
+                getAiStorageBreakdown().then((info) => {
+                    if (isMounted) {
+                        setStorageBreakdown(info);
+                    }
+                });
+            });
+        }
+        return () => {
+            isMounted = false;
+        };
+    }, [visible]);
 
     useEffect(() => {
         const unsubscribe = subscribeAiModels((allModels, currentActive) => {
@@ -53,18 +81,15 @@ export const GemmaModelModal: React.FC<GemmaModelModalProps> = ({
     const handleStartDownload = async (id: ModelId) => {
         setIsActionPending(true);
         try {
-            // Kick off background-resumable download
-            startModelDownload(id)
-                .then((success) => {
-                    if (success && onModelReady) onModelReady();
-                })
-                .catch((e: any) => {
-                    console.warn('[GemmaModelModal] Background download error:', e);
-                });
+            // Kick off background-resumable download or instant verification if file already exists
+            const success = await startModelDownload(id);
+            if (success && onModelReady) {
+                onModelReady();
+            }
+            await refreshStorage();
         } catch (e: any) {
             Alert.alert('Download Error', e?.message || 'Could not download model.');
         } finally {
-            // Release action pending lock so user can close modal or switch tabs while downloading in background
             setIsActionPending(false);
         }
     };
@@ -73,13 +98,42 @@ export const GemmaModelModal: React.FC<GemmaModelModalProps> = ({
         setIsActionPending(true);
         try {
             await pauseModelDownload(id);
+            await refreshStorage();
+        } finally {
+            setIsActionPending(false);
+        }
+    };
+
+    const handleCancelDownload = async (id: ModelId) => {
+        setIsActionPending(true);
+        try {
+            await cancelModelDownload(id);
+            await refreshStorage();
+        } catch (e: any) {
+            console.warn('[GemmaModelModal] cancel error:', e);
         } finally {
             setIsActionPending(false);
         }
     };
 
     const handleSetActive = async (id: ModelId) => {
-        await setActiveModel(id);
+        setIsActionPending(true);
+        try {
+            const spec = models.find((m) => m.id === id);
+            // Verify and test load the model into memory
+            await loadOnDeviceGemmaModel(id);
+            await setActiveModel(id);
+            Alert.alert('Model Activated', `${spec?.name || 'Model'} is loaded and ready for questions.`);
+        } catch (e: any) {
+            Alert.alert(
+                'Model Loading Error',
+                e?.message || 'Could not load this model into device memory.'
+            );
+            await initAiModelService();
+        } finally {
+            setIsActionPending(false);
+            await refreshStorage();
+        }
     };
 
     const handleDeleteModel = (model: AiModelSpec) => {
@@ -95,6 +149,54 @@ export const GemmaModelModal: React.FC<GemmaModelModalProps> = ({
                         setIsActionPending(true);
                         try {
                             await deleteModel(model.id);
+                            await refreshStorage();
+                        } finally {
+                            setIsActionPending(false);
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    const handleDeleteSpecificFile = (filePath: string, fileName: string, sizeFormatted: string) => {
+        Alert.alert(
+            `Delete ${fileName}`,
+            `Permanently delete this AI model file from device storage? This will free ${sizeFormatted}.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Delete File',
+                    style: 'destructive',
+                    onPress: async () => {
+                        setIsActionPending(true);
+                        try {
+                            await deleteStoredModelFile(filePath);
+                            await refreshStorage();
+                        } finally {
+                            setIsActionPending(false);
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    const handleDeleteAllAiModels = () => {
+        if (!storageBreakdown || storageBreakdown.totalBytes === 0) return;
+        Alert.alert(
+            'Clean Up All AI Storage',
+            `Delete all on-device AI models and reclaim ${storageBreakdown.totalFormatted} of storage?\n\nYour transactions, categories, and account data will NOT be touched.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Delete All',
+                    style: 'destructive',
+                    onPress: async () => {
+                        setIsActionPending(true);
+                        try {
+                            await deleteAllAiModels();
+                            await refreshStorage();
                         } finally {
                             setIsActionPending(false);
                         }
@@ -147,7 +249,7 @@ export const GemmaModelModal: React.FC<GemmaModelModalProps> = ({
                                     </View>
                                 </View>
                                 <Text style={[styles.sheetSubtitle, { color: colors.textSecondary }]}>
-                                    CleverCash Proprietary On-Device AI Intelligence
+                                    100% Private Offline Financial Intelligence
                                 </Text>
                             </View>
                         </View>
@@ -236,6 +338,7 @@ export const GemmaModelModal: React.FC<GemmaModelModalProps> = ({
                         contentContainerStyle={styles.scrollContent}
                         bounces={false}
                     >
+
                         {/* Title & Tagline */}
                         <View style={styles.modelHeaderBox}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -256,19 +359,19 @@ export const GemmaModelModal: React.FC<GemmaModelModalProps> = ({
                         {/* Specs Grid */}
                         <View style={styles.specsGrid}>
                             <View style={[styles.specGridItem, { backgroundColor: isDark ? '#1e293b' : '#f8fafc', borderColor: isDark ? '#334155' : '#e2e8f0' }]}>
-                                <Text style={[styles.specGridLabel, { color: colors.textMuted }]}>PRECISION</Text>
-                                <Text style={[styles.specGridVal, { color: colors.text }]}>{selectedModel.precision}</Text>
+                                <Text style={[styles.specGridLabel, { color: colors.textMuted }]}>RAM USAGE</Text>
+                                <Text style={[styles.specGridVal, { color: colors.text }]}>{selectedModel.ramUsage}</Text>
                             </View>
                             <View style={[styles.specGridItem, { backgroundColor: isDark ? '#1e293b' : '#f8fafc', borderColor: isDark ? '#334155' : '#e2e8f0' }]}>
-                                <Text style={[styles.specGridLabel, { color: colors.textMuted }]}>PARAMETERS</Text>
-                                <Text style={[styles.specGridVal, { color: colors.text }]}>{selectedModel.parameters}</Text>
+                                <Text style={[styles.specGridLabel, { color: colors.textMuted }]}>DEVICE</Text>
+                                <Text style={[styles.specGridVal, { color: colors.text }]} numberOfLines={1}>{selectedModel.deviceRequirement}</Text>
                             </View>
                             <View style={[styles.specGridItem, { backgroundColor: isDark ? '#1e293b' : '#f8fafc', borderColor: isDark ? '#334155' : '#e2e8f0' }]}>
-                                <Text style={[styles.specGridLabel, { color: colors.textMuted }]}>RAM FOOTPRINT</Text>
-                                <Text style={[styles.specGridVal, { color: colors.text }]}>{selectedModel.ramRequired}</Text>
+                                <Text style={[styles.specGridLabel, { color: colors.textMuted }]}>DOWNLOAD</Text>
+                                <Text style={[styles.specGridVal, { color: colors.text }]}>{selectedModel.sizeFormatted}</Text>
                             </View>
                             <View style={[styles.specGridItem, { backgroundColor: isDark ? '#1e293b' : '#f8fafc', borderColor: isDark ? '#334155' : '#e2e8f0' }]}>
-                                <Text style={[styles.specGridLabel, { color: colors.textMuted }]}>INFERENCE SPEED</Text>
+                                <Text style={[styles.specGridLabel, { color: colors.textMuted }]}>SPEED</Text>
                                 <Text style={[styles.specGridVal, { color: '#10b981' }]}>{selectedModel.speedRating}</Text>
                             </View>
                         </View>
@@ -370,7 +473,7 @@ export const GemmaModelModal: React.FC<GemmaModelModalProps> = ({
                                         </TouchableOpacity>
                                         <TouchableOpacity
                                             activeOpacity={0.8}
-                                            onPress={() => handleDeleteModel(selectedModel)}
+                                            onPress={() => handleCancelDownload(selectedModel.id)}
                                             disabled={isActionPending}
                                             style={[styles.actionBtnSecondary, { borderColor: '#ef4444' }]}
                                         >
@@ -503,6 +606,20 @@ export const GemmaModelModal: React.FC<GemmaModelModalProps> = ({
                                         )}
                                     </TouchableOpacity>
 
+                                    {selectedModel.downloadedBytes > 0 && (
+                                        <TouchableOpacity
+                                            activeOpacity={0.8}
+                                            onPress={() => handleDeleteModel(selectedModel)}
+                                            disabled={isActionPending}
+                                            style={[styles.deleteBtn, { borderColor: '#ef4444', marginTop: 10, width: '100%', justifyContent: 'center' }]}
+                                        >
+                                            <MaterialCommunityIcons name="trash-can-outline" size={16} color="#ef4444" />
+                                            <Text style={styles.deleteBtnText}>
+                                                Delete Partial File ({formatBytes(selectedModel.downloadedBytes)})
+                                            </Text>
+                                        </TouchableOpacity>
+                                    )}
+
                                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, justifyContent: 'center' }}>
                                         <MaterialCommunityIcons name="cloud-download-outline" size={14} color="#10b981" />
                                         <Text style={{ fontSize: 11.5, color: colors.textSecondary, fontWeight: '600' }}>
@@ -513,58 +630,90 @@ export const GemmaModelModal: React.FC<GemmaModelModalProps> = ({
                             )}
                         </View>
 
-                        {/* ACCURACY BREAKDOWN: Which prompts this model can answer accurately */}
-                        <View style={styles.sectionWrap}>
-                            <View style={styles.sectionHeaderRow}>
-                                <MaterialCommunityIcons name="target" size={18} color="#10b981" />
-                                <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                                    Prompts This Model Answers Accurately:
-                                </Text>
-                            </View>
-
-                            <View style={[styles.accurateCard, { backgroundColor: isDark ? '#1e293b' : '#f8fafc', borderColor: isDark ? '#334155' : '#e2e8f0' }]}>
-                                {selectedModel.accurateFor.map((item, idx) => (
-                                    <View key={idx} style={styles.accurateRow}>
-                                        <MaterialCommunityIcons name="check-circle" size={16} color="#10b981" style={{ marginTop: 2 }} />
-                                        <Text style={[styles.accurateText, { color: colors.text }]}>
-                                            {item}
-                                        </Text>
-                                    </View>
-                                ))}
-                            </View>
-                        </View>
-
-                        {/* RECOMMENDED PROMPTS */}
-                        <View style={styles.sectionWrap}>
-                            <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                                Recommended Test Queries:
-                            </Text>
-                            <View style={styles.promptsRow}>
-                                {selectedModel.recommendedPrompts.map((prompt, pIdx) => (
+                        {/* ── Device AI Storage & Cleanup ── */}
+                        <View
+                            style={[
+                                styles.storageCard,
+                                {
+                                    backgroundColor: isDark ? '#1e293b' : '#f8fafc',
+                                    borderColor: isDark ? '#334155' : '#e2e8f0',
+                                },
+                            ]}
+                        >
+                            <View style={styles.storageHeaderRow}>
+                                <View style={[styles.storageIconBox, { backgroundColor: isDark ? '#0f172a' : '#e0f2fe' }]}>
+                                    <MaterialCommunityIcons name="harddisk" size={18} color={isDark ? '#38bdf8' : '#0284c7'} />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                    <Text style={[styles.storageTitle, { color: colors.text }]}>
+                                        Device AI Storage
+                                    </Text>
+                                    <Text style={[styles.storageSubtitle, { color: colors.textSecondary }]}>
+                                        {storageBreakdown?.totalFormatted || '0 B'} used across {storageBreakdown?.files?.length || 0} file(s)
+                                    </Text>
+                                </View>
+                                {storageBreakdown && storageBreakdown.totalBytes > 0 && (
                                     <TouchableOpacity
-                                        key={pIdx}
                                         activeOpacity={0.7}
-                                        onPress={() => {
-                                            if (onSelectPrompt) {
-                                                onSelectPrompt(prompt);
-                                                onClose();
-                                            }
-                                        }}
-                                        style={[
-                                            styles.promptChip,
-                                            {
-                                                backgroundColor: isDark ? '#1e1c2e' : '#f5f3ff',
-                                                borderColor: isDark ? '#4338ca' : '#c4b5fd',
-                                            },
-                                        ]}
+                                        onPress={handleDeleteAllAiModels}
+                                        style={[styles.storageCleanAllPill, { borderColor: '#ef4444' }]}
                                     >
-                                        <Text style={[styles.promptChipText, { color: isDark ? '#c4b5fd' : '#6d28d9' }]}>
-                                            &ldquo;{prompt}&rdquo;
-                                        </Text>
-                                        <MaterialCommunityIcons name="arrow-top-right" size={13} color={colors.textSecondary} />
+                                        <MaterialCommunityIcons name="delete-sweep-outline" size={14} color="#ef4444" />
+                                        <Text style={styles.storageCleanAllPillText}>Delete All</Text>
                                     </TouchableOpacity>
-                                ))}
+                                )}
                             </View>
+
+                            {/* Files List */}
+                            {storageBreakdown?.files && storageBreakdown.files.length > 0 ? (
+                                <View style={styles.storageFilesList}>
+                                    {storageBreakdown.files.map((file, idx) => (
+                                        <View
+                                            key={idx}
+                                            style={[
+                                                styles.storageFileRow,
+                                                {
+                                                    backgroundColor: isDark ? '#0f172a' : '#ffffff',
+                                                    borderColor: file.isOrphan ? '#ef4444' : (isDark ? '#334155' : '#e2e8f0'),
+                                                },
+                                            ]}
+                                        >
+                                            <View style={{ flex: 1 }}>
+                                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                                    <Text style={[styles.storageFileName, { color: colors.text }]} numberOfLines={1}>
+                                                        {file.modelName || file.fileName}
+                                                    </Text>
+                                                    {file.isOrphan && (
+                                                        <View style={[styles.badgePill, { backgroundColor: '#ef4444' }]}>
+                                                            <Text style={styles.badgePillText}>OLD / UNUSED</Text>
+                                                        </View>
+                                                    )}
+                                                </View>
+                                                <Text style={[styles.storageFileSize, { color: colors.textSecondary }]}>
+                                                    {file.sizeFormatted} • {file.fileName}
+                                                </Text>
+                                            </View>
+
+                                            <TouchableOpacity
+                                                activeOpacity={0.7}
+                                                onPress={() => handleDeleteSpecificFile(file.filePath, file.fileName, file.sizeFormatted)}
+                                                disabled={isActionPending}
+                                                style={[styles.storageDeleteBtn, { borderColor: '#ef4444' }]}
+                                            >
+                                                <MaterialCommunityIcons name="trash-can-outline" size={15} color="#ef4444" />
+                                                <Text style={styles.storageDeleteBtnText}>Delete</Text>
+                                            </TouchableOpacity>
+                                        </View>
+                                    ))}
+                                </View>
+                            ) : (
+                                <View style={styles.storageEmptyRow}>
+                                    <MaterialCommunityIcons name="check-circle-outline" size={16} color="#10b981" />
+                                    <Text style={[styles.storageEmptyText, { color: colors.textSecondary }]}>
+                                        No AI models stored on device. Storage is clean.
+                                    </Text>
+                                </View>
+                            )}
                         </View>
                     </ScrollView>
                 </View>
@@ -653,6 +802,22 @@ const styles = StyleSheet.create({
     tabsContainer: {
         marginTop: 12,
         marginBottom: 6,
+    },
+    testBenchBanner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 12,
+        borderRadius: 14,
+        borderWidth: 1.5,
+        marginBottom: 14,
+    },
+    testBenchBannerTitle: {
+        fontSize: 13,
+        fontWeight: '700',
+    },
+    testBenchBannerSubtitle: {
+        fontSize: 11,
+        marginTop: 2,
     },
     tabsRow: {
         flexDirection: 'row',
@@ -814,53 +979,6 @@ const styles = StyleSheet.create({
         fontSize: 12.5,
         fontWeight: '700',
     },
-    sectionWrap: {
-        gap: 8,
-    },
-    sectionHeaderRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-    },
-    sectionTitle: {
-        fontSize: 13.5,
-        fontWeight: '800',
-    },
-    accurateCard: {
-        padding: 12,
-        borderRadius: 16,
-        borderWidth: 1,
-        gap: 10,
-    },
-    accurateRow: {
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-        gap: 8,
-    },
-    accurateText: {
-        flex: 1,
-        fontSize: 12.5,
-        lineHeight: 18,
-        fontWeight: '600',
-    },
-    promptsRow: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: 6,
-    },
-    promptChip: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 4,
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-        borderRadius: 10,
-        borderWidth: 1,
-    },
-    promptChipText: {
-        fontSize: 12,
-        fontWeight: '700',
-    },
     bgDownloadBanner: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -876,6 +994,94 @@ const styles = StyleSheet.create({
         fontWeight: '700',
         flex: 1,
         lineHeight: 16,
+    },
+    storageCard: {
+        marginTop: 16,
+        padding: 14,
+        borderRadius: 16,
+        borderWidth: 1,
+        marginBottom: 10,
+    },
+    storageHeaderRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+    },
+    storageIconBox: {
+        width: 36,
+        height: 36,
+        borderRadius: 10,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    storageTitle: {
+        fontSize: 13.5,
+        fontWeight: '800',
+    },
+    storageSubtitle: {
+        fontSize: 11.5,
+        fontWeight: '600',
+        marginTop: 2,
+    },
+    storageCleanAllPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 5,
+        borderRadius: 8,
+        borderWidth: 1,
+    },
+    storageCleanAllPillText: {
+        fontSize: 11,
+        fontWeight: '800',
+        color: '#ef4444',
+    },
+    storageFilesList: {
+        marginTop: 12,
+        gap: 8,
+    },
+    storageFileRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 12,
+        paddingVertical: 9,
+        borderRadius: 12,
+        borderWidth: 1,
+        gap: 8,
+    },
+    storageFileName: {
+        fontSize: 12.5,
+        fontWeight: '700',
+    },
+    storageFileSize: {
+        fontSize: 11,
+        fontWeight: '500',
+        marginTop: 2,
+    },
+    storageDeleteBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 8,
+        borderWidth: 1,
+    },
+    storageDeleteBtnText: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: '#ef4444',
+    },
+    storageEmptyRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginTop: 10,
+    },
+    storageEmptyText: {
+        fontSize: 11.5,
+        fontWeight: '600',
     },
 });
 

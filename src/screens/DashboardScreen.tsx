@@ -2754,56 +2754,56 @@ export default function DashboardScreen({ navigation, route }: any) {
                       </View>
                   </View>
 
-                  <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1, justifyContent: 'flex-end' }}>
-                      {['DAY', 'WEEK', 'MONTH'].includes(timeFilter) ? (
-                          <View style={styles.dateNavigatorPill}>
-                              <TouchableOpacity 
-                                  onPress={() => shiftPeriod(-1)} 
-                                  disabled={isPrevDisabled}
-                                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
-                                  style={{ opacity: isPrevDisabled ? 0.35 : 1, paddingHorizontal: 2 }}
-                              >
-                                  <MaterialCommunityIcons name="chevron-left" size={18} color={isDark ? colors.text : colors.textSecondary} />
-                              </TouchableOpacity>
-                              
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1, justifyContent: 'flex-end' }}>
+                          {['DAY', 'WEEK', 'MONTH'].includes(timeFilter) ? (
+                              <View style={styles.dateNavigatorPill}>
+                                  <TouchableOpacity 
+                                      onPress={() => shiftPeriod(-1)} 
+                                      disabled={isPrevDisabled}
+                                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
+                                      style={{ opacity: isPrevDisabled ? 0.35 : 1, paddingHorizontal: 2 }}
+                                  >
+                                      <MaterialCommunityIcons name="chevron-left" size={18} color={isDark ? colors.text : colors.textSecondary} />
+                                  </TouchableOpacity>
+                                  
+                                  <TouchableOpacity 
+                                      onPress={() => setIsFilterModalVisible(true)} 
+                                      style={styles.dateLabelTrigger}
+                                      activeOpacity={0.7}
+                                  >
+                                      <AppIcon3D name="calendar" size="xsmall" />
+                                      <Text style={styles.dateLabelText} numberOfLines={1} ellipsizeMode="tail">
+                                          {getPeriodLabel()}
+                                      </Text>
+                                      {accountFilter !== 'ALL' && <View style={styles.activeFilterDot} />}
+                                      <MaterialCommunityIcons name="menu-down" size={15} color={isDark ? colors.text : colors.textSecondary} />
+                                  </TouchableOpacity>
+
+                                  <TouchableOpacity 
+                                      onPress={() => shiftPeriod(1)} 
+                                      disabled={isNextDisabled}
+                                      hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
+                                      style={{ opacity: isNextDisabled ? 0.35 : 1, paddingHorizontal: 2 }}
+                                  >
+                                      <MaterialCommunityIcons name="chevron-right" size={18} color={isDark ? colors.text : colors.textSecondary} />
+                                  </TouchableOpacity>
+                              </View>
+                          ) : (
                               <TouchableOpacity 
                                   onPress={() => setIsFilterModalVisible(true)} 
-                                  style={styles.dateLabelTrigger}
+                                  style={styles.dateLabelTriggerSolo}
                                   activeOpacity={0.7}
                               >
                                   <AppIcon3D name="calendar" size="xsmall" />
                                   <Text style={styles.dateLabelText} numberOfLines={1} ellipsizeMode="tail">
-                                      {getPeriodLabel()}
+                                      {timeFilter === 'CUSTOM' ? `${formatDate(customStart.toISOString())} - ${formatDate(customEnd.toISOString())}` : timeFilter}
                                   </Text>
                                   {accountFilter !== 'ALL' && <View style={styles.activeFilterDot} />}
                                   <MaterialCommunityIcons name="menu-down" size={15} color={isDark ? colors.text : colors.textSecondary} />
                               </TouchableOpacity>
-
-                              <TouchableOpacity 
-                                  onPress={() => shiftPeriod(1)} 
-                                  disabled={isNextDisabled}
-                                  hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
-                                  style={{ opacity: isNextDisabled ? 0.35 : 1, paddingHorizontal: 2 }}
-                              >
-                                  <MaterialCommunityIcons name="chevron-right" size={18} color={isDark ? colors.text : colors.textSecondary} />
-                              </TouchableOpacity>
-                          </View>
-                      ) : (
-                          <TouchableOpacity 
-                              onPress={() => setIsFilterModalVisible(true)} 
-                              style={styles.dateLabelTriggerSolo}
-                              activeOpacity={0.7}
-                          >
-                              <AppIcon3D name="calendar" size="xsmall" />
-                              <Text style={styles.dateLabelText} numberOfLines={1} ellipsizeMode="tail">
-                                  {timeFilter === 'CUSTOM' ? `${formatDate(customStart.toISOString())} - ${formatDate(customEnd.toISOString())}` : timeFilter}
-                              </Text>
-                              {accountFilter !== 'ALL' && <View style={styles.activeFilterDot} />}
-                              <MaterialCommunityIcons name="menu-down" size={15} color={isDark ? colors.text : colors.textSecondary} />
-                          </TouchableOpacity>
-                      )}
+                          )}
+                      </View>
                   </View>
-              </View>
 
               <Card style={styles.ledgerCard}>
                   {filteredTransactions.length === 0 ? (

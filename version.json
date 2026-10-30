@@ -1,8 +1,8 @@
 {
-  "latestVersion": "1.1.3",
+  "latestVersion": "1.1.5",
   "downloadUrl": "https://clevercash.online/download",
-  "directApkUrl": "https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.3/CleverCash.v1.1.3.apk",
-  "releaseNotes": "• UPI Integration\n• MultiLingual Support\n• New features and improvements",
-  "publishedAt": "2026-10-22",
+  "directApkUrl": "https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.5/CleverCash.v1.1.5.apk",
+  "releaseNotes": "• Multi-select delete & restore for transactions, recycle bin, and cloud backups\n• Category expense analytics redesign & enhanced sorting\n• Intelligent AI conversational query engine\n• Performance improvements and bug fixes",
+  "publishedAt": "2026-10-30",
   "minAppVersion": "1.0.0"
 }

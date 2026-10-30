@@ -179,11 +179,11 @@ export const deleteAccount = async (id: number, rollbackOtherAccounts: boolean =
     }
 };
 
-export const addPocketMoneyTransaction = async (
+export const addDirectIncomeTransaction = async (
     amount: number,
     personAccountId: number,
     targetAccountId: number,
-    title: string,
+    title?: string,
     categoryId?: number | null,
     notes?: string | null,
     date?: string | null
@@ -197,7 +197,7 @@ export const addPocketMoneyTransaction = async (
     try {
         const result = await db.runAsync(
             "INSERT INTO transactions (amount, type, account_id, to_account_id, category_id, title, notes, date) VALUES (?, 'INCOME', ?, ?, ?, ?, ?, ?)",
-            [safeAmount, Number(targetAccountId), Number(personAccountId), categoryId ? Number(categoryId) : null, title?.trim() || 'Pocket Money', notes?.trim() || null, finalDate]
+            [safeAmount, Number(targetAccountId), Number(personAccountId), categoryId ? Number(categoryId) : null, title?.trim() || 'Income Received', notes?.trim() || null, finalDate]
         );
         await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [safeAmount, Number(targetAccountId)]);
         await db.execAsync('COMMIT;');
@@ -208,6 +208,8 @@ export const addPocketMoneyTransaction = async (
         throw error;
     }
 };
+
+export const addPocketMoneyTransaction = addDirectIncomeTransaction;
 
 export const clearAccountTransactions = async (id: number, rollbackOtherAccounts: boolean = false): Promise<void> => {
     if (!id || isNaN(id)) throw new Error("Invalid account ID.");
@@ -683,20 +685,26 @@ export const updateTransfer = async (
     }
 };
 
-export const deleteTransaction = async (id: number, permanent: boolean = false): Promise<void> => {
+export const deleteTransaction = async (
+    id: number, 
+    permanent: boolean = false, 
+    revertBalance: boolean = true
+): Promise<void> => {
     if (!id || isNaN(id)) throw new Error("Invalid ID.");
     const db = await openDatabase();
     await db.execAsync('BEGIN TRANSACTION;');
     try {
         const tx = await db.getFirstAsync<Transaction>('SELECT * FROM transactions WHERE id = ?', [id]);
         if (tx) {
-            // Revert account balances so current financial state remains 100% accurate
-            if (tx.type === 'TRANSFER' && tx.to_account_id) {
-                await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [tx.amount, tx.account_id]); 
-                await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [tx.amount, tx.to_account_id]);
-            } else {
-                const balanceModifier = tx.type === 'EXPENSE' ? tx.amount : -tx.amount;
-                await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [balanceModifier, tx.account_id]);
+            // Revert account balances UNLESS caller explicitly requested to preserve balances (e.g. IOU cleanup)
+            if (revertBalance) {
+                if (tx.type === 'TRANSFER' && tx.to_account_id) {
+                    await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [tx.amount, tx.account_id]); 
+                    await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [tx.amount, tx.to_account_id]);
+                } else {
+                    const balanceModifier = tx.type === 'EXPENSE' ? tx.amount : -tx.amount;
+                    await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [balanceModifier, tx.account_id]);
+                }
             }
 
             if (permanent) {
@@ -727,7 +735,7 @@ export const deleteTransaction = async (id: number, permanent: boolean = false):
                         tx.type,
                         accountName,
                         categoryName,
-                        JSON.stringify(tx),
+                        JSON.stringify({ ...tx, _skip_balance_rollback: !revertBalance }),
                         new Date().toISOString()
                     ]
                 );
@@ -740,6 +748,80 @@ export const deleteTransaction = async (id: number, permanent: boolean = false):
         if (tx && tx.category_id) {
             checkAndNotifyBudgetCrossing(tx.category_id).catch(() => {});
         }
+    } catch (error) {
+        await db.execAsync('ROLLBACK;');
+        throw error;
+    }
+};
+
+export const deleteTransactions = async (
+    ids: number[], 
+    permanent: boolean = false, 
+    revertBalance: boolean = true
+): Promise<number> => {
+    if (!ids || ids.length === 0) return 0;
+    const db = await openDatabase();
+    await db.execAsync('BEGIN TRANSACTION;');
+    let deletedCount = 0;
+    const affectedCategories = new Set<number>();
+    try {
+        for (const id of ids) {
+            if (!id || isNaN(id)) continue;
+            const tx = await db.getFirstAsync<Transaction>('SELECT * FROM transactions WHERE id = ?', [id]);
+            if (tx) {
+                if (revertBalance) {
+                    if (tx.type === 'TRANSFER' && tx.to_account_id) {
+                        await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [tx.amount, tx.account_id]); 
+                        await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [tx.amount, tx.to_account_id]);
+                    } else {
+                        const balanceModifier = tx.type === 'EXPENSE' ? tx.amount : -tx.amount;
+                        await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [balanceModifier, tx.account_id]);
+                    }
+                }
+
+                if (permanent) {
+                    if (tx.image_uri) {
+                        await deleteOldImageSafely(tx.image_uri);
+                    }
+                } else {
+                    let accountName: string | null = null;
+                    const acc = await db.getFirstAsync<{ name: string }>('SELECT name FROM accounts WHERE id = ?', [tx.account_id]);
+                    if (acc) accountName = acc.name;
+
+                    let categoryName: string | null = null;
+                    if (tx.category_id) {
+                        const cat = await db.getFirstAsync<{ name: string }>('SELECT name FROM categories WHERE id = ?', [tx.category_id]);
+                        if (cat) categoryName = cat.name;
+                    }
+
+                    await db.runAsync(
+                        `INSERT INTO recycle_bin (item_type, original_id, title, amount, type, account_name, category_name, payload, deleted_at)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                        [
+                            tx.type === 'TRANSFER' ? 'TRANSFER' : 'TRANSACTION',
+                            tx.id,
+                            tx.title,
+                            tx.amount,
+                            tx.type,
+                            accountName,
+                            categoryName,
+                            JSON.stringify({ ...tx, _skip_balance_rollback: !revertBalance }),
+                            new Date().toISOString()
+                        ]
+                    );
+                }
+
+                await db.runAsync('DELETE FROM transactions WHERE id = ?', [id]);
+                deletedCount++;
+                if (tx.category_id) affectedCategories.add(tx.category_id);
+            }
+        }
+        await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
+        affectedCategories.forEach(catId => {
+            checkAndNotifyBudgetCrossing(catId).catch(() => {});
+        });
+        return deletedCount;
     } catch (error) {
         await db.execAsync('ROLLBACK;');
         throw error;
@@ -848,13 +930,16 @@ export const restoreRecycleBinItem = async (binId: number): Promise<boolean> => 
             ]
         );
 
-        // Re-apply the restored transaction to account balance
-        if (tx.type === 'TRANSFER' && targetToAccountId) {
-            await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [tx.amount, targetAccountId]);
-            await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [tx.amount, targetToAccountId]);
-        } else {
-            const balanceModifier = tx.type === 'EXPENSE' ? -tx.amount : tx.amount;
-            await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [balanceModifier, targetAccountId]);
+        // Re-apply the restored transaction to account balance UNLESS it was deleted with skip_balance_rollback
+        const skipBalanceRollback = Boolean((tx as any)._skip_balance_rollback);
+        if (!skipBalanceRollback) {
+            if (tx.type === 'TRANSFER' && targetToAccountId) {
+                await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [tx.amount, targetAccountId]);
+                await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [tx.amount, targetToAccountId]);
+            } else {
+                const balanceModifier = tx.type === 'EXPENSE' ? -tx.amount : tx.amount;
+                await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [balanceModifier, targetAccountId]);
+            }
         }
 
         await db.runAsync('DELETE FROM recycle_bin WHERE id = ?', [binId]);
@@ -865,6 +950,85 @@ export const restoreRecycleBinItem = async (binId: number): Promise<boolean> => 
             checkAndNotifyBudgetCrossing(targetCategoryId).catch(() => {});
         }
         return true;
+    } catch (error) {
+        await db.execAsync('ROLLBACK;');
+        throw error;
+    }
+};
+
+export const restoreRecycleBinItems = async (binIds: number[]): Promise<number> => {
+    if (!binIds || binIds.length === 0) return 0;
+    const db = await openDatabase();
+    await db.execAsync('BEGIN TRANSACTION;');
+    let restoredCount = 0;
+    const affectedCategories = new Set<number>();
+    try {
+        for (const binId of binIds) {
+            const item = await db.getFirstAsync<RecycleBinItem>('SELECT * FROM recycle_bin WHERE id = ?', [binId]);
+            if (!item) continue;
+
+            const tx = JSON.parse(item.payload) as Transaction;
+
+            let targetAccountId = tx.account_id;
+            const accCheck = await db.getFirstAsync<{ id: number }>('SELECT id FROM accounts WHERE id = ?', [targetAccountId]);
+            if (!accCheck) {
+                const fallbackAcc = await db.getFirstAsync<{ id: number }>('SELECT id FROM accounts LIMIT 1');
+                if (!fallbackAcc) continue;
+                targetAccountId = fallbackAcc.id;
+            }
+
+            let targetToAccountId: number | null = tx.to_account_id ?? null;
+            if (tx.type === 'TRANSFER' && targetToAccountId) {
+                const toAccCheck = await db.getFirstAsync<{ id: number }>('SELECT id FROM accounts WHERE id = ?', [targetToAccountId]);
+                if (!toAccCheck) {
+                    targetToAccountId = null;
+                }
+            }
+
+            let targetCategoryId: number | null = tx.category_id ?? null;
+            if (targetCategoryId) {
+                const catCheck = await db.getFirstAsync<{ id: number }>('SELECT id FROM categories WHERE id = ?', [targetCategoryId]);
+                if (!catCheck) targetCategoryId = null;
+            }
+
+            await db.runAsync(
+                `INSERT INTO transactions (amount, type, account_id, to_account_id, category_id, title, notes, image_uri, is_ai_generated, date)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    tx.amount,
+                    tx.type,
+                    targetAccountId,
+                    targetToAccountId ?? null,
+                    targetCategoryId ?? null,
+                    tx.title,
+                    tx.notes ?? null,
+                    tx.image_uri ?? null,
+                    tx.is_ai_generated ?? 0,
+                    tx.date || new Date().toISOString()
+                ]
+            );
+
+            const skipBalanceRollback = Boolean((tx as any)._skip_balance_rollback);
+            if (!skipBalanceRollback) {
+                if (tx.type === 'TRANSFER' && targetToAccountId) {
+                    await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [tx.amount, targetAccountId]);
+                    await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [tx.amount, targetToAccountId]);
+                } else {
+                    const balanceModifier = tx.type === 'EXPENSE' ? -tx.amount : tx.amount;
+                    await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [balanceModifier, targetAccountId]);
+                }
+            }
+
+            await db.runAsync('DELETE FROM recycle_bin WHERE id = ?', [binId]);
+            restoredCount++;
+            if (targetCategoryId) affectedCategories.add(targetCategoryId);
+        }
+        await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
+        affectedCategories.forEach(catId => {
+            checkAndNotifyBudgetCrossing(catId).catch(() => {});
+        });
+        return restoredCount;
     } catch (error) {
         await db.execAsync('ROLLBACK;');
         throw error;
@@ -882,6 +1046,33 @@ export const permanentlyDeleteRecycleBinItem = async (binId: number): Promise<vo
             }
         } catch { /* ignore parse error */ }
         await db.runAsync('DELETE FROM recycle_bin WHERE id = ?', [binId]);
+    }
+};
+
+export const permanentlyDeleteRecycleBinItems = async (binIds: number[]): Promise<number> => {
+    if (!binIds || binIds.length === 0) return 0;
+    const db = await openDatabase();
+    await db.execAsync('BEGIN TRANSACTION;');
+    let deletedCount = 0;
+    try {
+        for (const binId of binIds) {
+            const item = await db.getFirstAsync<RecycleBinItem>('SELECT * FROM recycle_bin WHERE id = ?', [binId]);
+            if (item) {
+                try {
+                    const payload = JSON.parse(item.payload);
+                    if (payload.image_uri) {
+                        await deleteOldImageSafely(payload.image_uri);
+                    }
+                } catch { /* ignore parse error */ }
+                await db.runAsync('DELETE FROM recycle_bin WHERE id = ?', [binId]);
+                deletedCount++;
+            }
+        }
+        await db.execAsync('COMMIT;');
+        return deletedCount;
+    } catch (error) {
+        await db.execAsync('ROLLBACK;');
+        throw error;
     }
 };
 
@@ -1622,4 +1813,92 @@ export const syncMultipleGroupBalancesToLocalIou = async (
         }
     }
     return results;
+};
+/**
+ * Purges transactions for an IOU account up to and including the latest settlement (or a given cutoff date),
+ * WITHOUT modifying any account balances.
+ * This preserves the exact current balances across all accounts while cleaning past settlement history.
+ */
+export const clearIouTransactionsUpToSettlement = async (
+    iouAccountId: number,
+    cutoffDate?: string
+): Promise<{ count: number; cutoffDate: string | null }> => {
+    if (!iouAccountId || isNaN(iouAccountId)) throw new Error("Invalid account ID.");
+    const db = await openDatabase();
+    await db.execAsync('BEGIN TRANSACTION;');
+    try {
+        let finalCutoffDate = cutoffDate;
+        if (!finalCutoffDate) {
+            // Find the most recent settlement transaction for this IOU account
+            const latestSettlement = await db.getFirstAsync<Transaction>(
+                `SELECT * FROM transactions 
+                 WHERE (account_id = ? OR to_account_id = ?) 
+                   AND (type = 'TRANSFER' AND (account_id = ? OR LOWER(title) LIKE '%settle%'))
+                 ORDER BY date DESC, id DESC LIMIT 1`,
+                [iouAccountId, iouAccountId, iouAccountId]
+            );
+            if (!latestSettlement) {
+                await db.execAsync('ROLLBACK;');
+                return { count: 0, cutoffDate: null };
+            }
+            finalCutoffDate = latestSettlement.date;
+        }
+
+        const txsToDelete = await db.getAllAsync<Transaction>(
+            `SELECT * FROM transactions 
+             WHERE (account_id = ? OR to_account_id = ?) 
+               AND date <= ?`,
+            [iouAccountId, iouAccountId, finalCutoffDate]
+        );
+
+        for (const tx of txsToDelete) {
+            if (tx.image_uri) {
+                await deleteOldImageSafely(tx.image_uri);
+            }
+        }
+
+        const res = await db.runAsync(
+            `DELETE FROM transactions 
+             WHERE (account_id = ? OR to_account_id = ?) 
+               AND date <= ?`,
+            [iouAccountId, iouAccountId, finalCutoffDate]
+        );
+
+        // DO NOT change account balances! Keep accounts exactly as they are now.
+        await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
+        return { count: res.changes, cutoffDate: finalCutoffDate };
+    } catch (error) {
+        await db.execAsync('ROLLBACK;');
+        throw error;
+    }
+};
+
+/**
+ * Clears all transaction history for an IOU account WITHOUT modifying its current balance.
+ */
+export const clearIouHistoryKeepBalance = async (iouAccountId: number): Promise<number> => {
+    if (!iouAccountId || isNaN(iouAccountId)) throw new Error("Invalid account ID.");
+    const db = await openDatabase();
+    await db.execAsync('BEGIN TRANSACTION;');
+    try {
+        const txs = await db.getAllAsync<Transaction>(
+            'SELECT * FROM transactions WHERE account_id = ? OR to_account_id = ?',
+            [iouAccountId, iouAccountId]
+        );
+        for (const tx of txs) {
+            if (tx.image_uri) await deleteOldImageSafely(tx.image_uri);
+        }
+        const res = await db.runAsync(
+            'DELETE FROM transactions WHERE account_id = ? OR to_account_id = ?',
+            [iouAccountId, iouAccountId]
+        );
+        // Do NOT touch balance!
+        await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
+        return res.changes;
+    } catch (error) {
+        await db.execAsync('ROLLBACK;');
+        throw error;
+    }
 };

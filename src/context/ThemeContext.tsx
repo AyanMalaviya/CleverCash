@@ -189,8 +189,8 @@ export const darkColors: AppColors = {
     headerBorder: '#262626',
     drawerBg: '#181818',
     drawerItemBg: '#242424',
-    logoBg: '#ffffff',
-    logoBorder: 'rgba(255, 255, 255, 0.18)',
+    logoBg: '#1e1e1e',
+    logoBorder: '#333333',
 };
 
 export const midnightColors: AppColors = {
