@@ -1100,17 +1100,42 @@ export default function DashboardScreen({ navigation, route }: any) {
     }
   }, []);
 
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
+      if (nextAppState === 'active') {
+        checkNotificationPrompt();
+      }
+    });
+    return () => {
+      sub.remove();
+    };
+  }, [checkNotificationPrompt]);
+
   const handleEnableNotifications = useCallback(async () => {
     try {
-      const { status } = await Notifications.requestPermissionsAsync();
+      const perm = await Notifications.getPermissionsAsync();
+      let status = perm.status;
+      if (status !== 'granted') {
+        const req = await Notifications.requestPermissionsAsync();
+        status = req.status;
+      }
       if (status === 'granted') {
         await setBudgetAlertsEnabled(true);
         if (isMounted.current) setShowNotificationPrompt(false);
-        Alert.alert("Notifications Turned On", "You'll now receive timely budget limit alerts and payment reminders.");
+        Alert.alert("Notifications Turned On! 🔔", "You'll now receive timely budget limit alerts and payment reminders.");
       } else {
         Alert.alert(
-          "Permission Denied",
-          "Notifications are disabled in system settings. You can enable them anytime in Device Settings > Apps > CleverCash."
+          "Enable Notifications",
+          "Notifications are currently disabled for CleverCash in system settings. Tap 'Open Settings' to allow notifications with one tap.",
+          [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: "Open Settings",
+              onPress: () => {
+                Linking.openSettings().catch(() => {});
+              }
+            }
+          ]
         );
       }
     } catch {

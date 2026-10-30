@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, Modal, Pressable, Alert, ActivityIndicator, Platform, StatusBar } from 'react-native';
-import { NavigationContainer, getFocusedRouteNameFromRoute, createNavigationContainerRef } from '@react-navigation/native';
+import { View, Text, Image, TouchableOpacity, StyleSheet, Modal, Pressable, Alert, ActivityIndicator, Platform, StatusBar, ScrollView } from 'react-native';
+import { NavigationContainer, getFocusedRouteNameFromRoute, createNavigationContainerRef, DrawerActions } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createDrawerNavigator, DrawerContentScrollView } from '@react-navigation/drawer';
@@ -280,7 +280,10 @@ function CustomDrawerContent(props: any) {
                         activeOpacity={0.7}
                         onPress={async () => {
                             try {
-                                await signIn();
+                                const profile = await signIn();
+                                if (profile) {
+                                    navigation.closeDrawer();
+                                }
                             } catch (e: any) {
                                 Alert.alert('Sign-In', e.message || 'Unable to sign in with Google');
                             }
@@ -418,107 +421,142 @@ function CustomDrawerContent(props: any) {
 
             {/* Profile Modal */}
             <Modal visible={profileModalVisible} transparent animationType="fade" onRequestClose={() => setProfileModalVisible(false)}>
-                <Pressable style={styles.modalBackdrop} onPress={() => setProfileModalVisible(false)} />
-                <View style={[styles.profileModalContent, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                    <View style={{ alignItems: 'center', marginBottom: 16 }}>
-                        {user?.photoURL ? (
-                            <Image source={{ uri: user.photoURL }} style={styles.profileModalAvatar} resizeMode="cover" />
-                        ) : (
-                            <View style={[styles.profileModalAvatarFallback, { backgroundColor: colors.primary }]}>
-                                <Text style={{ fontSize: 32, fontWeight: '900', color: colors.onPrimary }}>
-                                    {(user?.displayName || user?.email || 'U')[0].toUpperCase()}
-                                </Text>
+                <View style={styles.modalOverlayContainer}>
+                    <Pressable style={StyleSheet.absoluteFill} onPress={() => setProfileModalVisible(false)} />
+                    <View style={[styles.profileModalContent, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 4 }}>
+                            <View style={{ alignItems: 'center', marginBottom: 16 }}>
+                                {user?.photoURL ? (
+                                    <Image source={{ uri: user.photoURL }} style={styles.profileModalAvatar} resizeMode="cover" />
+                                ) : (
+                                    <View style={[styles.profileModalAvatarFallback, { backgroundColor: colors.primary }]}>
+                                        <Text style={{ fontSize: 32, fontWeight: '900', color: colors.onPrimary }}>
+                                            {(user?.displayName || user?.email || 'U')[0].toUpperCase()}
+                                        </Text>
+                                    </View>
+                                )}
+                                <Text style={[styles.profileModalName, { color: colors.text }]}>{user?.displayName || 'Google Account'}</Text>
+                                <Text style={[styles.profileModalEmail, { color: colors.textSecondary }]}>{user?.email}</Text>
                             </View>
-                        )}
-                        <Text style={[styles.profileModalName, { color: colors.text }]}>{user?.displayName || 'Google Account'}</Text>
-                        <Text style={[styles.profileModalEmail, { color: colors.textSecondary }]}>{user?.email}</Text>
-                    </View>
 
-                    <View style={[styles.profileInfoBox, { backgroundColor: colors.surfaceVariant, borderColor: colors.border }]}>
-                        <View style={styles.profileInfoRow}>
-                            <MaterialCommunityIcons name="account-group" size={20} color={colors.primary} style={{ marginRight: 10 }} />
-                            <View style={{ flex: 1 }}>
-                                <Text style={[styles.profileInfoTitle, { color: colors.text }]}>Split Groups</Text>
-                                <Text style={[styles.profileInfoSubtitle, { color: colors.textSecondary }]}>Enabled & Real-time synced</Text>
+                            <View style={[styles.profileInfoBox, { backgroundColor: colors.surfaceVariant, borderColor: colors.border }]}>
+                                <View style={styles.profileInfoRow}>
+                                    <MaterialCommunityIcons name="account-group" size={20} color={colors.primary} style={{ marginRight: 10 }} />
+                                    <View style={{ flex: 1 }}>
+                                        <Text style={[styles.profileInfoTitle, { color: colors.text }]}>Split Groups</Text>
+                                        <Text style={[styles.profileInfoSubtitle, { color: colors.textSecondary }]}>Enabled & Real-time synced</Text>
+                                    </View>
+                                    <MaterialCommunityIcons name="check-circle" size={18} color={colors.success} />
+                                </View>
+                                <View style={[styles.infoDivider, { backgroundColor: colors.divider }]} />
+                                <TouchableOpacity
+                                    activeOpacity={0.7}
+                                    style={styles.profileInfoRow}
+                                    onPress={() => {
+                                        setProfileModalVisible(false);
+                                        navigation.closeDrawer();
+                                        navigation.navigate('BackupSettings');
+                                    }}
+                                >
+                                    <MaterialCommunityIcons name="google-drive" size={20} color="#0f9d58" style={{ marginRight: 10 }} />
+                                    <View style={{ flex: 1 }}>
+                                        <Text style={[styles.profileInfoTitle, { color: colors.text }]}>Google Drive Backups</Text>
+                                        <Text style={[styles.profileInfoSubtitle, { color: colors.textSecondary }]}>Auto-sync & restore available</Text>
+                                    </View>
+                                    <MaterialCommunityIcons name="chevron-right" size={18} color={colors.textSecondary} />
+                                </TouchableOpacity>
                             </View>
-                            <MaterialCommunityIcons name="check-circle" size={18} color={colors.success} />
-                        </View>
-                        <View style={[styles.infoDivider, { backgroundColor: colors.divider }]} />
-                        <View style={styles.profileInfoRow}>
-                            <MaterialCommunityIcons name="google-drive" size={20} color="#0f9d58" style={{ marginRight: 10 }} />
-                            <View style={{ flex: 1 }}>
-                                <Text style={[styles.profileInfoTitle, { color: colors.text }]}>Google Drive Backups</Text>
-                                <Text style={[styles.profileInfoSubtitle, { color: colors.textSecondary }]}>Auto-sync & restore available</Text>
-                            </View>
-                            <MaterialCommunityIcons name="check-circle" size={18} color={colors.success} />
-                        </View>
-                    </View>
 
-                    <TouchableOpacity
-                        activeOpacity={0.8}
-                        style={[
-                            styles.switchAccountBtn,
-                            {
-                                backgroundColor: isDark ? '#6366f1' : colors.primary,
-                            }
-                        ]}
-                        onPress={handleChangeGoogleAccount}
-                        disabled={isSigningIn}
-                    >
-                        {isSigningIn ? (
-                            <ActivityIndicator size="small" color="#ffffff" />
-                        ) : (
-                            <>
-                                <MaterialCommunityIcons name="account-switch" size={18} color="#ffffff" style={{ marginRight: 8 }} />
-                                <Text style={[styles.switchAccountBtnText, { color: '#ffffff' }]}>Change Google Account</Text>
-                            </>
-                        )}
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                        activeOpacity={0.7}
-                        style={[
-                            styles.signOutBtn,
-                            {
-                                backgroundColor: isDark ? '#450a0a' : '#fef2f2',
-                                borderColor: isDark ? '#7f1d1d' : '#fecaca',
-                            }
-                        ]}
-                        onPress={() => {
-                            Alert.alert(
-                                'Sign Out',
-                                'Are you sure you want to sign out? You will need to sign in again to access Split Groups.',
-                                [
-                                    { text: 'Cancel', style: 'cancel' },
+                            {/* Direct Backup Screen Button in Profile Tab */}
+                            <TouchableOpacity
+                                activeOpacity={0.8}
+                                style={[
+                                    styles.profileBackupBtn,
                                     {
-                                        text: 'Sign Out',
-                                        style: 'destructive',
-                                        onPress: async () => {
-                                            setProfileModalVisible(false);
-                                            await signOut();
-                                        },
-                                    },
-                                ]
-                            );
-                        }}
-                    >
-                        <MaterialCommunityIcons name="logout" size={18} color={isDark ? '#f87171' : colors.error} style={{ marginRight: 8 }} />
-                        <Text style={[styles.signOutText, { color: isDark ? '#f87171' : colors.error }]}>Sign Out</Text>
-                    </TouchableOpacity>
+                                        backgroundColor: isDark ? '#064e3b' : '#ecfdf5',
+                                        borderColor: isDark ? '#059669' : '#a7f3d0',
+                                    }
+                                ]}
+                                onPress={() => {
+                                    setProfileModalVisible(false);
+                                    navigation.closeDrawer();
+                                    navigation.navigate('BackupSettings');
+                                }}
+                            >
+                                <MaterialCommunityIcons name="cloud-sync-outline" size={18} color={colors.success} style={{ marginRight: 8 }} />
+                                <Text style={[styles.profileBackupBtnText, { color: colors.success }]}>
+                                    Backup & Restore Data ☁️
+                                </Text>
+                                <MaterialCommunityIcons name="chevron-right" size={18} color={colors.success} style={{ marginLeft: 'auto' }} />
+                            </TouchableOpacity>
 
-                    <TouchableOpacity
-                        activeOpacity={0.7}
-                        style={[
-                            styles.closeModalBtn,
-                            {
-                                backgroundColor: isDark ? colors.surfaceElevated : colors.surfaceVariant,
-                                borderColor: colors.border,
-                            }
-                        ]}
-                        onPress={() => setProfileModalVisible(false)}
-                    >
-                        <Text style={[styles.closeModalBtnText, { color: colors.text }]}>Close</Text>
-                    </TouchableOpacity>
+                            <TouchableOpacity
+                                activeOpacity={0.8}
+                                style={[
+                                    styles.switchAccountBtn,
+                                    {
+                                        backgroundColor: isDark ? '#6366f1' : colors.primary,
+                                    }
+                                ]}
+                                onPress={handleChangeGoogleAccount}
+                                disabled={isSigningIn}
+                            >
+                                {isSigningIn ? (
+                                    <ActivityIndicator size="small" color="#ffffff" />
+                                ) : (
+                                    <>
+                                        <MaterialCommunityIcons name="account-switch" size={18} color="#ffffff" style={{ marginRight: 8 }} />
+                                        <Text style={[styles.switchAccountBtnText, { color: '#ffffff' }]}>Change Google Account</Text>
+                                    </>
+                                )}
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                activeOpacity={0.7}
+                                style={[
+                                    styles.signOutBtn,
+                                    {
+                                        backgroundColor: isDark ? '#450a0a' : '#fef2f2',
+                                        borderColor: isDark ? '#7f1d1d' : '#fecaca',
+                                    }
+                                ]}
+                                onPress={() => {
+                                    Alert.alert(
+                                        'Sign Out',
+                                        'Are you sure you want to sign out? You will need to sign in again to access Split Groups.',
+                                        [
+                                            { text: 'Cancel', style: 'cancel' },
+                                            {
+                                                text: 'Sign Out',
+                                                style: 'destructive',
+                                                onPress: async () => {
+                                                    setProfileModalVisible(false);
+                                                    await signOut();
+                                                },
+                                            },
+                                        ]
+                                    );
+                                }}
+                            >
+                                <MaterialCommunityIcons name="logout" size={18} color={isDark ? '#f87171' : colors.error} style={{ marginRight: 8 }} />
+                                <Text style={[styles.signOutText, { color: isDark ? '#f87171' : colors.error }]}>Sign Out</Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                activeOpacity={0.7}
+                                style={[
+                                    styles.closeModalBtn,
+                                    {
+                                        backgroundColor: isDark ? colors.surfaceElevated : colors.surfaceVariant,
+                                        borderColor: colors.border,
+                                    }
+                                ]}
+                                onPress={() => setProfileModalVisible(false)}
+                            >
+                                <Text style={[styles.closeModalBtnText, { color: colors.text }]}>Close</Text>
+                            </TouchableOpacity>
+                        </ScrollView>
+                    </View>
                 </View>
             </Modal>
 
@@ -609,11 +647,24 @@ function DrawerNavigator() {
                             </TouchableOpacity>
                             <TouchableOpacity
                                 activeOpacity={0.75}
-                                onPress={() => navigation.openDrawer()}
+                                onPress={() => {
+                                    try {
+                                        navigation.dispatch(DrawerActions.openDrawer());
+                                    } catch {
+                                        try {
+                                            navigation.openDrawer();
+                                        } catch {
+                                            if (globalNavigationRef.isReady()) {
+                                                globalNavigationRef.dispatch(DrawerActions.openDrawer());
+                                            }
+                                        }
+                                    }
+                                }}
                                 style={styles.headerProfileBtn}
+                                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                                 accessibilityLabel="Open Navigation Drawer and Account"
                             >
-                                <View style={[styles.headerAvatarContainer, { borderColor: user ? (isDark ? '#3b82f6' : '#2563eb') : (isDark ? '#475569' : '#cbd5e1') }]}>
+                                <View pointerEvents="none" style={[styles.headerAvatarContainer, { borderColor: user ? (isDark ? '#3b82f6' : '#2563eb') : (isDark ? '#475569' : '#cbd5e1') }]}>
                                     {user?.photoURL ? (
                                         <Image source={{ uri: user.photoURL }} style={styles.headerAvatarImg} />
                                     ) : (
@@ -629,11 +680,11 @@ function DrawerNavigator() {
                                     )}
                                 </View>
                                 {user ? (
-                                    <View style={[styles.headerStatusBadge, { backgroundColor: '#10b981', borderColor: colors.headerBg }]}>
+                                    <View pointerEvents="none" style={[styles.headerStatusBadge, { backgroundColor: '#10b981', borderColor: colors.headerBg }]}>
                                         <MaterialCommunityIcons name="check" size={8} color="#ffffff" />
                                     </View>
                                 ) : (
-                                    <View style={[styles.headerStatusBadge, { backgroundColor: '#f59e0b', borderColor: colors.headerBg }]}>
+                                    <View pointerEvents="none" style={[styles.headerStatusBadge, { backgroundColor: '#f59e0b', borderColor: colors.headerBg }]}>
                                         <MaterialCommunityIcons name="alert" size={8} color="#ffffff" />
                                     </View>
                                 )}
@@ -1007,6 +1058,13 @@ const styles = StyleSheet.create({
     },
 
     // Profile Modal
+    modalOverlayContainer: {
+        flex: 1,
+        backgroundColor: 'rgba(0, 0, 0, 0.65)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 20,
+    },
     modalBackdrop: {
         position: 'absolute',
         top: 0,
@@ -1016,13 +1074,26 @@ const styles = StyleSheet.create({
         backgroundColor: 'rgba(0,0,0,0.6)',
     },
     profileModalContent: {
-        margin: 24,
-        marginTop: 'auto',
-        marginBottom: 'auto',
-        borderRadius: 20,
-        padding: 24,
-        elevation: 6,
+        width: '100%',
+        maxWidth: 420,
+        borderRadius: 22,
+        padding: 20,
+        elevation: 8,
         borderWidth: 1,
+        maxHeight: '90%',
+    },
+    profileBackupBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 12,
+        paddingHorizontal: 14,
+        borderRadius: 12,
+        borderWidth: 1,
+        marginBottom: 10,
+    },
+    profileBackupBtnText: {
+        fontSize: 14,
+        fontWeight: '800',
     },
     profileModalAvatar: {
         width: 72,

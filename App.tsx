@@ -17,6 +17,7 @@ import AppLockOverlay from './src/components/AppLockOverlay';
 import { AppStartupLoadingScreen } from './src/components/AppStartupLoadingScreen';
 import { setupThemedAlert } from './src/services/ThemedAlertService';
 import { ThemedAlertModal } from './src/components/ThemedAlertModal';
+import { AutoRestoreModal } from './src/components/AutoRestoreModal';
 import { sendBugReportEmail } from './src/services/ErrorReporterService';
 import { setupNotificationCategories, scheduleDelayNotification, handlePaymentNotificationAction } from './src/services/NotificationService';
 import {
@@ -573,6 +574,7 @@ function AppRoot() {
             <View style={{ flex: 1, backgroundColor: colors.background }}>
                 <RootHarness />
                 <ThemedAlertModal />
+                <AutoRestoreModal />
                 <StatusBar
                     barStyle={isDark ? 'light-content' : 'dark-content'}
                     backgroundColor={colors.headerBg}

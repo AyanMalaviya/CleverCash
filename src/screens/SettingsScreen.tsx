@@ -223,8 +223,8 @@ export default function SettingsScreen({ navigation }: any) {
                             </Text>
                         </View>
                     )}
-                    <View style={{ flex: 1, marginLeft: 14 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <View style={{ flex: 1, marginLeft: 14, minWidth: 0, justifyContent: 'center' }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                             <Text style={[styles.profileName, { color: colors.text }]} numberOfLines={1}>
                                 {userProfile?.displayName || 'Personal Account'}
                             </Text>
@@ -578,6 +578,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     profileName: {
         fontSize: 16,
         fontWeight: '800',
+        flexShrink: 1,
     },
     profileEmail: {
         fontSize: 12,
@@ -591,6 +592,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         paddingVertical: 1.5,
         borderRadius: 8,
         borderWidth: 1,
+        flexShrink: 0,
     },
     connectedPillText: {
         fontSize: 9.5,
@@ -604,6 +606,8 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         borderRadius: 14,
         borderWidth: 1,
         gap: 5,
+        flexShrink: 0,
+        marginLeft: 8,
     },
     upiPillText: {
         fontSize: 11,

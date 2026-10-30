@@ -15,26 +15,31 @@ interface AuthContextType {
     user: UserProfile | null;
     isLoading: boolean;
     isSigningIn: boolean;
+    lastSignInTime: number | null;
     signIn: () => Promise<UserProfile | null>;
     signOut: () => Promise<void>;
     switchAccount: () => Promise<UserProfile | null>;
     refreshAuth: () => Promise<void>;
+    clearLastSignIn: () => void;
 }
 
 const AuthContext = createContext<AuthContextType>({
     user: null,
     isLoading: true,
     isSigningIn: false,
+    lastSignInTime: null,
     signIn: async () => null,
     signOut: async () => {},
     switchAccount: async () => null,
     refreshAuth: async () => {},
+    clearLastSignIn: () => {},
 });
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const [user, setUser] = useState<UserProfile | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [isSigningIn, setIsSigningIn] = useState(false);
+    const [lastSignInTime, setLastSignInTime] = useState<number | null>(null);
 
     useEffect(() => {
         // Initial quick load from storage
@@ -64,12 +69,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
     }, [user]);
 
+    const clearLastSignIn = useCallback(() => {
+        setLastSignInTime(null);
+    }, []);
+
     const signIn = useCallback(async (): Promise<UserProfile | null> => {
         setIsSigningIn(true);
         try {
             const profile = await signInWithGoogle();
             if (profile) {
                 setUser(profile);
+                setLastSignInTime(Date.now());
             }
             return profile;
         } finally {
@@ -82,6 +92,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         try {
             await signOutUser();
             setUser(null);
+            setLastSignInTime(null);
             resetPostHogUser();
         } finally {
             setIsLoading(false);
@@ -94,8 +105,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             const profile = await switchGoogleAccount();
             if (profile) {
                 setUser(profile);
+                setLastSignInTime(Date.now());
             } else {
                 setUser(null);
+                setLastSignInTime(null);
             }
             return profile;
         } finally {
@@ -114,10 +127,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 user,
                 isLoading,
                 isSigningIn,
+                lastSignInTime,
                 signIn,
                 signOut,
                 switchAccount,
                 refreshAuth,
+                clearLastSignIn,
             }}
         >
             {children}

@@ -1,6 +1,6 @@
 // src/screens/NotificationSettingsScreen.tsx
 import React, { useState, useEffect, useMemo } from 'react';
-import { StyleSheet, View, ScrollView, Alert } from 'react-native';
+import { StyleSheet, View, ScrollView, Alert, Linking } from 'react-native';
 import { Card, Text, Switch, Divider, Button } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
@@ -45,6 +45,25 @@ export default function NotificationSettingsScreen({ navigation }: any) {
     }, []);
 
     const handleToggleBudgetAlerts = async (val: boolean) => {
+        if (val) {
+            const perm = await Notifications.getPermissionsAsync();
+            let status = perm.status;
+            if (status !== 'granted') {
+                const req = await Notifications.requestPermissionsAsync();
+                status = req.status;
+            }
+            if (status !== 'granted') {
+                Alert.alert(
+                    "Enable Notifications",
+                    "Notification permissions are disabled in system settings. Tap 'Open Settings' to enable notifications for CleverCash.",
+                    [
+                        { text: "Cancel", style: "cancel" },
+                        { text: "Open Settings", onPress: () => Linking.openSettings().catch(() => {}) }
+                    ]
+                );
+                return;
+            }
+        }
         setBudgetAlertsActive(val);
         await setBudgetAlertsEnabled(val);
     };
@@ -98,13 +117,19 @@ export default function NotificationSettingsScreen({ navigation }: any) {
     const handleTestNotification = async () => {
         try {
             setIsTestingNotification(true);
-            const { status } = await Notifications.getPermissionsAsync();
+            const perm = await Notifications.getPermissionsAsync();
+            let status = perm.status;
             if (status !== 'granted') {
                 const req = await Notifications.requestPermissionsAsync();
-                if (req.status !== 'granted') {
+                status = req.status;
+                if (status !== 'granted') {
                     Alert.alert(
                         "Permission Required", 
-                        "Notification permissions are disabled on your device. Please enable notifications in Android Settings for CleverCash."
+                        "Notification permissions are disabled for CleverCash in system settings. Tap 'Open Settings' to enable them.",
+                        [
+                            { text: "Cancel", style: "cancel" },
+                            { text: "Open Settings", onPress: () => Linking.openSettings().catch(() => {}) }
+                        ]
                     );
                     setIsTestingNotification(false);
                     return;
