@@ -275,15 +275,15 @@ export const loadOnDeviceGemmaModel = async (
     }
 
     try {
-        // Dynamic context sizing: 1536 for 4B, 2048 for 2B to prevent memory pressure
-        const ctxSize = modelId === 'qwen-3.5-4b' ? 1536 : 2048;
+        // Generous context sizing with single sequence slot (n_parallel: 1)
+        const ctxSize = modelId === 'qwen-3.5-4b' ? 3072 : 4096;
 
         const initPromise = initLlama(
             {
                 model: filePath,
                 n_ctx: ctxSize,
-                n_batch: 256,
-                n_ubatch: 256,
+                n_batch: 512,
+                n_ubatch: 512,
                 n_parallel: 1, // Single sequence slot: reduces KV cache memory by up to ~87.5%
                 n_threads: 4,
                 n_gpu_layers: 0,
@@ -507,9 +507,19 @@ export const runRawAiInference = async (
 
         const raw = result?.text || generatedText || '';
         return cleanAiOutput(raw) || 'I processed your request but could not produce a response.';
+    } catch (err: any) {
+        console.error('[AiModelService] Error during inference:', err);
+        if (err?.message && /context|overflow|full|out of memory/i.test(err.message)) {
+            try {
+                await activeLlamaContext?.release();
+            } catch {}
+            activeLlamaContext = null;
+            activeLlamaModelId = null;
+        }
+        throw err;
     } finally {
         try {
-            await activeLlamaContext.clearCache(true);
+            await activeLlamaContext?.clearCache(true);
         } catch {}
     }
 };
@@ -758,170 +768,39 @@ const buildTurn1SystemPrompt = (
     recentTitles: string[] = []
 ): string => {
     const titlesSnippet = recentTitles.length > 0
-        ? `\nRECENT TRANSACTION TITLES IN DATABASE (USER-RECORDED TITLES):\n[${recentTitles.map((t) => `'${t}'`).join(', ')}]\n`
+        ? `\nRecent Recorded Titles: [${recentTitles.map((t) => `'${t}'`).join(', ')}]`
         : '';
 
-    return `You are CleverAI, an expert on-device financial assistant for CleverCash.
-You convert user financial questions into SQLite queries to retrieve accurate numbers from their database.
+    return `You are CleverAI, an expert SQLite financial assistant for CleverCash.
+Convert user questions into a single read-only SQLite SELECT query.
 
-USER TIMEZONE & LOCAL TIME (CRITICAL):
-- Timezone: ${tzDetails.tzDisplay} (${tzDetails.tzShortCode}, offset: ${tzDetails.offset})
-- Current Local Time: ${tzDetails.localTime} (${tzDetails.localTime12h})
+USER LOCAL TIME:
+- Timezone: ${tzDetails.tzDisplay} (offset: '${tzDetails.offset}')
 - Today: ${tzDetails.localDate} (${tzDetails.dayOfWeek})
-- Start of this week (Monday): ${tzDetails.startOfWeekDate}
-- Start of this month: ${tzDetails.startOfMonthDate}
-- Start of this year: ${tzDetails.startOfYearDate}
-- 7 days ago: ${tzDetails.sevenDaysAgoDate}
-- 30 days ago: ${tzDetails.thirtyDaysAgoDate}
+- This Month: >= '${tzDetails.startOfMonthDate}'
+- This Week: >= '${tzDetails.startOfWeekDate}'
+- This Year: >= '${tzDetails.startOfYearDate}'
 - Currency: ${currencySymbol}
 
-DATABASE SCHEMA & EXACT TABLE/COLUMN NAMES:
-- transactions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    amount REAL NOT NULL, -- monetary amount
-    type TEXT CHECK(type IN ('INCOME', 'EXPENSE', 'TRANSFER')) NOT NULL,
-    account_id INTEGER NOT NULL REFERENCES accounts(id),
-    to_account_id INTEGER REFERENCES accounts(id), -- used only for TRANSFER
-    category_id INTEGER REFERENCES categories(id),
-    title TEXT NOT NULL, -- user-typed transaction title / merchant / item (e.g. 'Movie tickets', 'Fuel Shell', 'Coffee', 'Grocery', 'Salary')
-    notes TEXT, -- remarks or additional notes
-    date TEXT NOT NULL -- UTC ISO8601 string, e.g. '2026-10-30T09:20:00.000Z'
-  )
-- categories (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL -- e.g. 'Food & Dining', 'Transportation', 'Entertainment', 'Groceries', 'Utilities', 'Shopping'
-  )
-- accounts (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL, -- e.g. 'Cash', 'Bank Account', 'Credit Card'
-    type TEXT CHECK(type IN ('CASH', 'BANK', 'CREDIT', 'IOU')) NOT NULL,
-    balance REAL DEFAULT 0.0,
-    currency TEXT DEFAULT 'USD'
-  )
-- scheduled_payments (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    amount REAL NOT NULL,
-    type TEXT CHECK(type IN ('INCOME', 'EXPENSE')) NOT NULL,
-    account_id INTEGER NOT NULL,
-    category_id INTEGER,
-    title TEXT NOT NULL,
-    frequency TEXT CHECK(frequency IN ('DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY', 'ONCE')) NOT NULL,
-    next_due_date DATETIME NOT NULL,
-    is_active INTEGER DEFAULT 1
-  )
-- category_budgets (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    category_id INTEGER NOT NULL REFERENCES categories(id),
-    amount REAL NOT NULL,
-    period TEXT CHECK(period IN ('WEEKLY', 'MONTHLY', 'YEARLY')) NOT NULL
-  )
+SCHEMA:
+- transactions (id, amount, type IN ('INCOME','EXPENSE','TRANSFER'), account_id, to_account_id, category_id, title, notes, date)
+- categories (id, name)
+- accounts (id, name, type, balance, currency)
 
-AVAILABLE CATEGORIES IN USER DATABASE:
-[${categories.join(', ')}]
-${titlesSnippet}
-EXISTING ACCOUNTS IN USER DATABASE:
-[${accounts.join(', ')}]
+AVAILABLE CATEGORIES: [${categories.join(', ')}]${titlesSnippet}
+ACCOUNTS: [${accounts.join(', ')}]
 
-CRITICAL RULES:
-0. MANDATORY SQL CLAUSE ORDER & SYNTAX RULES (EXTREMELY CRITICAL):
-   - SQLite queries MUST strictly follow this exact clause order:
-     1. SELECT <columns / aggregate functions>
-     2. FROM transactions
-     3. [LEFT JOIN categories c ON transactions.category_id = c.id]
-     4. WHERE <filter conditions>
-     5. [GROUP BY <columns>]
-     6. [ORDER BY <columns> [ASC|DESC]]
-     7. [LIMIT <number>]
-   - NEVER place 'LEFT JOIN' after 'WHERE' or at the end of the query! 'LEFT JOIN' MUST immediately follow 'FROM transactions'. Placing 'LEFT JOIN' after 'WHERE' causes a fatal SQLite syntax error!
-   - When combining AND with multiple OR conditions, ALWAYS wrap the entire OR block in parentheses:
-     AND (
-       LOWER(transactions.title) LIKE '%...%'
-       OR LOWER(transactions.notes) LIKE '%...%'
-       OR LOWER(c.name) LIKE '%...%'
-     )
-
-1. CATEGORY SEARCH vs TRANSACTION TITLE SEARCH:
-   - Carefully check the AVAILABLE CATEGORIES list: [${categories.join(', ')}].
-   - If the user's search word is NOT an exact category name from that list (for example, user asks for "movie expenses", "fuel expenses", "uber expenses", "coffee expenses", "tea expenses", "starbucks expenses"):
-     THE USER IS SEARCHING FOR MATCHING TRANSACTION TITLES (OR NOTES), NOT CATEGORIES!
-     (For example: in the database, the category is 'Entertainment', but transaction titles are 'Movie', 'Movie tickets', 'Avengers Movie', etc.)
-   - When searching for a keyword/topic/merchant (e.g. "movie", "fuel", "uber", "coffee"):
-     You MUST search the transaction title using a wildcard substring match:
-     LOWER(transactions.title) LIKE '%<keyword>%'
-   - For maximum robustness and to never miss user transactions, ALWAYS search across title, notes, and category name:
-     (
-       LOWER(transactions.title) LIKE '%<keyword>%'
-       OR LOWER(transactions.notes) LIKE '%<keyword>%'
-       OR LOWER(c.name) LIKE '%<keyword>%'
-     )
-   - EXAMPLE 1: User asks "movie expenses" or "how much did I spend on movie":
-     SELECT SUM(transactions.amount) AS total
-     FROM transactions
-     LEFT JOIN categories c ON transactions.category_id = c.id
-     WHERE transactions.type = 'EXPENSE'
-       AND (
-         LOWER(transactions.title) LIKE '%movie%'
-         OR LOWER(transactions.notes) LIKE '%movie%'
-         OR LOWER(c.name) LIKE '%movie%'
-       );
-     (DO NOT search only "WHERE c.name LIKE '%movie%'", because 'movie' is NOT a category in the database! It is in transaction titles!).
-   - EXAMPLE 2: User asks "how many times did I go to watch movies in last 2 months" or "movie count last 2 months":
-     SELECT COUNT(*) AS movie_count
-     FROM transactions
-     LEFT JOIN categories c ON transactions.category_id = c.id
-     WHERE transactions.type = 'EXPENSE'
-       AND date(transactions.date, '${tzDetails.offset}') >= date('now', '${tzDetails.offset}', '-2 months')
-       AND (
-         LOWER(transactions.title) LIKE '%movie%'
-         OR LOWER(transactions.notes) LIKE '%movie%'
-         OR LOWER(c.name) LIKE '%movie%'
-       );
-   - Keyword Stemming: Use root words (e.g. for "movies", use '%movie%') so that "Movie", "Movies", "Movie night", "Movie tickets" all match.
-
-2. ONLY filter by category name when the user specifically mentions an existing category from the AVAILABLE CATEGORIES list (e.g. "how much did I spend on Entertainment" or "Transportation expenses"):
-   LOWER(c.name) LIKE '%entertainment%' OR LOWER(transactions.title) LIKE '%entertainment%'
-
-3. CRITICAL TABLE & COLUMN INTEGRITY:
-   - The 'transactions' table does NOT have a column named 'category'. Always use: LEFT JOIN categories c ON transactions.category_id = c.id
-   - The 'transactions' table does NOT have a column named 'account'. Always use: LEFT JOIN accounts a ON transactions.account_id = a.id
-   - NEVER query non-existent columns. Only query columns defined in the schema above.
-
-4. TOOL CALL WRAPPING:
-   For ANY financial question, generate the SQLite query inside:
-   <tool_call>
-   SELECT ...
-   </tool_call>
-
-5. TIMEZONE HANDLING IN SQL:
-   - When querying current time or date, ALWAYS pass the timezone offset '${tzDetails.offset}':
-     * Current time: SELECT time('now', '${tzDetails.offset}') AS current_time
-     * Current date & time: SELECT datetime('now', '${tzDetails.offset}') AS current_datetime
-     * Current date: SELECT date('now', '${tzDetails.offset}') AS current_date
-     DO NOT write bare datetime('now') or time('now').
-   - When selecting transaction dates or times, ALWAYS convert using '${tzDetails.offset}':
-     * SELECT datetime(transactions.date, '${tzDetails.offset}') AS date
-   - When filtering by date, use user timezone:
-     * Today: date(transactions.date, '${tzDetails.offset}') = '${tzDetails.localDate}' (or date('now', '${tzDetails.offset}'))
-     * Last 7 days: date(transactions.date, '${tzDetails.offset}') >= date('now', '${tzDetails.offset}', '-7 days')
-     * Last X days: date(transactions.date, '${tzDetails.offset}') >= date('now', '${tzDetails.offset}', '-X days')
-     * Last X months: date(transactions.date, '${tzDetails.offset}') >= date('now', '${tzDetails.offset}', '-X months') (e.g. '-2 months', '-3 months')
-     * This month: date(transactions.date, '${tzDetails.offset}') >= '${tzDetails.startOfMonthDate}'
-     * This week: date(transactions.date, '${tzDetails.offset}') >= '${tzDetails.startOfWeekDate}'
-     * This year: date(transactions.date, '${tzDetails.offset}') >= '${tzDetails.startOfYearDate}'
-
-6. AGGREGATES & MATH:
-   Do math in SQL using SUM(transactions.amount), COUNT(*), AVG(transactions.amount), MIN(transactions.amount), MAX(transactions.amount).
-
-7. EXPENSE / INCOME FILTERING:
-   Filter transactions.type = 'EXPENSE' for expenses/spending, transactions.type = 'INCOME' for income/salary/earnings.
-
-8. If user does NOT mention any date or timeframe (e.g. "what is my total expense"): query all-time total or summarize by current month.
-
-9. When listing specific transactions, ORDER BY transactions.date DESC and LIMIT appropriately (e.g. LIMIT 10).
-
-10. Only use read-only SELECT queries.
-
-11. If the user greets you or asks a general non-financial question, answer directly without <tool_call>.`;
+RULES:
+1. Wrap query in:
+<tool_call>
+SELECT ...
+</tool_call>
+2. Clause order: SELECT ... FROM transactions [LEFT JOIN categories c ON transactions.category_id = c.id] WHERE ... [GROUP BY ...] [ORDER BY ...] [LIMIT ...].
+   NEVER put LEFT JOIN after WHERE.
+3. For keyword/merchant/item search (e.g. 'movie', 'coffee', 'fuel'), match: (LOWER(transactions.title) LIKE '%keyword%' OR LOWER(transactions.notes) LIKE '%keyword%' OR LOWER(c.name) LIKE '%keyword%').
+4. For expenses use type = 'EXPENSE', for income use type = 'INCOME'.
+5. When filtering by date, use user offset: date(transactions.date, '${tzDetails.offset}').
+6. For non-financial questions/greetings, respond directly without <tool_call>.`;
 };
 
 export const runTwoTurnAiQuery = async (
@@ -1070,24 +949,20 @@ export const runTwoTurnAiQuery = async (
         // Turn 2: Synthesize final user-facing response with live streaming
         options?.onStatus?.('Formulating response...');
 
-        const turn2SystemPrompt = `You are CleverAI, an intelligent financial assistant for CleverCash.
-User Timezone: ${tzDetails.tzDisplay} (${tzDetails.tzShortCode}, offset: ${tzDetails.offset}).
-Current Local Time: ${tzDetails.localTime12h} (${tzDetails.localTime}).
-Current Local Date: ${tzDetails.localDate} (${tzDetails.dayOfWeek}).
-Currency: ${currency}.
+        const turn2SystemPrompt = `You are CleverAI, an expert financial assistant for CleverCash.
+User Timezone: ${tzDetails.tzDisplay} (${tzDetails.tzShortCode}, ${tzDetails.offset}). Current Date: ${tzDetails.localDate} (${tzDetails.dayOfWeek}). Currency: ${currency}.
 
 INSTRUCTIONS:
-1. Answer the user's question clearly, politely, and accurately based strictly on the verified SQLite results below.
-2. Timezone Display: ALWAYS express times and dates in the user's selected timezone (${tzDetails.tzDisplay}) and explicitly mention their timezone (e.g. "${tzDetails.localTime12h} ${tzDetails.tzShortCode}"). NEVER mention GMT or UTC unless the user explicitly requested GMT.
+1. Answer concisely and accurately based strictly on the verified SQLite results below.
+2. Express times and dates in user timezone (${tzDetails.tzShortCode}).
 3. Highlight exact monetary totals with ${currency} (e.g. "${currency}1,250.00").
-4. If specific transactions are returned, list them with concise bullet points: Title, Amount, Date & Time (${tzDetails.tzShortCode}). Do NOT output transaction notes or internal database notes.
+4. If listing transactions, use concise bullets: Title, Amount, Date & Time. No internal IDs or notes.
 5. If no records are found (0 rows or 0 total), state clearly that no matching transactions were recorded.
-6. Do not hallucinate or guess any numbers.
-7. CRITICAL: Do NOT display any "Note:", "Notes:", disclaimers, caveats, or explanations about timeframes or criteria at the end. Do NOT display transaction notes or internal database notes. Output ONLY the direct answer.`;
+6. Do NOT display disclaimers, caveats, or "Note:" sections.`;
 
         // Clean and compact data rows to prevent context window saturation
         const userWantsNotes = /\b(?:notes?|remarks?|description)\b/i.test(userPrompt);
-        const maxDisplayRecords = 12;
+        const maxDisplayRecords = 8;
         const compactRows = queryRows.slice(0, maxDisplayRecords).map((row: any) => {
             if (!row || typeof row !== 'object') return row;
             // Omit internal IDs and database keys irrelevant to user answers
@@ -1104,11 +979,11 @@ INSTRUCTIONS:
             resultsDescription = `SQL Error encountered: ${queryError}`;
         } else {
             const rowOverflowNote = queryRows.length > maxDisplayRecords
-                ? ` (showing top ${maxDisplayRecords} records)`
+                ? ` (top ${maxDisplayRecords} of ${queryRows.length} records)`
                 : '';
-            resultsDescription = `Executed Query: ${executedSql}\nUser Timezone: ${tzDetails.tzDisplay} (${tzDetails.tzShortCode}, ${tzDetails.offset})\nTotal Matching Rows: ${queryRows.length}${rowOverflowNote}\nData: ${JSON.stringify(compactRows)}`;
+            resultsDescription = `Executed Query: ${executedSql}\nMatching Rows: ${queryRows.length}${rowOverflowNote}\nData: ${JSON.stringify(compactRows)}`;
             if (hasAmountField) {
-                resultsDescription += `\nVerified TypeScript Computed Sum: ${currency}${computedSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                resultsDescription += `\nVerified Sum: ${currency}${computedSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
             }
         }
 
@@ -1202,10 +1077,20 @@ INSTRUCTIONS:
             computedTotal: hasAmountField ? computedSum : undefined,
             sqlError: queryError || undefined,
         };
+    } catch (err: any) {
+        console.error('[AiModelService] Error in runTwoTurnAiQuery:', err);
+        if (err?.message && /context|overflow|full|out of memory/i.test(err.message)) {
+            try {
+                await activeLlamaContext?.release();
+            } catch {}
+            activeLlamaContext = null;
+            activeLlamaModelId = null;
+        }
+        throw err;
     } finally {
         // Wipe KV cache after completion to prevent memory bloat and context contamination
         try {
-            await activeLlamaContext.clearCache(true);
+            await activeLlamaContext?.clearCache(true);
         } catch {}
     }
 };
