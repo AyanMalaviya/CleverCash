@@ -224,7 +224,7 @@ export default function SettingsScreen({ navigation }: any) {
                         </View>
                     )}
                     <View style={{ flex: 1, marginLeft: 14, minWidth: 0, justifyContent: 'center' }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
                             <Text style={[styles.profileName, { color: colors.text }]} numberOfLines={1}>
                                 {userProfile?.displayName || 'Personal Account'}
                             </Text>
@@ -235,10 +235,14 @@ export default function SettingsScreen({ navigation }: any) {
                                 </View>
                             )}
                         </View>
-                        <Text style={[styles.profileEmail, { color: colors.textSecondary }]} numberOfLines={1}>
+                        <Text style={[styles.profileEmail, { color: colors.textSecondary }]} numberOfLines={1} ellipsizeMode="tail">
                             {userProfile?.email || 'Offline Guest Profile'}
                         </Text>
                     </View>
+                </View>
+
+                {/* Dedicated Action Bar below Profile Info: No collision with email or name */}
+                <View style={styles.profileActionsRow}>
                     <TouchableOpacity
                         activeOpacity={0.7}
                         onPress={() => {
@@ -248,9 +252,10 @@ export default function SettingsScreen({ navigation }: any) {
                         style={[styles.upiPill, { backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff', borderColor: isDark ? colors.border : '#e9d5ff' }]}
                     >
                         <MaterialCommunityIcons name="qrcode-scan" size={13} color={colors.primary} />
-                        <Text style={[styles.upiPillText, { color: colors.primary }]}>
-                            {upiId ? t('settings.upiActive') : t('settings.addUpi')}
+                        <Text style={[styles.upiPillText, { color: colors.primary }]} numberOfLines={1}>
+                            {upiId ? `UPI: ${upiId}` : t('settings.addUpi')}
                         </Text>
+                        <MaterialCommunityIcons name="pencil-outline" size={12} color={colors.primary} style={{ marginLeft: 2 }} />
                     </TouchableOpacity>
                 </View>
             </Card>
@@ -575,6 +580,14 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         fontSize: 20,
         fontWeight: '900',
     },
+    profileActionsRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginTop: 12,
+        paddingTop: 10,
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: isDark ? colors.border : '#e2e8f0',
+    },
     profileName: {
         fontSize: 16,
         fontWeight: '800',
@@ -582,14 +595,15 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     },
     profileEmail: {
         fontSize: 12,
-        marginTop: 2,
+        marginTop: 3,
+        flexShrink: 1,
     },
     connectedPill: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 3,
-        paddingHorizontal: 6,
-        paddingVertical: 1.5,
+        paddingHorizontal: 7,
+        paddingVertical: 2,
         borderRadius: 8,
         borderWidth: 1,
         flexShrink: 0,
@@ -601,17 +615,17 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     upiPill: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingHorizontal: 10,
+        paddingHorizontal: 12,
         paddingVertical: 6,
         borderRadius: 14,
         borderWidth: 1,
-        gap: 5,
-        flexShrink: 0,
-        marginLeft: 8,
+        gap: 6,
+        flexShrink: 1,
     },
     upiPillText: {
         fontSize: 11,
         fontWeight: '800',
+        flexShrink: 1,
     },
     sectionHeaderArea: {
         flexDirection: 'row',
