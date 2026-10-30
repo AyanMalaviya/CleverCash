@@ -169,6 +169,31 @@
       color: #0f172a !important;
       background-color: rgba(15, 23, 42, 0.08) !important;
     }
+    html.light .dl-update-card {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.08) 0%, rgba(99, 102, 241, 0.08) 100%) !important;
+      border-color: rgba(245, 158, 11, 0.35) !important;
+    }
+    html.light .dl-update-title {
+      color: #b45309 !important;
+    }
+    html.light .dl-update-sub {
+      color: #475569 !important;
+    }
+    html.light .dl-update-step {
+      background-color: rgba(15, 23, 42, 0.04) !important;
+      border-color: rgba(15, 23, 42, 0.08) !important;
+    }
+    html.light .dl-update-text {
+      color: #1e293b !important;
+    }
+    html.light .dl-vpn-card {
+      background-color: rgba(79, 70, 229, 0.06) !important;
+      border-color: rgba(79, 70, 229, 0.18) !important;
+      color: #4338ca !important;
+    }
+    html.light .dl-vpn-text {
+      color: #3730a3 !important;
+    }
   </style>
   <!-- Vercel Web Analytics -->
   <script>
@@ -295,14 +320,81 @@
         </p>
       </div>
 
+      <!-- App Update Alert & 4-Step Instructions -->
+      <div class="mb-5 text-left rounded-2xl p-4 dl-update-card bg-gradient-to-br from-amber-500/10 via-indigo-500/10 to-brand-900/10 border border-amber-500/30 shadow-lg">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-xs shrink-0">
+              <i class="fa-solid fa-arrows-rotate animate-spin" style="animation-duration: 4s;"></i>
+            </span>
+            <h2 class="text-sm sm:text-base font-extrabold text-amber-300 dl-update-title" data-i18n="dl_update_banner_title">
+              Updating from an older version?
+            </h2>
+          </div>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30 uppercase tracking-wider">
+            Notice
+          </span>
+        </div>
+
+        <p class="text-[11.5px] sm:text-xs text-gray-300 dl-update-sub mb-3 leading-relaxed" data-i18n="dl_update_banner_sub">
+          If Android shows <em>"Package appears to be invalid"</em> during update, our new verified security certificate requires a quick clean re-install. Follow these 4 simple steps:
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+          <!-- Step 1: Backup Data -->
+          <div class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white/[0.04] border border-white/5 dl-update-step">
+            <span class="w-5 h-5 rounded-full bg-indigo-600 text-white font-bold flex items-center justify-center shrink-0 text-[10px] mt-0.5">1</span>
+            <div>
+              <strong class="text-white block font-semibold text-[11.5px] dl-update-text" data-i18n="dl_update_step1_title">1. Backup Data</strong>
+              <span class="text-[11px] text-gray-400 leading-tight block dl-subtext" data-i18n="dl_update_step1_desc">In existing app: <em>Settings → Backup & Restore → Create Backup</em> (or export file).</span>
+            </div>
+          </div>
+
+          <!-- Step 2: Delete Old App -->
+          <div class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white/[0.04] border border-white/5 dl-update-step">
+            <span class="w-5 h-5 rounded-full bg-rose-600 text-white font-bold flex items-center justify-center shrink-0 text-[10px] mt-0.5">2</span>
+            <div>
+              <strong class="text-white block font-semibold text-[11.5px] dl-update-text" data-i18n="dl_update_step2_title">2. Delete Old App</strong>
+              <span class="text-[11px] text-gray-400 leading-tight block dl-subtext" data-i18n="dl_update_step2_desc">Uninstall / delete the older CleverCash app from your phone.</span>
+            </div>
+          </div>
+
+          <!-- Step 3: Install Latest Version -->
+          <div class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white/[0.04] border border-white/5 dl-update-step">
+            <span class="w-5 h-5 rounded-full bg-emerald-600 text-white font-bold flex items-center justify-center shrink-0 text-[10px] mt-0.5">3</span>
+            <div>
+              <strong class="text-white block font-semibold text-[11.5px] dl-update-text" data-i18n="dl_update_step3_title">3. Install Latest Version</strong>
+              <span class="text-[11px] text-gray-400 leading-tight block dl-subtext" data-i18n="dl_update_step3_desc">Download and install the new CleverCash v1.1.5 APK below.</span>
+            </div>
+          </div>
+
+          <!-- Step 4: Restore Data -->
+          <div class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white/[0.04] border border-white/5 dl-update-step">
+            <span class="w-5 h-5 rounded-full bg-amber-600 text-white font-bold flex items-center justify-center shrink-0 text-[10px] mt-0.5">4</span>
+            <div>
+              <strong class="text-white block font-semibold text-[11.5px] dl-update-text" data-i18n="dl_update_step4_title">4. Restore Data</strong>
+              <span class="text-[11px] text-gray-400 leading-tight block dl-subtext" data-i18n="dl_update_step4_desc">In new app: <em>Settings → Backup & Restore → Restore Backup</em>. You're done!</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- Action Buttons -->
-      <div class="space-y-3 pt-2">
+      <div class="space-y-3 pt-1">
         <!-- Direct Download Button -->
         <a id="direct-download-btn" href="https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.5/CleverCash.v1.1.5.apk" class="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-brand-700 via-brand-600 to-indigo-600 hover:from-brand-600 hover:to-indigo-500 text-white font-extrabold text-sm sm:text-base transition shadow-xl shadow-brand-700/30 hover:shadow-brand-600/50 flex items-center justify-center gap-3">
           <i class="fa-brands fa-android text-xl text-white"></i>
           <span class="text-white" data-i18n="dl_btn_direct">Download CleverCash APK (Direct)</span>
-          <span class="text-xs font-medium text-indigo-100 bg-white/20 px-2 py-0.5 rounded-full">~110 MB</span>
+          <span class="text-xs font-medium text-indigo-100 bg-white/20 px-2 py-0.5 rounded-full">~256 MB</span>
         </a>
+
+        <!-- VPN Speed Booster Tip -->
+        <div class="flex items-center justify-center gap-2.5 py-2.5 px-3 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-[11.5px] text-indigo-300 dl-vpn-card">
+          <i class="fa-solid fa-bolt text-amber-400 shrink-0 text-xs"></i>
+          <span class="leading-relaxed dl-vpn-text" data-i18n="dl_vpn_tip">
+            <strong>Slow download?</strong> If your mobile network throttles direct GitHub file downloads, connect to any VPN for instant maximum download speed!
+          </span>
+        </div>
 
         <!-- Fallback to Latest GitHub Release -->
         <a id="github-release-btn" href="https://github.com/AyanMalaviya/clevercash.prod/releases/latest" target="_blank" rel="noopener noreferrer" class="w-full py-3 px-5 rounded-xl dl-secondary-btn bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-gray-200 font-semibold text-xs sm:text-sm transition flex items-center justify-center gap-2">

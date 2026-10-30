@@ -3301,13 +3301,73 @@
         </p>
       </div>
 
+      <!-- App Update Alert & 4-Step Instructions -->
+      <div class="mb-4 text-left rounded-2xl p-3 sm:p-3.5 bg-gradient-to-br from-amber-500/10 via-indigo-500/10 to-brand-900/10 border border-amber-500/30 shadow-md">
+        <div class="flex items-center justify-between gap-1.5 mb-1.5">
+          <div class="flex items-center gap-1.5">
+            <span class="w-5 h-5 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-[10px] shrink-0">
+              <i class="fa-solid fa-arrows-rotate animate-spin" style="animation-duration: 4s;"></i>
+            </span>
+            <h4 class="text-xs sm:text-sm font-extrabold text-amber-300" data-i18n="dl_update_banner_title">
+              Updating from an older version?
+            </h4>
+          </div>
+          <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30 uppercase tracking-wider">
+            Notice
+          </span>
+        </div>
+
+        <p class="text-[11px] text-gray-300 mb-2 leading-relaxed" data-i18n="dl_update_banner_sub">
+          If Android shows <em>"Package appears to be invalid"</em>, follow these 4 quick steps:
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
+          <div class="flex items-start gap-2 p-2 rounded-xl bg-white/[0.04] border border-white/5">
+            <span class="w-4 h-4 rounded-full bg-indigo-600 text-white font-bold flex items-center justify-center shrink-0 text-[9px] mt-0.5">1</span>
+            <div>
+              <strong class="text-white block font-semibold text-[11px]" data-i18n="dl_update_step1_title">1. Backup Data</strong>
+              <span class="text-[10px] text-gray-400 leading-tight block">Settings → Backup & Restore → Create Backup</span>
+            </div>
+          </div>
+          <div class="flex items-start gap-2 p-2 rounded-xl bg-white/[0.04] border border-white/5">
+            <span class="w-4 h-4 rounded-full bg-rose-600 text-white font-bold flex items-center justify-center shrink-0 text-[9px] mt-0.5">2</span>
+            <div>
+              <strong class="text-white block font-semibold text-[11px]" data-i18n="dl_update_step2_title">2. Delete Old App</strong>
+              <span class="text-[10px] text-gray-400 leading-tight block">Uninstall older CleverCash app from phone</span>
+            </div>
+          </div>
+          <div class="flex items-start gap-2 p-2 rounded-xl bg-white/[0.04] border border-white/5">
+            <span class="w-4 h-4 rounded-full bg-emerald-600 text-white font-bold flex items-center justify-center shrink-0 text-[9px] mt-0.5">3</span>
+            <div>
+              <strong class="text-white block font-semibold text-[11px]" data-i18n="dl_update_step3_title">3. Install Latest Version</strong>
+              <span class="text-[10px] text-gray-400 leading-tight block">Download & install new CleverCash v1.1.5 APK</span>
+            </div>
+          </div>
+          <div class="flex items-start gap-2 p-2 rounded-xl bg-white/[0.04] border border-white/5">
+            <span class="w-4 h-4 rounded-full bg-amber-600 text-white font-bold flex items-center justify-center shrink-0 text-[9px] mt-0.5">4</span>
+            <div>
+              <strong class="text-white block font-semibold text-[11px]" data-i18n="dl_update_step4_title">4. Restore Data</strong>
+              <span class="text-[10px] text-gray-400 leading-tight block">Settings → Backup & Restore → Restore Backup</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- Action Buttons -->
       <div class="space-y-2.5 pt-1">
         <a id="modal-direct-apk-btn" href="https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.5/CleverCash.v1.1.5.apk" class="btn-white-text w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-brand-700 via-brand-600 to-indigo-600 hover:from-brand-600 hover:to-indigo-500 text-white font-extrabold text-sm transition shadow-lg shadow-brand-700/30 flex items-center justify-center gap-2.5">
           <i class="fa-brands fa-android text-lg text-white"></i>
           <span class="text-white" data-i18n="modal_btn_direct">Download CleverCash APK (Direct)</span>
-          <span class="text-[11px] font-medium text-indigo-100 bg-white/20 px-2 py-0.5 rounded-full">~110 MB</span>
+          <span class="text-[11px] font-medium text-indigo-100 bg-white/20 px-2 py-0.5 rounded-full">~256 MB</span>
         </a>
+
+        <!-- VPN Speed Booster Tip -->
+        <div class="flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-[11px] text-indigo-300">
+          <i class="fa-solid fa-bolt text-amber-400 shrink-0 text-xs"></i>
+          <span class="leading-relaxed" data-i18n="dl_vpn_tip">
+            <strong>Slow download?</strong> If your mobile network throttles direct GitHub file downloads, connect to any VPN for instant maximum download speed!
+          </span>
+        </div>
 
         <a id="modal-github-release-btn" href="https://github.com/AyanMalaviya/clevercash.prod/releases/latest" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 px-4 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-gray-200 font-semibold text-xs transition flex items-center justify-center gap-2">
           <i class="fa-brands fa-github text-sm"></i>
