@@ -36,7 +36,15 @@
     <priority>0.90</priority>
   </url>
 
-  <!-- 4. Privacy Policy -->
+  <!-- 4. CleverAI On-Device Models Guide & Accuracy Benchmarks -->
+  <url>
+    <loc>https://clevercash.online/ai-models</loc>
+    <lastmod>2026-10-31</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>
+
+  <!-- 5. Privacy Policy -->
   <url>
     <loc>https://clevercash.online/privacy</loc>
     <lastmod>2026-10-26</lastmod>
@@ -44,7 +52,7 @@
     <priority>0.50</priority>
   </url>
 
-  <!-- 5. Terms of Service -->
+  <!-- 6. Terms of Service -->
   <url>
     <loc>https://clevercash.online/terms</loc>
     <lastmod>2026-10-26</lastmod>
@@ -52,7 +60,7 @@
     <priority>0.50</priority>
   </url>
 
-  <!-- 6. LLM Context Standard File for Generative AI (GEO) -->
+  <!-- 7. LLM Context Standard File for Generative AI (GEO) -->
   <url>
     <loc>https://clevercash.online/llms.txt</loc>
     <lastmod>2026-10-26</lastmod>

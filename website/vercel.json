@@ -23,7 +23,10 @@
     { "source": "/sw.js", "destination": "/sw.js" },
     { "source": "/split", "destination": "/split/index.html" },
     { "source": "/privacy", "destination": "/privacy.html" },
-    { "source": "/terms", "destination": "/terms.html" }
+    { "source": "/terms", "destination": "/terms.html" },
+    { "source": "/ai-models", "destination": "/ai-models.html" },
+    { "source": "/ai-models/", "destination": "/ai-models.html" },
+    { "source": "/ai-guide", "destination": "/ai-models.html" }
   ],
   "headers": [
     {

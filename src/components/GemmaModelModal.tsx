@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
     View, Text, StyleSheet, Modal, TouchableOpacity,
-    ScrollView, ActivityIndicator, Alert
+    ScrollView, ActivityIndicator, Alert, Linking
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -338,6 +338,38 @@ export const GemmaModelModal: React.FC<GemmaModelModalProps> = ({
                         contentContainerStyle={styles.scrollContent}
                         bounces={false}
                     >
+                        {/* Model Selection & Accuracy Guide Link */}
+                        <TouchableOpacity
+                            activeOpacity={0.82}
+                            onPress={() => Linking.openURL('https://clevercash.online/ai-models')}
+                            style={[
+                                styles.guideBanner,
+                                {
+                                    backgroundColor: isDark ? '#1e1b4b' : '#f5f3ff',
+                                    borderColor: isDark ? '#6366f1' : '#c7d2fe',
+                                },
+                            ]}
+                        >
+                            <View style={styles.guideBannerLeft}>
+                                <View style={[styles.guideIconBox, { backgroundColor: isDark ? '#312e81' : '#ede9fe' }]}>
+                                    <MaterialCommunityIcons name="compass-outline" size={20} color="#8b5cf6" />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                        <Text style={[styles.guideBannerTitle, { color: colors.text }]}>
+                                            Model Selection & Accuracy Guide
+                                        </Text>
+                                        <View style={[styles.guideNewBadge, { backgroundColor: '#8b5cf6' }]}>
+                                            <Text style={styles.guideNewBadgeText}>GUIDE</Text>
+                                        </View>
+                                    </View>
+                                    <Text style={[styles.guideBannerSubtitle, { color: colors.textSecondary }]}>
+                                        Compare speed, accuracy ratings & RAM on clevercash.online
+                                    </Text>
+                                </View>
+                            </View>
+                            <MaterialCommunityIcons name="open-in-new" size={17} color="#8b5cf6" style={{ marginLeft: 6 }} />
+                        </TouchableOpacity>
 
                         {/* Title & Tagline */}
                         <View style={styles.modelHeaderBox}>
@@ -802,6 +834,48 @@ const styles = StyleSheet.create({
     tabsContainer: {
         marginTop: 12,
         marginBottom: 6,
+    },
+    guideBanner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        padding: 12,
+        borderRadius: 16,
+        borderWidth: 1.5,
+        marginBottom: 14,
+    },
+    guideBannerLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        flex: 1,
+    },
+    guideIconBox: {
+        width: 36,
+        height: 36,
+        borderRadius: 10,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    guideBannerTitle: {
+        fontSize: 13,
+        fontWeight: '700',
+    },
+    guideBannerSubtitle: {
+        fontSize: 11,
+        marginTop: 2,
+        lineHeight: 15,
+    },
+    guideNewBadge: {
+        paddingHorizontal: 5,
+        paddingVertical: 1.5,
+        borderRadius: 4,
+    },
+    guideNewBadgeText: {
+        fontSize: 8.5,
+        fontWeight: '800',
+        color: '#ffffff',
+        letterSpacing: 0.5,
     },
     testBenchBanner: {
         flexDirection: 'row',

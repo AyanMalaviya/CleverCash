@@ -53,6 +53,7 @@
 - **upi group bill splitter**: 1-tap NPCI-compliant dynamic QR code generation and deep links for Google Pay, PhonePe, Paytm, and BHIM debt settlements.
 
 ## Key Documentation & Links
+- [CleverAI Models Guide & Benchmarks](https://clevercash.online/ai-models): On-device LLM accuracy ratings, specs, and capability comparison.
 - [CleverSplit Web App](https://clevercash.online/split): Run the web app without installing anything.
 - [Download Android App](https://clevercash.online/download): Download the verified Android APK.
 - [Privacy Policy](https://clevercash.online/privacy): Complete offline privacy details.

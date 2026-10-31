@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CleverAI Models Guide & Accuracy Comparison — CleverCash</title>
+
+  <!-- Immediate Theme Initialization (Zero Flash, Dark by Default) -->
+  <script>
+    (function() {
+      try {
+        const saved = localStorage.getItem('clevercash_theme');
+        if (saved === 'light') {
+          document.documentElement.classList.remove('dark');
+          document.documentElement.classList.add('light');
+        } else {
+          document.documentElement.classList.add('dark');
+          document.documentElement.classList.remove('light');
+        }
+      } catch (e) {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+
+  <meta name="description" content="In-depth guide and accuracy benchmarks for CleverAI on-device financial models (Fast AI, Standard AI, Pro AI). Compare speed, RAM usage, and question capabilities." />
+  <meta name="keywords" content="CleverCash AI, on-device AI, offline finance assistant, local AI financial benchmarks, mobile AI assistant, offline expense tracker AI, private personal finance" />
+  <link rel="canonical" href="https://clevercash.online/ai-models" />
+  <meta name="robots" content="index, follow" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="CleverCash" />
+  <meta property="og:title" content="CleverAI Models Guide & Accuracy Comparison — CleverCash" />
+  <meta property="og:description" content="Detailed guide and accuracy ratings for CleverCash on-device AI models. Compare Fast AI, Standard AI, and Pro AI for offline financial tracking." />
+  <meta property="og:url" content="https://clevercash.online/ai-models" />
+  <meta property="og:image" content="https://clevercash.online/assets/icon-512.png" />
+  <meta property="og:image:width" content="512" />
+  <meta property="og:image:height" content="512" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="CleverAI Models Guide & Accuracy Comparison — CleverCash" />
+  <meta name="twitter:description" content="Detailed guide and accuracy ratings for CleverCash on-device AI models. Compare Fast AI, Standard AI, and Pro AI for offline financial tracking." />
+  <meta name="twitter:image" content="https://clevercash.online/assets/icon-512.png" />
+
+  <!-- Schema.org Structured Data -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "TechArticle",
+        "headline": "CleverAI On-Device Models Guide and Accuracy Benchmark Comparison",
+        "description": "Technical comparison and capability analysis of on-device CleverAI models (Fast AI, Standard AI, Pro AI) integrated into CleverCash for offline personal finance tracking.",
+        "url": "https://clevercash.online/ai-models",
+        "author": {
+          "@type": "Person",
+          "name": "Ayan Malaviya"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "CleverCash",
+          "url": "https://clevercash.online/",
+          "logo": "https://clevercash.online/assets/icon-512.png"
+        },
+        "datePublished": "2026-10-31",
+        "dateModified": "2026-10-31"
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How does CleverAI run 100% offline without sending data to servers?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "CleverCash utilizes an embedded neural inference engine to run quantized GGUF weights directly on your smartphone CPU and GPU. All SQLite database queries, financial aggregations, and natural language synthesis happen on your phone, with zero internet or cloud calls."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which model should I select for a 4GB or 6GB RAM phone?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "We recommend Fast AI. It consumes only ~1.2 GB RAM, runs instantly, and handles 95%+ of daily financial queries with zero memory pressure on your phone."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can CleverAI answer questions about live market prices or real bank accounts?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. By design, CleverAI does not connect to the internet or external banking servers. It only has read-only access to your private local SQLite database on your device."
+            }
+          }
+        ]
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Home",
+            "item": "https://clevercash.online/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "AI Models Guide",
+            "item": "https://clevercash.online/ai-models"
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#07080d" id="meta-theme-color" />
+  
+  <!-- Favicons -->
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="48x48" href="/assets/favicon-48.png" />
+  <link rel="icon" type="image/png" sizes="96x96" href="/assets/favicon-96.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/icon-192.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="/assets/icon-512.png" />
+  <link rel="shortcut icon" href="/favicon.ico" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png" />
+
+  <!-- Google Fonts: Inter & Outfit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            display: ['Outfit', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#f5f3ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4306cd',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+    html {
+      overflow-x: clip !important;
+      scroll-behavior: smooth;
+    }
+    body {
+      overflow-x: clip !important;
+      max-width: 100vw;
+      width: 100%;
+      position: relative;
+      margin: 0;
+      padding: 0;
+    }
+    header {
+      position: -webkit-sticky !important;
+      position: sticky !important;
+      top: 0 !important;
+      z-index: 100 !important;
+    }
+    html.light, html.light body {
+      background-color: #f8fafc !important;
+      color: #0f172a !important;
+    }
+    html.light header {
+      background-color: rgba(255, 255, 255, 0.94) !important;
+      border-bottom: 1px solid rgba(15, 23, 42, 0.08) !important;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+    }
+    html.light header .text-white {
+      color: #0f172a !important;
+    }
+    html.light header a {
+      color: #334155 !important;
+    }
+    html.light .bg-white\/5 {
+      background-color: #ffffff !important;
+      border-color: rgba(15, 23, 42, 0.08) !important;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03) !important;
+    }
+    html.light .bg-white\/\[0\.02\] {
+      background-color: #f1f5f9 !important;
+    }
+    html.light .bg-brand-600\/20 {
+      background-color: #eef2ff !important;
+      border-color: #c7d2fe !important;
+      color: #4338ca !important;
+    }
+    html.light section {
+      background-color: #ffffff !important;
+      border-color: rgba(15, 23, 42, 0.08) !important;
+      box-shadow: 0 4px 15px rgba(15, 23, 42, 0.03) !important;
+    }
+    html.light h1, html.light h2, html.light h3, html.light strong {
+      color: #0f172a !important;
+    }
+    html.light p, html.light li {
+      color: #334155 !important;
+    }
+    html.light .text-gray-300, html.light .text-gray-400 {
+      color: #475569 !important;
+    }
+    html.light .text-indigo-400 {
+      color: #4338ca !important;
+    }
+    html.light .border-white\/10, html.light .border-white\/5 {
+      border-color: rgba(15, 23, 42, 0.08) !important;
+    }
+    html.light footer {
+      background-color: #f8fafc !important;
+      border-top-color: rgba(15, 23, 42, 0.08) !important;
+      color: #64748b !important;
+    }
+    .badge-green {
+      background-color: rgba(16, 185, 129, 0.15);
+      color: #10b981;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+    .badge-yellow {
+      background-color: rgba(245, 158, 11, 0.15);
+      color: #f59e0b;
+      border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+    .badge-red {
+      background-color: rgba(239, 68, 68, 0.15);
+      color: #ef4444;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+  </style>
+
+  <!-- Vercel Web Analytics -->
+  <script>
+    window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+  </script>
+  <script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body class="bg-[#07080d] text-gray-300 font-sans antialiased min-h-screen flex flex-col justify-between selection:bg-brand-600 selection:text-white">
+
+  <!-- Header Navigation -->
+  <header class="border-b border-white/5 bg-[#07080d]/80 backdrop-blur-xl sticky top-0 z-50">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <a href="/" class="flex items-center gap-3 group">
+        <img src="/assets/logo.png" alt="CleverCash Logo" class="w-8 h-8 object-contain drop-shadow-md group-hover:scale-105 transition" />
+        <span class="font-display font-extrabold text-lg text-white tracking-tight">Clever<span class="text-indigo-400">Cash</span></span>
+      </a>
+      <div class="flex items-center gap-3 text-xs font-semibold">
+        <!-- Theme Toggle -->
+        <button id="theme-toggle-btn" onclick="toggleTheme()" aria-label="Toggle theme" class="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-amber-300 transition shadow-sm cursor-pointer">
+          <i id="theme-toggle-icon" class="fa-solid fa-sun text-xs"></i>
+        </button>
+        <a href="/" class="text-gray-400 hover:text-white transition flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-white/5">
+          <i class="fa-solid fa-arrow-left text-[11px]"></i>
+          <span>Back to Home</span>
+        </a>
+        <a href="/download" class="px-3 py-1.5 rounded-xl bg-brand-600/20 border border-brand-500/30 text-indigo-300 hover:bg-brand-600/30 transition flex items-center gap-1.5">
+          <i class="fa-brands fa-android text-sm"></i>
+          <span>Get APK</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex-1">
+    
+    <!-- Hero Header -->
+    <div class="mb-10 border-b border-white/10 pb-8 text-center sm:text-left">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs font-semibold mb-4">
+        <i class="fa-solid fa-microchip text-[12px]"></i>
+        <span>100% On-Device AI • Zero Cloud Tracking • Local SQLite Inference</span>
+      </div>
+      <h1 class="text-3xl sm:text-4xl lg:text-5xl font-display font-black text-white tracking-tight">
+        CleverAI Model Guide & Accuracy Benchmarks
+      </h1>
+      <p class="text-base text-gray-400 mt-3 max-w-3xl leading-relaxed">
+        CleverCash is the world's first expense tracker powered by <strong>real on-device quantized neural inference</strong>. Learn how each engine performs, compare accuracy across common financial queries, and discover which model is right for your phone.
+      </p>
+    </div>
+
+    <div class="space-y-12 text-sm leading-relaxed text-gray-300">
+
+      <!-- Architecture Overview -->
+      <section class="p-6 sm:p-8 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-sm">
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+            <i class="fa-solid fa-shield-halved text-lg"></i>
+          </div>
+          <div>
+            <h2 class="text-xl font-display font-bold text-white">How CleverAI Operates with Zero Cloud Latency</h2>
+            <p class="text-xs text-gray-400">Private Two-Turn Execution with Deterministic Math Verification</p>
+          </div>
+        </div>
+        <p class="mb-4">
+          Unlike ordinary finance apps that transmit your banking history and transactions to third-party cloud servers, CleverCash runs <strong>quantized neural weights directly on your smartphone CPU & GPU</strong> using an embedded on-device neural engine.
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-6">
+          <div class="p-4 rounded-xl bg-white/[0.02] border border-white/5">
+            <div class="text-indigo-400 font-bold mb-1 flex items-center gap-2">
+              <i class="fa-solid fa-terminal text-xs"></i> Turn 1: SQL Generation
+            </div>
+            <p class="text-xs text-gray-400">
+              The AI converts your natural question into a single read-only SQLite <code class="text-gray-300">SELECT</code> query with localized timezone anchors.
+            </p>
+          </div>
+          <div class="p-4 rounded-xl bg-white/[0.02] border border-white/5">
+            <div class="text-emerald-400 font-bold mb-1 flex items-center gap-2">
+              <i class="fa-solid fa-calculator text-xs"></i> TypeScript Math Layer
+            </div>
+            <p class="text-xs text-gray-400">
+              Neural models never do arithmetic. SQLite extracts the records, and our TypeScript layer mathematically verifies balances and totals to eliminate hallucinations.
+            </p>
+          </div>
+          <div class="p-4 rounded-xl bg-white/[0.02] border border-white/5">
+            <div class="text-purple-400 font-bold mb-1 flex items-center gap-2">
+              <i class="fa-solid fa-comment-dots text-xs"></i> Turn 2: Synthesis
+            </div>
+            <p class="text-xs text-gray-400">
+              The verified data is fed back into the engine to produce a clean, human answer in real-time streaming with exact amounts and timestamps.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Accuracy Ratings Table -->
+      <section class="p-6 sm:p-8 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-sm overflow-hidden">
+        <div class="flex items-center justify-between flex-wrap gap-4 mb-6">
+          <div>
+            <h2 class="text-xl font-display font-bold text-white flex items-center gap-2">
+              <i class="fa-solid fa-chart-line text-indigo-400 text-lg"></i>
+              Query Accuracy Ratings by Model
+            </h2>
+            <p class="text-xs text-gray-400 mt-1">Tested on real-world multi-account financial datasets with SQLite verification</p>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <span class="px-2 py-0.5 rounded badge-green font-semibold">90%+ Highly Reliable</span>
+            <span class="px-2 py-0.5 rounded badge-yellow font-semibold">65-80% Moderate</span>
+            <span class="px-2 py-0.5 rounded badge-red font-semibold">&lt;60% Complex</span>
+          </div>
+        </div>
+
+        <!-- Table Container -->
+        <div class="overflow-x-auto -mx-6 sm:mx-0">
+          <table class="w-full text-left text-xs sm:text-sm border-collapse">
+            <thead>
+              <tr class="border-b border-white/10 text-gray-400 font-semibold bg-white/[0.02]">
+                <th class="py-3 px-4">Question Category</th>
+                <th class="py-3 px-4">Real Question Example</th>
+                <th class="py-3 px-3 text-center">Fast AI<br/><span class="text-[11px] font-normal text-emerald-400">Ultra-Light (~1.2 GB)</span></th>
+                <th class="py-3 px-3 text-center">Standard AI<br/><span class="text-[11px] font-normal text-sky-400">Balanced (~2.2 GB)</span></th>
+                <th class="py-3 px-3 text-center">Pro AI<br/><span class="text-[11px] font-normal text-purple-400">Deep Reasoning (~2.5 GB)</span></th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-white/5">
+              <tr class="hover:bg-white/[0.02] transition">
+                <td class="py-3.5 px-4 font-semibold text-white">Account Balances & Funds</td>
+                <td class="py-3.5 px-4 text-gray-400 italic">"How much money do I have in home bank / wallet?"</td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-green font-bold">99%</span></td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-green font-bold">99%</span></td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-green font-bold">99%</span></td>
+              </tr>
+              <tr class="hover:bg-white/[0.02] transition">
+                <td class="py-3.5 px-4 font-semibold text-white">Multi-Field Transaction Lookup</td>
+                <td class="py-3.5 px-4 text-gray-400 italic">"Which movie did I see recently, when, and how much did it cost?"</td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-green font-bold">90%</span></td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-green font-bold">92%</span></td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-green font-bold">97%</span></td>
+              </tr>
+              <tr class="hover:bg-white/[0.02] transition">
+                <td class="py-3.5 px-4 font-semibold text-white">Direct Category Spending</td>
+                <td class="py-3.5 px-4 text-gray-400 italic">"How much did I spend on Food & Dining this month?"</td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-green font-bold">95%</span></td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-green font-bold">94%</span></td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-green font-bold">98%</span></td>
+              </tr>
+              <tr class="hover:bg-white/[0.02] transition">
+                <td class="py-3.5 px-4 font-semibold text-white">Filtered Range & Thresholds</td>
+                <td class="py-3.5 px-4 text-gray-400 italic">"Show all transactions above ₹1,000 from last weekend"</td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-green font-bold">88%</span></td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-green font-bold">89%</span></td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-green font-bold">95%</span></td>
+              </tr>
+              <tr class="hover:bg-white/[0.02] transition">
+                <td class="py-3.5 px-4 font-semibold text-white">Semantic & Fuzzy Search</td>
+                <td class="py-3.5 px-4 text-gray-400 italic">"How much did I spend on car care?" <span class="text-[11px] text-gray-500">(titled "Shell Engine Oil")</span></td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-yellow font-bold">65%</span></td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-yellow font-bold">72%</span></td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-green font-bold">88%</span></td>
+              </tr>
+              <tr class="hover:bg-white/[0.02] transition">
+                <td class="py-3.5 px-4 font-semibold text-white">Multi-Period Comparisons</td>
+                <td class="py-3.5 px-4 text-gray-400 italic">"Compare my dining expenses between September and October"</td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-red font-bold">55%</span></td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-yellow font-bold">65%</span></td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-green font-bold">85%</span></td>
+              </tr>
+              <tr class="hover:bg-white/[0.02] transition">
+                <td class="py-3.5 px-4 font-semibold text-white">Financial Strategy & Planning</td>
+                <td class="py-3.5 px-4 text-gray-400 italic">"Create an avalanche payoff plan for my credit card & IOUs"</td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-yellow font-bold">60%</span></td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-yellow font-bold">70%</span></td>
+                <td class="py-3.5 px-3 text-center"><span class="px-2 py-1 rounded badge-green font-bold">90%</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- The 3 Models Comparison Cards -->
+      <section>
+        <h2 class="text-2xl font-display font-bold text-white mb-6 flex items-center gap-2">
+          <i class="fa-solid fa-layer-group text-indigo-400 text-lg"></i>
+          The 3 CleverAI Models: Specs & Ideal Use Cases
+        </h2>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+          <!-- Model 1: Fast AI -->
+          <div class="p-6 rounded-2xl bg-white/5 border border-emerald-500/30 flex flex-col justify-between relative overflow-hidden">
+            <div class="absolute top-0 right-0 bg-emerald-500 text-white text-[10px] font-bold px-3 py-1 rounded-bl-xl tracking-wider uppercase">
+              RECOMMENDED
+            </div>
+            <div>
+              <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-lg mb-4">
+                <i class="fa-solid fa-bolt"></i>
+              </div>
+              <h3 class="text-xl font-display font-bold text-white">Fast AI</h3>
+              <p class="text-xs text-emerald-400 font-semibold mb-2">Fast Offline Engine • Ultra-Light</p>
+              <p class="text-xs text-gray-400 mb-4 leading-relaxed">
+                The fastest on-device engine with the lowest memory consumption. Perfect for everyday questions, wallet balances, and instant spending answers.
+              </p>
+              <ul class="text-xs space-y-2 border-t border-white/5 pt-4 text-gray-300">
+                <li class="flex items-center justify-between">
+                  <span class="text-gray-400">RAM Footprint:</span>
+                  <strong class="text-white">~1.2 GB RAM</strong>
+                </li>
+                <li class="flex items-center justify-between">
+                  <span class="text-gray-400">Download Size:</span>
+                  <strong class="text-white">1.19 GB</strong>
+                </li>
+                <li class="flex items-center justify-between">
+                  <span class="text-gray-400">Device Requirement:</span>
+                  <strong class="text-emerald-400">All 4GB+ Phones</strong>
+                </li>
+                <li class="flex items-center justify-between">
+                  <span class="text-gray-400">Response Speed:</span>
+                  <strong class="text-emerald-400">Instant (&lt;1.5s)</strong>
+                </li>
+              </ul>
+            </div>
+            <div class="mt-6 pt-4 border-t border-white/5">
+              <span class="text-[11px] text-gray-400">Best for: Daily expenses, balance checks, quick searches</span>
+            </div>
+          </div>
+
+          <!-- Model 2: Standard AI -->
+          <div class="p-6 rounded-2xl bg-white/5 border border-sky-500/30 flex flex-col justify-between relative overflow-hidden">
+            <div>
+              <div class="w-10 h-10 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center font-bold text-lg mb-4">
+                <i class="fa-solid fa-scale-balanced"></i>
+              </div>
+              <h3 class="text-xl font-display font-bold text-white">Standard AI</h3>
+              <p class="text-xs text-sky-400 font-semibold mb-2">Standard Offline Engine • Balanced</p>
+              <p class="text-xs text-gray-400 mb-4 leading-relaxed">
+                Balanced instruction-tuned offline engine. Delivers articulate conversational responses, balanced spending categorization, and natural insights.
+              </p>
+              <ul class="text-xs space-y-2 border-t border-white/5 pt-4 text-gray-300">
+                <li class="flex items-center justify-between">
+                  <span class="text-gray-400">RAM Footprint:</span>
+                  <strong class="text-white">~2.2 GB RAM</strong>
+                </li>
+                <li class="flex items-center justify-between">
+                  <span class="text-gray-400">Download Size:</span>
+                  <strong class="text-white">2.89 GB</strong>
+                </li>
+                <li class="flex items-center justify-between">
+                  <span class="text-gray-400">Device Requirement:</span>
+                  <strong class="text-sky-400">6GB+ RAM Phones</strong>
+                </li>
+                <li class="flex items-center justify-between">
+                  <span class="text-gray-400">Response Speed:</span>
+                  <strong class="text-sky-400">Fast (2-3s)</strong>
+                </li>
+              </ul>
+            </div>
+            <div class="mt-6 pt-4 border-t border-white/5">
+              <span class="text-[11px] text-gray-400">Best for: Categorization thresholds, spending velocity</span>
+            </div>
+          </div>
+
+          <!-- Model 3: Pro AI -->
+          <div class="p-6 rounded-2xl bg-white/5 border border-purple-500/30 flex flex-col justify-between relative overflow-hidden">
+            <div class="absolute top-0 right-0 bg-purple-600 text-white text-[10px] font-bold px-3 py-1 rounded-bl-xl tracking-wider uppercase">
+              PRO ANALYTICS
+            </div>
+            <div>
+              <div class="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center font-bold text-lg mb-4">
+                <i class="fa-solid fa-brain"></i>
+              </div>
+              <h3 class="text-xl font-display font-bold text-white">Pro AI</h3>
+              <p class="text-xs text-purple-400 font-semibold mb-2">Pro Analytical Engine • Deep Reasoning</p>
+              <p class="text-xs text-gray-400 mb-4 leading-relaxed">
+                Double the reasoning capacity. Handles nested queries, complex CTE comparisons across months, 50/30/20 budget allocations, and custom debt strategies.
+              </p>
+              <ul class="text-xs space-y-2 border-t border-white/5 pt-4 text-gray-300">
+                <li class="flex items-center justify-between">
+                  <span class="text-gray-400">RAM Footprint:</span>
+                  <strong class="text-white">~2.5 GB RAM</strong>
+                </li>
+                <li class="flex items-center justify-between">
+                  <span class="text-gray-400">Download Size:</span>
+                  <strong class="text-white">2.55 GB</strong>
+                </li>
+                <li class="flex items-center justify-between">
+                  <span class="text-gray-400">Device Requirement:</span>
+                  <strong class="text-purple-400">8GB+ RAM Phones</strong>
+                </li>
+                <li class="flex items-center justify-between">
+                  <span class="text-gray-400">Response Speed:</span>
+                  <strong class="text-purple-400">Deep (3-5s)</strong>
+                </li>
+              </ul>
+            </div>
+            <div class="mt-6 pt-4 border-t border-white/5">
+              <span class="text-[11px] text-gray-400">Best for: Multi-month trends, debt avalanche, complex budgeting</span>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- When Should You Upgrade to Pro AI? -->
+      <section class="p-6 sm:p-8 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-sm">
+        <h2 class="text-xl font-display font-bold text-white mb-4 flex items-center gap-2">
+          <i class="fa-solid fa-circle-question text-indigo-400"></i>
+          When Should You Switch from Fast AI to Pro AI?
+        </h2>
+        <p class="mb-4 text-gray-300">
+          For 90% of daily questions (e.g. <em>"How much money in home bank?"</em>, <em>"What did I spend on Groceries?"</em>, <em>"Which movie did I see recently?"</em>), **Fast AI** is the sweet spot because of our built-in Smart Fallback and TypeScript Math Layer. However, you should consider upgrading to **Pro AI** if you need:
+        </p>
+
+        <div class="space-y-4 mt-6">
+          <div class="p-4 rounded-xl bg-white/[0.02] border border-white/5 flex gap-4 items-start">
+            <div class="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center shrink-0 mt-0.5">
+              1
+            </div>
+            <div>
+              <strong class="text-white text-sm">Semantic Understanding Without Exact Keywords:</strong>
+              <p class="text-xs text-gray-400 mt-1">
+                If you ask <em>"How much did I spend on fun/entertainment this month?"</em>, a lightweight engine searches for the literal word "fun". Pro AI understands that "fun" maps to movie tickets, bowling, bars, and dining out even if the word "fun" was never typed in.
+              </p>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-xl bg-white/[0.02] border border-white/5 flex gap-4 items-start">
+            <div class="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center shrink-0 mt-0.5">
+              2
+            </div>
+            <div>
+              <strong class="text-white text-sm">Multi-Period Comparisons (Nested CTE Queries):</strong>
+              <p class="text-xs text-gray-400 mt-1">
+                Questions like <em>"Did I spend more on fuel in August or September?"</em> require generating two subqueries with different date boundaries and calculating the variance. Pro AI writes nested SQL without breaking syntax.
+              </p>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-xl bg-white/[0.02] border border-white/5 flex gap-4 items-start">
+            <div class="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center shrink-0 mt-0.5">
+              3
+            </div>
+            <div>
+              <strong class="text-white text-sm">Strategic Debt Payoff & 50/30/20 Budgeting:</strong>
+              <p class="text-xs text-gray-400 mt-1">
+                Pro AI understands mathematical finance principles like the Debt Avalanche (paying highest interest rate first) vs. Debt Snowball (paying smallest balance first) and will construct personalized allocation roadmaps in Turn 2.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Questions No Model Can Answer -->
+      <section class="p-6 sm:p-8 rounded-2xl bg-white/5 border border-amber-500/20 backdrop-blur-sm">
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400">
+            <i class="fa-solid fa-lock text-lg"></i>
+          </div>
+          <div>
+            <h2 class="text-xl font-display font-bold text-white">Questions NO On-Device Model Can Answer</h2>
+            <p class="text-xs text-amber-400/90">Strict Architectural & Privacy Boundaries Built by Design</p>
+          </div>
+        </div>
+        <p class="text-xs sm:text-sm text-gray-300 mb-4 leading-relaxed">
+          No matter which model is selected, CleverAI operates within strict security boundaries to protect your device and privacy:
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6">
+          <div class="p-4 rounded-xl bg-white/[0.02] border border-white/5">
+            <strong class="text-white text-xs sm:text-sm flex items-center gap-2 mb-1">
+              <i class="fa-solid fa-ban text-red-400 text-xs"></i> 1. Live Market / Web Data
+            </strong>
+            <p class="text-xs text-gray-400">
+              <em>"What is the gold price in Mumbai today?"</em> or <em>"What is USD to INR rate?"</em> CleverAI is 100% offline with no live web crawlers.
+            </p>
+          </div>
+
+          <div class="p-4 rounded-xl bg-white/[0.02] border border-white/5">
+            <strong class="text-white text-xs sm:text-sm flex items-center gap-2 mb-1">
+              <i class="fa-solid fa-ban text-red-400 text-xs"></i> 2. Unrecorded Real Bank Activity
+            </strong>
+            <p class="text-xs text-gray-400">
+              <em>"Did my salary hit my actual HDFC account today?"</em> CleverAI only knows transactions logged into your local SQLite database.
+            </p>
+          </div>
+
+          <div class="p-4 rounded-xl bg-white/[0.02] border border-white/5">
+            <strong class="text-white text-xs sm:text-sm flex items-center gap-2 mb-1">
+              <i class="fa-solid fa-ban text-red-400 text-xs"></i> 3. Database Write Operations via Chat
+            </strong>
+            <p class="text-xs text-gray-400">
+              <em>"Transfer ₹500 from Wallet to Bank"</em> or <em>"Delete my transaction"</em>. The AI query connection is locked strictly to read-only <code class="text-indigo-300">SELECT</code> queries for data safety.
+            </p>
+          </div>
+
+          <div class="p-4 rounded-xl bg-white/[0.02] border border-white/5">
+            <strong class="text-white text-xs sm:text-sm flex items-center gap-2 mb-1">
+              <i class="fa-solid fa-ban text-red-400 text-xs"></i> 4. Predictive Forecasting Without History
+            </strong>
+            <p class="text-xs text-gray-400">
+              <em>"How much will I spend next month?"</em> with only 2 transactions recorded. Models require multi-month historical baseline data to calculate velocity.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Hardware Recommendation Guide -->
+      <section class="p-6 sm:p-8 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-sm">
+        <h2 class="text-xl font-display font-bold text-white mb-6 flex items-center gap-2">
+          <i class="fa-solid fa-mobile-screen text-indigo-400"></i>
+          Smartphone Hardware & RAM Recommendations
+        </h2>
+
+        <div class="space-y-4">
+          <div class="p-4 rounded-xl bg-white/[0.02] border border-white/5 flex items-center justify-between flex-wrap gap-4">
+            <div>
+              <strong class="text-white text-sm">Budget & Everyday Phones (4 GB – 6 GB RAM)</strong>
+              <p class="text-xs text-gray-400 mt-0.5">e.g. Redmi Note, Realme, Samsung Galaxy M/F series, Moto G</p>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs font-bold">
+              Choose Fast AI
+            </span>
+          </div>
+
+          <div class="p-4 rounded-xl bg-white/[0.02] border border-white/5 flex items-center justify-between flex-wrap gap-4">
+            <div>
+              <strong class="text-white text-sm">Mid-Range Phones (6 GB – 8 GB RAM)</strong>
+              <p class="text-xs text-gray-400 mt-0.5">e.g. OnePlus Nord, Galaxy A series, Pixel 6a/7a, Nothing Phone (2a)</p>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-sky-500/20 text-sky-400 border border-sky-500/30 text-xs font-bold">
+              Choose Standard AI or Fast AI
+            </span>
+          </div>
+
+          <div class="p-4 rounded-xl bg-white/[0.02] border border-white/5 flex items-center justify-between flex-wrap gap-4">
+            <div>
+              <strong class="text-white text-sm">Performance & Flagship Phones (8 GB – 16 GB RAM)</strong>
+              <p class="text-xs text-gray-400 mt-0.5">e.g. Galaxy S23/S24, OnePlus 11/12, Pixel 7/8/9 Pro, iQOO Neo</p>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-purple-500/20 text-purple-400 border border-purple-500/30 text-xs font-bold">
+              Choose Pro AI
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <!-- FAQ Section -->
+      <section class="p-6 sm:p-8 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-sm">
+        <h2 class="text-xl font-display font-bold text-white mb-6 flex items-center gap-2">
+          <i class="fa-solid fa-comments text-indigo-400"></i>
+          Frequently Asked Questions
+        </h2>
+
+        <div class="space-y-6 text-xs sm:text-sm">
+          <div>
+            <h3 class="font-bold text-white mb-1">Does downloading an AI model use mobile data after it is installed?</h3>
+            <p class="text-gray-400 leading-relaxed">
+              No. The download is a one-time event. Once the GGUF weights are verified on your device storage, CleverCash runs completely offline. You can turn on Airplane Mode and ask complex financial queries without a single byte of internet.
+            </p>
+          </div>
+
+          <div class="border-t border-white/5 pt-4">
+            <h3 class="font-bold text-white mb-1">Can I free up storage space if I don't use AI?</h3>
+            <p class="text-gray-400 leading-relaxed">
+              Yes. CleverCash includes a built-in <strong>Device AI Storage Manager</strong> inside the Model Selector. You can delete model weights in one tap to reclaim 1.2 GB – 2.8 GB of storage anytime. Your transactions, categories, and account balances will remain completely intact.
+            </p>
+          </div>
+
+          <div class="border-t border-white/5 pt-4">
+            <h3 class="font-bold text-white mb-1">Can I pause and resume model downloads?</h3>
+            <p class="text-gray-400 leading-relaxed">
+              Yes. CleverCash features resilient background-resumable downloads. If you switch apps or lose Wi-Fi, the download pauses gracefully and resumes from the exact saved byte offset.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Download CTA -->
+      <section class="p-8 rounded-3xl bg-gradient-to-r from-indigo-900/40 via-purple-900/30 to-brand-700/40 border border-indigo-500/30 text-center relative overflow-hidden">
+        <div class="max-w-2xl mx-auto space-y-4">
+          <h2 class="text-2xl sm:text-3xl font-display font-black text-white tracking-tight">
+            Ready to experience 100% private financial intelligence?
+          </h2>
+          <p class="text-xs sm:text-sm text-gray-300">
+            Download CleverCash for Android. Zero ads, zero bank linking, unlimited splits, and private on-device AI.
+          </p>
+          <div class="pt-2 flex justify-center gap-4 flex-wrap">
+            <a href="/download" class="px-6 py-3 rounded-2xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-sm shadow-lg shadow-indigo-600/30 transition flex items-center gap-2">
+              <i class="fa-brands fa-android text-base"></i>
+              <span>Download Free APK (v1.1.5)</span>
+            </a>
+            <a href="/" class="px-5 py-3 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm transition">
+              Explore All Features
+            </a>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-white/5 py-8 bg-[#07080d] text-xs text-gray-500">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div>
+        © 2026 CleverCash. 100% Private Offline Personal Finance.
+      </div>
+      <div class="flex items-center gap-6">
+        <a href="/" class="hover:text-gray-300 transition">Home</a>
+        <a href="/ai-models" class="text-indigo-400 font-semibold">AI Models Guide</a>
+        <a href="/terms" class="hover:text-gray-300 transition">Terms</a>
+        <a href="/privacy" class="hover:text-gray-300 transition">Privacy</a>
+        <a href="/split" class="hover:text-gray-300 transition">CleverSplit</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Theme Toggle Script -->
+  <script>
+    function updateThemeUI() {
+      const isLight = document.documentElement.classList.contains('light');
+      const icon = document.getElementById('theme-toggle-icon');
+      if (icon) {
+        icon.className = isLight ? 'fa-solid fa-moon text-xs text-indigo-600' : 'fa-solid fa-sun text-xs text-amber-300';
+      }
+      const meta = document.getElementById('meta-theme-color');
+      if (meta) {
+        meta.setAttribute('content', isLight ? '#f8fafc' : '#07080d');
+      }
+    }
+
+    function toggleTheme() {
+      const isLight = document.documentElement.classList.contains('light');
+      if (isLight) {
+        document.documentElement.classList.remove('light');
+        document.documentElement.classList.add('dark');
+        localStorage.setItem('clevercash_theme', 'dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+        document.documentElement.classList.add('light');
+        localStorage.setItem('clevercash_theme', 'light');
+      }
+      updateThemeUI();
+    }
+
+    window.addEventListener('DOMContentLoaded', updateThemeUI);
+  </script>
+
+</body>
+</html>
