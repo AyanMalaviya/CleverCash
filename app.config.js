@@ -4,7 +4,7 @@ module.exports = ({ config }) => {
     version: config.version || '1.1.5',
     android: {
       ...config.android,
-      package: config.android?.package || 'com.ayanmalaviya.CleverCash',
+      package: config.android?.package || 'com.ayanmalaviya.CleverCash.prod',
       googleServicesFile: './google-services.json',
     },
     extra: {
