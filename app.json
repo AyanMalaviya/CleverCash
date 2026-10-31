@@ -22,7 +22,7 @@
         "monochromeImage": "./assets/adaptive-icon.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.ayanmalaviya.CleverCash.prod",
+      "package": "com.ayanmalaviya.CleverCash",
       "googleServicesFile": "./google-services.json",
       "permissions": [
         "SCHEDULE_EXACT_ALARM",
@@ -132,6 +132,11 @@
       [
         "expo-build-properties",
         {
+          "android": {
+            "compileSdkVersion": 35,
+            "targetSdkVersion": 35,
+            "buildToolsVersion": "35.0.0"
+          },
           "ios": {
             "useFrameworks": "static"
           }
