@@ -6,6 +6,7 @@ import * as Notifications from 'expo-notifications';
 import { initLlama, LlamaContext } from 'llama.rn';
 import { openDatabase } from '../database/db';
 import { getCategories, getAccounts } from '../database/services';
+import { Account } from '../types/database';
 import {
     loadStoredTimezone,
     getUserLocalTimeDetails,
@@ -783,24 +784,30 @@ USER LOCAL TIME:
 - Currency: ${currencySymbol}
 
 SCHEMA:
+- accounts (id, name, type IN ('CASH','BANK','CREDIT','IOU'), balance, currency)
 - transactions (id, amount, type IN ('INCOME','EXPENSE','TRANSFER'), account_id, to_account_id, category_id, title, notes, date)
 - categories (id, name)
-- accounts (id, name, type, balance, currency)
 
+AVAILABLE ACCOUNTS: [${accounts.join(', ')}]
 AVAILABLE CATEGORIES: [${categories.join(', ')}]${titlesSnippet}
-ACCOUNTS: [${accounts.join(', ')}]
 
 RULES:
 1. Wrap query in:
 <tool_call>
 SELECT ...
 </tool_call>
-2. Clause order: SELECT ... FROM transactions [LEFT JOIN categories c ON transactions.category_id = c.id] WHERE ... [GROUP BY ...] [ORDER BY ...] [LIMIT ...].
-   NEVER put LEFT JOIN after WHERE.
-3. For keyword/merchant/item search (e.g. 'movie', 'coffee', 'fuel'), match: (LOWER(transactions.title) LIKE '%keyword%' OR LOWER(transactions.notes) LIKE '%keyword%' OR LOWER(c.name) LIKE '%keyword%').
-4. For expenses use type = 'EXPENSE', for income use type = 'INCOME'.
-5. When filtering by date, use user offset: date(transactions.date, '${tzDetails.offset}').
-6. For non-financial questions/greetings, respond directly without <tool_call>.`;
+2. FOR ACCOUNT BALANCES & AVAILABLE MONEY (e.g. 'how much money in wallet', 'my balance', 'how much cash do I have', 'total money', 'how much money do I have'):
+   Query the 'accounts' table directly. Account balances are in the 'balance' column:
+   - For a specific account: SELECT name, balance, type, currency FROM accounts WHERE LOWER(name) LIKE '%wallet%'
+   - For all accounts or total money: SELECT name, balance, type, currency FROM accounts
+   - Never query 'transactions' when asked for current balances or how much money the user has.
+3. FOR SPENDING, EXPENSES, INCOME & TRANSACTIONS:
+   Query the 'transactions' table:
+   - Clause order: SELECT ... FROM transactions [LEFT JOIN categories c ON transactions.category_id = c.id] [LEFT JOIN accounts a ON transactions.account_id = a.id] WHERE ... [GROUP BY ...] [ORDER BY ...] [LIMIT ...].
+   - For expenses use type = 'EXPENSE', for income use type = 'INCOME'.
+   - Date filter: date(transactions.date, '${tzDetails.offset}').
+   - Keyword search: (LOWER(transactions.title) LIKE '%keyword%' OR LOWER(transactions.notes) LIKE '%keyword%' OR LOWER(c.name) LIKE '%keyword%').
+4. For non-financial questions/greetings, respond directly without <tool_call>.`;
 };
 
 export const runTwoTurnAiQuery = async (
@@ -842,6 +849,7 @@ export const runTwoTurnAiQuery = async (
     // Fetch live categories, accounts, and sample recent transaction titles from SQLite
     let categoryNames: string[] = [];
     let accountNames: string[] = [];
+    let liveAccounts: Account[] = [];
     let recentTitles: string[] = [];
     try {
         const categories = await getCategories();
@@ -849,6 +857,7 @@ export const runTwoTurnAiQuery = async (
     } catch {}
     try {
         const accounts = await getAccounts();
+        liveAccounts = accounts;
         accountNames = accounts.map((a) => `${a.name} (${a.type})`);
     } catch {}
     try {
@@ -931,13 +940,42 @@ export const runTwoTurnAiQuery = async (
             queryError = dbErr?.message || 'Database execution error';
         }
 
+        // Smart Recovery Fallback for Account Balances & Available Money
+        // Triggers if user is asking for money/balance/wallet and either:
+        // 1. The query returned 0 rows or errored, OR
+        // 2. The model queried 'transactions' instead of 'accounts'
+        const isBalanceQuery = /\b(?:balance|how much (?:money|cash|balance|funds|do i have|have i got)|how much (?:is|in)|available (?:money|cash|balance|funds)|net worth|in my (?:wallet|account|bank|cash|savings)|in (?:wallet|account|bank|cash|savings))\b/i.test(userPrompt);
+
+        if (isBalanceQuery && (queryRows.length === 0 || !/\baccounts\b/i.test(executedSql))) {
+            try {
+                // Check if user explicitly mentioned one of the accounts by name
+                const matchedAccount = liveAccounts.find((a) =>
+                    new RegExp(`\\b${a.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(userPrompt)
+                );
+
+                let fallbackSql: string;
+                if (matchedAccount) {
+                    fallbackSql = `SELECT name, balance, type, currency FROM accounts WHERE id = ${matchedAccount.id}`;
+                } else {
+                    fallbackSql = `SELECT name, balance, type, currency FROM accounts`;
+                }
+
+                const fallbackResult = await executeReadOnlySql(fallbackSql, tzDetails.offset, userTz);
+                queryRows = fallbackResult.rows;
+                executedSql = fallbackResult.normalizedSql;
+                queryError = null;
+            } catch {
+                // Keep existing error if fallback also fails
+            }
+        }
+
         // TypeScript Math Layer: Compute verification aggregates from queryRows
         let computedSum = 0;
         let hasAmountField = false;
         if (queryRows.length > 0) {
             for (const row of queryRows) {
                 for (const key of Object.keys(row)) {
-                    if (/amount|total|sum/i.test(key) && typeof row[key] === 'number') {
+                    if (/amount|total|sum|balance/i.test(key) && typeof row[key] === 'number') {
                         computedSum += row[key];
                         hasAmountField = true;
                         break;
@@ -956,9 +994,12 @@ INSTRUCTIONS:
 1. Answer concisely and accurately based strictly on the verified SQLite results below.
 2. Express times and dates in user timezone (${tzDetails.tzShortCode}).
 3. Highlight exact monetary totals with ${currency} (e.g. "${currency}1,250.00").
-4. If listing transactions, use concise bullets: Title, Amount, Date & Time. No internal IDs or notes.
-5. If no records are found (0 rows or 0 total), state clearly that no matching transactions were recorded.
-6. Do NOT display disclaimers, caveats, or "Note:" sections.`;
+4. For account balances: clearly state each account name, type, and current balance (e.g. "Wallet (CASH): ${currency}500.00"). If multiple accounts are shown, mention the total available balance.
+5. If listing transactions, use concise bullets: Title, Amount, Date & Time. No internal IDs or notes.
+6. If no records are found (0 rows or 0 total):
+   - If asking about accounts or balance: state clearly that no matching account was found or the balance is ${currency}0.00.
+   - If asking about transactions or spending: state clearly that no matching transactions were recorded.
+7. Do NOT display disclaimers, caveats, or "Note:" sections.`;
 
         // Clean and compact data rows to prevent context window saturation
         const userWantsNotes = /\b(?:notes?|remarks?|description)\b/i.test(userPrompt);
@@ -983,7 +1024,9 @@ INSTRUCTIONS:
                 : '';
             resultsDescription = `Executed Query: ${executedSql}\nMatching Rows: ${queryRows.length}${rowOverflowNote}\nData: ${JSON.stringify(compactRows)}`;
             if (hasAmountField) {
-                resultsDescription += `\nVerified Sum: ${currency}${computedSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                const isBalance = /balance/i.test(executedSql) || /\baccounts\b/i.test(executedSql);
+                const label = isBalance ? 'Verified Total Balance' : 'Verified Sum';
+                resultsDescription += `\n${label}: ${currency}${computedSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
             }
         }
 
