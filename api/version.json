@@ -1,8 +1,8 @@
 {
-  "latestVersion": "1.0.2",
+  "latestVersion": "1.1.6",
   "downloadUrl": "https://clevercash.online/download",
-  "directApkUrl": "https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.0.2/CleverCash.v1.0.2.apk",
-  "releaseNotes": "• UI/UX Updates\n•  Added multiple themes\n• More customizability\n• Settings overhaul\n• Bug fixes and performance improvements",
-  "publishedAt": "2026-10-14",
+  "directApkUrl": "https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.6/CleverCash.v1.1.6.apk",
+  "releaseNotes": "• Resolved Android input caret reset on fast typing & double backspacing across all forms\n• Added customizable monthly salary & payday reminders with quick log action\n• Added dual-track update notifications for EAS OTA and GitHub releases\n• Performance optimizations and stability improvements",
+  "publishedAt": "2026-11-05",
   "minAppVersion": "1.0.0"
 }
