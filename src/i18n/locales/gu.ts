@@ -374,7 +374,7 @@ const gu: TranslationKeys = {
     helpCenterGuidesSub: 'FAQs, ટ્યુટોરિયલ્સ અને કસ્ટમર સપોર્ટ',
     privacyTermsSub: 'ઑફલાઇન લોકલ સ્ટોરેજ અને ઝીરો ટ્રેકિંગ',
     contactSupportSub: 'સીધો ઈમેઈલ પ્રતિસાદ અને નવા ફીચર્સ સૂચન',
-    checkForUpdatesSub: 'નવીનતમ APK માટે GitHub રિલીઝ તપાસો',
+    checkForUpdatesSub: 'નવીનતમ વર્ઝન અને નવી સુવિધાઓ તપાસો',
 
     // Language
     language: 'ભાષા',
@@ -420,7 +420,7 @@ const gu: TranslationKeys = {
     updateReady: 'અપડેટ તૈયાર: v{{version}}',
     download: 'ડાઉનલોડ',
     updateCheckFailed: 'અપડેટ ચેક ફેઇલ',
-    updateCheckFailedMessage: 'GitHub releases સાથે કનેક્ટ થઈ શક્યું નથી. કૃપા કરી તમારું ઇન્ટરનેટ કનેક્શન ચેક કરો.',
+    updateCheckFailedMessage: 'અપડેટ તપાસવામાં અસમર્થ. કૃપા કરી તમારું ઇન્ટરનેટ કનેક્શન તપાસો.',
     contactSupport: 'સપોર્ટ સંપર્ક કરો',
     privacy: 'ગોપનીયતા નીતિ',
     terms: 'સેવાની શરતો',
@@ -650,7 +650,7 @@ const gu: TranslationKeys = {
     previewSalary: 'સેલેરી એલર્ટ પ્રીવ્યૂ',
     customizeReminder: 'તારીખ અને સમય કસ્ટમાઇઝ કરો',
     updateAlerts: 'એપ અપડેટ નોટિફિકેશન',
-    updateAlertsDesc: 'નવું એપ અપડેટ કે ઓવર-ધ-એર રીલીઝ આવે ત્યારે સ્ટેટસ બારમાં નોટિફિકેશન મેળવો',
+    updateAlertsDesc: 'નવું એપ અપડેટ કે સુધારા આવે ત્યારે નોટિફિકેશન મેળવો',
   },
 
   // ─── Security Settings ───────────────────────────────────

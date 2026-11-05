@@ -1,8 +1,8 @@
 {
-  "latestVersion": "1.1.5",
+  "latestVersion": "1.1.6",
   "downloadUrl": "https://clevercash.online/download",
-  "directApkUrl": "https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.5/CleverCash.v1.1.5.apk",
-  "releaseNotes": "• Multi-select delete & restore for transactions, recycle bin, and cloud backups\n• Category expense analytics redesign & enhanced sorting\n• Intelligent AI conversational query engine\n• Performance improvements and bug fixes",
-  "publishedAt": "2026-10-30",
+  "directApkUrl": "https://github.com/AyanMalaviya/clevercash.prod/releases/download/v1.1.6/CleverCash.v1.1.6.apk",
+  "releaseNotes": "• ✨ Smoother Typing: Fixed cursor jumps so typing amounts, accounts, and notes is smooth and effortless\n• 💰 Payday Reminders: Customize your salary date & reminder time, or turn it off anytime\n• ⚡ 1-Tap Salary Logging: Quickly record your income directly from your reminder notification\n• 🔔 Notification Controls: Easily manage your update alerts and reminder preferences\n• 🚀 Speed & Stability: Smoother animations and performance improvements throughout the app",
+  "publishedAt": "2026-11-05",
   "minAppVersion": "1.0.0"
 }

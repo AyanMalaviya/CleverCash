@@ -372,7 +372,7 @@ const en = {
     helpCenterGuidesSub: 'FAQs, tutorials & customer support',
     privacyTermsSub: 'Offline local storage & zero tracking',
     contactSupportSub: 'Direct email feedback & feature requests',
-    checkForUpdatesSub: 'Check GitHub releases for latest APK',
+    checkForUpdatesSub: 'Check for latest version & features',
 
     // Language
     language: 'Language',
@@ -418,7 +418,7 @@ const en = {
     updateReady: 'Update Ready: v{{version}}',
     download: 'Download',
     updateCheckFailed: 'Update Check Failed',
-    updateCheckFailedMessage: 'Unable to connect to GitHub releases. Please check your internet connection.',
+    updateCheckFailedMessage: 'Unable to check for updates. Please check your internet connection.',
     contactSupport: 'Contact Support',
     privacy: 'Privacy Policy',
     terms: 'Terms of Service',
@@ -648,7 +648,7 @@ const en = {
     previewSalary: 'Preview Salary Alert',
     customizeReminder: 'Customize Date & Time',
     updateAlerts: 'App Update Notifications',
-    updateAlertsDesc: 'Get notified in status bar when new app updates or OTA releases are available',
+    updateAlertsDesc: 'Get notified when new app updates and improvements are available',
   },
 
   // ─── Security Settings ───────────────────────────────────

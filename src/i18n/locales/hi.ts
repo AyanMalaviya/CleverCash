@@ -374,7 +374,7 @@ const hi: TranslationKeys = {
     helpCenterGuidesSub: 'FAQ, ट्यूटोरियल और कस्टमर सपोर्ट',
     privacyTermsSub: 'ऑफ़लाइन लोकल स्टोरेज और ज़ीरो ट्रैकिंग',
     contactSupportSub: 'सीधा ईमेल फ़ीडबैक और नए फ़ीचर सुझाव',
-    checkForUpdatesSub: 'नवीनतम APK के लिए GitHub रिलीज़ जांचें',
+    checkForUpdatesSub: 'नवीनतम संस्करण और नई सुविधाएँ जांचें',
 
     // Language
     language: 'भाषा',
@@ -420,7 +420,7 @@ const hi: TranslationKeys = {
     updateReady: 'अपडेट तैयार: v{{version}}',
     download: 'डाउनलोड',
     updateCheckFailed: 'अपडेट चेक फ़ेल हुआ',
-    updateCheckFailedMessage: 'GitHub रिलीज़ से कनेक्ट नहीं हो पाया। अपना इंटरनेट कनेक्शन चेक करें।',
+    updateCheckFailedMessage: 'अपडेट जांचने में असमर्थ। कृपया अपना इंटरनेट कनेक्शन चेक करें।',
     contactSupport: 'सपोर्ट से संपर्क करें',
     privacy: 'गोपनीयता नीति',
     terms: 'सेवा की शर्तें',
@@ -650,7 +650,7 @@ const hi: TranslationKeys = {
     previewSalary: 'सैलरी अलर्ट प्रीव्यू',
     customizeReminder: 'तारीख और समय कस्टमाइज़ करें',
     updateAlerts: 'ऐप अपडेट नोटिफिकेशन',
-    updateAlertsDesc: 'नया ऐप अपडेट या ओवर-દ-एयर रिलीज़ आने पर स्टेटस बार में नोटिफिकेशन पाएँ',
+    updateAlertsDesc: 'नया ऐप अपडेट या सुधार आने पर नोटिफिकेशन पाएँ',
   },
 
   // ─── Security Settings ───────────────────────────────────
