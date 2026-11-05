@@ -84,6 +84,17 @@ export interface UpdateCheckResult {
     info: VersionInfo | null;
 }
 
+export interface OtaCheckDetails {
+    enabled: boolean;
+    checked: boolean;
+    available: boolean;
+    downloaded: boolean;
+    error: string | null;
+    channel: string | null;
+    updateId: string | null;
+    runtimeVersion: string | null;
+}
+
 /**
  * Tracks whether an EAS OTA update has already been downloaded during this session
  * and is waiting for a reload.
@@ -105,9 +116,20 @@ export const isDevelopmentOrPreviewApp = isDevelopmentApp;
  * - Downloads the bundle into local cache.
  * - Prompts the user to restart the app immediately via Updates.reloadAsync().
  */
-export const checkOTAUpdate = async (manual: boolean = false): Promise<boolean> => {
+export const checkOTAUpdate = async (manual: boolean = false): Promise<OtaCheckDetails> => {
+    const details: OtaCheckDetails = {
+        enabled: Updates.isEnabled,
+        checked: false,
+        available: false,
+        downloaded: isOtaUpdateDownloaded,
+        error: null,
+        channel: Updates.channel || null,
+        updateId: Updates.updateId || null,
+        runtimeVersion: Updates.runtimeVersion || null,
+    };
+
     if (__DEV__ || !Updates.isEnabled) {
-        return false;
+        return details;
     }
 
     // If an update was already downloaded earlier this session and is pending reload:
@@ -115,7 +137,7 @@ export const checkOTAUpdate = async (manual: boolean = false): Promise<boolean> 
         if (manual) {
             Alert.alert(
                 'Update Ready to Apply! 🚀',
-                'A new update is downloaded and ready to apply. Would you like to restart CleverCash now?',
+                'A new Over-The-Air (EAS) update is downloaded and ready. Would you like to restart CleverCash now to apply it?',
                 [
                     { text: 'Later', style: 'cancel' },
                     {
@@ -131,19 +153,22 @@ export const checkOTAUpdate = async (manual: boolean = false): Promise<boolean> 
                 ]
             );
         }
-        return true;
+        return details;
     }
 
     try {
+        details.checked = true;
         const update = await Updates.checkForUpdateAsync();
         if (update.isAvailable) {
+            details.available = true;
             try {
                 await Updates.fetchUpdateAsync();
                 isOtaUpdateDownloaded = true;
+                details.downloaded = true;
 
                 Alert.alert(
-                    'Instant Update Ready! 🚀',
-                    'A new update has been downloaded. Restart CleverCash now to apply the latest changes?',
+                    'Instant EAS Update Ready! 🚀',
+                    'A new Over-The-Air (EAS) update has been downloaded. Restart CleverCash now to apply the latest changes?',
                     [
                         { text: 'Later', style: 'cancel' },
                         {
@@ -158,20 +183,20 @@ export const checkOTAUpdate = async (manual: boolean = false): Promise<boolean> 
                         },
                     ]
                 );
-                return true;
+                return details;
             } catch (fetchErr: any) {
+                details.error = fetchErr?.message || 'Download failed';
                 if (manual) {
-                    Alert.alert('Update Download Failed', fetchErr?.message || 'Could not download the update. Please check your internet connection.');
+                    Alert.alert('Update Download Failed', fetchErr?.message || 'Could not download the EAS update. Please check your internet connection.');
                 }
-                return false;
+                return details;
             }
         }
     } catch (e: any) {
-        if (manual && !__DEV__) {
-            console.warn('[Updates] Failed to check for EAS update:', e?.message || e);
-        }
+        details.error = e?.message || 'Check failed';
+        console.warn('[Updates] Failed to check for EAS update:', e?.message || e);
     }
-    return false;
+    return details;
 };
 
 /**
@@ -181,7 +206,8 @@ export const checkOTAUpdate = async (manual: boolean = false): Promise<boolean> 
  * Automatic startup prompts are disabled in local __DEV__ mode.
  */
 export const checkAppUpdate = async (manual: boolean = false): Promise<UpdateCheckResult> => {
-    const currentVersion = Application.nativeApplicationVersion || '1.1.1';
+    const currentVersion = Application.nativeApplicationVersion || '1.1.6';
+    const buildNumber = Application.nativeBuildVersion || '1';
 
     // Disable automatic startup update prompts only in active Metro dev (__DEV__) mode
     if (!manual && __DEV__) {
@@ -189,9 +215,20 @@ export const checkAppUpdate = async (manual: boolean = false): Promise<UpdateChe
     }
 
     // 1. Check EAS OTA update first (only in production / preview standalone builds)
+    let otaResult: OtaCheckDetails = {
+        enabled: Updates.isEnabled,
+        checked: false,
+        available: false,
+        downloaded: isOtaUpdateDownloaded,
+        error: null,
+        channel: Updates.channel || null,
+        updateId: Updates.updateId || null,
+        runtimeVersion: Updates.runtimeVersion || null,
+    };
+
     if (!__DEV__ && Updates.isEnabled) {
-        const otaAvailable = await checkOTAUpdate(manual);
-        if (otaAvailable) {
+        otaResult = await checkOTAUpdate(manual);
+        if (otaResult.downloaded || otaResult.available) {
             return { updateAvailable: true, isOTA: true, currentVersion, info: null };
         }
     }
@@ -202,9 +239,14 @@ export const checkAppUpdate = async (manual: boolean = false): Promise<UpdateChe
 
         if (!info) {
             if (manual) {
+                const otaStatus = !Updates.isEnabled
+                    ? 'EAS Updates: Disabled in this build'
+                    : otaResult.error
+                    ? `EAS Check: ${otaResult.error}`
+                    : `EAS Over-The-Air: Up to date (Channel: ${Updates.channel || 'production'})`;
                 Alert.alert(
                     'Update Check',
-                    'Unable to check for updates. Please check your internet connection.'
+                    `${otaStatus}\n\nCould not reach GitHub release server. Please check your internet connection.`
                 );
             }
             return { updateAvailable: false, isOTA: false, currentVersion, info: null };
@@ -215,7 +257,7 @@ export const checkAppUpdate = async (manual: boolean = false): Promise<UpdateChe
         if (updateAvailable) {
             Alert.alert(
                 `Update Available! (v${info.latestVersion}) 🚀`,
-                `You are currently on v${currentVersion}.\n\nWhat's new:\n${info.releaseNotes}`,
+                `You are currently on v${currentVersion}.\n\n• EAS Cloud: Up to date\n• GitHub: New APK version v${info.latestVersion} available\n\nWhat's new:\n${info.releaseNotes}`,
                 [
                     { text: 'Later', style: 'cancel' },
                     {
@@ -226,9 +268,15 @@ export const checkAppUpdate = async (manual: boolean = false): Promise<UpdateChe
             );
             return { updateAvailable: true, isOTA: false, currentVersion, info };
         } else if (manual) {
+            const otaStatus = !Updates.isEnabled
+                ? 'EAS Over-The-Air: Disabled in this build'
+                : otaResult.error
+                ? `EAS Over-The-Air: ${otaResult.error}`
+                : `EAS Over-The-Air: Up to date (Channel: ${Updates.channel || 'production'})`;
+
             Alert.alert(
                 'Up to Date! 🎉',
-                `CleverCash v${currentVersion} is running the latest version.`
+                `CleverCash v${currentVersion} (Build ${buildNumber}) is running the latest version.\n\n• ${otaStatus}\n• GitHub Release: Up to date (v${info.latestVersion})`
             );
             return { updateAvailable: false, isOTA: false, currentVersion, info };
         }
