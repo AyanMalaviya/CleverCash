@@ -358,6 +358,94 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
   dateLabelText: { fontSize: 12, fontWeight: '800', color: colors.text, flexShrink: 1 },
   activeFilterDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary, marginLeft: 2 },
 
+  // Search Bar & Filter Styles
+  searchBarWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: isDark ? colors.surfaceElevated : '#ffffff',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : '#e2e8f0',
+    paddingHorizontal: 12,
+    height: 44,
+    marginBottom: 8,
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: isDark ? 0.3 : 0.05,
+    shadowRadius: 3,
+  },
+  searchIcon: {
+    marginRight: 8,
+  },
+  searchTextInput: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '500',
+    color: colors.text,
+    paddingVertical: 0,
+    height: '100%',
+  },
+  searchClearBtn: {
+    padding: 4,
+    marginLeft: 4,
+  },
+  searchAllTimePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    backgroundColor: isDark ? 'rgba(99, 102, 241, 0.2)' : '#e0e7ff',
+    borderWidth: 1,
+    borderColor: isDark ? 'rgba(99, 102, 241, 0.4)' : '#c7d2fe',
+  },
+  searchAllTimePillText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  searchFeedbackBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: isDark ? 'rgba(99, 102, 241, 0.12)' : 'rgba(79, 70, 229, 0.06)',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: isDark ? 'rgba(99, 102, 241, 0.25)' : 'rgba(79, 70, 229, 0.15)',
+  },
+  searchFeedbackText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: colors.primary,
+    flex: 1,
+  },
+  searchFeedbackClearText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: colors.primary,
+    marginLeft: 8,
+  },
+  searchResetButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 12,
+    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(98, 0, 238, 0.08)',
+    borderWidth: 1,
+    borderColor: isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(98, 0, 238, 0.2)',
+  },
+  searchResetButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+
   ledgerCard: { backgroundColor: colors.card, borderRadius: 18, elevation: 1, paddingVertical: 0, marginTop: 4, borderWidth: isDark ? 1 : 0, borderColor: colors.border, overflow: 'hidden' },
   txItem: { paddingVertical: 6, paddingHorizontal: 12 },
   txTitle: { fontSize: 14, fontWeight: '700', color: colors.text, marginBottom: 2 },
@@ -879,6 +967,18 @@ export default function DashboardScreen({ navigation, route }: any) {
   // --- Performance: Windowing & O(1) Maps ---
   const [prevFilterKey, setPrevFilterKey] = useState('');
   const [visibleTxLimit, setVisibleTxLimit] = useState(35);
+  const [searchQuery, setSearchQuery] = useState('');
+  const searchInputRef = useRef<TextInput>(null);
+
+  const handleSearchChange = useCallback((text: string) => {
+    setSearchQuery(text);
+    setVisibleTxLimit(35);
+  }, []);
+
+  const handleClearSearch = useCallback(() => {
+    setSearchQuery('');
+    setVisibleTxLimit(35);
+  }, []);
 
   const currentFilterKey = `${timeFilter}_${accountFilter}_${selectedDate.getTime()}`;
   if (prevFilterKey !== currentFilterKey) {
@@ -1983,9 +2083,57 @@ export default function DashboardScreen({ navigation, route }: any) {
     });
   }, [transactions, accountsMap, timeFilter, accountFilter, customStart, customEnd, selectedDate]);
 
+  const isSearching = searchQuery.trim().length > 0;
+
+  const searchedTransactions = useMemo(() => {
+    if (!isSearching) return [];
+    const query = searchQuery.trim().toLowerCase();
+    const queryWords = query.split(/\s+/).filter(Boolean);
+    const cleanNumeric = query.replace(/[^0-9.]/g, '');
+
+    return transactions.filter(t => {
+      const title = (t.title || '').toLowerCase();
+      const notes = (t.notes || '').toLowerCase();
+      const amountStr = String(t.amount || 0);
+      const catName = (t.category_id ? categoriesMap.get(t.category_id)?.name || '' : '').toLowerCase();
+      const fromAcc = accountsMap.get(t.account_id);
+      const fromName = (fromAcc?.name || '').toLowerCase();
+      const toAcc = t.to_account_id ? accountsMap.get(t.to_account_id) : null;
+      const toName = (toAcc?.name || '').toLowerCase();
+      const txType = (t.type || '').toLowerCase();
+      const dateStr = (t.date || '').toLowerCase();
+      let dateLabel = '';
+      let fullFormattedDate = '';
+      try {
+        dateLabel = getTxDateSeparatorLabel(t.date).toLowerCase();
+        fullFormattedDate = formatTxDate(t.date).toLowerCase();
+      } catch {}
+
+      const fullCorpus = `${title} ${notes} ${catName} ${fromName} ${toName} ${amountStr} ${txType} ${dateStr} ${dateLabel} ${fullFormattedDate}`;
+
+      // Check all typed words
+      if (queryWords.every(word => fullCorpus.includes(word))) {
+        return true;
+      }
+
+      // Check numeric query without currency/formatting symbols
+      if (cleanNumeric && amountStr.includes(cleanNumeric)) {
+        return true;
+      }
+
+      return false;
+    });
+  }, [isSearching, searchQuery, transactions, categoriesMap, accountsMap]);
+
+  // If search query is present, search across all-time transactions (filters bypassed).
+  // Otherwise, display filteredTransactions according to active dashboard filters.
+  const displayTransactions = useMemo(() => {
+    return isSearching ? searchedTransactions : filteredTransactions;
+  }, [isSearching, searchedTransactions, filteredTransactions]);
+
   const visibleTransactions = useMemo(() => {
-    return filteredTransactions.slice(0, visibleTxLimit);
-  }, [filteredTransactions, visibleTxLimit]);
+    return displayTransactions.slice(0, visibleTxLimit);
+  }, [displayTransactions, visibleTxLimit]);
 
   const handleTxPress = useCallback((t: Transaction) => {
     setAnimatingTx(t);
@@ -2793,12 +2941,22 @@ export default function DashboardScreen({ navigation, route }: any) {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                       <Text variant="labelSmall" style={styles.ledgerSectionTitle}>{t('dashboard.transactions')}</Text>
                       <View style={styles.countPill}>
-                          <Text style={styles.countPillText}>{filteredTransactions.length}</Text>
+                          <Text style={styles.countPillText}>{displayTransactions.length}</Text>
                       </View>
                   </View>
 
                       <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1, justifyContent: 'flex-end' }}>
-                          {['DAY', 'WEEK', 'MONTH'].includes(timeFilter) ? (
+                          {isSearching ? (
+                              <TouchableOpacity 
+                                  onPress={handleClearSearch} 
+                                  style={styles.searchAllTimePill}
+                                  activeOpacity={0.7}
+                              >
+                                  <MaterialCommunityIcons name="earth" size={13} color={colors.primary} />
+                                  <Text style={styles.searchAllTimePillText}>{t('dashboard.searchAllTimePill') || "All Time"}</Text>
+                                  <MaterialCommunityIcons name="close" size={13} color={colors.primary} />
+                              </TouchableOpacity>
+                          ) : ['DAY', 'WEEK', 'MONTH'].includes(timeFilter) ? (
                               <View style={styles.dateNavigatorPill}>
                                   <TouchableOpacity 
                                       onPress={() => shiftPeriod(-1)} 
@@ -2848,14 +3006,72 @@ export default function DashboardScreen({ navigation, route }: any) {
                       </View>
                   </View>
 
+              {/* SEARCH BAR (All-Time Search) */}
+              <View style={styles.searchBarWrapper}>
+                  <MaterialCommunityIcons name="magnify" size={20} color={isDark ? colors.textSecondary : colors.textMuted} style={styles.searchIcon} />
+                  <TextInput
+                      ref={searchInputRef}
+                      value={searchQuery}
+                      onChangeText={handleSearchChange}
+                      placeholder={t('dashboard.searchTransactions') || "Search all-time transactions..."}
+                      placeholderTextColor={colors.textMuted}
+                      style={styles.searchTextInput}
+                      returnKeyType="search"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                  />
+                  {isSearching && (
+                      <TouchableOpacity
+                          onPress={handleClearSearch}
+                          style={styles.searchClearBtn}
+                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                          accessibilityLabel="Clear search"
+                      >
+                          <MaterialCommunityIcons name="close-circle" size={18} color={colors.textSecondary} />
+                      </TouchableOpacity>
+                  )}
+              </View>
+
+              {/* Active Search Status Banner */}
+              {isSearching && (
+                  <View style={styles.searchFeedbackBanner}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                          <MaterialCommunityIcons name="database-search-outline" size={14} color={colors.primary} />
+                          <Text style={styles.searchFeedbackText} numberOfLines={1}>
+                              {displayTransactions.length} {displayTransactions.length === 1 ? 'transaction' : 'transactions'} found across all history
+                          </Text>
+                      </View>
+                      <TouchableOpacity onPress={handleClearSearch} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+                          <Text style={styles.searchFeedbackClearText}>{t('dashboard.clearSearch') || "Reset"}</Text>
+                      </TouchableOpacity>
+                  </View>
+              )}
+
               <Card style={styles.ledgerCard}>
-                  {filteredTransactions.length === 0 ? (
-                    <View style={{ padding: 24, alignItems: 'center' }}>
-                        <MaterialCommunityIcons name="text-box-search-outline" size={32} color={colors.textMuted} style={{ marginBottom: 8 }} />
-                        <Text variant="labelMedium" style={styles.noDataText}>No transactions found for this period.</Text>
+                  {displayTransactions.length === 0 ? (
+                    <View style={{ padding: 28, alignItems: 'center' }}>
+                        <MaterialCommunityIcons name="text-box-search-outline" size={34} color={colors.textMuted} style={{ marginBottom: 10 }} />
+                        <Text variant="labelLarge" style={[styles.noDataText, { fontWeight: '700', fontSize: 14, color: colors.text, marginBottom: 4 }]}>
+                            {isSearching ? (t('dashboard.noMatchingTransactions') || "No matching transactions") : (t('dashboard.noTransactionsPeriod') || "No transactions found for this period.")}
+                        </Text>
+                        {isSearching ? (
+                            <>
+                                <Text variant="bodySmall" style={{ color: colors.textSecondary, textAlign: 'center', marginBottom: 14, maxWidth: 280 }}>
+                                    {`No transactions matching "${searchQuery}" found across all-time history.`}
+                                </Text>
+                                <TouchableOpacity 
+                                    onPress={handleClearSearch} 
+                                    style={styles.searchResetButton}
+                                    activeOpacity={0.7}
+                                >
+                                    <MaterialCommunityIcons name="close" size={14} color={colors.primary} style={{ marginRight: 4 }} />
+                                    <Text style={styles.searchResetButtonText}>{t('dashboard.clearSearch') || "Clear Search"}</Text>
+                                </TouchableOpacity>
+                            </>
+                        ) : null}
                     </View>
                   ) : (
-                    <View style={{ paddingBottom: filteredTransactions.length > visibleTxLimit ? 0 : 4 }}>
+                    <View style={{ paddingBottom: displayTransactions.length > visibleTxLimit ? 0 : 4 }}>
                       {visibleTransactions.map((t, index) => {
                         const txDate = parseTxDate(t.date);
                         const txKey = `${txDate.getFullYear()}-${txDate.getMonth()}-${txDate.getDate()}`;
@@ -2893,14 +3109,14 @@ export default function DashboardScreen({ navigation, route }: any) {
                           />
                         );
                       })}
-                      {filteredTransactions.length > visibleTxLimit && (
+                      {displayTransactions.length > visibleTxLimit && (
                         <TouchableOpacity
                           style={styles.showMoreButton}
                           onPress={() => setVisibleTxLimit((prev) => prev + 35)}
                           activeOpacity={0.7}
                         >
                           <Text style={styles.showMoreText}>
-                            Show More ({filteredTransactions.length - visibleTxLimit} remaining)
+                            Show More ({displayTransactions.length - visibleTxLimit} remaining)
                           </Text>
                           <MaterialCommunityIcons name="chevron-down" size={16} color={colors.primary} />
                         </TouchableOpacity>
