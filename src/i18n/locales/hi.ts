@@ -422,6 +422,8 @@ const hi: TranslationKeys = {
     updateCheckFailed: 'अपडेट चेक फ़ेल हुआ',
     updateCheckFailedMessage: 'GitHub रिलीज़ से कनेक्ट नहीं हो पाया। अपना इंटरनेट कनेक्शन चेक करें।',
     contactSupport: 'सपोर्ट से संपर्क करें',
+    privacy: 'गोपनीयता नीति',
+    terms: 'सेवा की शर्तें',
     privacyTerms: 'प्राइवेसी और टर्म्स',
   },
 

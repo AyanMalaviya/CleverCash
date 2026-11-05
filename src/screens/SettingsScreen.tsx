@@ -92,21 +92,12 @@ export default function SettingsScreen({ navigation }: any) {
     const handleCheckUpdate = async () => {
         setIsCheckingUpdate(true);
         try {
-            const res = await checkAppUpdate(true);
-            if (res.updateAvailable && res.info) {
-                Alert.alert(
-                    `Update Ready: v${res.info.latestVersion}`,
-                    `${res.info.releaseNotes}\n\nWould you like to download the latest APK?`,
-                    [
-                        { text: t('common.cancel') || "Cancel", style: "cancel" },
-                        { text: t('settings.download') || "Download", onPress: () => Linking.openURL(res.info!.downloadUrl) }
-                    ]
-                );
-            } else {
-                Alert.alert(t('settings.upToDate') || "Up to Date", `You are running the latest version (v${Application.nativeApplicationVersion || '1.1.0'}).`);
-            }
+            await checkAppUpdate(true);
         } catch {
-            Alert.alert(t('settings.updateCheckFailed') || "Update Check Failed", t('settings.updateCheckFailedMessage') || "Unable to connect to GitHub releases. Please check your internet connection.");
+            Alert.alert(
+                t('settings.updateCheckFailed') || "Update Check Failed",
+                t('settings.updateCheckFailedMessage') || "Unable to check for updates. Please check your internet connection."
+            );
         } finally {
             if (isMounted.current) setIsCheckingUpdate(false);
         }

@@ -420,6 +420,8 @@ const en = {
     updateCheckFailed: 'Update Check Failed',
     updateCheckFailedMessage: 'Unable to connect to GitHub releases. Please check your internet connection.',
     contactSupport: 'Contact Support',
+    privacy: 'Privacy Policy',
+    terms: 'Terms of Service',
     privacyTerms: 'Privacy & Terms',
   },
 

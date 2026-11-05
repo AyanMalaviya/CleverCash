@@ -164,8 +164,8 @@ function CustomDrawerContent(props: any) {
 
     useEffect(() => {
         checkAppUpdate(false).then((res) => {
-            if (res.updateAvailable && res.info) {
-                setAvailableUpdate(res.info);
+            if (res.updateAvailable) {
+                setAvailableUpdate(res.info || { latestVersion: 'OTA', downloadUrl: '', releaseNotes: 'Over-the-air update available' });
             }
         }).catch(() => {});
     }, []);

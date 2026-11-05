@@ -55,7 +55,7 @@ export default function PrivacyTermsScreen({ navigation, route }: any) {
                             style={{ marginRight: 6 }}
                         />
                         <Text style={[styles.tabBtnText, activeTab === 'PRIVACY' && styles.tabBtnTextActive]}>
-                            {t('settings.privacy')}
+                            {t('settings.privacy') && t('settings.privacy') !== 'settings.privacy' ? t('settings.privacy') : 'Privacy Policy'}
                         </Text>
                     </TouchableOpacity>
 
@@ -71,7 +71,7 @@ export default function PrivacyTermsScreen({ navigation, route }: any) {
                             style={{ marginRight: 6 }}
                         />
                         <Text style={[styles.tabBtnText, activeTab === 'TERMS' && styles.tabBtnTextActive]}>
-                            {t('settings.terms')}
+                            {t('settings.terms') && t('settings.terms') !== 'settings.terms' ? t('settings.terms') : 'Terms of Service'}
                         </Text>
                     </TouchableOpacity>
                 </View>

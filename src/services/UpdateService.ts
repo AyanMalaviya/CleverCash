@@ -79,9 +79,16 @@ export const openAppDownloadUrl = async (downloadUrl: string) => {
 
 export interface UpdateCheckResult {
     updateAvailable: boolean;
+    isOTA?: boolean;
     currentVersion: string;
     info: VersionInfo | null;
 }
+
+/**
+ * Tracks whether an EAS OTA update has already been downloaded during this session
+ * and is waiting for a reload.
+ */
+let isOtaUpdateDownloaded = false;
 
 /**
  * Returns true if running in local Metro development mode (__DEV__).
@@ -95,44 +102,71 @@ export const isDevelopmentOrPreviewApp = isDevelopmentApp;
 /**
  * Checks for Over-The-Air (EAS OTA) JavaScript updates.
  * If an update is available:
- * - If manual=true: prompts the user to download and immediately restart.
- * - If manual=false: downloads silently in background for the next cold restart.
- *
- * NOTE: EAS updates are not supported in development builds (__DEV__ or dev-client).
+ * - Downloads the bundle into local cache.
+ * - Prompts the user to restart the app immediately via Updates.reloadAsync().
  */
 export const checkOTAUpdate = async (manual: boolean = false): Promise<boolean> => {
     if (__DEV__ || !Updates.isEnabled) {
         return false;
     }
+
+    // If an update was already downloaded earlier this session and is pending reload:
+    if (isOtaUpdateDownloaded) {
+        if (manual) {
+            Alert.alert(
+                'Update Ready to Apply! 🚀',
+                'A new update is downloaded and ready to apply. Would you like to restart CleverCash now?',
+                [
+                    { text: 'Later', style: 'cancel' },
+                    {
+                        text: 'Restart Now',
+                        onPress: async () => {
+                            try {
+                                await Updates.reloadAsync();
+                            } catch (e: any) {
+                                Alert.alert('Restart Failed', e?.message || 'Please close and reopen the app to apply the update.');
+                            }
+                        },
+                    },
+                ]
+            );
+        }
+        return true;
+    }
+
     try {
         const update = await Updates.checkForUpdateAsync();
         if (update.isAvailable) {
-            if (manual) {
+            try {
+                await Updates.fetchUpdateAsync();
+                isOtaUpdateDownloaded = true;
+
                 Alert.alert(
-                    'Instant Update Found! 🚀',
-                    'A new update is available. Would you like to download and restart the app to apply it now?',
+                    'Instant Update Ready! 🚀',
+                    'A new update has been downloaded. Restart CleverCash now to apply the latest changes?',
                     [
                         { text: 'Later', style: 'cancel' },
                         {
                             text: 'Restart Now',
                             onPress: async () => {
                                 try {
-                                    await Updates.fetchUpdateAsync();
                                     await Updates.reloadAsync();
                                 } catch (e: any) {
-                                    Alert.alert('Update Failed', e?.message || 'Failed to download update.');
+                                    Alert.alert('Restart Failed', e?.message || 'Please close and reopen the app to apply the update.');
                                 }
                             },
                         },
                     ]
                 );
-            } else {
-                await Updates.fetchUpdateAsync();
+                return true;
+            } catch (fetchErr: any) {
+                if (manual) {
+                    Alert.alert('Update Download Failed', fetchErr?.message || 'Could not download the update. Please check your internet connection.');
+                }
+                return false;
             }
-            return true;
         }
     } catch (e: any) {
-        // Development builds throw "Updates.checkForUpdateAsync() is not supported in development builds."
         if (manual && !__DEV__) {
             console.warn('[Updates] Failed to check for EAS update:', e?.message || e);
         }
@@ -141,27 +175,28 @@ export const checkOTAUpdate = async (manual: boolean = false): Promise<boolean> 
 };
 
 /**
- * Checks for updates and optionally prompts the user with an alert.
- * First checks for Over-The-Air (EAS) updates if enabled; falls back to version.json APK check.
- * Automatic startup prompts are disabled in local __DEV__ (Metro hot-reload) mode,
- * but manual checks in Settings or Drawer always run.
+ * Checks for updates and prompts the user with an alert.
+ * 1. Checks EAS OTA updates first.
+ * 2. If no OTA update, checks version.json for newer APK release.
+ * Automatic startup prompts are disabled in local __DEV__ mode.
  */
 export const checkAppUpdate = async (manual: boolean = false): Promise<UpdateCheckResult> => {
     const currentVersion = Application.nativeApplicationVersion || '1.1.1';
 
     // Disable automatic startup update prompts only in active Metro dev (__DEV__) mode
     if (!manual && __DEV__) {
-        return { updateAvailable: false, currentVersion, info: null };
+        return { updateAvailable: false, isOTA: false, currentVersion, info: null };
     }
 
-    // Check EAS OTA first (only in production / preview builds)
+    // 1. Check EAS OTA update first (only in production / preview standalone builds)
     if (!__DEV__ && Updates.isEnabled) {
         const otaAvailable = await checkOTAUpdate(manual);
         if (otaAvailable) {
-            return { updateAvailable: true, currentVersion, info: null };
+            return { updateAvailable: true, isOTA: true, currentVersion, info: null };
         }
     }
 
+    // 2. Check remote version.json for full APK updates
     try {
         const info = await fetchRemoteVersionInfo();
 
@@ -172,7 +207,7 @@ export const checkAppUpdate = async (manual: boolean = false): Promise<UpdateChe
                     'Unable to check for updates. Please check your internet connection.'
                 );
             }
-            return { updateAvailable: false, currentVersion, info: null };
+            return { updateAvailable: false, isOTA: false, currentVersion, info: null };
         }
 
         const updateAvailable = isNewerVersion(info.latestVersion, currentVersion);
@@ -189,20 +224,20 @@ export const checkAppUpdate = async (manual: boolean = false): Promise<UpdateChe
                     },
                 ]
             );
-            return { updateAvailable: true, currentVersion, info };
+            return { updateAvailable: true, isOTA: false, currentVersion, info };
         } else if (manual) {
             Alert.alert(
                 'Up to Date! 🎉',
-                `CleverCash v${currentVersion} is currently the latest version.`
+                `CleverCash v${currentVersion} is running the latest version.`
             );
-            return { updateAvailable: false, currentVersion, info };
+            return { updateAvailable: false, isOTA: false, currentVersion, info };
         }
 
-        return { updateAvailable: false, currentVersion, info };
+        return { updateAvailable: false, isOTA: false, currentVersion, info };
     } catch {
         if (manual) {
             Alert.alert('Update Check', 'An error occurred while checking for updates.');
         }
-        return { updateAvailable: false, currentVersion, info: null };
+        return { updateAvailable: false, isOTA: false, currentVersion, info: null };
     }
 };

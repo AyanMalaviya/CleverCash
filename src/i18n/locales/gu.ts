@@ -422,6 +422,8 @@ const gu: TranslationKeys = {
     updateCheckFailed: 'અપડેટ ચેક ફેઇલ',
     updateCheckFailedMessage: 'GitHub releases સાથે કનેક્ટ થઈ શક્યું નથી. કૃપા કરી તમારું ઇન્ટરનેટ કનેક્શન ચેક કરો.',
     contactSupport: 'સપોર્ટ સંપર્ક કરો',
+    privacy: 'ગોપનીયતા નીતિ',
+    terms: 'સેવાની શરતો',
     privacyTerms: 'પ્રાઇવસી અને ટર્મ્સ',
   },
 
