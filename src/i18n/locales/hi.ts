@@ -644,12 +644,13 @@ const hi: TranslationKeys = {
     paymentRemindersDesc: 'आने वाले शेड्यूल्ड पेमेंट्स के लिए रिमाइंडर',
     quickActions: 'क्विक एक्शन शॉर्टकट्स',
     quickActionsDesc: 'क्विक ऐड बटन के साथ परमानेंट नोटिफिकेशन',
-    salaryReminder: 'महीने की 1 तारीख सैलरी रिमाइंडर',
-    salaryReminderDesc: 'हर महीने की 1 तारीख को सैलरी दर्ज करने और बजट बनाने का रिमाइंडर पाएँ',
+    salaryReminder: 'मंथली सैलरी रिमाइंडर',
+    salaryReminderDesc: 'सैलरी के दिन आय दर्ज करने और बजट बनाने का रिमाइंडर पाएँ',
     logSalaryNow: 'सैलरी अभी दर्ज करें',
     previewSalary: 'सैलरी अलर्ट प्रीव्यू',
+    customizeReminder: 'तारीख और समय कस्टमाइज़ करें',
     updateAlerts: 'ऐप अपडेट नोटिफिकेशन',
-    updateAlertsDesc: 'नया ऐप अपडेट या ओवर-द-एयर रिलीज़ आने पर स्टेटस बार में नोटिफिकेशन पाएँ',
+    updateAlertsDesc: 'नया ऐप अपडेट या ओवर-દ-एयर रिलीज़ आने पर स्टेटस बार में नोटिफिकेशन पाएँ',
   },
 
   // ─── Security Settings ───────────────────────────────────

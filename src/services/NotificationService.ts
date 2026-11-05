@@ -467,20 +467,109 @@ export const cancelAllNotifications = async () => {
     await Notifications.cancelAllScheduledNotificationsAsync();
 };
 
-// ─── MONTHLY SALARY REMINDER (1ST OF EVERY MONTH) ─────────────────────────────
+// ─── MONTHLY SALARY REMINDER (CUSTOMIZABLE DATE & TIME) ─────────────────────────────
 export const SALARY_REMINDER_STORAGE_KEY = '@clevercash_salary_reminder_enabled';
+export const SALARY_REMINDER_CONFIG_KEY = '@clevercash_salary_reminder_config';
 export const SALARY_REMINDER_TAG = 'clevercash_monthly_salary_reminder';
+
+export interface SalaryReminderConfig {
+    enabled: boolean;
+    dayOfMonth: number; // 1 - 31 (default 1)
+    hour: number;       // 0 - 23 (default 9)
+    minute: number;     // 0 - 59 (default 0)
+    title: string;      // default "Salary"
+}
+
+export const DEFAULT_SALARY_REMINDER_CONFIG: SalaryReminderConfig = {
+    enabled: true,
+    dayOfMonth: 1,
+    hour: 9,
+    minute: 0,
+    title: 'Salary',
+};
+
+/**
+ * Returns ordinal suffix for day of month (e.g. 1st, 2nd, 3rd, 4th, 21st, 31st)
+ */
+export const getDayOrdinal = (n: number): string => {
+    const s = ['th', 'st', 'nd', 'rd'];
+    const v = n % 100;
+    return n + (s[(v - 20) % 10] || s[v] || s[0]);
+};
+
+/**
+ * Formats hour and minute into 12-hour AM/PM string (e.g. "09:00 AM")
+ */
+export const formatReminderTime = (hour: number, minute: number): string => {
+    const period = hour >= 12 ? 'PM' : 'AM';
+    const displayHour = hour % 12 === 0 ? 12 : hour % 12;
+    const padMin = String(minute).padStart(2, '0');
+    return `${displayHour}:${padMin} ${period}`;
+};
+
+/**
+ * Loads the current salary reminder configuration from AsyncStorage.
+ */
+export const getSalaryReminderConfig = async (): Promise<SalaryReminderConfig> => {
+    try {
+        const json = await AsyncStorage.getItem(SALARY_REMINDER_CONFIG_KEY);
+        if (json) {
+            const parsed = JSON.parse(json);
+            return {
+                enabled: parsed.enabled ?? true,
+                dayOfMonth: Math.min(31, Math.max(1, Number(parsed.dayOfMonth) || 1)),
+                hour: Math.min(23, Math.max(0, Number(parsed.hour) ?? 9)),
+                minute: Math.min(59, Math.max(0, Number(parsed.minute) ?? 0)),
+                title: parsed.title?.trim() || 'Salary',
+            };
+        }
+        // Fallback to legacy single key if set
+        const legacyEnabled = await AsyncStorage.getItem(SALARY_REMINDER_STORAGE_KEY);
+        if (legacyEnabled !== null) {
+            return {
+                ...DEFAULT_SALARY_REMINDER_CONFIG,
+                enabled: legacyEnabled === 'true',
+            };
+        }
+    } catch (e) {
+        console.warn('[NotificationService] Failed to get salary reminder config:', e);
+    }
+    return DEFAULT_SALARY_REMINDER_CONFIG;
+};
+
+/**
+ * Saves and applies updated salary reminder settings, immediately rescheduling notifications.
+ */
+export const saveSalaryReminderConfig = async (config: Partial<SalaryReminderConfig>): Promise<SalaryReminderConfig> => {
+    const current = await getSalaryReminderConfig();
+    const updated: SalaryReminderConfig = {
+        enabled: config.enabled !== undefined ? config.enabled : current.enabled,
+        dayOfMonth: config.dayOfMonth !== undefined ? Math.min(31, Math.max(1, config.dayOfMonth)) : current.dayOfMonth,
+        hour: config.hour !== undefined ? Math.min(23, Math.max(0, config.hour)) : current.hour,
+        minute: config.minute !== undefined ? Math.min(59, Math.max(0, config.minute)) : current.minute,
+        title: config.title !== undefined && config.title.trim() ? config.title.trim() : current.title,
+    };
+
+    try {
+        await AsyncStorage.setItem(SALARY_REMINDER_CONFIG_KEY, JSON.stringify(updated));
+        await AsyncStorage.setItem(SALARY_REMINDER_STORAGE_KEY, updated.enabled ? 'true' : 'false');
+        if (updated.enabled) {
+            await scheduleMonthlySalaryReminder(true, updated);
+        } else {
+            await cancelSalaryReminder();
+        }
+    } catch (e) {
+        console.warn('[NotificationService] Failed to save salary reminder config:', e);
+    }
+    return updated;
+};
 
 /**
  * Checks if the monthly salary reminder is enabled. Defaults to true.
  */
 export const isSalaryReminderEnabled = async (): Promise<boolean> => {
-    try {
-        const stored = await AsyncStorage.getItem(SALARY_REMINDER_STORAGE_KEY);
-        return stored === null ? true : stored === 'true';
-    } catch {
-        return true;
-    }
+    const config = await getSalaryReminderConfig();
+    return config.enabled;
 };
 
 /**
@@ -501,13 +590,16 @@ export const cancelSalaryReminder = async (): Promise<void> => {
 };
 
 /**
- * Schedules a recurring monthly notification for the 1st of every month at 9:00 AM.
+ * Schedules a recurring monthly notification for the user's customized payday date and time.
  * Does not create duplicates if one is already scheduled.
  */
-export const scheduleMonthlySalaryReminder = async (forceRefresh: boolean = false): Promise<string | null> => {
+export const scheduleMonthlySalaryReminder = async (
+    forceRefresh: boolean = false,
+    customConfig?: SalaryReminderConfig
+): Promise<string | null> => {
     try {
-        const enabled = await isSalaryReminderEnabled();
-        if (!enabled) {
+        const config = customConfig || await getSalaryReminderConfig();
+        if (!config.enabled) {
             await cancelSalaryReminder();
             return null;
         }
@@ -526,24 +618,27 @@ export const scheduleMonthlySalaryReminder = async (forceRefresh: boolean = fals
             await Notifications.cancelScheduledNotificationAsync(existing.identifier).catch(() => {});
         }
 
+        const titleText = config.title || 'Salary';
+        const dayOrdinal = getDayOrdinal(config.dayOfMonth);
+
         const identifier = await Notifications.scheduleNotificationAsync({
             content: {
-                title: 'Received the Salary? 💰🎉',
-                body: 'The new month has begun! Tap to record your salary and set your monthly savings & budget.',
+                title: `Received the ${titleText}? 💰🎉`,
+                body: `It's the ${dayOrdinal}! Tap to record your ${titleText.toLowerCase()} and set your monthly budget.`,
                 sound: true,
                 categoryIdentifier: 'SALARY_REMINDER_CATEGORY',
                 data: {
                     type: 'SALARY_REMINDER',
                     screen: 'AddTransaction',
                     prefilledType: 'INCOME',
-                    prefilledTitle: 'Salary',
+                    prefilledTitle: titleText,
                 },
             },
             trigger: {
                 type: Notifications.SchedulableTriggerInputTypes.MONTHLY,
-                day: 1,
-                hour: 9,
-                minute: 0,
+                day: config.dayOfMonth,
+                hour: config.hour,
+                minute: config.minute,
                 channelId: 'salary-reminders',
             },
         });
@@ -559,33 +654,28 @@ export const scheduleMonthlySalaryReminder = async (forceRefresh: boolean = fals
  * Enables or disables the monthly salary reminder.
  */
 export const setSalaryReminderEnabled = async (enabled: boolean): Promise<void> => {
-    try {
-        await AsyncStorage.setItem(SALARY_REMINDER_STORAGE_KEY, enabled ? 'true' : 'false');
-        if (enabled) {
-            await scheduleMonthlySalaryReminder(true);
-        } else {
-            await cancelSalaryReminder();
-        }
-    } catch (e) {
-        console.warn('[NotificationService] Failed to set salary reminder state:', e);
-    }
+    await saveSalaryReminderConfig({ enabled });
 };
 
 /**
- * Triggers an immediate test/preview salary notification so the user can see how it looks and test the quick action.
+ * Triggers an immediate test/preview salary notification using the current customization settings.
  */
-export const triggerTestSalaryNotification = async (): Promise<void> => {
+export const triggerTestSalaryNotification = async (customConfig?: SalaryReminderConfig): Promise<void> => {
+    const config = customConfig || await getSalaryReminderConfig();
+    const titleText = config.title || 'Salary';
+    const dayOrdinal = getDayOrdinal(config.dayOfMonth);
+
     await Notifications.scheduleNotificationAsync({
         content: {
-            title: 'Received the Salary? 💰🎉 (Preview)',
-            body: 'The new month has begun! Tap "+ Log Salary" below to record your income and budget.',
+            title: `Received the ${titleText}? 💰🎉 (Preview)`,
+            body: `It's the ${dayOrdinal}! Tap "+ Log ${titleText}" below to record your income and budget.`,
             sound: true,
             categoryIdentifier: 'SALARY_REMINDER_CATEGORY',
             data: {
                 type: 'SALARY_REMINDER',
                 screen: 'AddTransaction',
                 prefilledType: 'INCOME',
-                prefilledTitle: 'Salary',
+                prefilledTitle: titleText,
             },
         },
         trigger: {

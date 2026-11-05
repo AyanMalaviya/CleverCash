@@ -12,6 +12,7 @@ export interface VersionInfo {
 }
 
 export const LAST_NOTIFIED_UPDATE_VERSION_KEY = '@clevercash_last_notified_update_version';
+export const UPDATE_NOTIFICATIONS_STORAGE_KEY = '@clevercash_update_notifications_enabled';
 
 export interface PostUpdateNotificationOptions {
     version: string;
@@ -22,12 +23,40 @@ export interface PostUpdateNotificationOptions {
 }
 
 /**
+ * Checks if app update notifications are enabled. Defaults to true.
+ */
+export const isUpdateNotificationsEnabled = async (): Promise<boolean> => {
+    try {
+        const stored = await AsyncStorage.getItem(UPDATE_NOTIFICATIONS_STORAGE_KEY);
+        return stored === null ? true : stored === 'true';
+    } catch {
+        return true;
+    }
+};
+
+/**
+ * Enables or disables app update notifications in the notification bar.
+ */
+export const setUpdateNotificationsEnabled = async (enabled: boolean): Promise<void> => {
+    try {
+        await AsyncStorage.setItem(UPDATE_NOTIFICATIONS_STORAGE_KEY, enabled ? 'true' : 'false');
+    } catch (e) {
+        console.warn('[UpdateService] Failed to save update notification setting:', e);
+    }
+};
+
+/**
  * Posts an update notification in Android's notification shade.
  * Automatically deduplicates APK notifications so users are not spammed.
  */
 export const postUpdateNotification = async (options: PostUpdateNotificationOptions): Promise<void> => {
     try {
         if (!options.force) {
+            const enabled = await isUpdateNotificationsEnabled();
+            if (!enabled) {
+                return; // User has turned off update notifications
+            }
+
             const lastNotified = await AsyncStorage.getItem(LAST_NOTIFIED_UPDATE_VERSION_KEY);
             const dedupeKey = options.isOTA ? `ota_${options.version}_${Date.now()}` : `apk_${options.version}`;
             if (!options.isOTA && lastNotified === dedupeKey) {
