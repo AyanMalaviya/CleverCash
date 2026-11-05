@@ -3,6 +3,7 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
     StyleSheet, Platform, View, TouchableOpacity,
     AppState, KeyboardAvoidingView, ScrollView, TextInput as RNTextInput,
+    Image, Animated,
 } from 'react-native';
 import { Text, Surface } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -31,6 +32,29 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
     const pinInputRef = useRef<RNTextInput>(null);
     const isAuthenticatingRef = useRef(false);
     const wasInBackgroundRef = useRef(AppState.currentState === 'background');
+
+    // Animations for combined emblem and feedback (React 19 compliant)
+    const [shakeAnim] = useState(() => new Animated.Value(0));
+    const [scaleAnim] = useState(() => new Animated.Value(0.92));
+    const [fadeAnim] = useState(() => new Animated.Value(0));
+
+    const triggerShake = useCallback(() => {
+        Animated.sequence([
+            Animated.timing(shakeAnim, { toValue: -12, duration: 50, useNativeDriver: true }),
+            Animated.timing(shakeAnim, { toValue: 12, duration: 50, useNativeDriver: true }),
+            Animated.timing(shakeAnim, { toValue: -8, duration: 50, useNativeDriver: true }),
+            Animated.timing(shakeAnim, { toValue: 8, duration: 50, useNativeDriver: true }),
+            Animated.timing(shakeAnim, { toValue: -4, duration: 50, useNativeDriver: true }),
+            Animated.timing(shakeAnim, { toValue: 0, duration: 50, useNativeDriver: true }),
+        ]).start();
+    }, [shakeAnim]);
+
+    useEffect(() => {
+        Animated.parallel([
+            Animated.spring(scaleAnim, { toValue: 1, friction: 6, tension: 40, useNativeDriver: true }),
+            Animated.timing(fadeAnim, { toValue: 1, duration: 250, useNativeDriver: true }),
+        ]).start();
+    }, [fadeAnim, scaleAnim]);
 
     // Trigger biometric authentication cleanly with race-condition guards
     const handleBiometric = useCallback(async () => {
@@ -120,6 +144,7 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
             } else {
                 setError(true);
                 setPin('');
+                triggerShake();
             }
         }
     };
@@ -146,10 +171,62 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
                     showsVerticalScrollIndicator={false}
                     bounces={false}
                 >
-                    {/* App Shield / Lock Icon */}
-                    <View style={[styles.iconCircle, { backgroundColor: isDark ? colors.surfaceVariant : '#ede9fe' }]}>
-                        <MaterialCommunityIcons name="shield-lock" size={48} color={colors.primary} />
-                    </View>
+                    {/* Combined CleverCash Logo + Lock Badge Emblem */}
+                    <Animated.View
+                        style={[
+                            styles.emblemContainer,
+                            {
+                                opacity: fadeAnim,
+                                transform: [{ translateX: shakeAnim }, { scale: scaleAnim }],
+                            },
+                        ]}
+                    >
+                        {/* Soft Outer Halo */}
+                        <View
+                            style={[
+                                styles.emblemHalo,
+                                {
+                                    backgroundColor: isDark
+                                        ? 'rgba(99, 102, 241, 0.14)'
+                                        : 'rgba(79, 70, 229, 0.08)',
+                                },
+                            ]}
+                        />
+
+                        {/* CleverCash Main Logo Card */}
+                        <View
+                            style={[
+                                styles.logoCard,
+                                {
+                                    backgroundColor: isDark ? colors.surfaceElevated : '#ffffff',
+                                    borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : '#e2e8f0',
+                                },
+                            ]}
+                        >
+                            <Image
+                                source={require('../assets/images/logo-navbar.png')}
+                                style={styles.cleverCashLogo}
+                                resizeMode="contain"
+                            />
+                        </View>
+
+                        {/* Combined Lock Badge (Floating on Bottom-Right) */}
+                        <View
+                            style={[
+                                styles.lockBadge,
+                                {
+                                    backgroundColor: error ? colors.error : colors.primary,
+                                    borderColor: colors.background,
+                                },
+                            ]}
+                        >
+                            <MaterialCommunityIcons
+                                name={error ? 'lock-alert' : 'lock'}
+                                size={18}
+                                color="#ffffff"
+                            />
+                        </View>
+                    </Animated.View>
 
                     <Text style={[styles.title, { color: colors.text }]}>
                         {t('security.lockedTitle')}
@@ -161,29 +238,31 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
                     </Text>
 
                     {/* Modern 6-Dot PIN Visual Indicator */}
-                    <TouchableOpacity
-                        activeOpacity={0.8}
-                        onPress={handleFocusPin}
-                        style={styles.dotsContainer}
-                    >
-                        {[0, 1, 2, 3, 4, 5].map((index) => {
-                            const isFilled = index < pin.length;
-                            return (
-                                <View
-                                    key={index}
-                                    style={[
-                                        styles.dot,
-                                        {
-                                            backgroundColor: isFilled
-                                                ? (error ? colors.error : colors.primary)
-                                                : (isDark ? '#272732' : '#e2e8f0'),
-                                            borderColor: error ? colors.error : (isFilled ? colors.primary : colors.border),
-                                        },
-                                    ]}
-                                />
-                            );
-                        })}
-                    </TouchableOpacity>
+                    <Animated.View style={{ transform: [{ translateX: shakeAnim }] }}>
+                        <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={handleFocusPin}
+                            style={styles.dotsContainer}
+                        >
+                            {[0, 1, 2, 3, 4, 5].map((index) => {
+                                const isFilled = index < pin.length;
+                                return (
+                                    <View
+                                        key={index}
+                                        style={[
+                                            styles.dot,
+                                            {
+                                                backgroundColor: isFilled
+                                                    ? (error ? colors.error : colors.primary)
+                                                    : (isDark ? '#272732' : '#e2e8f0'),
+                                                borderColor: error ? colors.error : (isFilled ? colors.primary : colors.border),
+                                            },
+                                        ]}
+                                    />
+                                );
+                            })}
+                        </TouchableOpacity>
+                    </Animated.View>
 
                     {error && (
                         <Text style={[styles.errorText, { color: colors.error }]}>
@@ -254,13 +333,52 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         paddingHorizontal: 24,
     },
-    iconCircle: {
-        width: 88,
-        height: 88,
-        borderRadius: 44,
+    emblemContainer: {
+        position: 'relative',
         alignItems: 'center',
         justifyContent: 'center',
+        width: 104,
+        height: 104,
         marginBottom: 20,
+    },
+    emblemHalo: {
+        position: 'absolute',
+        width: 104,
+        height: 104,
+        borderRadius: 34,
+    },
+    logoCard: {
+        width: 88,
+        height: 88,
+        borderRadius: 26,
+        borderWidth: 1.5,
+        alignItems: 'center',
+        justifyContent: 'center',
+        elevation: 6,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.16,
+        shadowRadius: 10,
+    },
+    cleverCashLogo: {
+        width: 62,
+        height: 62,
+    },
+    lockBadge: {
+        position: 'absolute',
+        bottom: 0,
+        right: 0,
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        borderWidth: 3,
+        alignItems: 'center',
+        justifyContent: 'center',
+        elevation: 5,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.25,
+        shadowRadius: 4,
     },
     title: {
         fontSize: 22,
