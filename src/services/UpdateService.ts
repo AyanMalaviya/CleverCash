@@ -2,12 +2,84 @@
 import { Alert, Linking } from 'react-native';
 import * as Application from 'expo-application';
 import * as Updates from 'expo-updates';
+import * as Notifications from 'expo-notifications';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export interface VersionInfo {
     latestVersion: string;
     downloadUrl: string;
     releaseNotes: string;
 }
+
+export const LAST_NOTIFIED_UPDATE_VERSION_KEY = '@clevercash_last_notified_update_version';
+
+export interface PostUpdateNotificationOptions {
+    version: string;
+    isOTA: boolean;
+    downloadUrl?: string;
+    releaseNotes?: string;
+    force?: boolean;
+}
+
+/**
+ * Posts an update notification in Android's notification shade.
+ * Automatically deduplicates APK notifications so users are not spammed.
+ */
+export const postUpdateNotification = async (options: PostUpdateNotificationOptions): Promise<void> => {
+    try {
+        if (!options.force) {
+            const lastNotified = await AsyncStorage.getItem(LAST_NOTIFIED_UPDATE_VERSION_KEY);
+            const dedupeKey = options.isOTA ? `ota_${options.version}_${Date.now()}` : `apk_${options.version}`;
+            if (!options.isOTA && lastNotified === dedupeKey) {
+                return; // Already notified user about this APK release
+            }
+            await AsyncStorage.setItem(LAST_NOTIFIED_UPDATE_VERSION_KEY, dedupeKey);
+        }
+
+        const title = options.isOTA
+            ? 'Instant Update Ready! 🚀'
+            : `CleverCash Update Available! (v${options.version}) 🚀`;
+
+        const body = options.isOTA
+            ? 'A new Over-The-Air update has been downloaded. Tap to restart CleverCash and apply the latest changes.'
+            : options.releaseNotes
+            ? `New release v${options.version} is ready: ${options.releaseNotes}`
+            : `A new version (v${options.version}) of CleverCash is available. Tap to update!`;
+
+        await Notifications.scheduleNotificationAsync({
+            content: {
+                title,
+                body,
+                sound: true,
+                categoryIdentifier: 'APP_UPDATE_CATEGORY',
+                data: {
+                    type: 'APP_UPDATE',
+                    isOTA: options.isOTA,
+                    downloadUrl: options.downloadUrl,
+                    version: options.version,
+                },
+            },
+            trigger: {
+                channelId: 'app-updates',
+            },
+        });
+    } catch (e) {
+        console.warn('[UpdateService] Failed to post update notification:', e);
+    }
+};
+
+/**
+ * Triggers a test/preview update notification.
+ */
+export const triggerTestUpdateNotification = async (version: string = '1.1.7'): Promise<void> => {
+    await postUpdateNotification({
+        version,
+        isOTA: false,
+        downloadUrl: 'https://github.com/AyanMalaviya/clevercash.prod/releases',
+        releaseNotes: 'Performance improvements, salary reminders, and notification enhancements.',
+        force: true,
+    });
+};
 
 /**
  * URLs pointing to version.json metadata.
@@ -166,6 +238,12 @@ export const checkOTAUpdate = async (manual: boolean = false): Promise<OtaCheckD
                 isOtaUpdateDownloaded = true;
                 details.downloaded = true;
 
+                // Post system status bar notification
+                await postUpdateNotification({
+                    version: Updates.runtimeVersion || 'latest',
+                    isOTA: true,
+                });
+
                 Alert.alert(
                     'Instant EAS Update Ready! 🚀',
                     'A new Over-The-Air (EAS) update has been downloaded. Restart CleverCash now to apply the latest changes?',
@@ -255,6 +333,15 @@ export const checkAppUpdate = async (manual: boolean = false): Promise<UpdateChe
         const updateAvailable = isNewerVersion(info.latestVersion, currentVersion);
 
         if (updateAvailable) {
+            // Post system status bar notification
+            await postUpdateNotification({
+                version: info.latestVersion,
+                isOTA: false,
+                downloadUrl: info.downloadUrl,
+                releaseNotes: info.releaseNotes,
+                force: manual,
+            });
+
             Alert.alert(
                 `Update Available! (v${info.latestVersion}) 🚀`,
                 `You are currently on v${currentVersion}.\n\n• EAS Cloud: Up to date\n• GitHub: New APK version v${info.latestVersion} available\n\nWhat's new:\n${info.releaseNotes}`,

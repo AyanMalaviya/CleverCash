@@ -8,6 +8,7 @@ import * as SystemUI from 'expo-system-ui';
 
 import * as Notifications from 'expo-notifications';
 import * as QuickActions from 'expo-quick-actions';
+import * as Updates from 'expo-updates';
 import { DatabaseProvider, useDatabase } from './src/context/DatabaseContext';
 import AppNavigator, { navigate } from './src/navigation/AppNavigator';
 import { PaperProvider, Text } from 'react-native-paper';
@@ -19,12 +20,12 @@ import { setupThemedAlert } from './src/services/ThemedAlertService';
 import { ThemedAlertModal } from './src/components/ThemedAlertModal';
 import { AutoRestoreModal } from './src/components/AutoRestoreModal';
 import { sendBugReportEmail } from './src/services/ErrorReporterService';
-import { setupNotificationCategories, scheduleDelayNotification, handlePaymentNotificationAction } from './src/services/NotificationService';
+import { setupNotificationCategories, scheduleDelayNotification, handlePaymentNotificationAction, scheduleMonthlySalaryReminder } from './src/services/NotificationService';
 import {
     registerForPushNotificationsAsync,
     syncPushTokenWithBackend,
 } from './src/services/PushNotificationService';
-import { checkAppUpdate } from './src/services/UpdateService';
+import { checkAppUpdate, openAppDownloadUrl } from './src/services/UpdateService';
 import {
     setupQuickActionCategories,
     publishQuickActionNotification,
@@ -297,6 +298,10 @@ const RootHarness = () => {
                         .catch((pushErr) => {
                             console.warn('[App] Remote push token setup error:', pushErr);
                         });
+
+                    scheduleMonthlySalaryReminder().catch((salaryErr) => {
+                        console.warn('[App] Monthly salary reminder setup error:', salaryErr);
+                    });
                 }
 
                 // 4. Important payment reminder alerts: if notifications are disabled and user has active bills, alert them
@@ -442,6 +447,53 @@ const RootHarness = () => {
                     });
                     return;
                 }
+            }
+
+            // 6. Monthly Salary Reminder Notification & Action
+            if (action === 'ADD_SALARY' || data?.type === 'SALARY_REMINDER') {
+                navigate('AddTransaction', {
+                    prefilledType: 'INCOME',
+                    prefilledTitle: 'Salary',
+                    title: 'Salary',
+                    type: 'INCOME',
+                });
+                return;
+            }
+
+            // 7. App Release & Over-The-Air Update Notification
+            if (action === 'UPDATE_NOW' || data?.type === 'APP_UPDATE') {
+                if (data?.isOTA) {
+                    Alert.alert(
+                        'Instant Update Ready! 🚀',
+                        'Restart CleverCash to apply the downloaded Over-The-Air update?',
+                        [
+                            { text: 'Later', style: 'cancel' },
+                            {
+                                text: 'Restart Now',
+                                onPress: async () => {
+                                    try {
+                                        await Updates.reloadAsync();
+                                    } catch (e: any) {
+                                        Alert.alert('Restart Failed', e?.message || 'Please close and reopen the app to apply the update.');
+                                    }
+                                },
+                            },
+                        ]
+                    );
+                } else if (data?.downloadUrl) {
+                    Alert.alert(
+                        `CleverCash Update (v${data.version || ''}) 🚀`,
+                        'A new version of CleverCash is available. Download and update now?',
+                        [
+                            { text: 'Later', style: 'cancel' },
+                            {
+                                text: 'Download Now',
+                                onPress: () => openAppDownloadUrl(data.downloadUrl),
+                            },
+                        ]
+                    );
+                }
+                return;
             }
 
             if (!data || !data.title) return;

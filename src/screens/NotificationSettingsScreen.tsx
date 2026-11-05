@@ -10,6 +10,15 @@ import { useLanguage } from '../context/LanguageContext';
 import { isBudgetAlertsEnabled, setBudgetAlertsEnabled } from '../services/BudgetAlertService';
 import { isQuickActionsEnabled, setQuickActionsEnabled } from '../services/QuickActionService';
 import {
+    isSalaryReminderEnabled,
+    setSalaryReminderEnabled,
+    triggerTestSalaryNotification,
+} from '../services/NotificationService';
+import {
+    checkAppUpdate,
+    triggerTestUpdateNotification,
+} from '../services/UpdateService';
+import {
     getCachedPushTokens,
     registerForPushNotificationsAsync,
     syncPushTokenWithBackend,
@@ -24,6 +33,10 @@ export default function NotificationSettingsScreen({ navigation }: any) {
 
     const [budgetAlertsActive, setBudgetAlertsActive] = useState(true);
     const [quickActionsActive, setQuickActionsActive] = useState(false);
+    const [salaryReminderActive, setSalaryReminderActive] = useState(true);
+    const [isTestingSalary, setIsTestingSalary] = useState(false);
+    const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+    const [isTestingUpdate, setIsTestingUpdate] = useState(false);
     const [isTestingNotification, setIsTestingNotification] = useState(false);
     const [expoPushToken, setExpoPushToken] = useState<string | null>(null);
     const [fcmToken, setFcmToken] = useState<string | null>(null);
@@ -31,18 +44,126 @@ export default function NotificationSettingsScreen({ navigation }: any) {
 
     useEffect(() => {
         const load = async () => {
-            const [savedBudget, savedQuick, tokens] = await Promise.all([
+            const [savedBudget, savedQuick, savedSalary, tokens] = await Promise.all([
                 isBudgetAlertsEnabled(),
                 isQuickActionsEnabled(),
+                isSalaryReminderEnabled(),
                 getCachedPushTokens(),
             ]);
             setBudgetAlertsActive(savedBudget);
             setQuickActionsActive(savedQuick);
+            setSalaryReminderActive(savedSalary);
             setExpoPushToken(tokens.expoPushToken);
             setFcmToken(tokens.fcmToken);
         };
         load();
     }, []);
+
+    const handleToggleSalaryReminder = async (val: boolean) => {
+        if (val) {
+            const perm = await Notifications.getPermissionsAsync();
+            let status = perm.status;
+            if (status !== 'granted') {
+                const req = await Notifications.requestPermissionsAsync();
+                status = req.status;
+            }
+            if (status !== 'granted') {
+                Alert.alert(
+                    "Enable Notifications",
+                    "Notification permissions are disabled in system settings. Tap 'Open Settings' to enable notifications for CleverCash.",
+                    [
+                        { text: "Cancel", style: "cancel" },
+                        { text: "Open Settings", onPress: () => Linking.openSettings().catch(() => {}) }
+                    ]
+                );
+                return;
+            }
+        }
+        setSalaryReminderActive(val);
+        await setSalaryReminderEnabled(val);
+    };
+
+    const handleLogSalaryNow = () => {
+        navigation.navigate('AddTransaction', {
+            prefilledType: 'INCOME',
+            prefilledTitle: 'Salary',
+            title: 'Salary',
+            type: 'INCOME',
+        });
+    };
+
+    const handleTestSalaryNotification = async () => {
+        try {
+            setIsTestingSalary(true);
+            const perm = await Notifications.getPermissionsAsync();
+            let status = perm.status;
+            if (status !== 'granted') {
+                const req = await Notifications.requestPermissionsAsync();
+                status = req.status;
+                if (status !== 'granted') {
+                    Alert.alert(
+                        "Permission Required",
+                        "Notification permissions are disabled for CleverCash in system settings. Tap 'Open Settings' to enable them.",
+                        [
+                            { text: "Cancel", style: "cancel" },
+                            { text: "Open Settings", onPress: () => Linking.openSettings().catch(() => {}) }
+                        ]
+                    );
+                    return;
+                }
+            }
+            await triggerTestSalaryNotification();
+            Alert.alert(
+                "Salary Alert Preview Sent! 💰",
+                "Check your notification shade! You can tap '+ Log Salary' directly on the notification to quick-add your salary."
+            );
+        } catch (e: any) {
+            Alert.alert("Notification Error", e?.message || "Failed to trigger salary reminder.");
+        } finally {
+            setIsTestingSalary(false);
+        }
+    };
+
+    const handleCheckForUpdates = async () => {
+        try {
+            setIsCheckingUpdate(true);
+            await checkAppUpdate(true);
+        } finally {
+            setIsCheckingUpdate(false);
+        }
+    };
+
+    const handleTestUpdateNotification = async () => {
+        try {
+            setIsTestingUpdate(true);
+            const perm = await Notifications.getPermissionsAsync();
+            let status = perm.status;
+            if (status !== 'granted') {
+                const req = await Notifications.requestPermissionsAsync();
+                status = req.status;
+                if (status !== 'granted') {
+                    Alert.alert(
+                        "Permission Required",
+                        "Notification permissions are disabled for CleverCash in system settings. Tap 'Open Settings' to enable them.",
+                        [
+                            { text: "Cancel", style: "cancel" },
+                            { text: "Open Settings", onPress: () => Linking.openSettings().catch(() => {}) }
+                        ]
+                    );
+                    return;
+                }
+            }
+            await triggerTestUpdateNotification();
+            Alert.alert(
+                "Update Alert Preview Sent! 🚀",
+                "Check your notification panel to see how new version release notifications appear."
+            );
+        } catch (e: any) {
+            Alert.alert("Notification Error", e?.message || "Failed to trigger update notification.");
+        } finally {
+            setIsTestingUpdate(false);
+        }
+    };
 
     const handleToggleBudgetAlerts = async (val: boolean) => {
         if (val) {
@@ -171,6 +292,114 @@ export default function NotificationSettingsScreen({ navigation }: any) {
                         <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]}>
                             Stay on top of monthly budgets and scheduled payment reminders
                         </Text>
+                    </View>
+                </View>
+            </Card>
+
+            {/* Monthly Salary Reminder (1st of Month) */}
+            <View style={styles.sectionHeaderArea}>
+                <Text style={styles.sectionHeaderText}>MONTHLY SALARY REMINDER</Text>
+            </View>
+
+            <Card style={styles.card}>
+                <View style={styles.settingItemRow}>
+                    <AppIcon3D name="cash" size="small" customColor="#10b981" />
+                    <View style={{ flex: 1, marginHorizontal: 12 }}>
+                        <Text style={styles.settingTitle}>{t('notifications.salaryReminder')}</Text>
+                        <Text style={styles.settingSubtitle}>{t('notifications.salaryReminderDesc')}</Text>
+                    </View>
+                    <Switch
+                        value={salaryReminderActive}
+                        onValueChange={handleToggleSalaryReminder}
+                        color="#10b981"
+                    />
+                </View>
+
+                <Divider style={styles.divider} />
+
+                <View style={{ padding: 14 }}>
+                    <Text style={[styles.settingSubtitle, { marginBottom: 12, lineHeight: 18 }]}>
+                        ⚡ Quick Function: Received your salary or bonus? Tap below to record your income immediately, or test the notification preview.
+                    </Text>
+
+                    <View style={{ flexDirection: 'row', gap: 10 }}>
+                        <Button
+                            mode="contained"
+                            icon="plus-circle"
+                            onPress={handleLogSalaryNow}
+                            buttonColor="#10b981"
+                            textColor="#ffffff"
+                            style={{ flex: 1.2, borderRadius: 12 }}
+                            contentStyle={{ height: 42 }}
+                        >
+                            {t('notifications.logSalaryNow')}
+                        </Button>
+                        <Button
+                            mode="outlined"
+                            icon="bell-ring-outline"
+                            loading={isTestingSalary}
+                            disabled={isTestingSalary}
+                            onPress={handleTestSalaryNotification}
+                            textColor="#10b981"
+                            style={{ flex: 1, borderRadius: 12, borderColor: '#10b981' }}
+                            contentStyle={{ height: 42 }}
+                        >
+                            {t('notifications.previewSalary')}
+                        </Button>
+                    </View>
+                </View>
+            </Card>
+
+            {/* App Release & Over-The-Air Update Notifications */}
+            <View style={styles.sectionHeaderArea}>
+                <Text style={styles.sectionHeaderText}>APP UPDATE NOTIFICATIONS</Text>
+            </View>
+
+            <Card style={styles.card}>
+                <View style={styles.settingItemRow}>
+                    <AppIcon3D name="update" size="small" customColor="#6366f1" />
+                    <View style={{ flex: 1, marginHorizontal: 12 }}>
+                        <Text style={styles.settingTitle}>{t('notifications.updateAlerts')}</Text>
+                        <Text style={styles.settingSubtitle}>{t('notifications.updateAlertsDesc')}</Text>
+                    </View>
+                    <View style={{ backgroundColor: isDark ? 'rgba(99, 102, 241, 0.2)' : 'rgba(99, 102, 241, 0.1)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#6366f1' }}>Active</Text>
+                    </View>
+                </View>
+
+                <Divider style={styles.divider} />
+
+                <View style={{ padding: 14 }}>
+                    <Text style={[styles.settingSubtitle, { marginBottom: 12, lineHeight: 18 }]}>
+                        You will automatically receive an alert in your notification bar whenever an Over-The-Air or APK update is released.
+                    </Text>
+
+                    <View style={{ flexDirection: 'row', gap: 10 }}>
+                        <Button
+                            mode="contained-tonal"
+                            icon="refresh"
+                            loading={isCheckingUpdate}
+                            disabled={isCheckingUpdate}
+                            onPress={handleCheckForUpdates}
+                            buttonColor={isDark ? 'rgba(99, 102, 241, 0.2)' : 'rgba(99, 102, 241, 0.15)'}
+                            textColor="#6366f1"
+                            style={{ flex: 1.2, borderRadius: 12 }}
+                            contentStyle={{ height: 42 }}
+                        >
+                            Check Updates
+                        </Button>
+                        <Button
+                            mode="outlined"
+                            icon="bell-ring-outline"
+                            loading={isTestingUpdate}
+                            disabled={isTestingUpdate}
+                            onPress={handleTestUpdateNotification}
+                            textColor="#6366f1"
+                            style={{ flex: 1, borderRadius: 12, borderColor: '#6366f1' }}
+                            contentStyle={{ height: 42 }}
+                        >
+                            Preview Alert
+                        </Button>
                     </View>
                 </View>
             </Card>

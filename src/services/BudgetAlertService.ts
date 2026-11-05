@@ -193,7 +193,9 @@ const sendBudgetNotification = async ({ title, body, categoryId, period }: SendN
                     period,
                 },
             },
-            trigger: null, // deliver immediately
+            trigger: {
+                channelId: 'budget-alerts',
+            },
         });
     } catch (err) {
         console.warn('Failed to schedule budget notification:', err);

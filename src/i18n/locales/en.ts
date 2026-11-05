@@ -642,6 +642,12 @@ const en = {
     paymentRemindersDesc: 'Reminders for upcoming scheduled payments',
     quickActions: 'Quick Action Shortcuts',
     quickActionsDesc: 'Persistent notification with quick add buttons',
+    salaryReminder: '1st of Month Salary Reminder',
+    salaryReminderDesc: 'Reminds you on the 1st of every month to log your salary and plan budgets',
+    logSalaryNow: 'Log Salary Now',
+    previewSalary: 'Preview Salary Alert',
+    updateAlerts: 'App Update Notifications',
+    updateAlertsDesc: 'Get notified in status bar when new app updates or OTA releases are available',
   },
 
   // ─── Security Settings ───────────────────────────────────

@@ -1,6 +1,7 @@
 // src/services/NotificationService.ts
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { formatCurrencyAmount } from './CurrencyService';
 import {
     processScheduledPayments,
@@ -45,6 +46,42 @@ export const setupNotificationCategories = async () => {
                 vibrationPattern: [0, 250, 250, 250],
                 lightColor: '#ef4444',
             });
+            await Notifications.setNotificationChannelAsync('salary-reminders', {
+                name: 'Salary & Monthly Reminders',
+                description: 'Monthly reminders on the 1st of every month to log your salary and plan your budget',
+                importance: Notifications.AndroidImportance.HIGH,
+                vibrationPattern: [0, 250, 250, 250],
+                lightColor: '#10b981',
+                lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+            });
+            await Notifications.setNotificationChannelAsync('app-updates', {
+                name: 'App Updates & Releases',
+                description: 'Notifications when new CleverCash versions and Over-The-Air updates are available',
+                importance: Notifications.AndroidImportance.HIGH,
+                vibrationPattern: [0, 250, 250, 250],
+                lightColor: '#6366f1',
+                lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+            });
+            await Notifications.setNotificationChannelAsync('announcements', {
+                name: 'Announcements & News',
+                description: 'Important updates, news, and official announcements from CleverCash',
+                importance: Notifications.AndroidImportance.HIGH,
+                vibrationPattern: [0, 300, 200, 300],
+                lightColor: '#8b5cf6',
+            });
+            await Notifications.setNotificationChannelAsync('group-activity', {
+                name: 'Group & Split Activity',
+                description: 'Notifications for shared group expenses, settlements, and member activity',
+                importance: Notifications.AndroidImportance.HIGH,
+                vibrationPattern: [0, 250, 250, 250],
+                lightColor: '#10b981',
+            });
+            await Notifications.setNotificationChannelAsync('default', {
+                name: 'General Notifications',
+                importance: Notifications.AndroidImportance.DEFAULT,
+                vibrationPattern: [0, 250, 250, 250],
+                lightColor: '#6366f1',
+            });
         } catch (e) {
             console.warn('[NotificationService] Error setting up notification channels:', e);
         }
@@ -61,6 +98,32 @@ export const setupNotificationCategories = async () => {
                 identifier: 'DELAY_1H',
                 buttonTitle: 'Remind in 1 Hour ⏰',
                 options: { opensAppToForeground: true },
+            },
+        ]);
+
+        await Notifications.setNotificationCategoryAsync('SALARY_REMINDER_CATEGORY', [
+            {
+                identifier: 'ADD_SALARY',
+                buttonTitle: '💰 Log Salary',
+                options: { opensAppToForeground: true },
+            },
+            {
+                identifier: 'DISMISS_SALARY',
+                buttonTitle: 'Later',
+                options: { opensAppToForeground: false },
+            },
+        ]);
+
+        await Notifications.setNotificationCategoryAsync('APP_UPDATE_CATEGORY', [
+            {
+                identifier: 'UPDATE_NOW',
+                buttonTitle: '🚀 Update Now',
+                options: { opensAppToForeground: true },
+            },
+            {
+                identifier: 'DISMISS_UPDATE',
+                buttonTitle: 'Later',
+                options: { opensAppToForeground: false },
             },
         ]);
     } catch (e) {
@@ -402,4 +465,131 @@ export const handlePaymentNotificationAction = async (
 
 export const cancelAllNotifications = async () => {
     await Notifications.cancelAllScheduledNotificationsAsync();
+};
+
+// ─── MONTHLY SALARY REMINDER (1ST OF EVERY MONTH) ─────────────────────────────
+export const SALARY_REMINDER_STORAGE_KEY = '@clevercash_salary_reminder_enabled';
+export const SALARY_REMINDER_TAG = 'clevercash_monthly_salary_reminder';
+
+/**
+ * Checks if the monthly salary reminder is enabled. Defaults to true.
+ */
+export const isSalaryReminderEnabled = async (): Promise<boolean> => {
+    try {
+        const stored = await AsyncStorage.getItem(SALARY_REMINDER_STORAGE_KEY);
+        return stored === null ? true : stored === 'true';
+    } catch {
+        return true;
+    }
+};
+
+/**
+ * Cancels any currently scheduled monthly salary reminder notification.
+ */
+export const cancelSalaryReminder = async (): Promise<void> => {
+    try {
+        const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+        for (const notif of scheduled) {
+            const data = notif.content.data as any;
+            if (data?.type === 'SALARY_REMINDER' || notif.identifier.includes(SALARY_REMINDER_TAG)) {
+                await Notifications.cancelScheduledNotificationAsync(notif.identifier).catch(() => {});
+            }
+        }
+    } catch (e) {
+        console.warn('[NotificationService] Failed to cancel salary reminder:', e);
+    }
+};
+
+/**
+ * Schedules a recurring monthly notification for the 1st of every month at 9:00 AM.
+ * Does not create duplicates if one is already scheduled.
+ */
+export const scheduleMonthlySalaryReminder = async (forceRefresh: boolean = false): Promise<string | null> => {
+    try {
+        const enabled = await isSalaryReminderEnabled();
+        if (!enabled) {
+            await cancelSalaryReminder();
+            return null;
+        }
+
+        const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+        const existing = scheduled.find((n) => {
+            const data = n.content.data as any;
+            return data?.type === 'SALARY_REMINDER' || n.identifier.includes(SALARY_REMINDER_TAG);
+        });
+
+        if (existing && !forceRefresh) {
+            return existing.identifier;
+        }
+
+        if (existing) {
+            await Notifications.cancelScheduledNotificationAsync(existing.identifier).catch(() => {});
+        }
+
+        const identifier = await Notifications.scheduleNotificationAsync({
+            content: {
+                title: 'Received the Salary? 💰🎉',
+                body: 'The new month has begun! Tap to record your salary and set your monthly savings & budget.',
+                sound: true,
+                categoryIdentifier: 'SALARY_REMINDER_CATEGORY',
+                data: {
+                    type: 'SALARY_REMINDER',
+                    screen: 'AddTransaction',
+                    prefilledType: 'INCOME',
+                    prefilledTitle: 'Salary',
+                },
+            },
+            trigger: {
+                type: Notifications.SchedulableTriggerInputTypes.MONTHLY,
+                day: 1,
+                hour: 9,
+                minute: 0,
+                channelId: 'salary-reminders',
+            },
+        });
+
+        return identifier;
+    } catch (e) {
+        console.warn('[NotificationService] Failed to schedule monthly salary reminder:', e);
+        return null;
+    }
+};
+
+/**
+ * Enables or disables the monthly salary reminder.
+ */
+export const setSalaryReminderEnabled = async (enabled: boolean): Promise<void> => {
+    try {
+        await AsyncStorage.setItem(SALARY_REMINDER_STORAGE_KEY, enabled ? 'true' : 'false');
+        if (enabled) {
+            await scheduleMonthlySalaryReminder(true);
+        } else {
+            await cancelSalaryReminder();
+        }
+    } catch (e) {
+        console.warn('[NotificationService] Failed to set salary reminder state:', e);
+    }
+};
+
+/**
+ * Triggers an immediate test/preview salary notification so the user can see how it looks and test the quick action.
+ */
+export const triggerTestSalaryNotification = async (): Promise<void> => {
+    await Notifications.scheduleNotificationAsync({
+        content: {
+            title: 'Received the Salary? 💰🎉 (Preview)',
+            body: 'The new month has begun! Tap "+ Log Salary" below to record your income and budget.',
+            sound: true,
+            categoryIdentifier: 'SALARY_REMINDER_CATEGORY',
+            data: {
+                type: 'SALARY_REMINDER',
+                screen: 'AddTransaction',
+                prefilledType: 'INCOME',
+                prefilledTitle: 'Salary',
+            },
+        },
+        trigger: {
+            channelId: 'salary-reminders',
+        },
+    });
 };
