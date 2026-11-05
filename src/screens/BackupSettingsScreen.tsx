@@ -911,19 +911,25 @@ export default function BackupSettingsScreen({ navigation }: any) {
                             Enter a secure password to encrypt your financial data with AES-256.
                         </Text>
                         <PaperInput
+                            key={showManualExportDialog ? 'manual-exp-pwd-open' : 'manual-exp-pwd-closed'}
                             label="Password"
-                            value={exportPassword}
+                            defaultValue={exportPassword}
                             onChangeText={setExportPassword}
                             secureTextEntry
                             mode="outlined"
+                            autoCorrect={false}
+                            spellCheck={false}
                             style={styles.input}
                         />
                         <PaperInput
+                            key={showManualExportDialog ? 'manual-exp-conf-open' : 'manual-exp-conf-closed'}
                             label="Confirm Password"
-                            value={confirmExportPassword}
+                            defaultValue={confirmExportPassword}
                             onChangeText={setConfirmExportPassword}
                             secureTextEntry
                             mode="outlined"
+                            autoCorrect={false}
+                            spellCheck={false}
                             style={[styles.input, { marginTop: 10 }]}
                         />
                         </KeyboardAwareScrollView>
@@ -950,11 +956,14 @@ export default function BackupSettingsScreen({ navigation }: any) {
                             Enter the encryption password used when creating this backup.
                         </Text>
                         <PaperInput
+                            key={showManualRestoreDialog ? 'manual-rest-pwd-open' : 'manual-rest-pwd-closed'}
                             label="Password"
-                            value={restorePassword}
+                            defaultValue={restorePassword}
                             onChangeText={setRestorePassword}
                             secureTextEntry
                             mode="outlined"
+                            autoCorrect={false}
+                            spellCheck={false}
                             style={styles.input}
                         />
                         </KeyboardAwareScrollView>
@@ -981,11 +990,14 @@ export default function BackupSettingsScreen({ navigation }: any) {
                             Enter your encryption password to restore this Google Drive backup.
                         </Text>
                         <PaperInput
+                            key={showCloudRestoreDialog ? 'cloud-rest-pwd-open' : 'cloud-rest-pwd-closed'}
                             label="Backup Password"
-                            value={restorePassword}
+                            defaultValue={restorePassword}
                             onChangeText={setRestorePassword}
                             secureTextEntry
                             mode="outlined"
+                            autoCorrect={false}
+                            spellCheck={false}
                             style={styles.input}
                         />
                         </KeyboardAwareScrollView>
@@ -1221,11 +1233,14 @@ export default function BackupSettingsScreen({ navigation }: any) {
                             Or Custom Interval
                         </Text>
                         <PaperInput
+                            key={showAutoBackupFreqDialog ? 'auto-freq-open' : 'auto-freq-closed'}
                             label="Frequency (in Days)"
-                            value={customFrequencyInput}
+                            defaultValue={customFrequencyInput}
                             onChangeText={setCustomFrequencyInput}
                             keyboardType="number-pad"
                             mode="outlined"
+                            autoCorrect={false}
+                            spellCheck={false}
                             style={styles.input}
                             placeholder="e.g. 3, 5, 14"
                         />
@@ -1273,11 +1288,14 @@ export default function BackupSettingsScreen({ navigation }: any) {
                             Automatically remove Google Drive backups older than this number of days:
                         </Text>
                         <PaperInput
+                            key={showAutoBackupRetentionDialog ? 'auto-ret-open' : 'auto-ret-closed'}
                             label="Retention (Days)"
-                            value={customRetentionInput}
+                            defaultValue={customRetentionInput}
                             onChangeText={setCustomRetentionInput}
                             keyboardType="number-pad"
                             mode="outlined"
+                            autoCorrect={false}
+                            spellCheck={false}
                             style={styles.input}
                         />
                         </KeyboardAwareScrollView>
@@ -1310,19 +1328,25 @@ export default function BackupSettingsScreen({ navigation }: any) {
                             Set a master password to encrypt your cloud backups automatically.
                         </Text>
                         <PaperInput
+                            key={showAutoBackupPasswordDialog ? 'auto-pwd-open' : 'auto-pwd-closed'}
                             label="Encryption Password"
-                            value={autoBackupPasswordInput}
+                            defaultValue={autoBackupPasswordInput}
                             onChangeText={setAutoBackupPasswordInput}
                             secureTextEntry
                             mode="outlined"
+                            autoCorrect={false}
+                            spellCheck={false}
                             style={styles.input}
                         />
                         <PaperInput
+                            key={showAutoBackupPasswordDialog ? 'auto-conf-open' : 'auto-conf-closed'}
                             label="Confirm Password"
-                            value={autoBackupConfirmPasswordInput}
+                            defaultValue={autoBackupConfirmPasswordInput}
                             onChangeText={setAutoBackupConfirmPasswordInput}
                             secureTextEntry
                             mode="outlined"
+                            autoCorrect={false}
+                            spellCheck={false}
                             style={[styles.input, { marginTop: 10 }]}
                         />
                         </KeyboardAwareScrollView>
@@ -1352,10 +1376,13 @@ export default function BackupSettingsScreen({ navigation }: any) {
                             {'Type "confirm" below to erase all data:'}
                         </Text>
                         <PaperInput
+                            key={showResetDialog ? 'reset-open' : 'reset-closed'}
                             placeholder='Type "confirm"'
-                            value={resetConfirmText}
+                            defaultValue={resetConfirmText}
                             onChangeText={setResetConfirmText}
                             mode="outlined"
+                            autoCorrect={false}
+                            spellCheck={false}
                             style={styles.input}
                             autoCapitalize="none"
                         />

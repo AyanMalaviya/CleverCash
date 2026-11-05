@@ -1702,12 +1702,14 @@ export default function GroupsScreen() {
 
     // Profile & UPI ID state
     const [showProfileUpiModal, setShowProfileUpiModal] = useState(false);
+    const [profileInputKey, setProfileInputKey] = useState(0);
     const [myUpiId, setMyUpiId] = useState<string>('');
     const [tempMyUpiId, setTempMyUpiId] = useState<string>('');
     const [tempCustomName, setTempCustomName] = useState<string>('');
     const [isSavingProfile, setIsSavingProfile] = useState(false);
 
     const openProfileModal = () => {
+        setProfileInputKey(k => k + 1);
         setTempMyUpiId(myUpiId);
         setTempCustomName(user?.customDisplayName || '');
         setShowProfileUpiModal(true);
@@ -1981,6 +1983,7 @@ export default function GroupsScreen() {
                     {
                         text: 'Set UPI ID',
                         onPress: () => {
+                            setProfileInputKey(k => k + 1);
                             setTempMyUpiId(myUpiId || '');
                             setShowProfileUpiModal(true);
                         }
@@ -3176,7 +3179,10 @@ export default function GroupsScreen() {
                                 <Text style={styles.inputLabel}>GROUP DISPLAY NAME</Text>
                                 {tempCustomName && user?.googleName && tempCustomName !== user.googleName ? (
                                     <TouchableOpacity
-                                        onPress={() => setTempCustomName('')}
+                                        onPress={() => {
+                                            setProfileInputKey(k => k + 1);
+                                            setTempCustomName('');
+                                        }}
                                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                                     >
                                         <Text style={{ fontSize: 11, fontWeight: '700', color: isDark ? '#818cf8' : colors.primary }}>
@@ -3189,13 +3195,15 @@ export default function GroupsScreen() {
                                 By default, your Google name ({user?.googleName || user?.displayName || 'Google Account'}) is used everywhere. Set a custom name below to use a different name in groups.
                             </Text>
                             <TextInput
+                                key={`custom-name-${profileInputKey}`}
                                 style={[styles.textInput, { fontSize: 15, fontWeight: '700' }]}
                                 placeholder={user?.googleName ? `Default: ${user.googleName}` : 'Enter your name'}
                                 placeholderTextColor={colors.textMuted}
-                                value={tempCustomName}
+                                defaultValue={tempCustomName}
                                 onChangeText={setTempCustomName}
                                 autoCapitalize="words"
                                 autoCorrect={false}
+                                spellCheck={false}
                             />
                         </View>
 
@@ -3206,13 +3214,15 @@ export default function GroupsScreen() {
                                 When other group members owe you money, CleverSplit generates your personal UPI QR code and payment link so they can pay you instantly.
                             </Text>
                             <TextInput
+                                key={`my-upi-${profileInputKey}`}
                                 style={[styles.textInput, { fontSize: 15, fontWeight: '700' }]}
                                 placeholder="e.g. name@okhdfcbank or 9876543210@paytm"
                                 placeholderTextColor={colors.textMuted}
-                                value={tempMyUpiId}
+                                defaultValue={tempMyUpiId}
                                 onChangeText={setTempMyUpiId}
                                 autoCapitalize="none"
                                 autoCorrect={false}
+                                spellCheck={false}
                             />
                         </View>
 
@@ -3644,21 +3654,27 @@ export default function GroupsScreen() {
 
                             <Text style={styles.inputLabel}>YOUR NAME (IN THIS GROUP)</Text>
                             <TextInput
+                                key={showCreateModal ? 'creator-name-open' : 'creator-name-closed'}
                                 style={styles.textInput}
                                 placeholder="e.g. Rahul, Priya"
                                 placeholderTextColor={colors.textMuted}
-                                value={creatorName}
+                                defaultValue={creatorName}
                                 onChangeText={setCreatorName}
+                                autoCorrect={false}
+                                spellCheck={false}
                                 maxLength={30}
                             />
 
                             <Text style={[styles.inputLabel, { marginTop: 12 }]}>GROUP NAME</Text>
                             <TextInput
+                                key={showCreateModal ? 'group-name-open' : 'group-name-closed'}
                                 style={styles.textInput}
                                 placeholder="e.g. Goa Trip, Flatmates..."
                                 placeholderTextColor={colors.textMuted}
-                                value={newGroupName}
+                                defaultValue={newGroupName}
                                 onChangeText={setNewGroupName}
+                                autoCorrect={false}
+                                spellCheck={false}
                                 maxLength={40}
                             />
 
@@ -3719,6 +3735,7 @@ export default function GroupsScreen() {
                         </Text>
 
                         <TextInput
+                            key={showJoinModal ? 'join-code-open' : 'join-code-closed'}
                             style={[
                                 styles.textInput,
                                 {
@@ -3733,10 +3750,12 @@ export default function GroupsScreen() {
                             ]}
                             placeholder="ABCD12"
                             placeholderTextColor={colors.textMuted}
-                            value={joinCode}
+                            defaultValue={joinCode}
                             onChangeText={(t) => setJoinCode(t.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
                             maxLength={6}
                             autoCapitalize="characters"
+                            autoCorrect={false}
+                            spellCheck={false}
                             autoFocus
                         />
 
@@ -4940,22 +4959,28 @@ export default function GroupsScreen() {
 
                             <Text style={styles.inputLabel}>WHAT FOR?</Text>
                             <TextInput
+                                key={showAddExpense ? `exp-title-${editingExpense?.id || 'new'}` : 'exp-title-closed'}
                                 style={styles.textInput}
                                 placeholder="e.g. Dinner, Uber, Groceries..."
                                 placeholderTextColor={colors.textMuted}
-                                value={expenseTitle}
+                                defaultValue={expenseTitle}
                                 onChangeText={setExpenseTitle}
+                                autoCorrect={false}
+                                spellCheck={false}
                                 maxLength={60}
                             />
 
                             <Text style={[styles.inputLabel, { marginTop: 12 }]}>AMOUNT ({currencySymbol})</Text>
                             <TextInput
+                                key={showAddExpense ? `exp-amt-${editingExpense?.id || 'new'}` : 'exp-amt-closed'}
                                 style={[styles.textInput, { fontSize: 24, fontWeight: '900' }]}
                                 placeholder="0"
                                 placeholderTextColor={colors.textMuted}
-                                value={expenseAmount}
+                                defaultValue={expenseAmount}
                                 onChangeText={setExpenseAmount}
                                 keyboardType="numeric"
+                                autoCorrect={false}
+                                spellCheck={false}
                             />
 
                             <Text style={[styles.inputLabel, { marginTop: 12 }]}>CATEGORY</Text>
@@ -5117,11 +5142,14 @@ export default function GroupsScreen() {
 
                             <Text style={[styles.inputLabel, { marginTop: 4 }]}>NOTES (OPTIONAL)</Text>
                             <TextInput
+                                key={showAddExpense ? `exp-note-${editingExpense?.id || 'new'}` : 'exp-note-closed'}
                                 style={[styles.textInput, { height: 44 }]}
                                 placeholder="e.g. Paid cash, bill split equally..."
                                 placeholderTextColor={colors.textMuted}
-                                value={expenseNote}
+                                defaultValue={expenseNote}
                                 onChangeText={setExpenseNote}
+                                autoCorrect={false}
+                                spellCheck={false}
                                 maxLength={140}
                             />
 
@@ -5202,22 +5230,28 @@ export default function GroupsScreen() {
 
                                         <Text style={styles.inputLabel}>MEMBER NAME</Text>
                                         <TextInput
+                                            key={showInlineAddMemberModal ? 'inline-name-open' : 'inline-name-closed'}
                                             style={styles.textInput}
                                             placeholder="e.g. Rahul, Priya"
                                             placeholderTextColor={colors.textMuted}
-                                            value={inlineMemberName}
+                                            defaultValue={inlineMemberName}
                                             onChangeText={setInlineMemberName}
+                                            autoCorrect={false}
+                                            spellCheck={false}
                                             autoFocus
                                         />
 
                                         <Text style={[styles.inputLabel, { marginTop: 12 }]}>UPI ID (OPTIONAL)</Text>
                                         <TextInput
+                                            key={showInlineAddMemberModal ? 'inline-upi-open' : 'inline-upi-closed'}
                                             style={styles.textInput}
                                             placeholder="e.g. friend@okhdfcbank"
                                             placeholderTextColor={colors.textMuted}
-                                            value={inlineMemberUpi}
+                                            defaultValue={inlineMemberUpi}
                                             onChangeText={setInlineMemberUpi}
                                             autoCapitalize="none"
+                                            autoCorrect={false}
+                                            spellCheck={false}
                                         />
 
                                         <Button
@@ -5531,11 +5565,14 @@ export default function GroupsScreen() {
 
                             <Text style={styles.inputLabel}>BAN REASON (OPTIONAL)</Text>
                             <TextInput
+                                key={showBanModal ? 'ban-reason-open' : 'ban-reason-closed'}
                                 style={[styles.textInput, { marginBottom: 16 }]}
                                 placeholder="e.g. Unresponsive, duplicate account, rule violation..."
                                 placeholderTextColor={colors.textMuted}
-                                value={banReasonInput}
+                                defaultValue={banReasonInput}
                                 onChangeText={setBanReasonInput}
+                                autoCorrect={false}
+                                spellCheck={false}
                                 maxLength={80}
                             />
 
@@ -5849,22 +5886,28 @@ export default function GroupsScreen() {
 
                             <Text style={styles.inputLabel}>AMOUNT TO SETTLE ({currencySymbol})</Text>
                             <TextInput
+                                key={`settle-amt-${showSettleModal ? settlingBalance?.from + '-' + settlingBalance?.to : 'closed'}`}
                                 style={[styles.textInput, { fontSize: 24, fontWeight: '900' }]}
                                 placeholder="0"
                                 placeholderTextColor={colors.textMuted}
-                                value={settleAmount}
+                                defaultValue={settleAmount}
                                 onChangeText={setSettleAmount}
                                 keyboardType="numeric"
+                                autoCorrect={false}
+                                spellCheck={false}
                             />
 
                             <Text style={[styles.inputLabel, { marginTop: 12 }]}>PAYMENT NOTE (OPTIONAL)</Text>
                             <TextInput
+                                key={`settle-note-${showSettleModal ? settlingBalance?.from + '-' + settlingBalance?.to : 'closed'}`}
                                 style={[styles.textInput, { height: 44 }]}
                                 placeholder="e.g. Paid via Google Pay, Cash, UPI..."
                                 placeholderTextColor={colors.textMuted}
-                                value={settleNote}
+                                defaultValue={settleNote}
                                 onChangeText={setSettleNote}
                                 maxLength={100}
+                                autoCorrect={false}
+                                spellCheck={false}
                             />
 
                             {/* Payment Proof / Screenshot Attachment (Optional) */}
@@ -5964,22 +6007,28 @@ export default function GroupsScreen() {
 
                             <Text style={styles.inputLabel}>TITLE</Text>
                             <TextInput
+                                key={showAddToPersonalModal ? 'pers-title-open' : 'pers-title-closed'}
                                 style={styles.textInput}
                                 placeholder="e.g. Dinner share"
                                 placeholderTextColor={colors.textMuted}
-                                value={personalExpenseTitle}
+                                defaultValue={personalExpenseTitle}
                                 onChangeText={setPersonalExpenseTitle}
+                                autoCorrect={false}
+                                spellCheck={false}
                                 maxLength={60}
                             />
 
                             <Text style={[styles.inputLabel, { marginTop: 12 }]}>AMOUNT ({currencySymbol})</Text>
                             <TextInput
+                                key={showAddToPersonalModal ? 'pers-amt-open' : 'pers-amt-closed'}
                                 style={[styles.textInput, { fontSize: 24, fontWeight: '900' }]}
                                 placeholder="0"
                                 placeholderTextColor={colors.textMuted}
-                                value={personalExpenseAmount}
+                                defaultValue={personalExpenseAmount}
                                 onChangeText={setPersonalExpenseAmount}
                                 keyboardType="numeric"
+                                autoCorrect={false}
+                                spellCheck={false}
                             />
 
                             <Text style={[styles.inputLabel, { marginTop: 12 }]}>PAID FROM ACCOUNT</Text>
@@ -6052,11 +6101,14 @@ export default function GroupsScreen() {
 
                             <Text style={[styles.inputLabel, { marginTop: 4 }]}>NOTES (OPTIONAL)</Text>
                             <TextInput
+                                key={showAddToPersonalModal ? 'pers-note-open' : 'pers-note-closed'}
                                 style={[styles.textInput, { height: 44 }]}
                                 placeholder="Notes..."
                                 placeholderTextColor={colors.textMuted}
-                                value={personalExpenseNote}
+                                defaultValue={personalExpenseNote}
                                 onChangeText={setPersonalExpenseNote}
+                                autoCorrect={false}
+                                spellCheck={false}
                                 maxLength={140}
                             />
 
@@ -6123,12 +6175,15 @@ export default function GroupsScreen() {
                                 {`TO CONFIRM, TYPE "${selectedGroup?.name || ''}" BELOW:`}
                             </Text>
                             <TextInput
+                                key={showAdminDeleteModal ? 'delete-confirm-open' : 'delete-confirm-closed'}
                                 style={[styles.textInput, { marginBottom: 16 }]}
                                 placeholder={`Type "${selectedGroup?.name || ''}"`}
                                 placeholderTextColor={colors.textMuted}
-                                value={deleteConfirmText}
+                                defaultValue={deleteConfirmText}
                                 onChangeText={setDeleteConfirmText}
                                 autoCapitalize="none"
+                                autoCorrect={false}
+                                spellCheck={false}
                             />
 
                             <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -6624,11 +6679,14 @@ export default function GroupsScreen() {
                         })}
 
                         <TextInput
+                            key={showReportModal ? 'report-notes-open' : 'report-notes-closed'}
                             placeholder="Optional additional details..."
                             placeholderTextColor={colors.textSecondary}
                             style={styles.reportNotesInput}
-                            value={reportCustomNotes}
+                            defaultValue={reportCustomNotes}
                             onChangeText={setReportCustomNotes}
+                            autoCorrect={false}
+                            spellCheck={false}
                             multiline
                             maxLength={200}
                         />

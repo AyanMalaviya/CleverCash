@@ -725,8 +725,10 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                             <TextInput
                                 style={[styles.textInput, { color: colors.text, borderColor: colors.border }]}
                                 keyboardType="numeric"
-                                value={settleAmount}
+                                defaultValue={settleAmount}
                                 onChangeText={setSettleAmount}
+                                autoCorrect={false}
+                                spellCheck={false}
                                 placeholder="0.00"
                                 placeholderTextColor={colors.textSecondary}
                             />
@@ -1028,8 +1030,10 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                             style={[styles.textInput, { color: colors.text, borderColor: colors.border }]}
                             placeholder="e.g. Dinner, Fuel"
                             placeholderTextColor={colors.textSecondary}
-                            value={title}
+                            defaultValue={title}
                             onChangeText={setTitle}
+                            autoCorrect={false}
+                            spellCheck={false}
                         />
 
                         <Text style={styles.inputLabel}>AMOUNT ({currencySymbol})</Text>
@@ -1038,8 +1042,10 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                             placeholder="0.00"
                             placeholderTextColor={colors.textSecondary}
                             keyboardType="numeric"
-                            value={amountStr}
+                            defaultValue={amountStr}
                             onChangeText={setAmountStr}
+                            autoCorrect={false}
+                            spellCheck={false}
                         />
 
                         {/* Category Selector */}
@@ -1227,12 +1233,15 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                                         </Text>
                                         {splitType === 'EXACT' && isIncluded ? (
                                             <TextInput
+                                                key={`exact-${m.id}`}
                                                 style={[styles.exactInput, { color: colors.text, borderColor: colors.border }]}
                                                 keyboardType="numeric"
                                                 placeholder="0.00"
                                                 placeholderTextColor={colors.textSecondary}
-                                                value={exactAmounts[m.id] || ''}
+                                                defaultValue={exactAmounts[m.id] || ''}
                                                 onChangeText={(val) => setExactAmounts(prev => ({ ...prev, [m.id]: val }))}
+                                                autoCorrect={false}
+                                                spellCheck={false}
                                             />
                                         ) : null}
                                     </TouchableOpacity>
@@ -1337,22 +1346,28 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
                                 <Text style={styles.inputLabel}>FRIEND NAME</Text>
                                 <TextInput
+                                    key={showInlineAddMember ? 'friend-name-open' : 'friend-name-closed'}
                                     style={[styles.textInput, { color: colors.text, borderColor: colors.border }]}
                                     placeholder="e.g. Rahul, Priya"
                                     placeholderTextColor={colors.textSecondary}
-                                    value={inlineFriendName}
+                                    defaultValue={inlineFriendName}
                                     onChangeText={setInlineFriendName}
+                                    autoCorrect={false}
+                                    spellCheck={false}
                                     autoFocus
                                 />
 
                                 <Text style={styles.inputLabel}>UPI ID (OPTIONAL)</Text>
                                 <TextInput
+                                    key={showInlineAddMember ? 'friend-upi-open' : 'friend-upi-closed'}
                                     style={[styles.textInput, { color: colors.text, borderColor: colors.border }]}
                                     placeholder="e.g. friend@okhdfcbank"
                                     placeholderTextColor={colors.textSecondary}
-                                    value={inlineFriendUpi}
+                                    defaultValue={inlineFriendUpi}
                                     onChangeText={setInlineFriendUpi}
                                     autoCapitalize="none"
+                                    autoCorrect={false}
+                                    spellCheck={false}
                                 />
 
                                 <Button
@@ -1431,8 +1446,10 @@ const AddMemberModal: React.FC<AddMemberModalProps> = ({ visible, onClose, group
                             style={[styles.textInput, { color: colors.text, borderColor: colors.border }]}
                             placeholder="e.g. Rahul"
                             placeholderTextColor={colors.textSecondary}
-                            value={name}
+                            defaultValue={name}
                             onChangeText={setName}
+                            autoCorrect={false}
+                            spellCheck={false}
                         />
 
                         <Text style={styles.inputLabel}>UPI ID (OPTIONAL)</Text>
@@ -1440,9 +1457,11 @@ const AddMemberModal: React.FC<AddMemberModalProps> = ({ visible, onClose, group
                             style={[styles.textInput, { color: colors.text, borderColor: colors.border }]}
                             placeholder="e.g. friend@okhdfcbank"
                             placeholderTextColor={colors.textSecondary}
-                            value={upiId}
+                            defaultValue={upiId}
                             onChangeText={setUpiId}
                             autoCapitalize="none"
+                            autoCorrect={false}
+                            spellCheck={false}
                         />
 
                         <Button

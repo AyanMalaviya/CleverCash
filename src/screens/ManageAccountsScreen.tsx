@@ -78,23 +78,26 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
                         />
                         <PaperInput 
                             label={t('manageAccounts.accountName')} 
-                            value={name} 
+                            defaultValue={account?.name ?? ''} 
                             onChangeText={setName} 
                             mode="outlined" 
                             style={styles.dialogInput} 
                             disabled={isProcessing}
                             autoCorrect={false}
+                            spellCheck={false}
                             textColor={colors.text}
                             outlineColor={colors.border}
                             activeOutlineColor={colors.primary}
                         />
                         <PaperInput 
                             label={`Current Balance (${currencySymbol})`} 
-                            value={balance} 
+                            defaultValue={account ? account.balance.toString() : ''} 
                             onChangeText={setBalance} 
                             keyboardType="numeric" 
                             mode="outlined" 
                             disabled={isProcessing}
+                            autoCorrect={false}
+                            spellCheck={false}
                             textColor={colors.text}
                             outlineColor={colors.border}
                             activeOutlineColor={colors.primary}

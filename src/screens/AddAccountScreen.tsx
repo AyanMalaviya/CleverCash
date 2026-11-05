@@ -100,11 +100,13 @@ export default function AddAccountScreen({ navigation, route }: any) {
 
             <TextInput
                 label={t('manageAccounts.accountNamePlaceholder')}
-                value={name}
+                defaultValue=""
                 onChangeText={setName}
                 mode="outlined"
                 style={styles.input}
                 disabled={isSaving}
+                autoCorrect={false}
+                spellCheck={false}
                 textColor={colors.text}
                 outlineColor={colors.border}
                 activeOutlineColor={colors.primary}
@@ -112,13 +114,15 @@ export default function AddAccountScreen({ navigation, route }: any) {
 
             <TextInput
                 label={t('manageAccounts.openingBalance')}
-                value={balance}
+                defaultValue=""
                 onChangeText={setBalance}
                 keyboardType="numeric"
                 mode="outlined"
                 left={<TextInput.Affix text={currencySymbol} />}
                 style={styles.input}
                 disabled={isSaving}
+                autoCorrect={false}
+                spellCheck={false}
                 textColor={colors.text}
                 outlineColor={colors.border}
                 activeOutlineColor={colors.primary}

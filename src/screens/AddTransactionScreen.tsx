@@ -502,9 +502,11 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                 <Card.Content style={{ gap: 16 }}>
                     <TextInput 
                         label={isIouMode ? "Reason (e.g. Dinner, Movie Tickets)" : t('addTransaction.description')} 
-                        value={title}
+                        defaultValue={initialTitle}
                         onChangeText={handleTitleChange}
                         mode="outlined" 
+                        autoCorrect={false}
+                        spellCheck={false}
                         textColor={colors.text}
                         outlineColor={colors.border}
                         activeOutlineColor={isIouMode ? '#6366f1' : (type === 'EXPENSE' ? colors.error : colors.success)}
@@ -514,9 +516,12 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                     
                     <TextInput 
                         label={t('addTransaction.amount')} 
-                        value={amount} onChangeText={setAmount} 
+                        defaultValue={initialAmount}
+                        onChangeText={setAmount} 
                         keyboardType="numeric" 
                         mode="outlined" 
+                        autoCorrect={false}
+                        spellCheck={false}
                         textColor={colors.text}
                         outlineColor={colors.border}
                         activeOutlineColor={isIouMode ? '#6366f1' : (type === 'EXPENSE' ? colors.error : colors.success)}
@@ -1075,8 +1080,11 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                 <Card.Content style={{ gap: 16 }}>
                     <TextInput 
                         label="Notes (Optional)" 
-                        value={notes} onChangeText={setNotes} 
+                        defaultValue={editingTx ? (editingTx.notes || '') : ''}
+                        onChangeText={setNotes} 
                         mode="outlined" multiline numberOfLines={3}
+                        autoCorrect={false}
+                        spellCheck={false}
                         textColor={colors.text}
                         outlineColor={colors.border}
                         activeOutlineColor={colors.primary}

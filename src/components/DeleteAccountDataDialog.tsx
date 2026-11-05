@@ -330,7 +330,7 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                                             To permanently delete this data, please type <Text style={{ fontWeight: '700', color: colors.error }}>confirm</Text> below:
                                         </Text>
                                         <PaperInput
-                                            value={confirmText}
+                                            defaultValue=""
                                             onChangeText={setConfirmText}
                                             placeholder={t('manageAccounts.typeConfirmPlaceholder')}
                                             placeholderTextColor={colors.textMuted}
@@ -338,6 +338,7 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                                             dense
                                             autoCapitalize="none"
                                             autoCorrect={false}
+                                            spellCheck={false}
                                             disabled={isExecuting}
                                             style={styles.confirmInput}
                                             outlineColor={isConfirmed ? colors.error : colors.border}

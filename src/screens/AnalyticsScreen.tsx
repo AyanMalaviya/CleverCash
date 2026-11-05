@@ -1044,6 +1044,7 @@ export default function AnalyticsScreen({ navigation }: any) {
     const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<number | null>(null);
     const [expandedCategoryId, setExpandedCategoryId] = useState<number | null>(null);
     const [categorySearchQuery, setCategorySearchQuery] = useState('');
+    const [categorySearchKey, setCategorySearchKey] = useState(0);
     const [lastMonthSavingsInfo, setLastMonthSavingsInfo] = useState<{
         hasData: boolean;
         monthName: string;
@@ -2828,15 +2829,17 @@ export default function AnalyticsScreen({ navigation }: any) {
                 <View style={styles.categorySearchRow}>
                     <MaterialCommunityIcons name="magnify" size={18} color={colors.textSecondary} />
                     <TextInput
+                        key={`cat-search-${categorySearchKey}`}
                         style={styles.categorySearchInput}
                         placeholder="Search category or transaction..."
                         placeholderTextColor={colors.textMuted}
-                        value={categorySearchQuery}
+                        defaultValue={categorySearchQuery}
                         onChangeText={setCategorySearchQuery}
                         autoCorrect={false}
+                        spellCheck={false}
                     />
                     {categorySearchQuery.length > 0 && (
-                        <TouchableOpacity onPress={() => setCategorySearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                        <TouchableOpacity onPress={() => { setCategorySearchQuery(''); setCategorySearchKey(k => k + 1); }} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                             <MaterialCommunityIcons name="close-circle" size={16} color={colors.textMuted} />
                         </TouchableOpacity>
                     )}
@@ -3120,6 +3123,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                 textColor={colors.primary}
                                 onPress={() => {
                                     setCategorySearchQuery('');
+                                    setCategorySearchKey(k => k + 1);
                                     setSelectedCategoryFilter(null);
                                 }}
                             >

@@ -295,13 +295,15 @@ export function AutoRestoreModal() {
                                 <View style={[styles.inputContainer, { backgroundColor: colors.surfaceVariant, borderColor: passwordError ? colors.error : colors.border }]}>
                                     <MaterialCommunityIcons name="key-variant" size={20} color={passwordError ? colors.error : colors.textSecondary} style={{ marginRight: 8 }} />
                                     <TextInput
+                                        key={promptVisible ? 'auto-restore-pwd-open' : 'auto-restore-pwd-closed'}
                                         style={[styles.input, { color: colors.text }]}
                                         placeholder="Backup encryption password"
                                         placeholderTextColor={colors.textMuted}
                                         secureTextEntry={!showPasswordText}
                                         autoCapitalize="none"
                                         autoCorrect={false}
-                                        value={password}
+                                        spellCheck={false}
+                                        defaultValue={password}
                                         onChangeText={(val) => {
                                             setPassword(val);
                                             if (passwordError) setPasswordError(null);

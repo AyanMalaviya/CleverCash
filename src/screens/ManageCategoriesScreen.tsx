@@ -457,10 +457,13 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                             contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
                         >
                             <PaperInput 
+                                key={isDialogVisible ? `edit-cat-${editingCategory?.id ?? 'cat'}` : 'edit-cat-closed'}
                                 label={t('manageCategories.categoryName')} 
-                                value={editName} 
+                                defaultValue={editName} 
                                 onChangeText={setEditName} 
                                 mode="outlined" 
+                                autoCorrect={false}
+                                spellCheck={false}
                                 disabled={isProcessing}
                                 textColor={colors.text}
                                 outlineColor={colors.border}
@@ -520,11 +523,14 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                             {t('manageCategories.priorityPromptDesc', { name: priorityTargetCategory?.name || '' })}
                         </Text>
                         <PaperInput
+                            key={isPriorityDialogVisible ? `prio-${priorityTargetCategory?.id ?? 'prio'}` : 'prio-closed'}
                             mode="outlined"
                             label="Priority Rank"
-                            value={priorityInput}
+                            defaultValue={priorityInput}
                             onChangeText={setPriorityInput}
                             keyboardType="numeric"
+                            autoCorrect={false}
+                            spellCheck={false}
                             placeholder={`1 - ${categories.length}`}
                             textColor={colors.text}
                             outlineColor={colors.border}

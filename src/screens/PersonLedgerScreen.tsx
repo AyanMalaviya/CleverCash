@@ -60,6 +60,7 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
     // Filters and search
     const [filter, setFilter] = useState<LedgerFilter>('ALL');
     const [searchQuery, setSearchQuery] = useState('');
+    const [searchKey, setSearchKey] = useState(0);
 
     // QR Code Modal State
     const [qrModalVisible, setQrModalVisible] = useState(false);
@@ -668,15 +669,18 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                     <View style={styles.searchBox}>
                         <MaterialCommunityIcons name="magnify" size={18} color={colors.textSecondary} />
                         <TextInput
+                            key={`search-input-${searchKey}`}
                             style={[styles.searchInput, { color: colors.text }]}
                             placeholder={`Search ${account?.name}'s ledger...`}
                             placeholderTextColor={colors.textMuted}
-                            value={searchQuery}
+                            defaultValue={searchQuery}
                             onChangeText={setSearchQuery}
+                            autoCorrect={false}
+                            spellCheck={false}
                             clearButtonMode="while-editing"
                         />
                         {searchQuery.length > 0 && (
-                            <TouchableOpacity onPress={() => setSearchQuery('')}>
+                            <TouchableOpacity onPress={() => { setSearchQuery(''); setSearchKey(k => k + 1); }}>
                                 <MaterialCommunityIcons name="close-circle" size={16} color={colors.textMuted} />
                             </TouchableOpacity>
                         )}
@@ -880,22 +884,28 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
 
                                 <Text style={styles.inputLabel}>AMOUNT</Text>
                                 <TextInput
+                                    key={pocketMoneyModalVisible ? 'pocket-amt-open' : 'pocket-amt-closed'}
                                     style={[styles.textInput, { fontSize: 20, fontWeight: '700' }]}
                                     placeholder="₹ 0.00"
                                     placeholderTextColor={colors.textMuted}
                                     keyboardType="numeric"
-                                    value={pocketAmount}
+                                    defaultValue={pocketAmount}
                                     onChangeText={setPocketAmount}
+                                    autoCorrect={false}
+                                    spellCheck={false}
                                     autoFocus
                                 />
 
                                 <Text style={styles.inputLabel}>NOTE / TITLE</Text>
                                 <TextInput
+                                    key={pocketMoneyModalVisible ? 'pocket-title-open' : 'pocket-title-closed'}
                                     style={styles.textInput}
                                     placeholder={`e.g. Payment from ${account?.name || 'Party'}`}
                                     placeholderTextColor={colors.textMuted}
-                                    value={pocketTitle}
+                                    defaultValue={pocketTitle}
                                     onChangeText={setPocketTitle}
+                                    autoCorrect={false}
+                                    spellCheck={false}
                                 />
 
                                 <Text style={styles.inputLabel}>DEPOSIT INTO ACCOUNT</Text>

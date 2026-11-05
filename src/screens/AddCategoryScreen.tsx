@@ -133,9 +133,11 @@ export default function AddCategoryScreen({ navigation }: any) {
         >
             <TextInput
                 label={t('manageCategories.categoryNamePlaceholder')}
-                value={name}
+                defaultValue=""
                 onChangeText={setName}
                 mode="outlined"
+                autoCorrect={false}
+                spellCheck={false}
                 style={styles.input}
                 disabled={isSaving}
                 textColor={colors.text}

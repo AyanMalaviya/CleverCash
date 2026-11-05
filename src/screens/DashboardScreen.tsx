@@ -866,6 +866,8 @@ export default function DashboardScreen({ navigation, route }: any) {
   const [upiPayeeName, setUpiPayeeName] = useState('');
   const [upiAmount, setUpiAmount] = useState('');
   const [upiNote, setUpiNote] = useState('');
+  const [quickUpiAmountKey, setQuickUpiAmountKey] = useState(0);
+  const [quickUpiHandleKey, setQuickUpiHandleKey] = useState(0);
   const [upiSelectedAccountId, setUpiSelectedAccountId] = useState<number | null>(null);
   const [upiSelectedCategoryId, setUpiSelectedCategoryId] = useState<number | null>(null);
   const [isProcessingUpi, setIsProcessingUpi] = useState(false);
@@ -1281,6 +1283,8 @@ export default function DashboardScreen({ navigation, route }: any) {
   }, [route?.params?.openAiChat, navigation]);
 
   const handleQrScanSuccess = useCallback((data: ParsedUpiData) => {
+    setQuickUpiHandleKey(k => k + 1);
+    setQuickUpiAmountKey(k => k + 1);
     if (data.upiId) {
       setUpiPayeeId(data.upiId);
     }
@@ -1310,6 +1314,8 @@ export default function DashboardScreen({ navigation, route }: any) {
 
   const handleOpenUpiModal = useCallback(async () => {
     setIsQuickActionsVisible(false);
+    setQuickUpiHandleKey(k => k + 1);
+    setQuickUpiAmountKey(k => k + 1);
     // Find active bank or cash account (excluding IOU)
     const nonIouAccounts = accounts.filter(a => a.type !== 'IOU');
     const defaultAcc = nonIouAccounts.find(a => a.type === 'BANK') || nonIouAccounts[0];
@@ -1330,6 +1336,7 @@ export default function DashboardScreen({ navigation, route }: any) {
   }, [accounts, categories]);
 
   const handleApplyUpiHandle = useCallback((handle: string) => {
+    setQuickUpiHandleKey(k => k + 1);
     setUpiPayeeId(prev => {
       const clean = prev.trim();
       if (!clean) return handle;
@@ -1342,6 +1349,7 @@ export default function DashboardScreen({ navigation, route }: any) {
   }, []);
 
   const handleSelectRecentPayee = useCallback((payee: RecentUpiPayee) => {
+    setQuickUpiHandleKey(k => k + 1);
     setUpiPayeeId(payee.upiId);
     if (payee.name) {
       setUpiPayeeName(payee.name);
@@ -1349,6 +1357,7 @@ export default function DashboardScreen({ navigation, route }: any) {
   }, []);
 
   const handleAddQuickAmount = useCallback((delta: number) => {
+    setQuickUpiAmountKey(k => k + 1);
     setUpiAmount(prev => {
       const current = parseFloat(prev) || 0;
       return String(current + delta);
@@ -1530,6 +1539,8 @@ export default function DashboardScreen({ navigation, route }: any) {
     await clearPendingUpiPayment();
     setPendingConfirmation(null);
 
+    setQuickUpiHandleKey(k => k + 1);
+    setQuickUpiAmountKey(k => k + 1);
     setUpiAmount(String(payment.amount));
     setUpiSelectedAccountId(payment.accountId);
     if (payment.categoryId) setUpiSelectedCategoryId(payment.categoryId);
@@ -3180,12 +3191,14 @@ export default function DashboardScreen({ navigation, route }: any) {
                 </Text>
               </View>
               <TextInput
-                value={upiPayeeId}
+                key={`upi-payee-${quickUpiHandleKey}`}
+                defaultValue={upiPayeeId}
                 onChangeText={setUpiPayeeId}
                 placeholder={t('dashboard.upiIdPlaceholder') || 'e.g. merchant@upi or 9876543210@paytm (or leave blank)'}
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
                 autoCorrect={false}
+                spellCheck={false}
                 style={styles.upiInputBox}
               />
 
@@ -3250,10 +3263,13 @@ export default function DashboardScreen({ navigation, route }: any) {
                 {t('dashboard.payeeNameLabel') || 'Payee Name (Optional)'}
               </Text>
               <TextInput
-                value={upiPayeeName}
+                key={`upi-payee-name-${quickUpiHandleKey}`}
+                defaultValue={upiPayeeName}
                 onChangeText={setUpiPayeeName}
                 placeholder={t('dashboard.payeeNamePlaceholder') || 'e.g. Grocery Store, Rahul'}
                 placeholderTextColor={colors.textMuted}
+                autoCorrect={false}
+                spellCheck={false}
                 style={styles.upiInputBox}
               />
             </View>
@@ -3271,11 +3287,14 @@ export default function DashboardScreen({ navigation, route }: any) {
                   ₹
                 </Text>
                 <TextInput
-                  value={upiAmount}
+                  key={`upi-amt-${quickUpiAmountKey}`}
+                  defaultValue={upiAmount}
                   onChangeText={setUpiAmount}
                   placeholder="0.00"
                   placeholderTextColor={colors.textMuted}
                   keyboardType="decimal-pad"
+                  autoCorrect={false}
+                  spellCheck={false}
                   style={styles.upiAmountInput}
                 />
               </View>
@@ -3410,10 +3429,13 @@ export default function DashboardScreen({ navigation, route }: any) {
                 {t('dashboard.noteLabel') || 'Note / Remarks'}
               </Text>
               <TextInput
-                value={upiNote}
+                key={`upi-note-${quickUpiHandleKey}`}
+                defaultValue={upiNote}
                 onChangeText={setUpiNote}
                 placeholder={t('dashboard.notePlaceholder') || 'e.g. Groceries, chai, lunch'}
                 placeholderTextColor={colors.textMuted}
+                autoCorrect={false}
+                spellCheck={false}
                 style={styles.upiInputBox}
               />
             </View>
@@ -4034,21 +4056,27 @@ export default function DashboardScreen({ navigation, route }: any) {
                                     {setupMultipleType === 'TWO_BANKS' && (
                                         <View style={{ gap: 6, marginTop: 4 }}>
                                             <PaperInput
+                                                key="setup-bank-1-two"
                                                 label="Bank 1 Name"
-                                                value={setupBank1Name}
+                                                defaultValue={setupBank1Name}
                                                 onChangeText={setSetupBank1Name}
                                                 mode="outlined"
                                                 dense
                                                 placeholder="e.g. HDFC Bank"
+                                                autoCorrect={false}
+                                                spellCheck={false}
                                                 style={{ fontSize: 13, backgroundColor: colors.surface }}
                                             />
                                             <PaperInput
+                                                key="setup-bank-2-two"
                                                 label="Bank 2 Name"
-                                                value={setupBank2Name}
+                                                defaultValue={setupBank2Name}
                                                 onChangeText={setSetupBank2Name}
                                                 mode="outlined"
                                                 dense
                                                 placeholder="e.g. SBI Bank"
+                                                autoCorrect={false}
+                                                spellCheck={false}
                                                 style={{ fontSize: 13, backgroundColor: colors.surface }}
                                             />
                                         </View>
@@ -4056,12 +4084,15 @@ export default function DashboardScreen({ navigation, route }: any) {
                                     {setupMultipleType === 'BANK_AND_CASH' && (
                                         <View style={{ marginTop: 4 }}>
                                             <PaperInput
+                                                key="setup-bank-1-single"
                                                 label="Bank Account Name"
-                                                value={setupBank1Name}
+                                                defaultValue={setupBank1Name}
                                                 onChangeText={setSetupBank1Name}
                                                 mode="outlined"
                                                 dense
                                                 placeholder="e.g. HDFC Bank"
+                                                autoCorrect={false}
+                                                spellCheck={false}
                                                 style={{ fontSize: 13, backgroundColor: colors.surface }}
                                             />
                                         </View>

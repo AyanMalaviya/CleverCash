@@ -297,6 +297,7 @@ export default function HelpScreen({ navigation, route }: any) {
 
     // Search and filter states
     const [searchQuery, setSearchQuery] = useState('');
+    const [searchKey, setSearchKey] = useState(0);
     const [selectedSectionFilter, setSelectedSectionFilter] = useState<string>(initialSection);
 
     // Section and question expanded state — initialSection expanded if specified
@@ -443,17 +444,19 @@ export default function HelpScreen({ navigation, route }: any) {
                             style={{ marginRight: 8 }} 
                         />
                         <TextInput
+                            key={`help-search-${searchKey}`}
                             style={styles.searchInput}
                             placeholder={t('help.searchPlaceholder')}
                             placeholderTextColor={colors.textMuted}
-                            value={searchQuery}
+                            defaultValue={searchQuery}
                             onChangeText={handleSearchChange}
                             returnKeyType="search"
                             autoCorrect={false}
+                            spellCheck={false}
                         />
                         {searchQuery.length > 0 && (
                             <TouchableOpacity 
-                                onPress={() => handleSearchChange('')} 
+                                onPress={() => { handleSearchChange(''); setSearchKey(k => k + 1); }} 
                                 style={{ padding: 4 }}
                                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                             >
@@ -551,7 +554,7 @@ export default function HelpScreen({ navigation, route }: any) {
                         </Text>
                         <TouchableOpacity
                             activeOpacity={0.7}
-                            onPress={() => handleSearchChange('')}
+                            onPress={() => { handleSearchChange(''); setSearchKey(k => k + 1); }}
                             style={styles.clearSearchBtn}
                         >
                             <Text style={styles.clearSearchBtnText}>{t('help.clearSearch')}</Text>

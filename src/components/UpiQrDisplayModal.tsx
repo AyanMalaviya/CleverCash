@@ -214,6 +214,7 @@ export const UpiQrDisplayModal: React.FC<UpiQrDisplayModalProps> = ({
                                             {currencySymbol}
                                         </Text>
                                         <TextInput
+                                            key={`qr-amt-${isEditingAmount}`}
                                             style={[
                                                 styles.amountInput,
                                                 {
@@ -222,9 +223,11 @@ export const UpiQrDisplayModal: React.FC<UpiQrDisplayModalProps> = ({
                                                     borderColor: isDark ? '#10b981' : '#059669',
                                                 }
                                             ]}
-                                            value={currentAmountStr}
+                                            defaultValue={currentAmountStr}
                                             onChangeText={setCurrentAmountStr}
                                             keyboardType="numeric"
+                                            autoCorrect={false}
+                                            spellCheck={false}
                                             autoFocus
                                             placeholder="0.00"
                                             placeholderTextColor={isDark ? '#6ee7b7' : '#047857'}
@@ -275,10 +278,11 @@ export const UpiQrDisplayModal: React.FC<UpiQrDisplayModalProps> = ({
                                             ]}
                                             placeholder="e.g. name@okhdfcbank"
                                             placeholderTextColor={colors.textSecondary}
-                                            value={customUpiId}
+                                            defaultValue={customUpiId}
                                             onChangeText={setCustomUpiId}
                                             autoCapitalize="none"
                                             autoCorrect={false}
+                                            spellCheck={false}
                                             keyboardType="email-address"
                                         />
                                         {onSaveUpiId && effectiveUpi ? (
@@ -320,6 +324,7 @@ export const UpiQrDisplayModal: React.FC<UpiQrDisplayModalProps> = ({
                                     {isEditingUpi ? (
                                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, width: '100%' }}>
                                             <TextInput
+                                                key={`qr-upi-${isEditingUpi}`}
                                                 style={[
                                                     styles.upiInput,
                                                     {
@@ -333,10 +338,11 @@ export const UpiQrDisplayModal: React.FC<UpiQrDisplayModalProps> = ({
                                                 ]}
                                                 placeholder="name@upi"
                                                 placeholderTextColor={colors.textSecondary}
-                                                value={customUpiId}
+                                                defaultValue={customUpiId}
                                                 onChangeText={setCustomUpiId}
                                                 autoCapitalize="none"
                                                 autoCorrect={false}
+                                                spellCheck={false}
                                             />
                                             <TouchableOpacity
                                                 onPress={handleSaveUpi}

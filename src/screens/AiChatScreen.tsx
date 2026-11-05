@@ -100,6 +100,7 @@ export default function AiChatScreen({ navigation, route }: any) {
 
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [inputText, setInputText] = useState('');
+    const [chatInputKey, setChatInputKey] = useState(0);
     const [isLoading, setIsLoading] = useState(false);
     const [isGemmaModalVisible, setIsGemmaModalVisible] = useState(false);
     const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
@@ -174,6 +175,7 @@ export default function AiChatScreen({ navigation, route }: any) {
 
         setMessages((prev) => [...prev, userMsg, initialAiMsg]);
         setInputText('');
+        setChatInputKey(k => k + 1);
         setIsLoading(true);
 
         try {
@@ -276,6 +278,7 @@ export default function AiChatScreen({ navigation, route }: any) {
                     onPress: () => {
                         setMessages([]);
                         setInputText('');
+                        setChatInputKey(k => k + 1);
                     },
                 },
             ]
@@ -613,7 +616,8 @@ export default function AiChatScreen({ navigation, route }: any) {
                         <MaterialCommunityIcons name="chat-outline" size={18} color="#8b5cf6" style={{ marginRight: 8 }} />
                         <TextInput
                             ref={inputRef}
-                            value={inputText}
+                            key={`chat-input-${chatInputKey}`}
+                            defaultValue={inputText}
                             onChangeText={setInputText}
                             placeholder="Ask about your expenses, totals, budgets..."
                             placeholderTextColor={colors.textMuted}
@@ -622,9 +626,10 @@ export default function AiChatScreen({ navigation, route }: any) {
                             onSubmitEditing={() => handleRunQuery(inputText)}
                             autoCapitalize="sentences"
                             autoCorrect={false}
+                            spellCheck={false}
                         />
                         {inputText.length > 0 && (
-                            <TouchableOpacity activeOpacity={0.7} onPress={() => setInputText('')} style={{ padding: 4 }}>
+                            <TouchableOpacity activeOpacity={0.7} onPress={() => { setInputText(''); setChatInputKey(k => k + 1); }} style={{ padding: 4 }}>
                                 <MaterialCommunityIcons name="close-circle" size={16} color={colors.textSecondary} />
                             </TouchableOpacity>
                         )}

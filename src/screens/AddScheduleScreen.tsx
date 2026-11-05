@@ -192,9 +192,11 @@ export default function AddScheduleScreen({ route, navigation }: any) {
 
             <PaperInput
                 label={t('schedules.scheduleNamePlaceholder')}
-                value={title}
+                defaultValue={title}
                 onChangeText={setTitle}
                 mode="outlined"
+                autoCorrect={false}
+                spellCheck={false}
                 style={styles.input}
                 disabled={isSaving}
                 textColor={colors.text}
@@ -204,10 +206,12 @@ export default function AddScheduleScreen({ route, navigation }: any) {
 
             <PaperInput
                 label={`${t('schedules.amountPerCycle')} (${currencySymbol})`}
-                value={amount}
+                defaultValue={amount}
                 onChangeText={setAmount}
                 keyboardType="numeric"
                 mode="outlined"
+                autoCorrect={false}
+                spellCheck={false}
                 left={<PaperInput.Affix text={currencySymbol} />}
                 style={styles.input}
                 disabled={isSaving}

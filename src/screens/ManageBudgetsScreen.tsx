@@ -76,6 +76,7 @@ export default function ManageBudgetsScreen({ navigation }: any) {
     const [editingBudget, setEditingBudget] = useState<CategoryBudgetProgress | null>(null);
     const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
     const [budgetAmount, setBudgetAmount] = useState('');
+    const [budgetInputKey, setBudgetInputKey] = useState(0);
     const [modalPeriod, setModalPeriod] = useState<BudgetPeriod>('MONTHLY');
 
     // Fetch data
@@ -140,6 +141,7 @@ export default function ManageBudgetsScreen({ navigation }: any) {
             setSelectedCategoryId(availableCat ? availableCat.id : (allCategories[0]?.id ?? null));
         }
         setBudgetAmount('');
+        setBudgetInputKey(k => k + 1);
         setModalVisible(true);
     };
 
@@ -148,6 +150,7 @@ export default function ManageBudgetsScreen({ navigation }: any) {
         setEditingBudget(item);
         setSelectedCategoryId(item.category_id);
         setBudgetAmount(item.amount.toString());
+        setBudgetInputKey(k => k + 1);
         setModalPeriod(item.period);
         setModalVisible(true);
     };
@@ -641,9 +644,12 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                             {/* Budget Amount Input */}
                             <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>BUDGET LIMIT ({currencySymbol})</Text>
                             <PaperInput
-                                value={budgetAmount}
+                                key={`budget-input-${budgetInputKey}`}
+                                defaultValue={budgetAmount}
                                 onChangeText={setBudgetAmount}
                                 keyboardType="numeric"
+                                autoCorrect={false}
+                                spellCheck={false}
                                 placeholder="e.g. 5000"
                                 placeholderTextColor={colors.textMuted}
                                 style={[styles.amountInput, { backgroundColor: colors.surfaceVariant }]}
@@ -657,7 +663,10 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                                     <TouchableOpacity
                                         key={preset}
                                         activeOpacity={0.7}
-                                        onPress={() => setBudgetAmount(preset.toString())}
+                                        onPress={() => {
+                                            setBudgetAmount(preset.toString());
+                                            setBudgetInputKey(k => k + 1);
+                                        }}
                                         style={[styles.presetChip, { backgroundColor: colors.surfaceVariant, borderColor: colors.border }]}
                                     >
                                         <Text style={[styles.presetChipText, { color: colors.primary }]}>

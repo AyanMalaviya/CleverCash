@@ -34,6 +34,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
 
     const [title, setTitle] = useState(paramTitle || (editingTransfer ? editingTransfer.title : 'Account Transfer'));
     const [amount, setAmount] = useState(paramAmount !== undefined && paramAmount !== null ? String(paramAmount) : (editingTransfer ? editingTransfer.amount.toString() : ''));
+    const [amountKey, setAmountKey] = useState(0);
     const [date, setDate] = useState(editingTransfer && editingTransfer.date ? new Date(editingTransfer.date) : new Date());
     const [notes, setNotes] = useState(paramNotes || (editingTransfer ? (editingTransfer.notes || '') : ''));
     
@@ -94,6 +95,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
                                     || fetchedAccounts.find(a => a.id === paramToAccountId && a.type === 'IOU');
                                 if (iouAcc && Math.abs(iouAcc.balance) > 0) {
                                     setAmount(Math.abs(iouAcc.balance).toString());
+                                    setAmountKey(k => k + 1);
                                 }
                             }
                         } else if (editingTransfer) {
@@ -142,6 +144,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
 
         // 1. Populate exact outstanding balance
         setAmount(iouOutstandingBalance.toString());
+        setAmountKey(k => k + 1);
 
         // 2. Set title and notes
         setTitle(`${t('transfer.iouSettlementTitle') || 'IOU Settlement'} - ${activeIouAccount.name}`);
@@ -288,9 +291,12 @@ export default function AddTransferScreen({ route, navigation }: any) {
             <Card style={styles.formCard}>
                 <Card.Content style={{ gap: 16 }}>
                     <TextInput 
+                        key={`transfer-amount-${amountKey}`}
                         label={t('transfer.amount') || "Transfer Amount"} 
-                        value={amount} onChangeText={setAmount} 
+                        defaultValue={amount} onChangeText={setAmount} 
                         keyboardType="numeric" mode="outlined" 
+                        autoCorrect={false}
+                        spellCheck={false}
                         left={<TextInput.Affix text={currencySymbol} />} 
                         textColor={colors.text}
                         outlineColor={colors.border}
@@ -489,8 +495,10 @@ export default function AddTransferScreen({ route, navigation }: any) {
                 <Card.Content style={{ gap: 16 }}>
                     <TextInput 
                         label={isFromIouMode || isToIouMode ? "Reason (e.g. Loan Repayment)" : "Transfer Title"} 
-                        value={title} onChangeText={setTitle} 
+                        defaultValue={title} onChangeText={setTitle} 
                         mode="outlined" 
+                        autoCorrect={false}
+                        spellCheck={false}
                         textColor={colors.text}
                         outlineColor={colors.border}
                         activeOutlineColor={colors.primary}
@@ -500,8 +508,10 @@ export default function AddTransferScreen({ route, navigation }: any) {
                     
                     <TextInput 
                         label="Internal Notes (Optional)" 
-                        value={notes} onChangeText={setNotes} 
+                        defaultValue={notes} onChangeText={setNotes} 
                         mode="outlined" multiline numberOfLines={3}
+                        autoCorrect={false}
+                        spellCheck={false}
                         textColor={colors.text}
                         outlineColor={colors.border}
                         activeOutlineColor={colors.primary}

@@ -513,11 +513,14 @@ export default function SettingsScreen({ navigation }: any) {
                             {t('settings.upiDescription')}
                         </Text>
                         <PaperInput
+                            key={showUpiDialog ? 'upi-input-open' : 'upi-input-closed'}
                             label={t('settings.upiIdLabel')}
                             placeholder={t('settings.upiPlaceholder')}
-                            value={tempUpiId}
+                            defaultValue={tempUpiId}
                             onChangeText={setTempUpiId}
                             autoCapitalize="none"
+                            autoCorrect={false}
+                            spellCheck={false}
                             mode="outlined"
                             style={styles.input}
                         />

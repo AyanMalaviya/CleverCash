@@ -43,6 +43,7 @@ export default function IouAccountsScreen({ navigation, route }: any) {
     // Filters and search
     const [activeFilter, setActiveFilter] = useState<IouFilter>('ALL');
     const [searchQuery, setSearchQuery] = useState('');
+    const [searchKey, setSearchKey] = useState(0);
     const [sortBy, setSortBy] = useState<SortOption>('AMOUNT_DESC');
 
     // QR Code Modal State
@@ -423,15 +424,18 @@ export default function IouAccountsScreen({ navigation, route }: any) {
                         <View style={[styles.searchBox, { flex: 1, marginBottom: 0 }]}>
                             <MaterialCommunityIcons name="magnify" size={20} color={colors.textSecondary} />
                             <TextInput
+                                key={`iou-search-${searchKey}`}
                                 style={[styles.searchInput, { color: colors.text }]}
                                 placeholder="Search friend by name..."
                                 placeholderTextColor={colors.textMuted}
-                                value={searchQuery}
+                                defaultValue={searchQuery}
                                 onChangeText={setSearchQuery}
+                                autoCorrect={false}
+                                spellCheck={false}
                                 clearButtonMode="while-editing"
                             />
                             {searchQuery.length > 0 && (
-                                <TouchableOpacity onPress={() => setSearchQuery('')}>
+                                <TouchableOpacity onPress={() => { setSearchQuery(''); setSearchKey(k => k + 1); }}>
                                     <MaterialCommunityIcons name="close-circle" size={18} color={colors.textMuted} />
                                 </TouchableOpacity>
                             )}

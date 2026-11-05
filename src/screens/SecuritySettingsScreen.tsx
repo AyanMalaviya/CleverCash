@@ -266,20 +266,26 @@ export default function SecuritySettingsScreen({ navigation }: any) {
                             Create a PIN with at least 4 digits to lock CleverCash.
                         </Text>
                         <PaperInput
+                            key={showPinSetupDialog ? 'pin-setup-1' : 'pin-setup-1-c'}
                             label="New PIN"
-                            value={setupPin}
+                            defaultValue=""
                             onChangeText={setSetupPin}
                             keyboardType="number-pad"
+                            autoCorrect={false}
+                            spellCheck={false}
                             secureTextEntry
                             maxLength={8}
                             mode="outlined"
                             style={styles.input}
                         />
                         <PaperInput
+                            key={showPinSetupDialog ? 'pin-setup-2' : 'pin-setup-2-c'}
                             label="Confirm New PIN"
-                            value={confirmSetupPin}
+                            defaultValue=""
                             onChangeText={setConfirmSetupPin}
                             keyboardType="number-pad"
+                            autoCorrect={false}
+                            spellCheck={false}
                             secureTextEntry
                             maxLength={8}
                             mode="outlined"
@@ -305,30 +311,39 @@ export default function SecuritySettingsScreen({ navigation }: any) {
                             contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
                         >
                         <PaperInput
+                            key={showChangePinDialog ? 'change-pin-1' : 'change-pin-1-c'}
                             label="Current PIN"
-                            value={oldPinEntry}
+                            defaultValue=""
                             onChangeText={setOldPinEntry}
                             keyboardType="number-pad"
+                            autoCorrect={false}
+                            spellCheck={false}
                             secureTextEntry
                             maxLength={8}
                             mode="outlined"
                             style={styles.input}
                         />
                         <PaperInput
+                            key={showChangePinDialog ? 'change-pin-2' : 'change-pin-2-c'}
                             label="New PIN"
-                            value={newPinEntry}
+                            defaultValue=""
                             onChangeText={setNewPinEntry}
                             keyboardType="number-pad"
+                            autoCorrect={false}
+                            spellCheck={false}
                             secureTextEntry
                             maxLength={8}
                             mode="outlined"
                             style={[styles.input, { marginTop: 10 }]}
                         />
                         <PaperInput
+                            key={showChangePinDialog ? 'change-pin-3' : 'change-pin-3-c'}
                             label="Confirm New PIN"
-                            value={confirmNewPinEntry}
+                            defaultValue=""
                             onChangeText={setConfirmNewPinEntry}
                             keyboardType="number-pad"
+                            autoCorrect={false}
+                            spellCheck={false}
                             secureTextEntry
                             maxLength={8}
                             mode="outlined"
@@ -357,10 +372,13 @@ export default function SecuritySettingsScreen({ navigation }: any) {
                             Enter your security PIN to confirm turning off App Lock.
                         </Text>
                         <PaperInput
+                            key={showDisablePinDialog ? 'disable-pin' : 'disable-pin-c'}
                             label="Security PIN"
-                            value={disablePinEntry}
+                            defaultValue=""
                             onChangeText={setDisablePinEntry}
                             keyboardType="number-pad"
+                            autoCorrect={false}
+                            spellCheck={false}
                             secureTextEntry
                             maxLength={8}
                             mode="outlined"

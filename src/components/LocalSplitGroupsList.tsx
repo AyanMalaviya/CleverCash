@@ -82,6 +82,7 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
     }
     const [upiIdInput, setUpiIdInput] = useState('');
     const [friendInput, setFriendInput] = useState('');
+    const [friendInputKey, setFriendInputKey] = useState(0);
     const [friendsList, setFriendsList] = useState<string[]>([]);
 
     const loadGroups = useCallback(async () => {
@@ -135,6 +136,7 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
         }
         setFriendsList([...friendsList, trimmed]);
         setFriendInput('');
+        setFriendInputKey(k => k + 1);
     };
 
     const handleRemoveFriendChip = (index: number) => {
@@ -458,11 +460,14 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                             {/* Group Name */}
                             <Text style={styles.fieldLabel}>GROUP / TRIP NAME</Text>
                             <TextInput
+                                key={showCreateModal ? 'create-grp-name' : 'create-grp-closed'}
                                 style={styles.input}
                                 placeholder="e.g. Goa Trip, Flatmates, Dinner"
                                 placeholderTextColor={colors.textMuted}
-                                value={groupName}
+                                defaultValue={groupName}
                                 onChangeText={setGroupName}
+                                autoCorrect={false}
+                                spellCheck={false}
                                 autoFocus
                             />
 
@@ -486,34 +491,43 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                             {/* Your Name */}
                             <Text style={styles.fieldLabel}>YOUR DISPLAY NAME</Text>
                             <TextInput
+                                key={showCreateModal ? 'create-your-name' : 'create-your-closed'}
                                 style={styles.input}
                                 placeholder="e.g. You (or your first name)"
                                 placeholderTextColor={colors.textMuted}
-                                value={yourName}
+                                defaultValue={yourName}
                                 onChangeText={setYourName}
+                                autoCorrect={false}
+                                spellCheck={false}
                             />
 
                             {/* Your UPI ID */}
                             <Text style={styles.fieldLabel}>YOUR UPI ID (OPTIONAL)</Text>
                             <TextInput
+                                key={showCreateModal ? 'create-upi-input' : 'create-upi-closed'}
                                 style={styles.input}
                                 placeholder="e.g. yourname@oksbi for QR settlement"
                                 placeholderTextColor={colors.textMuted}
-                                value={upiIdInput}
+                                defaultValue={upiIdInput}
                                 onChangeText={setUpiIdInput}
                                 autoCapitalize="none"
+                                autoCorrect={false}
+                                spellCheck={false}
                             />
 
                             {/* Add Friends */}
                             <Text style={styles.fieldLabel}>ADD FRIENDS (NAMES)</Text>
                             <View style={styles.friendInputRow}>
                                 <TextInput
+                                    key={`friend-input-${friendInputKey}`}
                                     style={[styles.input, { flex: 1, marginBottom: 0 }]}
                                     placeholder="Friend's name (e.g. Priya, Rohit)"
                                     placeholderTextColor={colors.textMuted}
-                                    value={friendInput}
+                                    defaultValue={friendInput}
                                     onChangeText={setFriendInput}
                                     onSubmitEditing={handleAddFriendChip}
+                                    autoCorrect={false}
+                                    spellCheck={false}
                                 />
                                 <TouchableOpacity
                                     activeOpacity={0.8}
