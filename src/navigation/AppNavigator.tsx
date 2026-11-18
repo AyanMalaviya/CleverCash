@@ -38,9 +38,7 @@ import PrivacyTermsScreen from '../screens/PrivacyTermsScreen';
 import ManageBudgetsScreen from '../screens/ManageBudgetsScreen';
 import IouAccountsScreen from '../screens/IouAccountsScreen';
 import PersonLedgerScreen from '../screens/PersonLedgerScreen';
-import AiChatScreen from '../screens/AiChatScreen';
 import RecycleBinScreen from '../screens/RecycleBinScreen';
-import AiLogo from '../components/AiLogo';
 import { ExportStatementModal } from '../components/ExportStatementModal';
 
 const Stack = createNativeStackNavigator();
@@ -339,18 +337,6 @@ function CustomDrawerContent(props: any) {
                 </View>
                 <View style={[styles.drawerSectionCard, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
                     <DrawerItemRow
-                        icon3d="sparkles"
-                        title={t('drawer.aiAssistant')}
-                        subtitle={t('drawer.aiAssistantSub')}
-                        badge="OFFLINE"
-                        badgeBg={isDark ? '#2e1065' : '#ede9fe'}
-                        badgeColor={isDark ? '#c084fc' : '#7c3aed'}
-                        onPress={() => {
-                            navigation.closeDrawer();
-                            navigation.navigate('AiChat');
-                        }}
-                    />
-                    <DrawerItemRow
                         icon3d="bank"
                         title={t('drawer.accounts')}
                         subtitle={t('drawer.accountsSub')}
@@ -631,22 +617,6 @@ function DrawerNavigator() {
                             )}
                             <TouchableOpacity
                                 activeOpacity={0.75}
-                                onPress={() => navigation.navigate('AiChat')}
-                                style={[
-                                    styles.headerAiBtn,
-                                    {
-                                        backgroundColor: isDark ? '#1e1b4b' : '#f5f3ff',
-                                        borderColor: isDark ? '#4338ca' : '#c4b5fd',
-                                    }
-                                ]}
-                                accessibilityLabel="Open AI Assistant"
-                                accessibilityRole="button"
-                            >
-                                <AiLogo size={22} />
-                                <View style={[styles.headerAiDot, { borderColor: colors.headerBg }]} />
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                activeOpacity={0.75}
                                 onPress={() => {
                                     try {
                                         navigation.dispatch(DrawerActions.openDrawer());
@@ -826,7 +796,6 @@ export default function AppNavigator() {
             <Stack.Screen name="ManageBudgets" component={ManageBudgetsScreen} options={{ title: t('manageBudgets.title') }} />
             <Stack.Screen name="IouAccounts" component={IouAccountsScreen} options={{ headerShown: false }} />
             <Stack.Screen name="PersonLedger" component={PersonLedgerScreen} options={{ headerShown: false }} />
-            <Stack.Screen name="AiChat" component={AiChatScreen} options={{ headerShown: false, animation: 'slide_from_bottom' }} />
             <Stack.Screen name="RecycleBin" component={RecycleBinScreen} options={{ headerShown: false }} />
 
             {/* Modular Settings screens */}
@@ -1247,26 +1216,6 @@ const styles = StyleSheet.create({
     drawerEnglishSubtitle: {
         fontSize: 11,
         marginTop: 1,
-    },
-    headerAiBtn: {
-        width: 38,
-        height: 38,
-        borderRadius: 12,
-        borderWidth: 1.5,
-        justifyContent: 'center',
-        alignItems: 'center',
-        position: 'relative',
-        flexShrink: 0,
-    },
-    headerAiDot: {
-        position: 'absolute',
-        top: -1,
-        right: -1,
-        width: 9,
-        height: 9,
-        borderRadius: 4.5,
-        backgroundColor: '#10b981',
-        borderWidth: 1.5,
     },
     headerProfileBtn: {
         padding: 2,

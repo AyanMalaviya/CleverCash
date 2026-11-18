@@ -25,6 +25,7 @@ import { getUserUpiId } from '../services/AuthService';
 import { launchUpiPaymentWithApp } from '../services/UpiService';
 import { UpiQrDisplayModal } from './UpiQrDisplayModal';
 import { useAuth } from '../context/AuthContext';
+import { syncGroupBalanceToLocalIou, syncMultipleGroupBalancesToLocalIou } from '../database/services';
 
 const POPULAR_EMOJIS = ['🏖️', '🍕', '🏠', '🚗', '✈️', '💼', '🍻', '☕', '🎬', '🧗', '🎉', '⚽', '🍔', '🎁', '🛒', '👥'];
 
@@ -261,6 +262,74 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
         setSelectedGroupId(groupId);
     };
 
+    const handleImportSingleAggregatedDebtToIou = async (item: AggregatedLocalDebtItem) => {
+        const direction = item.direction === 'OWED_TO_YOU' ? 'THEY_OWE_YOU' : 'YOU_OWE_THEM';
+        const directionText = item.direction === 'OWED_TO_YOU' ? `${item.otherMemberName} owes you` : `You owe ${item.otherMemberName}`;
+
+        Alert.alert(
+            'Import to IOU Accounts',
+            `Import "${directionText} ${formatAmount(item.amount)}" into CleverCash IOU Accounts?\n\nThis will sync ${item.otherMemberName}'s ledger in the main app.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Import to IOU',
+                    onPress: async () => {
+                        try {
+                            const res = await syncGroupBalanceToLocalIou(item.otherMemberName, item.amount, direction, item.groupName);
+                            if (res.amountAdded === 0) {
+                                if (Platform.OS === 'android') {
+                                    ToastAndroid.show(`${item.otherMemberName}'s IOU is already up to date! ✓`, ToastAndroid.SHORT);
+                                } else {
+                                    Alert.alert('Already Synced', `${item.otherMemberName}'s IOU account in CleverCash is already up to date with this balance.`);
+                                }
+                            } else {
+                                if (Platform.OS === 'android') {
+                                    ToastAndroid.show(`Imported to ${item.otherMemberName}'s IOU account! ✅`, ToastAndroid.SHORT);
+                                } else {
+                                    Alert.alert('Imported to IOU', `${item.otherMemberName}'s IOU account in CleverCash has been updated.`);
+                                }
+                            }
+                            await loadGroups();
+                        } catch (e: any) {
+                            Alert.alert('Error', e.message || 'Failed to import debt.');
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    const handleImportAllAggregatedDebtsToIou = async (debts: AggregatedLocalDebtItem[], type: 'owe' | 'owed') => {
+        if (!debts.length) return;
+        Alert.alert(
+            'Import All to IOU Accounts',
+            `Import all ${debts.length} pending debt(s) into CleverCash IOU Accounts?\n\nYour balances with friends will be synced into your personal IOU accounts in the main app.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Import All',
+                    onPress: async () => {
+                        try {
+                            const items = debts.map(d => ({
+                                personName: d.otherMemberName,
+                                amount: d.amount,
+                                direction: d.direction === 'OWED_TO_YOU' ? ('THEY_OWE_YOU' as const) : ('YOU_OWE_THEM' as const),
+                            }));
+                            const res = await syncMultipleGroupBalancesToLocalIou(items, 'CleverSplit (All Groups)');
+                            Alert.alert(
+                                'IOUs Imported',
+                                `Successfully imported ${res.length} balance(s) into CleverCash IOU Accounts! 🎉`
+                            );
+                            await loadGroups();
+                        } catch (e: any) {
+                            Alert.alert('Error', e.message || 'Failed to import debts.');
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
     // If a group is currently opened, display its full detail view
     if (selectedGroupId) {
         return (
@@ -391,13 +460,25 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                                     <Text style={{ fontSize: 28 }}>{g.emoji || '👥'}</Text>
                                 </View>
                                 <View style={{ flex: 1, marginLeft: 12 }}>
-                                    <Text style={styles.groupCardTitle}>{g.name}</Text>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                        <Text style={styles.groupCardTitle}>{g.name}</Text>
+                                        {g.is_closed === 1 && (
+                                            <MaterialCommunityIcons name="lock-outline" size={14} color="#6366f1" />
+                                        )}
+                                    </View>
                                     <Text style={styles.groupCardSubtitle}>
-                                        {g.member_count} members • Total: {formatAmount(g.total_spent || 0)}
+                                        {g.is_closed === 1 ? 'Settled & Closed in CleverCash' : `${g.member_count} members • Total: ${formatAmount(g.total_spent || 0)}`}
                                     </Text>
                                 </View>
                                 <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
-                                    {net > 0.01 ? (
+                                    {g.is_closed === 1 ? (
+                                        <View style={[styles.badgePill, { backgroundColor: isDark ? '#1e293b' : '#f1f5f9' }]}>
+                                            <MaterialCommunityIcons name="check-decagram" size={13} color="#10b981" />
+                                            <Text style={[styles.badgePillText, { color: '#10b981' }]}>
+                                                Settled (₹0.00)
+                                            </Text>
+                                        </View>
+                                    ) : net > 0.01 ? (
                                         <View style={[styles.badgePill, { backgroundColor: isDark ? '#132e22' : '#ecfdf5' }]}>
                                             <MaterialCommunityIcons name="arrow-bottom-left" size={13} color="#10b981" />
                                             <Text style={[styles.badgePillText, { color: '#10b981' }]}>
@@ -643,6 +724,26 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
 
                                 return (
                                     <View style={{ gap: 10, paddingVertical: 4 }}>
+                                        {/* Batch Import Bar */}
+                                        <View style={styles.iouQuickSyncBar}>
+                                            <View style={{ flex: 1, paddingRight: 8 }}>
+                                                <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }}>
+                                                    Sync All to CleverCash IOUs
+                                                </Text>
+                                                <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                                                    Import all {filteredDebts.length} balance(s) into your IOU accounts
+                                                </Text>
+                                            </View>
+                                            <TouchableOpacity
+                                                style={[styles.quickImportPill, { backgroundColor: debtBreakdownType === 'owe' ? colors.error : '#10b981' }]}
+                                                onPress={() => handleImportAllAggregatedDebtsToIou(filteredDebts, debtBreakdownType)}
+                                                activeOpacity={0.8}
+                                            >
+                                                <MaterialCommunityIcons name="account-arrow-right-outline" size={14} color="#ffffff" />
+                                                <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '800' }}>Import All</Text>
+                                            </TouchableOpacity>
+                                        </View>
+
                                         {filteredDebts.map((item, idx) => (
                                             <Card key={`${item.groupId}_${item.otherMemberId}_${idx}`} style={styles.debtCard}>
                                                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
@@ -680,7 +781,7 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                                                                     activeOpacity={0.8}
                                                                 >
                                                                     <MaterialCommunityIcons name="lightning-bolt" size={16} color="#ffffff" />
-                                                                    <Text style={styles.upiButtonText}>Pay via UPI</Text>
+                                                                    <Text style={styles.upiButtonText}>Pay UPI</Text>
                                                                 </TouchableOpacity>
                                                             ) : null}
 
@@ -691,6 +792,17 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                                                             >
                                                                 <MaterialCommunityIcons name="handshake-outline" size={16} color="#ffffff" />
                                                                 <Text style={styles.settleBalanceBtnText}>Mark Paid</Text>
+                                                            </TouchableOpacity>
+
+                                                            <TouchableOpacity
+                                                                style={[styles.debtSecondaryBtn, { flex: 1 }]}
+                                                                onPress={() => handleImportSingleAggregatedDebtToIou(item)}
+                                                                activeOpacity={0.8}
+                                                            >
+                                                                <MaterialCommunityIcons name="account-arrow-right-outline" size={15} color="#ef4444" />
+                                                                <Text style={[styles.debtSecondaryBtnText, { color: '#ef4444', fontWeight: '800' }]}>
+                                                                    Import IOU
+                                                                </Text>
                                                             </TouchableOpacity>
 
                                                             <TouchableOpacity
@@ -722,6 +834,17 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                                                                 <MaterialCommunityIcons name="whatsapp" size={15} color="#25D366" />
                                                                 <Text style={[styles.debtSecondaryBtnText, { color: '#25D366', fontWeight: '800' }]}>
                                                                     Remind
+                                                                </Text>
+                                                            </TouchableOpacity>
+
+                                                            <TouchableOpacity
+                                                                style={[styles.debtSecondaryBtn, { flex: 1 }]}
+                                                                onPress={() => handleImportSingleAggregatedDebtToIou(item)}
+                                                                activeOpacity={0.8}
+                                                            >
+                                                                <MaterialCommunityIcons name="account-arrow-right-outline" size={15} color="#10b981" />
+                                                                <Text style={[styles.debtSecondaryBtnText, { color: '#10b981', fontWeight: '800' }]}>
+                                                                    Import IOU
                                                                 </Text>
                                                             </TouchableOpacity>
 
@@ -1162,5 +1285,25 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         fontWeight: '700',
         color: colors.text,
         maxWidth: 90,
+    },
+    iouQuickSyncBar: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        backgroundColor: colors.surfaceVariant,
+        borderRadius: 14,
+        marginBottom: 10,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    quickImportPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 10,
+        paddingVertical: 7,
+        borderRadius: 10,
     },
 });

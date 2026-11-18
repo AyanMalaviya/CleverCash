@@ -482,6 +482,8 @@ const hi: TranslationKeys = {
     youOweThem: 'आपको उन्हें देना है',
     allSettledUp: 'सब चुकता हो गया',
     outstandingDebt: 'बकाया राशि',
+    swap: 'अदल-बदल करें',
+    tapToSwap: 'बदलने के लिए टैप करें',
   },
 
   // ─── Manage Accounts ─────────────────────────────────────

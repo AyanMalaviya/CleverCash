@@ -42,6 +42,7 @@ export const initializeDatabase = async () => {
                 name TEXT NOT NULL,
                 type TEXT CHECK(type IN ('CASH', 'BANK', 'CREDIT', 'IOU')) NOT NULL, 
                 balance REAL DEFAULT 0.0,
+                initial_balance REAL DEFAULT 0.0,
                 currency TEXT DEFAULT 'USD'
             );
 
@@ -351,6 +352,14 @@ export const initializeDatabase = async () => {
             console.warn("Migration index creation note:", idxErr);
         }
 
+        // Migration to add initial_balance column to accounts table
+        try {
+            await db.execAsync(`ALTER TABLE accounts ADD COLUMN initial_balance REAL DEFAULT 0.0;`);
+            console.log("Migration: Added initial_balance column to accounts table.");
+        } catch (e) {
+            // Column already exists, safe to ignore
+        }
+
         // Migration to ensure recycle_bin table exists on existing databases
         try {
             await db.execAsync(`
@@ -369,6 +378,56 @@ export const initializeDatabase = async () => {
                 CREATE INDEX IF NOT EXISTS idx_recycle_bin_deleted_at ON recycle_bin(deleted_at);
             `);
         } catch { /* Table already exists */ }
+
+        // Migration to support CleverSplit group closing and final settlement export
+        try {
+            await db.execAsync(`ALTER TABLE local_split_groups ADD COLUMN is_closed INTEGER DEFAULT 0;`);
+        } catch { /* Column already exists */ }
+        try {
+            await db.execAsync(`ALTER TABLE local_split_groups ADD COLUMN closed_at DATETIME;`);
+        } catch { /* Column already exists */ }
+        try {
+            await db.execAsync(`ALTER TABLE local_split_groups ADD COLUMN final_imported_tx_id INTEGER;`);
+        } catch { /* Column already exists */ }
+        try {
+            await db.execAsync(`ALTER TABLE local_split_groups ADD COLUMN final_imported_share REAL DEFAULT 0.0;`);
+        } catch { /* Column already exists */ }
+        try {
+            await db.execAsync(`ALTER TABLE local_split_groups ADD COLUMN final_imported_account_name TEXT;`);
+        } catch { /* Column already exists */ }
+        try {
+            await db.execAsync(`ALTER TABLE local_split_settlements ADD COLUMN linked_transaction_id INTEGER;`);
+        } catch { /* Column already exists */ }
+
+        // Migration to clean up any duplicate group IOU synced transactions and repair balances
+        try {
+            const dupTxs = await db.getAllAsync<{ account_id: number; notes: string; min_id: number; cnt: number }>(
+                `SELECT account_id, notes, MIN(id) as min_id, COUNT(*) as cnt
+                 FROM transactions 
+                 WHERE notes LIKE 'Synced from Group:%'
+                 GROUP BY account_id, notes
+                 HAVING cnt > 1;`
+            );
+            for (const dup of dupTxs) {
+                await db.runAsync(
+                    `DELETE FROM transactions 
+                     WHERE account_id = ? AND notes = ? AND id != ?;`,
+                    [dup.account_id, dup.notes, dup.min_id]
+                );
+                const incRow = await db.getFirstAsync<{ sum: number }>(
+                    "SELECT COALESCE(SUM(amount), 0) as sum FROM transactions WHERE (account_id = ? OR to_account_id = ?) AND type = 'TRANSFER'",
+                    [dup.account_id, dup.account_id]
+                );
+                const expRow = await db.getFirstAsync<{ sum: number }>(
+                    "SELECT COALESCE(SUM(amount), 0) as sum FROM transactions WHERE account_id = ? AND type = 'EXPENSE'",
+                    [dup.account_id]
+                );
+                const correctedBal = Math.round(((incRow?.sum || 0) - (expRow?.sum || 0)) * 100) / 100;
+                await db.runAsync('UPDATE accounts SET balance = ? WHERE id = ?;', [correctedBal, dup.account_id]);
+            }
+        } catch (cleanErr) {
+            console.warn('Group IOU deduplication check note:', cleanErr);
+        }
 
         console.log("Database initialized successfully.");
     } catch (error: any) {

@@ -1,4 +1,4 @@
-const { withAppBuildGradle, withDangerousMod } = require('@expo/config-plugins');
+const { withAppBuildGradle } = require('@expo/config-plugins');
 const fs = require('fs');
 const path = require('path');
 
@@ -13,21 +13,6 @@ const path = require('path');
  *   keyPassword=******
  */
 const withReleaseSigning = (config) => {
-  config = withDangerousMod(config, [
-    'android',
-    async (modConfig) => {
-      const proguardPath = path.join(modConfig.modRequest.platformProjectRoot, 'app', 'proguard-rules.pro');
-      if (fs.existsSync(proguardPath)) {
-        let content = fs.readFileSync(proguardPath, 'utf8');
-        if (!content.includes('com.rnllama')) {
-          content += '\n\n# llama.rn Keep Rules\n-keep class com.rnllama.** { *; }\n-keepclassmembers class com.rnllama.** { *; }\n-dontwarn com.rnllama.**\n';
-          fs.writeFileSync(proguardPath, content, 'utf8');
-        }
-      }
-      return modConfig;
-    },
-  ]);
-
   return withAppBuildGradle(config, (modConfig) => {
     let buildGradle = modConfig.modResults.contents;
 

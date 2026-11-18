@@ -1831,7 +1831,7 @@
       <div class="flex items-center justify-between pb-3 border-b border-white/10">
         <h3 class="font-display font-extrabold text-base text-white flex items-center gap-2">
           <i class="fa-solid fa-receipt text-emerald-400"></i>
-          <span>Add Offline Expense</span>
+          <span id="offline-expense-modal-title">Add Offline Expense</span>
         </h3>
         <button onclick="closeModal('modal-add-offline-expense')" class="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-gray-400 hover:text-white transition cursor-pointer">
           <i class="fa-solid fa-xmark text-xs"></i>
@@ -1902,7 +1902,7 @@
           Cancel
         </button>
         <button onclick="submitAddOfflineExpense()" class="flex-1 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-lg transition cursor-pointer">
-          Save Expense
+          <span id="offline-expense-submit-btn-text">Save Expense</span>
         </button>
       </div>
     </div>
@@ -4205,51 +4205,94 @@
       }
     };
 
-    // ─── TAB 2: OUTSTANDING DEBT BALANCES (Who Owes Whom Algorithm) ───
+    // ─── TAB 2: OUTSTANDING DEBT BALANCES (Who Owes Whom Algorithm - Greedy Debt Simplification) ───
     function calculateGroupBalancesAlgorithm(expenses) {
-      const net = {};
-      const names = {};
+      // 1. Calculate net balance for each member across all confirmed/valid expenses & settlements
+      // net = (paidExpenses + paidSettlements) - (owedExpenses + receivedSettlements)
+      const balanceMap = new Map();
+      const nameMap = new Map();
 
-      for (const expense of expenses) {
-        if (expense.isSettlement && (expense.settlementStatus === 'PENDING' || expense.settlementStatus === 'DECLINED' || expense.settlementStatus === 'CANCELLED')) {
+      for (const exp of expenses) {
+        if (exp.isSettlement && (exp.settlementStatus === 'PENDING' || exp.settlementStatus === 'DECLINED' || exp.settlementStatus === 'CANCELLED')) {
           continue;
         }
 
-        const payer = expense.paidBy;
-        names[payer] = expense.paidByName;
+        const payerUid = exp.paidBy;
+        const payerName = exp.paidByName || 'Member';
+        const expAmount = parseFloat(exp.amount) || 0;
 
-        if (Array.isArray(expense.splits)) {
-          for (const split of expense.splits) {
-            if (split.uid === payer || split.isPaid) continue;
-            names[split.uid] = split.displayName;
+        if (payerUid) {
+          nameMap.set(payerUid, payerName);
+          balanceMap.set(payerUid, (balanceMap.get(payerUid) || 0) + expAmount);
+        }
 
-            if (!net[payer]) net[payer] = {};
-            if (!net[split.uid]) net[split.uid] = {};
-
-            net[payer][split.uid] = (net[payer][split.uid] || 0) + split.amount;
-            net[split.uid][payer] = (net[split.uid][payer] || 0) - split.amount;
+        if (exp.isSettlement) {
+          // Settlement: payer paid amount to recipient
+          if (Array.isArray(exp.splits) && exp.splits[0]) {
+            const receiverUid = exp.splits[0].uid;
+            const receiverName = exp.splits[0].displayName || 'Member';
+            if (receiverUid) {
+              nameMap.set(receiverUid, receiverName);
+              balanceMap.set(receiverUid, (balanceMap.get(receiverUid) || 0) - expAmount);
+            }
+          }
+        } else {
+          // Regular bill expense: split members owe their split amount
+          if (Array.isArray(exp.splits)) {
+            for (const sp of exp.splits) {
+              const spUid = sp.uid;
+              const spName = sp.displayName || 'Member';
+              const owed = parseFloat(sp.amount) || 0;
+              if (spUid) {
+                nameMap.set(spUid, spName);
+                balanceMap.set(spUid, (balanceMap.get(spUid) || 0) - owed);
+              }
+            }
           }
         }
       }
 
-      const balances = [];
-      const processed = new Set();
+      // 2. Separate into debtors (net < -0.009) and creditors (net > 0.009)
+      const debtors = [];
+      const creditors = [];
 
-      for (const a of Object.keys(net)) {
-        for (const b of Object.keys(net[a] || {})) {
-          const pairKey = [a, b].sort().join('|');
-          if (processed.has(pairKey)) continue;
-          processed.add(pairKey);
-
-          const netAmount = net[a]?.[b] || 0;
-          if (Math.abs(netAmount) < 0.01) continue;
-
-          if (netAmount > 0) {
-            balances.push({ from: b, fromName: names[b] || 'Member', to: a, toName: names[a] || 'Member', amount: parseFloat(netAmount.toFixed(2)) });
-          } else {
-            balances.push({ from: a, fromName: names[a] || 'Member', to: b, toName: names[b] || 'Member', amount: parseFloat(Math.abs(netAmount).toFixed(2)) });
-          }
+      for (const [uid, rawNet] of balanceMap.entries()) {
+        const net = Math.round(rawNet * 100) / 100;
+        if (net < -0.009) {
+          debtors.push({ uid, name: nameMap.get(uid) || 'Member', amount: Math.abs(net) });
+        } else if (net > 0.009) {
+          creditors.push({ uid, name: nameMap.get(uid) || 'Member', amount: net });
         }
+      }
+
+      // Sort descending by amount for greedy minimal payments resolution
+      debtors.sort((a, b) => b.amount - a.amount);
+      creditors.sort((a, b) => b.amount - a.amount);
+
+      const balances = [];
+      let dIdx = 0;
+      let cIdx = 0;
+
+      while (dIdx < debtors.length && cIdx < creditors.length) {
+        const debtor = debtors[dIdx];
+        const creditor = creditors[cIdx];
+        const transferAmount = Math.min(debtor.amount, creditor.amount);
+
+        if (transferAmount >= 0.009) {
+          balances.push({
+            from: debtor.uid,
+            fromName: debtor.name,
+            to: creditor.uid,
+            toName: creditor.name,
+            amount: parseFloat((Math.round(transferAmount * 100) / 100).toFixed(2))
+          });
+        }
+
+        debtor.amount = Math.round((debtor.amount - transferAmount) * 100) / 100;
+        creditor.amount = Math.round((creditor.amount - transferAmount) * 100) / 100;
+
+        if (debtor.amount < 0.009) dIdx++;
+        if (creditor.amount < 0.009) cIdx++;
       }
 
       return balances.sort((a, b) => b.amount - a.amount);
@@ -4875,15 +4918,24 @@
         };
 
         const splitMembers = selectedGroup.members.filter(m => selectedExpenseMembers.includes(m.uid));
-        const perPerson = parseFloat((amount / splitMembers.length).toFixed(2));
-        const remainder = parseFloat((amount - perPerson * splitMembers.length).toFixed(2));
+        const count = splitMembers.length;
+        const baseShare = Math.floor((amount / count) * 100) / 100;
+        let sumSoFar = 0;
 
-        const splits = splitMembers.map((m, idx) => ({
-          uid: m.uid,
-          displayName: m.displayName,
-          amount: idx === 0 ? perPerson + remainder : perPerson,
-          isPaid: m.uid === payerMember.uid,
-        }));
+        const splits = splitMembers.map((m, idx) => {
+          let share = baseShare;
+          if (idx === count - 1) {
+            share = Math.round((amount - sumSoFar) * 100) / 100;
+          } else {
+            sumSoFar += share;
+          }
+          return {
+            uid: m.uid,
+            displayName: m.displayName,
+            amount: share,
+            isPaid: m.uid === payerMember.uid,
+          };
+        });
 
         const expData = {
           groupId: selectedGroup.id,
@@ -5832,9 +5884,10 @@
       const settlements = getOfflineGroupSettlements(groupId);
 
       // Map member balances: net = (paidExpenses + paidSettlements) - (owedExpenses + receivedSettlements)
+      // Key by String(id) for safe lookup across string/number representations
       const balanceMap = new Map();
       for (const m of group.members) {
-        balanceMap.set(m.id, {
+        balanceMap.set(String(m.id), {
           member: m,
           paidExpenses: 0,
           owedExpenses: 0,
@@ -5850,18 +5903,36 @@
         const amt = parseFloat(exp.amount) || 0;
         totalSpent += amt;
 
-        const payer = balanceMap.get(exp.paid_by_member_id);
-        if (payer) {
-          payer.paidExpenses += amt;
+        const payerKey = String(exp.paid_by_member_id);
+        let payer = balanceMap.get(payerKey);
+        if (!payer) {
+          payer = {
+            member: { id: exp.paid_by_member_id, name: exp.paid_by_member_name || 'Member', is_you: 0 },
+            paidExpenses: 0,
+            owedExpenses: 0,
+            paidSettlements: 0,
+            receivedSettlements: 0
+          };
+          balanceMap.set(payerKey, payer);
         }
+        payer.paidExpenses += amt;
 
         if (Array.isArray(exp.splits)) {
           for (const sp of exp.splits) {
             const owed = parseFloat(sp.owed_amount) || 0;
-            const borrower = balanceMap.get(sp.member_id);
-            if (borrower) {
-              borrower.owedExpenses += owed;
+            const borrowerKey = String(sp.member_id);
+            let borrower = balanceMap.get(borrowerKey);
+            if (!borrower) {
+              borrower = {
+                member: { id: sp.member_id, name: sp.member_name || 'Member', is_you: 0 },
+                paidExpenses: 0,
+                owedExpenses: 0,
+                paidSettlements: 0,
+                receivedSettlements: 0
+              };
+              balanceMap.set(borrowerKey, borrower);
             }
+            borrower.owedExpenses += owed;
           }
         }
       }
@@ -5869,10 +5940,12 @@
       // 2. Settlements
       for (const st of settlements) {
         const amt = parseFloat(st.amount) || 0;
-        const payer = balanceMap.get(st.payer_member_id);
+        const payerKey = String(st.payer_member_id);
+        const payer = balanceMap.get(payerKey);
         if (payer) payer.paidSettlements += amt;
 
-        const payee = balanceMap.get(st.payee_member_id);
+        const payeeKey = String(st.payee_member_id);
+        const payee = balanceMap.get(payeeKey);
         if (payee) payee.receivedSettlements += amt;
       }
 
@@ -5889,10 +5962,10 @@
         memberBalances.push({
           member: data.member,
           netBalance: net,
-          paidExpenses: data.paidExpenses,
-          owedExpenses: data.owedExpenses,
-          paidSettlements: data.paidSettlements,
-          receivedSettlements: data.receivedSettlements
+          paidExpenses: Math.round(data.paidExpenses * 100) / 100,
+          owedExpenses: Math.round(data.owedExpenses * 100) / 100,
+          paidSettlements: Math.round(data.paidSettlements * 100) / 100,
+          receivedSettlements: Math.round(data.receivedSettlements * 100) / 100
         });
       }
 
@@ -5901,9 +5974,9 @@
       const creditors = [];
 
       for (const b of memberBalances) {
-        if (b.netBalance < -0.01) {
-          debtors.push({ member: b.member, amount: -b.netBalance });
-        } else if (b.netBalance > 0.01) {
+        if (b.netBalance < -0.009) {
+          debtors.push({ member: b.member, amount: Math.abs(b.netBalance) });
+        } else if (b.netBalance > 0.009) {
           creditors.push({ member: b.member, amount: b.netBalance });
         }
       }
@@ -5920,7 +5993,7 @@
         const creditor = creditors[cIdx];
         const transferAmount = Math.min(debtor.amount, creditor.amount);
 
-        if (transferAmount > 0.01) {
+        if (transferAmount >= 0.009) {
           simplifiedDebts.push({
             fromMemberId: debtor.member.id,
             fromMemberName: debtor.member.name,
@@ -5933,11 +6006,11 @@
           });
         }
 
-        debtor.amount -= transferAmount;
-        creditor.amount -= transferAmount;
+        debtor.amount = Math.round((debtor.amount - transferAmount) * 100) / 100;
+        creditor.amount = Math.round((creditor.amount - transferAmount) * 100) / 100;
 
-        if (debtor.amount < 0.01) dIdx++;
-        if (creditor.amount < 0.01) cIdx++;
+        if (debtor.amount < 0.009) dIdx++;
+        if (creditor.amount < 0.009) cIdx++;
       }
 
       return {
@@ -5996,6 +6069,9 @@
 
       allAggregatedDebts = items;
 
+      totalOwe = Math.round(totalOwe * 100) / 100;
+      totalOwed = Math.round(totalOwed * 100) / 100;
+
       const owedEl = document.getElementById('total-owed-to-you');
       const oweEl = document.getElementById('total-you-owe');
       const pill = document.getElementById('overall-status-pill');
@@ -6017,6 +6093,41 @@
       }
 
       return items;
+    }
+
+    function updateOfflineGroupHeader(groupId) {
+      const group = getOfflineGroupById(groupId);
+      if (!group) return;
+
+      const expenses = getOfflineGroupExpenses(groupId);
+      const settlements = getOfflineGroupSettlements(groupId);
+      const { totalSpent, yourBalance } = calculateOfflineGroupDebts(groupId);
+
+      const spendEl = document.getElementById('offline-group-total-spend');
+      if (spendEl) spendEl.textContent = `Total: ₹${totalSpent.toFixed(2)}`;
+
+      const expCountEl = document.getElementById('offline-expenses-count');
+      if (expCountEl) expCountEl.textContent = expenses.length;
+
+      const setCountEl = document.getElementById('offline-settled-count');
+      if (setCountEl) setCountEl.textContent = settlements.length;
+
+      const memCountEl = document.getElementById('offline-group-members-count');
+      if (memCountEl) {
+        const memCount = Array.isArray(group.members) ? group.members.length : 0;
+        memCountEl.textContent = `${memCount} ${memCount === 1 ? 'member' : 'members'}`;
+      }
+
+      const netBadge = document.getElementById('offline-group-net-badge');
+      if (netBadge) {
+        if (yourBalance > 0.009) {
+          netBadge.innerHTML = `<span class="text-emerald-400 font-bold">+₹${yourBalance.toFixed(2)} (Owed to you)</span>`;
+        } else if (yourBalance < -0.009) {
+          netBadge.innerHTML = `<span class="text-rose-400 font-bold">-₹${Math.abs(yourBalance).toFixed(2)} (You owe)</span>`;
+        } else {
+          netBadge.innerHTML = `<span class="text-gray-400 font-medium">All settled up 🤝</span>`;
+        }
+      }
     }
 
     // -------------------------------------------------------------------------
@@ -6271,9 +6382,13 @@
 
         let standingSnippet = '';
         if (isPayer) {
-          const otherShares = exp.amount - myOwedAmount;
-          standingSnippet = `<span class="text-[11px] font-bold text-emerald-400">You lent ₹${otherShares.toFixed(2)}</span>`;
-        } else if (myOwedAmount > 0) {
+          const otherShares = Math.round((exp.amount - myOwedAmount) * 100) / 100;
+          if (otherShares > 0.009) {
+            standingSnippet = `<span class="text-[11px] font-bold text-emerald-400">You lent ₹${otherShares.toFixed(2)}</span>`;
+          } else {
+            standingSnippet = `<span class="text-[11px] font-medium text-gray-400">You paid for yourself</span>`;
+          }
+        } else if (myOwedAmount > 0.009) {
           standingSnippet = `<span class="text-[11px] font-bold text-rose-400">You borrowed ₹${myOwedAmount.toFixed(2)}</span>`;
         } else {
           standingSnippet = `<span class="text-[11px] font-medium text-gray-400">Not involved</span>`;
@@ -6301,8 +6416,12 @@
               </div>
             </div>
 
-            <!-- Delete Expense Button -->
-            <div class="flex justify-end pt-1 border-t border-white/5">
+            <!-- Action Buttons: Edit & Delete -->
+            <div class="flex items-center justify-end gap-3 pt-1 border-t border-white/5">
+              <button onclick="openEditOfflineExpenseModal(${exp.id})" class="text-[10px] text-gray-400 hover:text-indigo-400 flex items-center gap-1 transition cursor-pointer">
+                <i class="fa-solid fa-pen text-[9px]"></i>
+                <span>Edit</span>
+              </button>
               <button onclick="deleteOfflineExpense(${exp.id})" class="text-[10px] text-gray-500 hover:text-rose-400 flex items-center gap-1 transition cursor-pointer">
                 <i class="fa-solid fa-trash text-[9px]"></i>
                 <span>Delete</span>
@@ -6341,7 +6460,15 @@
           </div>
         `;
       } else {
-        debtsListEl.innerHTML = simplifiedDebts.map(debt => {
+        const settleAllBtn = `
+          <div class="pb-1">
+            <button onclick="settleAllOfflineDebts()" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer shadow-md active:scale-[0.99]">
+              <i class="fa-solid fa-handshake-simple text-xs"></i>
+              <span>Settle All Pending Debts (${simplifiedDebts.length})</span>
+            </button>
+          </div>
+        `;
+        debtsListEl.innerHTML = settleAllBtn + simplifiedDebts.map(debt => {
           const isYouFrom = debt.fromIsYou;
           const isYouTo = debt.toIsYou;
 
@@ -6639,14 +6766,23 @@
     };
 
     // -------------------------------------------------------------------------
-    // 11. MODAL: ADD OFFLINE EXPENSE
+    // 11. MODAL: ADD / EDIT OFFLINE EXPENSE
     // -------------------------------------------------------------------------
+    let editingOfflineExpenseId = null;
+
     window.openAddOfflineExpenseModal = function() {
       const group = getOfflineGroupById(currentOfflineGroupId);
       if (!group) return;
 
+      editingOfflineExpenseId = null;
+      const titleEl = document.getElementById('offline-expense-modal-title');
+      if (titleEl) titleEl.textContent = 'Add Offline Expense';
+      const submitBtn = document.getElementById('offline-expense-submit-btn-text');
+      if (submitBtn) submitBtn.textContent = 'Save Expense';
+
       document.getElementById('offline-exp-title').value = '';
       document.getElementById('offline-exp-amount').value = '';
+      document.getElementById('offline-exp-category').value = 'Food';
       offlineSplitType = 'EQUAL';
 
       // Fill payer dropdown
@@ -6655,7 +6791,58 @@
         <option value="${m.id}">${escapeHtml(m.name)} ${m.is_you ? '(You)' : ''}</option>
       `).join('');
 
+      setOfflineSplitType('EQUAL');
       renderOfflineMembersSplitInputs();
+      openModal('modal-add-offline-expense');
+    };
+
+    window.openEditOfflineExpenseModal = function(expId) {
+      const group = getOfflineGroupById(currentOfflineGroupId);
+      if (!group) return;
+
+      const allExpenses = getAllOfflineExpenses();
+      const exp = allExpenses.find(e => e.id === expId);
+      if (!exp) {
+        showToast('Expense not found.');
+        return;
+      }
+
+      editingOfflineExpenseId = exp.id;
+      const titleEl = document.getElementById('offline-expense-modal-title');
+      if (titleEl) titleEl.textContent = 'Edit Offline Expense';
+      const submitBtn = document.getElementById('offline-expense-submit-btn-text');
+      if (submitBtn) submitBtn.textContent = 'Save Changes';
+
+      document.getElementById('offline-exp-title').value = exp.title || '';
+      document.getElementById('offline-exp-amount').value = (parseFloat(exp.amount) || 0).toFixed(2);
+      document.getElementById('offline-exp-category').value = exp.category || 'Food';
+
+      // Fill payer dropdown with current payer selected
+      const payerSelect = document.getElementById('offline-exp-payer');
+      payerSelect.innerHTML = group.members.map(m => `
+        <option value="${m.id}" ${String(m.id) === String(exp.paid_by_member_id) ? 'selected' : ''}>${escapeHtml(m.name)} ${m.is_you ? '(You)' : ''}</option>
+      `).join('');
+
+      renderOfflineMembersSplitInputs();
+
+      offlineSplitType = exp.split_type || 'EQUAL';
+      setOfflineSplitType(offlineSplitType);
+
+      // Restore member split checkbox & amounts
+      const splitMemberIds = new Set((exp.splits || []).map(s => String(s.member_id)));
+      const splitAmounts = new Map((exp.splits || []).map(s => [String(s.member_id), s.owed_amount]));
+
+      group.members.forEach(m => {
+        const cb = document.getElementById(`offline-split-mem-${m.id}`);
+        const input = document.getElementById(`offline-split-amt-${m.id}`);
+        const isIncluded = splitMemberIds.has(String(m.id));
+        if (cb) cb.checked = isIncluded;
+        if (input && splitAmounts.has(String(m.id))) {
+          input.value = (parseFloat(splitAmounts.get(String(m.id))) || 0).toFixed(2);
+        }
+      });
+
+      updateOfflineSplitsDisplay();
       openModal('modal-add-offline-expense');
     };
 
@@ -6664,12 +6851,14 @@
       const btnEq = document.getElementById('offline-split-mode-equal');
       const btnEx = document.getElementById('offline-split-mode-custom');
 
-      if (type === 'EQUAL') {
-        btnEq.className = 'py-2 px-3 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer';
-        btnEx.className = 'py-2 px-3 rounded-xl bg-white/5 text-gray-400 hover:text-white font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer';
-      } else {
-        btnEx.className = 'py-2 px-3 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer';
-        btnEq.className = 'py-2 px-3 rounded-xl bg-white/5 text-gray-400 hover:text-white font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer';
+      if (btnEq && btnEx) {
+        if (type === 'EQUAL') {
+          btnEq.className = 'py-2 px-3 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer';
+          btnEx.className = 'py-2 px-3 rounded-xl bg-white/5 text-gray-400 hover:text-white font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer';
+        } else {
+          btnEx.className = 'py-2 px-3 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer';
+          btnEq.className = 'py-2 px-3 rounded-xl bg-white/5 text-gray-400 hover:text-white font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer';
+        }
       }
       updateOfflineSplitsDisplay();
     };
@@ -6678,6 +6867,7 @@
       const group = getOfflineGroupById(currentOfflineGroupId);
       if (!group) return;
       const container = document.getElementById('offline-members-split-container');
+      if (!container) return;
 
       container.innerHTML = group.members.map(m => `
         <div class="flex items-center justify-between p-2 rounded-xl bg-white/5 border border-white/5 text-xs">
@@ -6719,8 +6909,9 @@
           return;
         }
 
-        const baseShare = Math.floor((totalAmount / checkedMembers.length) * 100) / 100;
-        let remainder = Math.round((totalAmount - (baseShare * checkedMembers.length)) * 100) / 100;
+        const count = checkedMembers.length;
+        const baseShare = Math.floor((totalAmount / count) * 100) / 100;
+        let sumSoFar = 0;
 
         members.forEach(m => {
           const input = document.getElementById(`offline-split-amt-${m.id}`);
@@ -6728,10 +6919,12 @@
           if (!input || !cb) return;
 
           if (cb.checked) {
+            const checkedIndex = checkedMembers.indexOf(m);
             let share = baseShare;
-            if (remainder > 0.001) {
-              share = Math.round((share + remainder) * 100) / 100;
-              remainder = 0;
+            if (checkedIndex === count - 1) {
+              share = Math.round((totalAmount - sumSoFar) * 100) / 100;
+            } else {
+              sumSoFar += share;
             }
             input.value = share.toFixed(2);
             input.disabled = true;
@@ -6792,36 +6985,66 @@
         return;
       }
 
-      const payerMember = group.members.find(m => m.id === payerId);
+      const payerMember = group.members.find(m => String(m.id) === String(payerId));
 
       // Collect splits
       const splits = [];
-      let splitSum = 0;
 
-      for (const m of group.members) {
-        const cb = document.getElementById(`offline-split-mem-${m.id}`);
-        const amtInput = document.getElementById(`offline-split-amt-${m.id}`);
-        if (cb && cb.checked && amtInput) {
-          const owedAmt = parseFloat(amtInput.value) || 0;
-          if (owedAmt > 0) {
-            splits.push({
-              member_id: m.id,
-              member_name: m.name,
-              owed_amount: owedAmt
-            });
-            splitSum += owedAmt;
+      if (offlineSplitType === 'EQUAL') {
+        const checkedMembers = group.members.filter(m => {
+          const cb = document.getElementById(`offline-split-mem-${m.id}`);
+          return cb && cb.checked;
+        });
+
+        if (checkedMembers.length === 0) {
+          alert('Please select at least one member to split this expense.');
+          return;
+        }
+
+        const count = checkedMembers.length;
+        const baseShare = Math.floor((amount / count) * 100) / 100;
+        let sumSoFar = 0;
+
+        checkedMembers.forEach((m, idx) => {
+          let share = baseShare;
+          if (idx === count - 1) {
+            share = Math.round((amount - sumSoFar) * 100) / 100;
+          } else {
+            sumSoFar += share;
+          }
+          splits.push({
+            member_id: m.id,
+            member_name: m.name,
+            owed_amount: share
+          });
+        });
+      } else {
+        let splitSum = 0;
+        for (const m of group.members) {
+          const cb = document.getElementById(`offline-split-mem-${m.id}`);
+          const amtInput = document.getElementById(`offline-split-amt-${m.id}`);
+          if (cb && cb.checked && amtInput) {
+            const owedAmt = Math.round((parseFloat(amtInput.value) || 0) * 100) / 100;
+            if (owedAmt > 0) {
+              splits.push({
+                member_id: m.id,
+                member_name: m.name,
+                owed_amount: owedAmt
+              });
+              splitSum += owedAmt;
+            }
           }
         }
-      }
 
-      if (splits.length === 0) {
-        alert('Please select at least one member to split this expense.');
-        return;
-      }
+        if (splits.length === 0) {
+          alert('Please enter split amounts for at least one member.');
+          return;
+        }
 
-      if (offlineSplitType === 'EXACT' && Math.abs(splitSum - amount) > 0.05) {
-        alert(`The sum of member splits (₹${splitSum.toFixed(2)}) must match total expense amount (₹${amount.toFixed(2)}).`);
-        return;
+        if (Math.abs(splitSum - amount) > 0.05) {
+          alert(`The sum of member splits (₹${splitSum.toFixed(2)}) must match total expense amount (₹${amount.toFixed(2)}).`);
+          return;
+        }
       }
 
       // Category meta
@@ -6837,28 +7060,52 @@
       const catMeta = categoryIcons[category] || categoryIcons['Other'];
 
       const allExpenses = getAllOfflineExpenses();
-      const newExpense = {
-        id: Date.now(),
-        group_id: group.id,
-        title,
-        amount,
-        category,
-        category_icon: catMeta.icon,
-        category_color: catMeta.color,
-        date: new Date().toISOString(),
-        paid_by_member_id: payerId,
-        paid_by_member_name: payerMember ? payerMember.name : 'Member',
-        split_type: offlineSplitType,
-        splits,
-        created_at: new Date().toISOString()
-      };
 
-      allExpenses.push(newExpense);
+      if (editingOfflineExpenseId) {
+        const idx = allExpenses.findIndex(e => e.id === editingOfflineExpenseId);
+        if (idx !== -1) {
+          allExpenses[idx] = {
+            ...allExpenses[idx],
+            title,
+            amount,
+            category,
+            category_icon: catMeta.icon,
+            category_color: catMeta.color,
+            paid_by_member_id: payerId,
+            paid_by_member_name: payerMember ? payerMember.name : 'Member',
+            split_type: offlineSplitType,
+            splits,
+            updated_at: new Date().toISOString()
+          };
+        }
+        editingOfflineExpenseId = null;
+      } else {
+        const newExpense = {
+          id: Date.now(),
+          group_id: group.id,
+          title,
+          amount,
+          category,
+          category_icon: catMeta.icon,
+          category_color: catMeta.color,
+          date: new Date().toISOString(),
+          paid_by_member_id: payerId,
+          paid_by_member_name: payerMember ? payerMember.name : 'Member',
+          split_type: offlineSplitType,
+          splits,
+          created_at: new Date().toISOString()
+        };
+        allExpenses.push(newExpense);
+      }
+
       saveAllOfflineExpenses(allExpenses);
 
       closeModal('modal-add-offline-expense');
       showToast(`Expense "${title}" saved!`);
       renderOfflineExpenses(group.id);
+      renderOfflineBalances(group.id);
+      updateOfflineGroupHeader(group.id);
+      calculateAllOfflineAggregatedDebts();
     };
 
     window.deleteOfflineExpense = function(expId) {
@@ -6868,6 +7115,9 @@
       saveAllOfflineExpenses(allExpenses);
       showToast('Expense deleted.');
       renderOfflineExpenses(currentOfflineGroupId);
+      renderOfflineBalances(currentOfflineGroupId);
+      updateOfflineGroupHeader(currentOfflineGroupId);
+      calculateAllOfflineAggregatedDebts();
     };
 
     // -------------------------------------------------------------------------
@@ -6877,8 +7127,8 @@
       const group = getOfflineGroupById(currentOfflineGroupId);
       if (!group) return;
 
-      const payer = group.members.find(m => m.id === payerId);
-      const payee = group.members.find(m => m.id === payeeId);
+      const payer = group.members.find(m => String(m.id) === String(payerId));
+      const payee = group.members.find(m => String(m.id) === String(payeeId));
 
       currentOfflineSettleData = {
         payerId,
@@ -6938,6 +7188,9 @@
       showToast(`Settlement of ₹${amount.toFixed(2)} recorded!`);
       renderOfflineBalances(currentOfflineGroupId);
       renderOfflineSettlements(currentOfflineGroupId);
+      renderOfflineExpenses(currentOfflineGroupId);
+      updateOfflineGroupHeader(currentOfflineGroupId);
+      calculateAllOfflineAggregatedDebts();
     };
 
     window.deleteOfflineSettlement = function(settleId) {
@@ -6948,6 +7201,51 @@
       showToast('Settlement record deleted.');
       renderOfflineSettlements(currentOfflineGroupId);
       renderOfflineBalances(currentOfflineGroupId);
+      renderOfflineExpenses(currentOfflineGroupId);
+      updateOfflineGroupHeader(currentOfflineGroupId);
+      calculateAllOfflineAggregatedDebts();
+    };
+
+    window.settleAllOfflineDebts = function() {
+      if (!currentOfflineGroupId) return;
+      const group = getOfflineGroupById(currentOfflineGroupId);
+      if (!group) return;
+
+      const { simplifiedDebts } = calculateOfflineGroupDebts(currentOfflineGroupId);
+      if (simplifiedDebts.length === 0) {
+        showToast('All debts are already settled! 🎉');
+        return;
+      }
+
+      if (!confirm(`Record settlements for all ${simplifiedDebts.length} pending debt(s)? This will mark everyone in the group fully settled up.`)) {
+        return;
+      }
+
+      const allSettlements = getAllOfflineSettlements();
+      const now = new Date().toISOString();
+
+      simplifiedDebts.forEach((debt, idx) => {
+        allSettlements.push({
+          id: Date.now() + idx,
+          group_id: currentOfflineGroupId,
+          payer_member_id: debt.fromMemberId,
+          payer_name: debt.fromMemberName,
+          payee_member_id: debt.toMemberId,
+          payee_name: debt.toMemberName,
+          amount: debt.amount,
+          payment_method: 'UPI',
+          notes: 'Settled all debts',
+          created_at: now
+        });
+      });
+
+      saveAllOfflineSettlements(allSettlements);
+      showToast('All debts settled! Everyone is even 🎉');
+      renderOfflineBalances(currentOfflineGroupId);
+      renderOfflineSettlements(currentOfflineGroupId);
+      renderOfflineExpenses(currentOfflineGroupId);
+      updateOfflineGroupHeader(currentOfflineGroupId);
+      calculateAllOfflineAggregatedDebts();
     };
 
     // -------------------------------------------------------------------------

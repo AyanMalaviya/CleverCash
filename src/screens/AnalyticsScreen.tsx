@@ -1667,7 +1667,7 @@ export default function AnalyticsScreen({ navigation }: any) {
         cashSummary,
     } = useMemo(() => {
         let currentTotalBal = 0;
-        accounts.forEach(a => currentTotalBal += a.balance);
+        accounts.filter(a => a.type !== 'IOU').forEach(a => currentTotalBal += a.balance);
 
         let startOfPeriod = new Date(); let endOfPeriod = new Date();
         if (timeFilter === 'ALL') {
@@ -1721,9 +1721,20 @@ export default function AnalyticsScreen({ navigation }: any) {
             const rawType = String(t.type || '').trim().toUpperCase();
             const safeAmount = Math.abs(Number(t.amount) || 0);
 
+            const acc = accountsMap.get(t.account_id);
+            const isLiquidAcc = acc && acc.type !== 'IOU';
+            const toAcc = t.to_account_id ? accountsMap.get(t.to_account_id) : null;
+            const isToLiquid = toAcc && toAcc.type !== 'IOU';
+
             let affectedTotal = 0;
-            if (rawType === 'INCOME' || rawType === 'CREDIT') affectedTotal += safeAmount;
-            if (rawType === 'EXPENSE' || rawType === 'DEBIT') affectedTotal -= safeAmount;
+            if (rawType === 'INCOME' || rawType === 'CREDIT') {
+                if (isLiquidAcc) affectedTotal += safeAmount;
+            } else if (rawType === 'EXPENSE' || rawType === 'DEBIT') {
+                if (isLiquidAcc) affectedTotal -= safeAmount;
+            } else if (rawType === 'TRANSFER') {
+                if (isLiquidAcc && !isToLiquid) affectedTotal -= safeAmount;
+                else if (!isLiquidAcc && isToLiquid) affectedTotal += safeAmount;
+            }
 
             if (tDate > endOfPeriod) {
                 totalFutureImpact += affectedTotal;

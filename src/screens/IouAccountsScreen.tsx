@@ -259,14 +259,39 @@ export default function IouAccountsScreen({ navigation, route }: any) {
         });
     }, [realAccounts, navigation]);
 
-    // ── Quick Borrow More (- Expense on IOU) ──────────────────────────────
+    // ── Quick Borrow More (Record borrowing from person) ──────────────────
     const handleBorrowMore = useCallback((account: Account) => {
-        navigation.navigate('AddTransaction', {
-            iouAccountId: account.id,
-            prefilledType: 'EXPENSE',
-            title: `${account.name} paid for me`,
-        });
-    }, [navigation]);
+        const primaryAccount = realAccounts.find(a => a.type === 'BANK') || realAccounts.find(a => a.type === 'CASH') || realAccounts[0];
+
+        Alert.alert(
+            `Borrow from ${account.name}`,
+            'How did this borrowing happen?',
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'They Paid For My Expense',
+                    onPress: () => {
+                        navigation.navigate('AddTransaction', {
+                            iouAccountId: account.id,
+                            prefilledType: 'INCOME',
+                            title: `${account.name} paid for me`,
+                        });
+                    },
+                },
+                {
+                    text: 'Received Cash / Transfer',
+                    onPress: () => {
+                        navigation.navigate('AddTransfer', {
+                            fromAccountId: account.id,
+                            toAccountId: primaryAccount?.id,
+                            isFromIouMode: true,
+                            title: `Borrowed from ${account.name}`,
+                        });
+                    },
+                },
+            ]
+        );
+    }, [realAccounts, navigation]);
 
     // ── Friendly WhatsApp / Share Reminder ───────────────────────────────
     const handleShareReminder = useCallback(async (account: Account) => {

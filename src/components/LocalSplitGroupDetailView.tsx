@@ -26,8 +26,16 @@ import {
     formatWhatsAppSettlementSummary,
     formatWhatsAppExpenseShare,
     updateYourUpiToAllGroups,
+    getLocalGroupUnimportedYourShare,
+    closeLocalGroupAndExportToApp,
+    linkLocalExpenseToPersonalTx,
+    unlinkLocalExpenseFromPersonalTx,
 } from '../services/LocalSplitService';
-import { getAccounts, getCategories } from '../database/services';
+import {
+    getAccounts, getCategories,
+    addTransaction,
+    syncGroupBalanceToLocalIou, syncMultipleGroupBalancesToLocalIou,
+} from '../database/services';
 import { Account, Category } from '../types/database';
 import { launchUpiPaymentWithApp } from '../services/UpiService';
 
@@ -75,6 +83,38 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
     const [showAddExpenseModal, setShowAddExpenseModal] = useState(false);
     const [showAddMemberModal, setShowAddMemberModal] = useState(false);
     const [showSettlementModal, setShowSettlementModal] = useState(false);
+    const [showCloseGroupModal, setShowCloseGroupModal] = useState(false);
+    const [isClosingGroup, setIsClosingGroup] = useState(false);
+    const [yourShareAmount, setYourShareAmount] = useState<number>(0);
+    const [unimportedShareAmount, setUnimportedShareAmount] = useState<number>(0);
+    const [alreadyImportedShareAmount, setAlreadyImportedShareAmount] = useState<number>(0);
+    const [closeRecordExpense, setCloseRecordExpense] = useState(true);
+    const [closeAccountId, setCloseAccountId] = useState<number | null>(null);
+    const [closeCategoryId, setCloseCategoryId] = useState<number | null>(null);
+    const [closeImportIous, setCloseImportIous] = useState(true);
+
+    // Individual expense import modal state
+    const [importExpenseModal, setImportExpenseModal] = useState<{
+        visible: boolean;
+        expense: LocalSplitExpense | null;
+        mode: 'SHARE_ONLY' | 'FULL_AMOUNT';
+        accountId: number | null;
+        categoryId: number | null;
+        amount: string;
+        title: string;
+        notes: string;
+    }>({
+        visible: false,
+        expense: null,
+        mode: 'SHARE_ONLY',
+        accountId: null,
+        categoryId: null,
+        amount: '',
+        title: '',
+        notes: '',
+    });
+    const [isImportingExpense, setIsImportingExpense] = useState(false);
+
     const [qrModalData, setQrModalData] = useState<{
         visible: boolean;
         upiId: string;
@@ -87,6 +127,8 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
     const [settlePayeeId, setSettlePayeeId] = useState<number | null>(null);
     const [settleAmount, setSettleAmount] = useState<string>('');
     const [settleMethod, setSettleMethod] = useState<'CASH' | 'UPI' | 'OTHER'>('CASH');
+    const [settleLinkAccount, setSettleLinkAccount] = useState(false);
+    const [settleAccountId, setSettleAccountId] = useState<number | null>(null);
 
     // Personal finance integration accounts & categories
     const [personalAccounts, setPersonalAccounts] = useState<Account[]>([]);
@@ -178,6 +220,10 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
         setSettlePayeeId(debt.toMemberId);
         setSettleAmount(debt.amount.toString());
         setSettleMethod(debt.toUpiId ? 'UPI' : 'CASH');
+        setSettleLinkAccount(false);
+        if (personalAccounts.length > 0) {
+            setSettleAccountId(personalAccounts[0].id);
+        }
         setShowSettlementModal(true);
     };
 
@@ -230,13 +276,265 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
         }
 
         try {
-            await recordLocalSettlement(groupId, settlePayerId, settlePayeeId, amt, settleMethod);
+            await recordLocalSettlement(
+                groupId,
+                settlePayerId,
+                settlePayeeId,
+                amt,
+                settleMethod,
+                undefined,
+                settleLinkAccount ? settleAccountId : null
+            );
             setShowSettlementModal(false);
             if (Platform.OS === 'android') ToastAndroid.show('Settlement recorded! ✅', ToastAndroid.SHORT);
             await loadGroupData();
         } catch (e: any) {
             Alert.alert('Error', e.message || 'Failed to record settlement.');
         }
+    };
+
+    // Open Final Settlement & Close Group Modal
+    const handleOpenCloseGroupModal = async () => {
+        try {
+            const shareInfo = await getLocalGroupUnimportedYourShare(groupId);
+            setYourShareAmount(shareInfo.totalShare);
+            setUnimportedShareAmount(shareInfo.unimportedShare);
+            setAlreadyImportedShareAmount(shareInfo.alreadyImportedShare);
+
+            if (!closeAccountId && personalAccounts.length > 0) {
+                setCloseAccountId(personalAccounts[0].id);
+            }
+            if (!closeCategoryId && personalCategories.length > 0) {
+                const travelOrFood = personalCategories.find(c =>
+                    c.name.toLowerCase().includes('travel') ||
+                    c.name.toLowerCase().includes('trip') ||
+                    c.name.toLowerCase().includes('food')
+                );
+                setCloseCategoryId(travelOrFood ? travelOrFood.id : personalCategories[0].id);
+            }
+            setShowCloseGroupModal(true);
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to open settlement modal.');
+        }
+    };
+
+    // Calculate debts where "You" owe friends (captured as IOU expenses if closeImportIous is on)
+    const debtsYouOweInCloseModal = useMemo(
+        () => simplifiedDebts.filter(d => d.fromIsYou && !d.toIsYou && d.amount > 0.01),
+        [simplifiedDebts]
+    );
+    const totalYouOweInCloseModal = useMemo(
+        () => debtsYouOweInCloseModal.reduce((sum, d) => sum + d.amount, 0),
+        [debtsYouOweInCloseModal]
+    );
+    const netBankExpenseAmountInCloseModal = useMemo(() => {
+        if (closeImportIous) {
+            return Math.max(0, Math.round((unimportedShareAmount - totalYouOweInCloseModal) * 100) / 100);
+        }
+        return unimportedShareAmount;
+    }, [closeImportIous, unimportedShareAmount, totalYouOweInCloseModal]);
+
+    // Confirm Closing Group & Moving to CleverCash
+    const handleConfirmCloseGroup = async () => {
+        if (closeRecordExpense && netBankExpenseAmountInCloseModal > 0 && !closeAccountId) {
+            Alert.alert('Select Account', 'Please choose an account to record your trip expense.');
+            return;
+        }
+        setIsClosingGroup(true);
+        try {
+            const chosenAcc = personalAccounts.find(a => a.id === closeAccountId);
+            const result = await closeLocalGroupAndExportToApp({
+                groupId,
+                recordExpense: closeRecordExpense,
+                accountId: closeAccountId || undefined,
+                accountName: chosenAcc?.name,
+                categoryId: closeCategoryId || undefined,
+                importUnsettledIous: closeImportIous,
+            });
+
+            setShowCloseGroupModal(false);
+            await loadGroupData();
+
+            let msg = 'Group settled and closed! ✅';
+            if (result.expenseTxId && chosenAcc) {
+                msg += `\n• Recorded ${formatAmount(netBankExpenseAmountInCloseModal)} personal expense in ${chosenAcc.name}.`;
+            }
+            if (result.importedIousCount > 0 && closeImportIous) {
+                msg += `\n• Synced ${result.importedIousCount} pending balance(s) into IOU accounts.`;
+            }
+            msg += '\n• Active group balance reset to ₹0.00 to prevent recurrent IOUs.';
+
+            Alert.alert('Settled to CleverCash', msg);
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to finalize and close group.');
+        } finally {
+            setIsClosingGroup(false);
+        }
+    };
+
+    // Open Import Expense Modal
+    const handleOpenImportExpenseModal = (exp: LocalSplitExpense) => {
+        const youSplit = exp.splits?.find(s => {
+            const member = members.find(m => m.id === s.member_id);
+            return member?.is_you === 1;
+        });
+        const shareAmt = youSplit ? youSplit.owed_amount : (exp.amount / Math.max(exp.splits?.length || 1, 1));
+        const matchedCat = personalCategories.find(c => c.name.toLowerCase() === (exp.category || '').toLowerCase());
+
+        setImportExpenseModal({
+            visible: true,
+            expense: exp,
+            mode: 'SHARE_ONLY',
+            accountId: personalAccounts[0]?.id || null,
+            categoryId: matchedCat ? matchedCat.id : (personalCategories[0]?.id || null),
+            amount: shareAmt > 0 ? shareAmt.toFixed(2) : exp.amount.toFixed(2),
+            title: `CleverSplit: ${exp.title}`,
+            notes: `Imported from ${group?.name || 'group'} • ${exp.paid_by_member_name ? `Paid by ${exp.paid_by_member_name}` : ''}`.trim(),
+        });
+    };
+
+    // Confirm Import Expense to CleverCash
+    const handleConfirmImportExpense = async () => {
+        const { expense, accountId, categoryId, amount, title, notes } = importExpenseModal;
+        if (!expense) return;
+        const amt = parseFloat(amount);
+        if (isNaN(amt) || amt <= 0) {
+            Alert.alert('Invalid Amount', 'Please enter a valid expense amount.');
+            return;
+        }
+        if (!accountId) {
+            Alert.alert('Select Account', 'Please choose a personal account to record this expense.');
+            return;
+        }
+
+        setIsImportingExpense(true);
+        try {
+            const chosenAcc = personalAccounts.find(a => a.id === accountId);
+            const txId = await addTransaction(
+                amt,
+                'EXPENSE',
+                accountId,
+                title.trim() || expense.title,
+                categoryId || undefined,
+                notes.trim() || undefined,
+                expense.receipt_uri || undefined,
+                expense.date || new Date().toISOString()
+            );
+
+            await linkLocalExpenseToPersonalTx(expense.id, txId);
+            setImportExpenseModal(prev => ({ ...prev, visible: false }));
+            await loadGroupData();
+            if (Platform.OS === 'android') {
+                ToastAndroid.show(`Imported to ${chosenAcc?.name || 'Account'}! 💳`, ToastAndroid.SHORT);
+            } else {
+                Alert.alert('Imported', `Expense recorded in ${chosenAcc?.name || 'Account'}.`);
+            }
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to import expense to CleverCash.');
+        } finally {
+            setIsImportingExpense(false);
+        }
+    };
+
+    // Unlink / remove imported expense
+    const handleUnlinkExpense = (exp: LocalSplitExpense) => {
+        Alert.alert(
+            'Unlink Expense',
+            `Remove "${exp.title}" from your CleverCash personal accounts? The record will remain in this group.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Unlink',
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            await unlinkLocalExpenseFromPersonalTx(exp.id);
+                            await loadGroupData();
+                            if (Platform.OS === 'android') ToastAndroid.show('Unlinked from personal finances.', ToastAndroid.SHORT);
+                        } catch (e: any) {
+                            Alert.alert('Error', e.message || 'Failed to unlink expense.');
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    // Import Single Debt to IOU Account
+    const handleImportSingleDebtToIou = async (debt: LocalSimplifiedDebt) => {
+        const isReceiving = debt.toIsYou;
+        const personName = isReceiving ? debt.fromMemberName : debt.toMemberName;
+        const direction = isReceiving ? 'THEY_OWE_YOU' : 'YOU_OWE_THEM';
+        const directionText = isReceiving ? `${personName} owes you` : `You owe ${personName}`;
+
+        Alert.alert(
+            'Import to IOU Accounts',
+            `Import "${directionText} ${formatAmount(debt.amount)}" into CleverCash IOU Accounts?\n\nThis will create or update ${personName}'s IOU ledger in the main app.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Import to IOU',
+                    onPress: async () => {
+                        try {
+                            const res = await syncGroupBalanceToLocalIou(personName, debt.amount, direction, group?.name || 'CleverSplit');
+                            if (res.amountAdded === 0) {
+                                if (Platform.OS === 'android') {
+                                    ToastAndroid.show(`${personName}'s IOU is already synced and up to date! ✓`, ToastAndroid.SHORT);
+                                } else {
+                                    Alert.alert('Already Synced', `${personName}'s IOU account in CleverCash is already up to date with this balance.`);
+                                }
+                            } else {
+                                if (Platform.OS === 'android') {
+                                    ToastAndroid.show(`Imported to ${personName}'s IOU account! ✅`, ToastAndroid.SHORT);
+                                } else {
+                                    Alert.alert('Imported to IOU', `${personName}'s IOU account in CleverCash has been updated.`);
+                                }
+                            }
+                            await loadGroupData();
+                        } catch (e: any) {
+                            Alert.alert('Error', e.message || 'Failed to import to IOU.');
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    // Batch Import All Debts Involving You to IOU Accounts
+    const handleBatchImportAllDebtsToIou = async () => {
+        const yourDebts = simplifiedDebts.filter(d => d.fromIsYou || d.toIsYou);
+        if (yourDebts.length === 0) {
+            Alert.alert('All Settled', 'There are no pending debts involving you in this group.');
+            return;
+        }
+
+        Alert.alert(
+            'Import All to IOU Accounts',
+            `Import all ${yourDebts.length} pending debt(s) into CleverCash IOU Accounts?\n\nBalances with your friends will be synced into your personal IOU ledgers.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Import All',
+                    onPress: async () => {
+                        try {
+                            const items = yourDebts.map(d => ({
+                                personName: d.toIsYou ? d.fromMemberName : d.toMemberName,
+                                amount: d.amount,
+                                direction: d.toIsYou ? ('THEY_OWE_YOU' as const) : ('YOU_OWE_THEM' as const),
+                            }));
+                            const res = await syncMultipleGroupBalancesToLocalIou(items, group?.name || 'CleverSplit');
+                            Alert.alert(
+                                'IOUs Imported',
+                                `Successfully imported ${res.length} balance(s) to CleverCash IOU Accounts! 🎉`
+                            );
+                            await loadGroupData();
+                        } catch (e: any) {
+                            Alert.alert('Error', e.message || 'Failed to import debts.');
+                        }
+                    },
+                },
+            ]
+        );
     };
 
     // Delete Expense with confirmation
@@ -294,7 +592,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                             {group?.name || 'Local Split Group'}
                         </Text>
                         <Text style={styles.topBarSubtitle}>
-                            {members.length} friends • Offline Ledger
+                            {group?.is_closed === 1 ? 'Settled & Closed in CleverCash' : `${members.length} friends • Offline Ledger`}
                         </Text>
                     </View>
                 </View>
@@ -320,6 +618,21 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                 />
             </View>
 
+            {/* Closed Group Notification Banner */}
+            {group?.is_closed === 1 && (
+                <View style={styles.closedBanner}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <MaterialCommunityIcons name="lock-check" size={16} color="#ffffff" />
+                        <Text style={styles.closedBannerTitle}>GROUP CLOSED & SETTLED</Text>
+                    </View>
+                    <Text style={styles.closedBannerSubtitle}>
+                        {group.final_imported_share && group.final_imported_share > 0
+                            ? `Your fair share ${formatAmount(group.final_imported_share)} was recorded in ${group.final_imported_account_name || 'CleverCash'}.`
+                            : 'All group expenses and splits are finalized and moved to CleverCash.'}
+                    </Text>
+                </View>
+            )}
+
             {/* Hero Summary Card (Tap to view Settle balances) */}
             <TouchableOpacity
                 activeOpacity={0.85}
@@ -333,7 +646,14 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                     </View>
                     <View style={{ alignItems: 'flex-end' }}>
                         <Text style={styles.heroLabel}>YOUR NET</Text>
-                        {yourBalance > 0.01 ? (
+                        {group?.is_closed === 1 ? (
+                            <View style={[styles.balancePill, { backgroundColor: isDark ? '#1e293b' : '#f1f5f9' }]}>
+                                <MaterialCommunityIcons name="check-decagram" size={14} color="#10b981" />
+                                <Text style={[styles.balancePillText, { color: '#10b981' }]}>
+                                    Settled (₹0.00)
+                                </Text>
+                            </View>
+                        ) : yourBalance > 0.01 ? (
                             <View style={[styles.balancePill, { backgroundColor: isDark ? '#132e22' : '#ecfdf5' }]}>
                                 <MaterialCommunityIcons name="arrow-bottom-left" size={14} color="#10b981" />
                                 <Text style={[styles.balancePillText, { color: '#10b981' }]}>
@@ -463,10 +783,23 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                     <View style={{ alignItems: 'flex-end' }}>
                                         <Text style={styles.expenseAmount}>{formatAmount(exp.amount)}</Text>
                                         {exp.linked_transaction_id ? (
-                                            <View style={styles.linkedBadge}>
+                                            <TouchableOpacity
+                                                activeOpacity={0.7}
+                                                onPress={() => handleUnlinkExpense(exp)}
+                                                style={[styles.linkedBadge, { backgroundColor: isDark ? '#1e1b4b' : '#e0e7ff' }]}
+                                            >
                                                 <MaterialCommunityIcons name="link-variant" size={10} color="#6366f1" />
-                                                <Text style={styles.linkedBadgeText}>In Personal</Text>
-                                            </View>
+                                                <Text style={[styles.linkedBadgeText, { color: '#6366f1' }]}>In Personal ✕</Text>
+                                            </TouchableOpacity>
+                                        ) : group?.is_closed !== 1 ? (
+                                            <TouchableOpacity
+                                                activeOpacity={0.8}
+                                                onPress={() => handleOpenImportExpenseModal(exp)}
+                                                style={[styles.importExpensePill, { backgroundColor: isDark ? '#27273a' : '#f1f5f9' }]}
+                                            >
+                                                <MaterialCommunityIcons name="wallet-plus-outline" size={12} color={colors.primary} />
+                                                <Text style={[styles.importExpensePillText, { color: colors.primary }]}>Import</Text>
+                                            </TouchableOpacity>
                                         ) : null}
                                     </View>
                                     <IconButton
@@ -476,13 +809,15 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                         onPress={() => handleShareSingleExpense(exp)}
                                         style={{ margin: 0 }}
                                     />
-                                    <IconButton
-                                        icon="delete-outline"
-                                        size={18}
-                                        iconColor={colors.textSecondary}
-                                        onPress={() => handleDeleteExpense(exp)}
-                                        style={{ margin: 0 }}
-                                    />
+                                    {group?.is_closed !== 1 && (
+                                        <IconButton
+                                            icon="delete-outline"
+                                            size={18}
+                                            iconColor={colors.textSecondary}
+                                            onPress={() => handleDeleteExpense(exp)}
+                                            style={{ margin: 0 }}
+                                        />
+                                    )}
                                 </View>
 
                                 {/* Split Breakdown Preview */}
@@ -554,22 +889,65 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                         </View>
                     ))}
 
-                    <Button
-                        mode="outlined"
-                        icon="account-plus-outline"
-                        onPress={() => setShowAddMemberModal(true)}
-                        textColor={colors.primary}
-                        style={{ marginTop: 16, borderColor: colors.border, borderRadius: 14 }}
-                    >
-                        Add Member
-                    </Button>
+                    {group?.is_closed !== 1 && (
+                        <Button
+                            mode="outlined"
+                            icon="account-plus-outline"
+                            onPress={() => setShowAddMemberModal(true)}
+                            textColor={colors.primary}
+                            style={{ marginTop: 16, borderColor: colors.border, borderRadius: 14 }}
+                        >
+                            Add Member
+                        </Button>
+                    )}
                 </ScrollView>
             ) : (
                 /* ─── TAB 3: SHOW FRIENDS / SETTLE (THE PRESENTATION MODE) ─ */
                 <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
 
+                    {/* Quick Import Toolbar */}
+                    {group?.is_closed !== 1 && (simplifiedDebts.some(d => d.fromIsYou || d.toIsYou) || yourBalance !== 0) && (
+                        <View style={styles.iouQuickSyncBar}>
+                            <View style={{ flex: 1, paddingRight: 8 }}>
+                                <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }}>
+                                    Sync to CleverCash Main App
+                                </Text>
+                                <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 1 }}>
+                                    Import balances to IOUs or export your share
+                                </Text>
+                            </View>
+                            <View style={{ flexDirection: 'row', gap: 6 }}>
+                                {simplifiedDebts.some(d => d.fromIsYou || d.toIsYou) && (
+                                    <TouchableOpacity
+                                        style={[styles.quickImportPill, { backgroundColor: '#6366f1' }]}
+                                        onPress={handleBatchImportAllDebtsToIou}
+                                        activeOpacity={0.8}
+                                    >
+                                        <MaterialCommunityIcons name="account-multiple-plus-outline" size={13} color="#ffffff" />
+                                        <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '800' }}>Import IOUs</Text>
+                                    </TouchableOpacity>
+                                )}
+                                <TouchableOpacity
+                                    style={[styles.quickImportPill, { backgroundColor: colors.primary }]}
+                                    onPress={handleOpenCloseGroupModal}
+                                    activeOpacity={0.8}
+                                >
+                                    <MaterialCommunityIcons name="wallet-plus-outline" size={13} color="#ffffff" />
+                                    <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '800' }}>Export Share</Text>
+                                </TouchableOpacity>
+                            </View>
+                        </View>
+                    )}
 
-                    {simplifiedDebts.length === 0 ? (
+                    {group?.is_closed === 1 ? (
+                        <View style={styles.closedInfoCard}>
+                            <MaterialCommunityIcons name="check-decagram" size={54} color="#10b981" />
+                            <Text style={styles.closedInfoCardTitle}>Group Closed & Settled</Text>
+                            <Text style={styles.closedInfoCardSubtitle}>
+                                All expenses and splits have been moved to CleverCash. This group is locked as an immutable archive.
+                            </Text>
+                        </View>
+                    ) : simplifiedDebts.length === 0 ? (
                         <View style={[styles.emptyState, { marginTop: 40 }]}>
                             <MaterialCommunityIcons name="check-decagram" size={64} color="#10b981" />
                             <Text style={[styles.emptyTitle, { color: '#10b981' }]}>All Debts Fully Settled! 🎉</Text>
@@ -649,10 +1027,35 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                                 Mark Paid
                                             </Text>
                                         </TouchableOpacity>
+
+                                        {(isReceiving || isPaying) && group?.is_closed !== 1 && (
+                                            <TouchableOpacity
+                                                activeOpacity={0.8}
+                                                onPress={() => handleImportSingleDebtToIou(debt)}
+                                                style={[styles.debtActionButton, { backgroundColor: isDark ? '#312e81' : '#e0e7ff' }]}
+                                            >
+                                                <MaterialCommunityIcons name="account-arrow-right-outline" size={16} color="#6366f1" />
+                                                <Text style={[styles.debtActionTextDark, { color: '#6366f1', fontWeight: '800' }]}>
+                                                    Import IOU
+                                                </Text>
+                                            </TouchableOpacity>
+                                        )}
                                     </View>
                                 </View>
                             );
                         })
+                    )}
+
+                    {/* Final Settlement & Close Group Button */}
+                    {group?.is_closed !== 1 && (
+                        <TouchableOpacity
+                            activeOpacity={0.85}
+                            onPress={handleOpenCloseGroupModal}
+                            style={styles.closeGroupBtn}
+                        >
+                            <MaterialCommunityIcons name="lock-check" size={20} color="#ffffff" />
+                            <Text style={styles.closeGroupBtnText}>Everything Settled • Close Group</Text>
+                        </TouchableOpacity>
                     )}
 
                     {/* Big Share to WhatsApp Button */}
@@ -668,7 +1071,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
             )}
 
             {/* Floating Action Button: Add Expense (shown on expenses tab) */}
-            {activeTab === 'expenses' ? (
+            {activeTab === 'expenses' && group?.is_closed !== 1 ? (
                 <FAB
                     icon="plus"
                     label="Add Expense"
@@ -778,6 +1181,59 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                 </TouchableOpacity>
                             ) : null}
 
+                            {/* Optional Mid-way Personal Finance Integration */}
+                            {personalAccounts.length > 0 && (settlePayerId === youMember?.id || settlePayeeId === youMember?.id) && (
+                                <View style={styles.personalIntegrationCard}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                                        <View style={{ flex: 1, paddingRight: 12 }}>
+                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                                <MaterialCommunityIcons name="wallet-outline" size={18} color="#6366f1" />
+                                                <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }}>
+                                                    {settlePayerId === youMember?.id ? 'Pay from Personal Account' : 'Deposit into Personal Account'}
+                                                </Text>
+                                            </View>
+                                            <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
+                                                {settlePayerId === youMember?.id 
+                                                    ? 'Record money sent from your bank/cash account' 
+                                                    : 'Record money received into your bank/cash account'}
+                                            </Text>
+                                        </View>
+                                        <Switch
+                                            value={settleLinkAccount}
+                                            onValueChange={setSettleLinkAccount}
+                                            color={colors.primary}
+                                        />
+                                    </View>
+
+                                    {settleLinkAccount && (
+                                        <View style={{ marginTop: 12 }}>
+                                            <Text style={styles.inputLabel}>CHOOSE ACCOUNT</Text>
+                                            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                                                <View style={{ flexDirection: 'row', gap: 8 }}>
+                                                    {personalAccounts.map(acc => (
+                                                        <TouchableOpacity
+                                                            key={acc.id}
+                                                            onPress={() => setSettleAccountId(acc.id)}
+                                                            style={[
+                                                                styles.accPill,
+                                                                settleAccountId === acc.id && { backgroundColor: '#6366f1', borderColor: '#6366f1' },
+                                                            ]}
+                                                        >
+                                                            <Text style={[
+                                                                styles.accPillText,
+                                                                settleAccountId === acc.id ? { color: '#ffffff', fontWeight: '800' } : { color: colors.text },
+                                                            ]}>
+                                                                {acc.name}
+                                                            </Text>
+                                                        </TouchableOpacity>
+                                                    ))}
+                                                </View>
+                                            </ScrollView>
+                                        </View>
+                                    )}
+                                </View>
+                            )}
+
                             <Button
                                 mode="contained"
                                 onPress={handleSubmitSettlement}
@@ -805,6 +1261,366 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                 }}
                 onOpenProfile={onOpenProfile}
             />
+
+            {/* ─── MODAL 5: FINALIZE & CLOSE GROUP ───────────────────── */}
+            <Modal
+                visible={showCloseGroupModal}
+                transparent
+                animationType="slide"
+                onRequestClose={() => !isClosingGroup && setShowCloseGroupModal(false)}
+            >
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                    style={styles.modalOverlay}
+                >
+                    <View style={[styles.modalCard, { backgroundColor: colors.card, maxHeight: '90%' }]}>
+                        <View style={styles.modalHeader}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                <MaterialCommunityIcons name="lock-check" size={24} color="#6366f1" />
+                                <Text style={styles.modalTitle}>Finalize & Settle Group</Text>
+                            </View>
+                            <IconButton
+                                icon="close"
+                                size={20}
+                                disabled={isClosingGroup}
+                                onPress={() => setShowCloseGroupModal(false)}
+                            />
+                        </View>
+
+                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
+                            <View style={[styles.closeSummaryBox, { backgroundColor: colors.surfaceVariant }]}>
+                                <Text style={{ fontSize: 13, color: colors.textSecondary, fontWeight: '700' }}>
+                                    YOUR CONSUMED FAIR SHARE
+                                </Text>
+                                <Text style={{ fontSize: 28, fontWeight: '900', color: colors.text, marginTop: 4 }}>
+                                    {formatAmount(yourShareAmount)}
+                                </Text>
+                                <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 4 }}>
+                                    Total group spend: {formatAmount(totalSpent)} across {expenses.length} expenses
+                                </Text>
+                                {alreadyImportedShareAmount > 0 && (
+                                    <View style={{ marginTop: 6, paddingVertical: 2, paddingHorizontal: 6, borderRadius: 6, backgroundColor: isDark ? 'rgba(99,102,241,0.2)' : '#e0e7ff', alignSelf: 'flex-start' }}>
+                                        <Text style={{ fontSize: 11, color: colors.primary, fontWeight: '700' }}>
+                                            • {formatAmount(alreadyImportedShareAmount)} already imported previously
+                                        </Text>
+                                    </View>
+                                )}
+                            </View>
+
+                            {/* Section 1: Export Personal Expense */}
+                            {unimportedShareAmount > 0 && personalAccounts.length > 0 && (
+                                <View style={[styles.personalIntegrationCard, { marginTop: 14 }]}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                                        <View style={{ flex: 1, paddingRight: 10 }}>
+                                            <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }}>
+                                                Record Share as Expense
+                                            </Text>
+                                            <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
+                                                {netBankExpenseAmountInCloseModal > 0
+                                                    ? `Deduct ${formatAmount(netBankExpenseAmountInCloseModal)} from your CleverCash account`
+                                                    : `Fair share (${formatAmount(unimportedShareAmount)}) is fully captured via IOU debts you owe`}
+                                            </Text>
+                                        </View>
+                                        <Switch
+                                            value={closeRecordExpense}
+                                            onValueChange={setCloseRecordExpense}
+                                            color={colors.primary}
+                                            disabled={isClosingGroup || netBankExpenseAmountInCloseModal <= 0}
+                                        />
+                                    </View>
+
+                                    {closeImportIous && totalYouOweInCloseModal > 0 && (
+                                        <View style={{ marginTop: 8, padding: 8, borderRadius: 8, backgroundColor: isDark ? '#1a1a24' : '#f1f5f9' }}>
+                                            <Text style={{ fontSize: 11, color: colors.textSecondary, lineHeight: 15 }}>
+                                                💡 {formatAmount(totalYouOweInCloseModal)} is captured in your IOU accounts as debts you owe friends. Direct bank deduction is reduced to {formatAmount(netBankExpenseAmountInCloseModal)} to prevent double expense exports.
+                                            </Text>
+                                        </View>
+                                    )}
+
+                                    {closeRecordExpense && netBankExpenseAmountInCloseModal > 0 && (
+                                        <View style={{ marginTop: 12 }}>
+                                            <Text style={styles.inputLabel}>CHOOSE ACCOUNT</Text>
+                                            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+                                                <View style={{ flexDirection: 'row', gap: 8 }}>
+                                                    {personalAccounts.map(acc => (
+                                                        <TouchableOpacity
+                                                            key={acc.id}
+                                                            onPress={() => setCloseAccountId(acc.id)}
+                                                            style={[
+                                                                styles.accPill,
+                                                                closeAccountId === acc.id && { backgroundColor: '#6366f1', borderColor: '#6366f1' },
+                                                            ]}
+                                                        >
+                                                            <Text style={[
+                                                                styles.accPillText,
+                                                                closeAccountId === acc.id ? { color: '#ffffff', fontWeight: '800' } : { color: colors.text },
+                                                            ]}>
+                                                                {acc.name}
+                                                            </Text>
+                                                        </TouchableOpacity>
+                                                    ))}
+                                                </View>
+                                            </ScrollView>
+
+                                            {personalCategories.length > 0 && (
+                                                <>
+                                                    <Text style={styles.inputLabel}>EXPENSE CATEGORY</Text>
+                                                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                                                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                                                            {personalCategories.map(cat => (
+                                                                <TouchableOpacity
+                                                                    key={cat.id}
+                                                                    onPress={() => setCloseCategoryId(cat.id)}
+                                                                    style={[
+                                                                        styles.accPill,
+                                                                        closeCategoryId === cat.id && { backgroundColor: '#6366f1', borderColor: '#6366f1' },
+                                                                    ]}
+                                                                >
+                                                                    <Text style={[
+                                                                        styles.accPillText,
+                                                                        closeCategoryId === cat.id ? { color: '#ffffff', fontWeight: '800' } : { color: colors.text },
+                                                                    ]}>
+                                                                        {cat.name}
+                                                                    </Text>
+                                                                </TouchableOpacity>
+                                                            ))}
+                                                        </View>
+                                                    </ScrollView>
+                                                </>
+                                            )}
+                                        </View>
+                                    )}
+                                </View>
+                            )}
+
+                            {/* Section 2: Unsettled Debts to IOUs */}
+                            {simplifiedDebts.filter(d => d.fromIsYou || d.toIsYou).length > 0 ? (
+                                <View style={[styles.personalIntegrationCard, { marginTop: 14 }]}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                                        <View style={{ flex: 1, paddingRight: 10 }}>
+                                            <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }}>
+                                                Import Unsettled Debts as IOUs
+                                            </Text>
+                                            <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
+                                                Track remaining balances with friends in CleverCash IOU Accounts
+                                            </Text>
+                                        </View>
+                                        <Switch
+                                            value={closeImportIous}
+                                            onValueChange={setCloseImportIous}
+                                            color={colors.primary}
+                                            disabled={isClosingGroup}
+                                        />
+                                    </View>
+
+                                    {closeImportIous && (
+                                        <View style={{ marginTop: 12, gap: 6 }}>
+                                            {simplifiedDebts.filter(d => d.fromIsYou || d.toIsYou).map((debt, idx) => (
+                                                <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 }}>
+                                                    <Text style={{ fontSize: 12, color: colors.text }}>
+                                                        {debt.toIsYou ? `• ${debt.fromMemberName} owes you` : `• You owe ${debt.toMemberName}`}
+                                                    </Text>
+                                                    <Text style={{ fontSize: 12, fontWeight: '800', color: debt.toIsYou ? '#10b981' : '#ef4444' }}>
+                                                        {formatAmount(debt.amount)}
+                                                    </Text>
+                                                </View>
+                                            ))}
+                                        </View>
+                                    )}
+                                </View>
+                            ) : (
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14, paddingHorizontal: 4 }}>
+                                    <MaterialCommunityIcons name="check-circle" size={16} color="#10b981" />
+                                    <Text style={{ fontSize: 12, color: '#10b981', fontWeight: '700' }}>
+                                        All peer balances are fully settled (₹0.00 pending)
+                                    </Text>
+                                </View>
+                            )}
+
+                            {/* Warning note */}
+                            <View style={{ flexDirection: 'row', gap: 8, marginTop: 16, padding: 12, borderRadius: 12, backgroundColor: isDark ? '#1e1e2d' : '#f8fafc', borderWidth: 1, borderColor: colors.border }}>
+                                <MaterialCommunityIcons name="shield-lock-outline" size={20} color="#6366f1" />
+                                <Text style={{ flex: 1, fontSize: 11, color: colors.textSecondary, lineHeight: 16 }}>
+                                    Closing this group locks it permanently and resets the active group balance to ₹0.00. This restricts multiple imports and prevents recurrent IOUs.
+                                </Text>
+                            </View>
+
+                            <Button
+                                mode="contained"
+                                onPress={handleConfirmCloseGroup}
+                                loading={isClosingGroup}
+                                disabled={isClosingGroup}
+                                style={{ backgroundColor: '#4338ca', borderRadius: 14, marginTop: 16 }}
+                            >
+                                Confirm & Move to CleverCash
+                            </Button>
+                        </ScrollView>
+                    </View>
+                </KeyboardAvoidingView>
+            </Modal>
+
+            {/* ─── MODAL 6: IMPORT INDIVIDUAL EXPENSE TO CLEVERCASH ────── */}
+            <Modal
+                visible={importExpenseModal.visible}
+                transparent
+                animationType="slide"
+                onRequestClose={() => !isImportingExpense && setImportExpenseModal(prev => ({ ...prev, visible: false }))}
+            >
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                    style={styles.modalOverlay}
+                >
+                    <View style={[styles.modalCard, { backgroundColor: colors.card, maxHeight: '90%' }]}>
+                        <View style={styles.modalHeader}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                <MaterialCommunityIcons name="wallet-plus" size={22} color={colors.primary} />
+                                <Text style={styles.modalTitle}>Import to CleverCash</Text>
+                            </View>
+                            <IconButton
+                                icon="close"
+                                size={20}
+                                disabled={isImportingExpense}
+                                onPress={() => setImportExpenseModal(prev => ({ ...prev, visible: false }))}
+                            />
+                        </View>
+
+                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
+                            {importExpenseModal.expense && (() => {
+                                const exp = importExpenseModal.expense;
+                                const youSplit = exp.splits?.find(s => {
+                                    const m = members.find(mem => mem.id === s.member_id);
+                                    return m?.is_you === 1;
+                                });
+                                const yourShare = youSplit ? youSplit.owed_amount : (exp.amount / Math.max(exp.splits?.length || 1, 1));
+
+                                return (
+                                    <>
+                                        <Text style={styles.inputLabel}>IMPORT AMOUNT OPTION</Text>
+                                        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+                                            <TouchableOpacity
+                                                activeOpacity={0.8}
+                                                onPress={() => setImportExpenseModal(prev => ({
+                                                    ...prev,
+                                                    mode: 'SHARE_ONLY',
+                                                    amount: yourShare > 0 ? yourShare.toFixed(2) : exp.amount.toFixed(2),
+                                                }))}
+                                                style={[
+                                                    styles.modePill,
+                                                    importExpenseModal.mode === 'SHARE_ONLY' && { backgroundColor: '#6366f1' },
+                                                ]}
+                                            >
+                                                <Text style={{
+                                                    fontSize: 11,
+                                                    fontWeight: '800',
+                                                    color: importExpenseModal.mode === 'SHARE_ONLY' ? '#ffffff' : colors.text,
+                                                }}>
+                                                    My Share ({formatAmount(yourShare)})
+                                                </Text>
+                                            </TouchableOpacity>
+
+                                            <TouchableOpacity
+                                                activeOpacity={0.8}
+                                                onPress={() => setImportExpenseModal(prev => ({
+                                                    ...prev,
+                                                    mode: 'FULL_AMOUNT',
+                                                    amount: exp.amount.toFixed(2),
+                                                }))}
+                                                style={[
+                                                    styles.modePill,
+                                                    importExpenseModal.mode === 'FULL_AMOUNT' && { backgroundColor: '#6366f1' },
+                                                ]}
+                                            >
+                                                <Text style={{
+                                                    fontSize: 11,
+                                                    fontWeight: '800',
+                                                    color: importExpenseModal.mode === 'FULL_AMOUNT' ? '#ffffff' : colors.text,
+                                                }}>
+                                                    Full Bill ({formatAmount(exp.amount)})
+                                                </Text>
+                                            </TouchableOpacity>
+                                        </View>
+
+                                        <Text style={styles.inputLabel}>AMOUNT ({currencySymbol})</Text>
+                                        <TextInput
+                                            style={[styles.textInput, { color: colors.text, borderColor: colors.border, fontSize: 18, fontWeight: '800' }]}
+                                            keyboardType="numeric"
+                                            value={importExpenseModal.amount}
+                                            onChangeText={t => setImportExpenseModal(prev => ({ ...prev, amount: t }))}
+                                            autoCorrect={false}
+                                            spellCheck={false}
+                                        />
+
+                                        <Text style={styles.inputLabel}>PAY FROM ACCOUNT</Text>
+                                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+                                            <View style={{ flexDirection: 'row', gap: 8 }}>
+                                                {personalAccounts.map(acc => (
+                                                    <TouchableOpacity
+                                                        key={acc.id}
+                                                        onPress={() => setImportExpenseModal(prev => ({ ...prev, accountId: acc.id }))}
+                                                        style={[
+                                                            styles.accPill,
+                                                            importExpenseModal.accountId === acc.id && { backgroundColor: '#6366f1', borderColor: '#6366f1' },
+                                                        ]}
+                                                    >
+                                                        <Text style={[
+                                                            styles.accPillText,
+                                                            importExpenseModal.accountId === acc.id ? { color: '#ffffff', fontWeight: '800' } : { color: colors.text },
+                                                        ]}>
+                                                            {acc.name}
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                ))}
+                                            </View>
+                                        </ScrollView>
+
+                                        <Text style={styles.inputLabel}>EXPENSE CATEGORY</Text>
+                                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+                                            <View style={{ flexDirection: 'row', gap: 8 }}>
+                                                {personalCategories.map(cat => (
+                                                    <TouchableOpacity
+                                                        key={cat.id}
+                                                        onPress={() => setImportExpenseModal(prev => ({ ...prev, categoryId: cat.id }))}
+                                                        style={[
+                                                            styles.accPill,
+                                                            importExpenseModal.categoryId === cat.id && { backgroundColor: '#6366f1', borderColor: '#6366f1' },
+                                                        ]}
+                                                    >
+                                                        <Text style={[
+                                                            styles.accPillText,
+                                                            importExpenseModal.categoryId === cat.id ? { color: '#ffffff', fontWeight: '800' } : { color: colors.text },
+                                                        ]}>
+                                                            {cat.name}
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                ))}
+                                            </View>
+                                        </ScrollView>
+
+                                        <Text style={styles.inputLabel}>TRANSACTION TITLE</Text>
+                                        <TextInput
+                                            style={[styles.textInput, { color: colors.text, borderColor: colors.border }]}
+                                            value={importExpenseModal.title}
+                                            onChangeText={t => setImportExpenseModal(prev => ({ ...prev, title: t }))}
+                                            autoCorrect={false}
+                                            spellCheck={false}
+                                        />
+
+                                        <Button
+                                            mode="contained"
+                                            onPress={handleConfirmImportExpense}
+                                            loading={isImportingExpense}
+                                            disabled={isImportingExpense}
+                                            style={{ backgroundColor: colors.primary, borderRadius: 14, marginTop: 16 }}
+                                        >
+                                            Confirm & Record Expense
+                                        </Button>
+                                    </>
+                                );
+                            })()}
+                        </ScrollView>
+                    </View>
+                </KeyboardAvoidingView>
+            </Modal>
         </View>
     );
 };
@@ -887,11 +1703,6 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
         }
     };
 
-
-    // Personal finance integration
-    const [linkPersonal, setLinkPersonal] = useState(false);
-    const [personalAccountId, setPersonalAccountId] = useState<number | null>(personalAccounts[0]?.id || null);
-    const [personalLinkMode, setPersonalLinkMode] = useState<'SHARE_ONLY' | 'FULL_AMOUNT'>('SHARE_ONLY');
 
     const handleToggleMember = (id: number) => {
         if (includedMemberIds.includes(id)) {
@@ -987,9 +1798,6 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                 paidByMemberId,
                 splitType,
                 splits: computedSplits,
-                linkPersonalTransaction: linkPersonal,
-                personalAccountId: personalAccountId || undefined,
-                personalLinkMode,
             });
 
             setTitle('');
@@ -1247,80 +2055,6 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                                     </TouchableOpacity>
                                 );
                             })}
-                        </View>
-
-                        {/* ─── PERSONAL EXPENSE INTEGRATION ("Manage my own expenses") ─── */}
-                        <View style={styles.personalIntegrationCard}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                                <View style={{ flex: 1, paddingRight: 12 }}>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                                        <MaterialCommunityIcons name="wallet-outline" size={18} color="#6366f1" />
-                                        <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }}>
-                                            Track in Personal Finances
-                                        </Text>
-                                    </View>
-                                    <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
-                                        Automatically deduct your share from your personal CleverCash account
-                                    </Text>
-                                </View>
-                                <Switch
-                                    value={linkPersonal}
-                                    onValueChange={setLinkPersonal}
-                                    color={colors.primary}
-                                />
-                            </View>
-
-                            {linkPersonal ? (
-                                <View style={{ marginTop: 12 }}>
-                                    <Text style={styles.inputLabel}>PAY FROM ACCOUNT</Text>
-                                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
-                                        <View style={{ flexDirection: 'row', gap: 8 }}>
-                                            {personalAccounts.map(acc => (
-                                                <TouchableOpacity
-                                                    key={acc.id}
-                                                    onPress={() => setPersonalAccountId(acc.id)}
-                                                    style={[
-                                                        styles.accPill,
-                                                        personalAccountId === acc.id && { backgroundColor: '#6366f1', borderColor: '#6366f1' },
-                                                    ]}
-                                                >
-                                                    <Text style={[
-                                                        styles.accPillText,
-                                                        personalAccountId === acc.id ? { color: '#ffffff', fontWeight: '800' } : { color: colors.text },
-                                                    ]}>
-                                                        {acc.name}
-                                                    </Text>
-                                                </TouchableOpacity>
-                                            ))}
-                                        </View>
-                                    </ScrollView>
-
-                                    <View style={{ flexDirection: 'row', gap: 8 }}>
-                                        <TouchableOpacity
-                                            onPress={() => setPersonalLinkMode('SHARE_ONLY')}
-                                            style={[
-                                                styles.modePill,
-                                                personalLinkMode === 'SHARE_ONLY' && { backgroundColor: '#6366f1' },
-                                            ]}
-                                        >
-                                            <Text style={{ fontSize: 11, fontWeight: '700', color: personalLinkMode === 'SHARE_ONLY' ? '#ffffff' : colors.text }}>
-                                                Deduct My Share Only
-                                            </Text>
-                                        </TouchableOpacity>
-                                        <TouchableOpacity
-                                            onPress={() => setPersonalLinkMode('FULL_AMOUNT')}
-                                            style={[
-                                                styles.modePill,
-                                                personalLinkMode === 'FULL_AMOUNT' && { backgroundColor: '#6366f1' },
-                                            ]}
-                                        >
-                                            <Text style={{ fontSize: 11, fontWeight: '700', color: personalLinkMode === 'FULL_AMOUNT' ? '#ffffff' : colors.text }}>
-                                                Deduct Full Bill
-                                            </Text>
-                                        </TouchableOpacity>
-                                    </View>
-                                </View>
-                            ) : null}
                         </View>
 
                         <Button
@@ -2001,5 +2735,101 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     showQrInSettleBtnText: {
         fontSize: 13,
         fontWeight: '800',
+    },
+    closedBanner: {
+        backgroundColor: '#4338ca',
+        borderRadius: 14,
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        marginHorizontal: 16,
+        marginBottom: 12,
+    },
+    closedBannerTitle: {
+        fontSize: 12,
+        fontWeight: '900',
+        color: '#ffffff',
+        letterSpacing: 0.5,
+    },
+    closedBannerSubtitle: {
+        fontSize: 12,
+        color: '#e0e7ff',
+        marginTop: 4,
+        lineHeight: 16,
+    },
+    closeGroupBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        backgroundColor: '#4338ca',
+        borderRadius: 14,
+        paddingVertical: 14,
+        marginTop: 14,
+        marginBottom: 4,
+    },
+    closeGroupBtnText: {
+        color: '#ffffff',
+        fontWeight: '800',
+        fontSize: 14,
+    },
+    closedInfoCard: {
+        alignItems: 'center',
+        padding: 24,
+        backgroundColor: colors.surfaceVariant,
+        borderRadius: 16,
+        marginTop: 16,
+        marginBottom: 12,
+        gap: 8,
+    },
+    closedInfoCardTitle: {
+        fontSize: 15,
+        fontWeight: '800',
+        color: colors.text,
+        textAlign: 'center',
+    },
+    closedInfoCardSubtitle: {
+        fontSize: 12,
+        color: colors.textSecondary,
+        textAlign: 'center',
+        lineHeight: 18,
+    },
+    closeSummaryBox: {
+        borderRadius: 16,
+        padding: 18,
+        alignItems: 'center',
+        marginTop: 8,
+    },
+    importExpensePill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 8,
+        marginTop: 4,
+    },
+    importExpensePillText: {
+        fontSize: 10,
+        fontWeight: '800',
+    },
+    iouQuickSyncBar: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        backgroundColor: colors.surfaceVariant,
+        borderRadius: 14,
+        marginBottom: 14,
+        borderWidth: 1,
+        borderColor: colors.border,
+    },
+    quickImportPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 10,
+        paddingVertical: 7,
+        borderRadius: 10,
     },
 });

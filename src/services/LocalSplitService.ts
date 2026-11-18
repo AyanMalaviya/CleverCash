@@ -1,6 +1,6 @@
 // src/services/LocalSplitService.ts
 import { openDatabase } from '../database/db';
-import { addTransaction, deleteTransaction } from '../database/services';
+import { addTransaction, deleteTransaction, syncGroupBalanceToLocalIou } from '../database/services';
 
 // ─── Interfaces ───────────────────────────────────────────────────
 
@@ -16,6 +16,11 @@ export interface LocalSplitGroup {
     total_spent?: number;
     member_count?: number;
     your_net_balance?: number;
+    is_closed?: number;
+    closed_at?: string | null;
+    final_imported_tx_id?: number | null;
+    final_imported_share?: number;
+    final_imported_account_name?: string | null;
 }
 
 export interface LocalSplitMember {
@@ -69,6 +74,7 @@ export interface LocalSplitSettlement {
     method: 'CASH' | 'UPI' | 'OTHER';
     notes?: string | null;
     settled_at: string;
+    linked_transaction_id?: number | null;
 }
 
 export interface LocalMemberBalance {
@@ -166,13 +172,14 @@ export const getLocalGroups = async (): Promise<LocalSplitGroup[]> => {
             [g.id]
         );
 
+        const isClosed = g.is_closed === 1;
         const { yourBalance } = await calculateLocalGroupBalances(g.id);
 
         enriched.push({
             ...g,
             member_count: members.length,
             total_spent: totalRow?.total || 0,
-            your_net_balance: yourBalance,
+            your_net_balance: isClosed ? 0 : yourBalance,
         });
     }
 
@@ -195,13 +202,14 @@ export const getLocalGroupById = async (groupId: number): Promise<LocalSplitGrou
         `SELECT SUM(amount) as total FROM local_split_expenses WHERE group_id = ?`,
         [groupId]
     );
+    const isClosed = group.is_closed === 1;
     const { yourBalance } = await calculateLocalGroupBalances(groupId);
 
     return {
         ...group,
         member_count: members.length,
         total_spent: totalRow?.total || 0,
-        your_net_balance: yourBalance,
+        your_net_balance: isClosed ? 0 : yourBalance,
     };
 };
 
@@ -353,66 +361,34 @@ export const addLocalExpense = async (input: AddExpenseInput): Promise<number> =
     const {
         groupId, title, amount, category, date,
         paidByMemberId, splitType, splits, notes, receiptUri,
-        linkPersonalTransaction, personalAccountId, personalLinkMode, personalCategoryId,
         categoryIcon, categoryColor,
     } = input;
 
-    const txDate = date || new Date().toISOString();
-    let linkedTxId: number | null = null;
-
-    // 1. If user opted to record this in personal accounts
-    if (linkPersonalTransaction && personalAccountId) {
-        try {
-            // Find "You" member in this group
-            const youMember = await db.getFirstAsync<LocalSplitMember>(
-                `SELECT * FROM local_split_members WHERE group_id = ? AND is_you = 1`,
-                [groupId]
-            );
-
-            // Calculate how much personal money was spent
-            let personalAmount = amount;
-            if (personalLinkMode === 'SHARE_ONLY' && youMember) {
-                const yourSplit = splits.find(s => s.memberId === youMember.id);
-                personalAmount = yourSplit ? yourSplit.amount : (amount / Math.max(splits.length, 1));
-            }
-
-            if (personalAmount > 0) {
-                const group = await db.getFirstAsync<LocalSplitGroup>(
-                    `SELECT name FROM local_split_groups WHERE id = ?`,
-                    [groupId]
-                );
-                const groupName = group?.name || 'CleverSplit';
-
-                linkedTxId = await addTransaction(
-                    personalAmount,
-                    'EXPENSE',
-                    personalAccountId,
-                    title.trim(),
-                    personalCategoryId || undefined,
-                    `CleverSplit (${groupName}) • ${notes?.trim() || ''}`.trim(),
-                    receiptUri || undefined,
-                    txDate
-                );
-            }
-        } catch (e) {
-            console.warn('Failed to record personal finance transaction for CleverSplit expense:', e);
-        }
+    // Check if group is closed
+    const group = await db.getFirstAsync<LocalSplitGroup>(
+        `SELECT is_closed FROM local_split_groups WHERE id = ?`,
+        [groupId]
+    );
+    if (group && group.is_closed === 1) {
+        throw new Error('This group is closed and settled. Reopen or create a new group to add expenses.');
     }
 
-    // 2. Insert into local_split_expenses
+    const txDate = date || new Date().toISOString();
+
+    // 1. Insert into local_split_expenses (Isolated group expense - does not pollute personal finances)
     const result = await db.runAsync(
         `INSERT INTO local_split_expenses (
             group_id, title, amount, category, date, paid_by_member_id, split_type, notes, receipt_uri, linked_transaction_id, category_icon, category_color
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
             groupId, title.trim(), amount, category || 'Miscellaneous', txDate,
-            paidByMemberId, splitType, notes?.trim() || null, receiptUri || null, linkedTxId,
+            paidByMemberId, splitType, notes?.trim() || null, receiptUri || null, null,
             categoryIcon || null, categoryColor || null,
         ]
     );
     const expenseId = result.lastInsertRowId;
 
-    // 3. Insert splits
+    // 2. Insert splits
     for (const s of splits) {
         if (s.amount > 0) {
             await db.runAsync(
@@ -476,6 +452,44 @@ export const deleteLocalExpense = async (expenseId: number): Promise<void> => {
     await db.runAsync(`DELETE FROM local_split_expenses WHERE id = ?`, [expenseId]);
 };
 
+/**
+ * Links an individual group expense to a CleverCash personal finance transaction.
+ */
+export const linkLocalExpenseToPersonalTx = async (
+    expenseId: number,
+    transactionId: number
+): Promise<void> => {
+    const db = await openDatabase();
+    await db.runAsync(
+        `UPDATE local_split_expenses SET linked_transaction_id = ? WHERE id = ?`,
+        [transactionId, expenseId]
+    );
+};
+
+/**
+ * Unlinks an individual group expense from CleverCash personal finances and deletes the linked transaction.
+ */
+export const unlinkLocalExpenseFromPersonalTx = async (
+    expenseId: number
+): Promise<void> => {
+    const db = await openDatabase();
+    const exp = await db.getFirstAsync<LocalSplitExpense>(
+        `SELECT linked_transaction_id FROM local_split_expenses WHERE id = ?`,
+        [expenseId]
+    );
+    if (exp?.linked_transaction_id) {
+        try {
+            await deleteTransaction(exp.linked_transaction_id);
+        } catch (e) {
+            console.warn('Failed to delete linked personal transaction:', e);
+        }
+    }
+    await db.runAsync(
+        `UPDATE local_split_expenses SET linked_transaction_id = NULL WHERE id = ?`,
+        [expenseId]
+    );
+};
+
 // ─── Settlement Operations ────────────────────────────────────────
 
 export const recordLocalSettlement = async (
@@ -484,14 +498,63 @@ export const recordLocalSettlement = async (
     payeeMemberId: number,
     amount: number,
     method: 'CASH' | 'UPI' | 'OTHER' = 'CASH',
-    notes?: string
+    notes?: string,
+    linkPersonalAccountId?: number | null
 ): Promise<number> => {
     const db = await openDatabase();
+
+    let linkedTxId: number | null = null;
+    if (linkPersonalAccountId) {
+        try {
+            const payer = await db.getFirstAsync<LocalSplitMember>(
+                `SELECT * FROM local_split_members WHERE id = ?`,
+                [payerMemberId]
+            );
+            const payee = await db.getFirstAsync<LocalSplitMember>(
+                `SELECT * FROM local_split_members WHERE id = ?`,
+                [payeeMemberId]
+            );
+            const group = await db.getFirstAsync<LocalSplitGroup>(
+                `SELECT name FROM local_split_groups WHERE id = ?`,
+                [groupId]
+            );
+            const groupName = group?.name || 'CleverSplit';
+
+            if (payer?.is_you === 1 && payee) {
+                // You paid friend mid-way -> record Expense in your account
+                linkedTxId = await addTransaction(
+                    amount,
+                    'EXPENSE',
+                    linkPersonalAccountId,
+                    `Settlement to ${payee.name}`,
+                    undefined,
+                    `CleverSplit (${groupName}) settlement`,
+                    undefined,
+                    new Date().toISOString()
+                );
+            } else if (payee?.is_you === 1 && payer) {
+                // Friend paid You mid-way -> record Income in your account
+                linkedTxId = await addTransaction(
+                    amount,
+                    'INCOME',
+                    linkPersonalAccountId,
+                    `Settlement from ${payer.name}`,
+                    undefined,
+                    `CleverSplit (${groupName}) settlement`,
+                    undefined,
+                    new Date().toISOString()
+                );
+            }
+        } catch (e) {
+            console.warn('Failed to link mid-way settlement to personal finance account:', e);
+        }
+    }
+
     const result = await db.runAsync(
         `INSERT INTO local_split_settlements (
-            group_id, payer_member_id, payee_member_id, amount, method, notes
-        ) VALUES (?, ?, ?, ?, ?, ?)`,
-        [groupId, payerMemberId, payeeMemberId, amount, method, notes?.trim() || null]
+            group_id, payer_member_id, payee_member_id, amount, method, notes, linked_transaction_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [groupId, payerMemberId, payeeMemberId, amount, method, notes?.trim() || null, linkedTxId]
     );
 
     await db.runAsync(`UPDATE local_split_groups SET updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [groupId]);
@@ -513,6 +576,17 @@ export const getLocalGroupSettlements = async (groupId: number): Promise<LocalSp
 
 export const deleteLocalSettlement = async (settlementId: number): Promise<void> => {
     const db = await openDatabase();
+    const settlement = await db.getFirstAsync<LocalSplitSettlement>(
+        `SELECT * FROM local_split_settlements WHERE id = ?`,
+        [settlementId]
+    );
+    if (settlement?.linked_transaction_id) {
+        try {
+            await deleteTransaction(settlement.linked_transaction_id);
+        } catch (e) {
+            console.warn('Failed to clean up linked transaction for settlement:', e);
+        }
+    }
     await db.runAsync(`DELETE FROM local_split_settlements WHERE id = ?`, [settlementId]);
 };
 
@@ -523,9 +597,15 @@ export interface GroupBalanceCalculationResult {
     yourBalance: number; // positive = friends owe you, negative = you owe friends
     memberBalances: LocalMemberBalance[];
     simplifiedDebts: LocalSimplifiedDebt[];
+    isClosed?: boolean;
+    finalShare?: number;
+    closedAt?: string | null;
 }
 
-export const calculateLocalGroupBalances = async (groupId: number): Promise<GroupBalanceCalculationResult> => {
+export const calculateLocalGroupBalances = async (
+    groupId: number,
+    ignoreClosed: boolean = false
+): Promise<GroupBalanceCalculationResult> => {
     const db = await openDatabase();
 
     const members = await db.getAllAsync<LocalSplitMember>(
@@ -536,6 +616,12 @@ export const calculateLocalGroupBalances = async (groupId: number): Promise<Grou
     if (!members.length) {
         return { totalGroupSpent: 0, yourBalance: 0, memberBalances: [], simplifiedDebts: [] };
     }
+
+    const groupMeta = await db.getFirstAsync<LocalSplitGroup>(
+        `SELECT is_closed, closed_at, final_imported_share FROM local_split_groups WHERE id = ?`,
+        [groupId]
+    );
+    const isClosed = groupMeta?.is_closed === 1;
 
     // Initialize balance tracking map
     const balanceMap = new Map<number, {
@@ -629,6 +715,20 @@ export const calculateLocalGroupBalances = async (groupId: number): Promise<Grou
         });
     }
 
+    // If the group is closed and caller didn't request pre-closed numbers,
+    // active balance and debts are 0 because everything was exported to CleverCash.
+    if (isClosed && !ignoreClosed) {
+        return {
+            totalGroupSpent: Math.round(totalGroupSpent * 100) / 100,
+            yourBalance: 0,
+            memberBalances,
+            simplifiedDebts: [],
+            isClosed: true,
+            finalShare: groupMeta?.final_imported_share || 0,
+            closedAt: groupMeta?.closed_at || null,
+        };
+    }
+
     // 5. Debt Simplification Algorithm
     // Separates positive balances (creditors) and negative balances (debtors) to find optimal direct transfers
     const debtors: { member: LocalSplitMember; amount: number }[] = [];
@@ -681,6 +781,192 @@ export const calculateLocalGroupBalances = async (groupId: number): Promise<Grou
         yourBalance: Math.round(yourBalance * 100) / 100,
         memberBalances,
         simplifiedDebts,
+        isClosed: false,
+    };
+};
+
+// ─── Group Finalization & CleverCash Integration ──────────────────
+
+/**
+ * Calculates the total expense amount that "You" personally consumed across all group expenses.
+ */
+export const getLocalGroupYourShare = async (groupId: number): Promise<number> => {
+    const db = await openDatabase();
+    const row = await db.getFirstAsync<{ total_share: number | null }>(
+        `SELECT SUM(s.owed_amount) as total_share
+         FROM local_split_expense_splits s
+         INNER JOIN local_split_expenses e ON s.expense_id = e.id
+         INNER JOIN local_split_members m ON s.member_id = m.id
+         WHERE e.group_id = ? AND m.is_you = 1`,
+        [groupId]
+    );
+    return Math.round((row?.total_share || 0) * 100) / 100;
+};
+
+/**
+ * Breakdown of your consumed share: total consumed, already linked to personal transactions, and remaining unimported.
+ */
+export const getLocalGroupUnimportedYourShare = async (groupId: number): Promise<{
+    totalShare: number;
+    alreadyImportedShare: number;
+    unimportedShare: number;
+}> => {
+    const db = await openDatabase();
+    const totalRow = await db.getFirstAsync<{ total_share: number | null }>(
+        `SELECT SUM(s.owed_amount) as total_share
+         FROM local_split_expense_splits s
+         INNER JOIN local_split_expenses e ON s.expense_id = e.id
+         INNER JOIN local_split_members m ON s.member_id = m.id
+         WHERE e.group_id = ? AND m.is_you = 1`,
+        [groupId]
+    );
+    const importedRow = await db.getFirstAsync<{ imported_share: number | null }>(
+        `SELECT SUM(s.owed_amount) as imported_share
+         FROM local_split_expense_splits s
+         INNER JOIN local_split_expenses e ON s.expense_id = e.id
+         INNER JOIN local_split_members m ON s.member_id = m.id
+         WHERE e.group_id = ? AND m.is_you = 1 AND e.linked_transaction_id IS NOT NULL AND e.linked_transaction_id > 0`,
+        [groupId]
+    );
+
+    const totalShare = Math.round((totalRow?.total_share || 0) * 100) / 100;
+    const alreadyImportedShare = Math.round((importedRow?.imported_share || 0) * 100) / 100;
+    const unimportedShare = Math.max(0, Math.round((totalShare - alreadyImportedShare) * 100) / 100);
+
+    return {
+        totalShare,
+        alreadyImportedShare,
+        unimportedShare,
+    };
+};
+
+export interface CloseGroupOptions {
+    groupId: number;
+    recordExpense: boolean;
+    accountId?: number;
+    accountName?: string;
+    categoryId?: number;
+    importUnsettledIous: boolean;
+}
+
+export interface CloseGroupResult {
+    groupId: number;
+    finalShare: number;
+    expenseTxId?: number | null;
+    importedIousCount: number;
+    iouDetails: { personName: string; amount: number; direction: 'THEY_OWE_YOU' | 'YOU_OWE_THEM' }[];
+}
+
+/**
+ * Finalizes and closes a CleverSplit group:
+ * 1. Exports your remaining fair share as a consolidated Expense transaction in CleverCash (if selected).
+ *    Note: Debts where "You owe Friend" are already recorded as IOU expenses in CleverCash; they are
+ *    deducted from the direct bank expense so your share is NEVER charged twice!
+ * 2. Imports any remaining unsettled debts involving "You" into CleverCash IOU Accounts (if selected).
+ * 3. Permanently locks the group (is_closed = 1), setting active balance to 0 and preventing duplicate imports or recurrent IOUs.
+ */
+export const closeLocalGroupAndExportToApp = async (
+    options: CloseGroupOptions
+): Promise<CloseGroupResult> => {
+    const { groupId, recordExpense, accountId, accountName, categoryId, importUnsettledIous } = options;
+    const db = await openDatabase();
+
+    const group = await db.getFirstAsync<LocalSplitGroup>(
+        `SELECT * FROM local_split_groups WHERE id = ?`,
+        [groupId]
+    );
+    if (!group) {
+        throw new Error('Group not found.');
+    }
+    if (group.is_closed === 1) {
+        throw new Error('This group is already settled and closed in CleverCash.');
+    }
+
+    // 1. Calculate unimported fair share (excludes expenses already linked/imported to personal finances)
+    const { totalShare, unimportedShare } = await getLocalGroupUnimportedYourShare(groupId);
+
+    // 2. Calculate simplified unsettled debts right before closing (ignoreClosed = true)
+    const { simplifiedDebts } = await calculateLocalGroupBalances(groupId, true);
+
+    // 3. Debts where "You owe Friend":
+    // When imported into CleverCash IOU accounts, these are recorded as IOU EXPENSES.
+    // To prevent double-exporting this share, deduct them from the direct bank expense:
+    const debtsYouOwe = simplifiedDebts.filter(d => d.fromIsYou && !d.toIsYou && d.amount > 0.01);
+    const totalYouOwe = debtsYouOwe.reduce((sum, d) => sum + d.amount, 0);
+
+    const netBankExpenseAmount = importUnsettledIous
+        ? Math.max(0, Math.round((unimportedShare - totalYouOwe) * 100) / 100)
+        : unimportedShare;
+
+    let expenseTxId: number | null = null;
+    let chosenAccName = accountName || null;
+
+    // 4. Record one consolidated personal expense if selected and netBankExpenseAmount > 0
+    if (recordExpense && accountId && netBankExpenseAmount > 0) {
+        if (!chosenAccName) {
+            const acc = await db.getFirstAsync<{ name: string }>(
+                `SELECT name FROM accounts WHERE id = ?`,
+                [accountId]
+            );
+            chosenAccName = acc?.name || 'Account';
+        }
+
+        expenseTxId = await addTransaction(
+            netBankExpenseAmount,
+            'EXPENSE',
+            accountId,
+            `CleverSplit: ${group.name}`,
+            categoryId || undefined,
+            `Consolidated personal share from ${group.name}`,
+            undefined,
+            new Date().toISOString()
+        );
+    }
+
+    // 5. Import any unsettled peer balances involving You into CleverCash IOU accounts
+    const iouDetails: { personName: string; amount: number; direction: 'THEY_OWE_YOU' | 'YOU_OWE_THEM' }[] = [];
+
+    if (importUnsettledIous) {
+        for (const debt of simplifiedDebts) {
+            if (debt.toIsYou && !debt.fromIsYou && debt.amount > 0.01) {
+                // Friend owes You!
+                await syncGroupBalanceToLocalIou(debt.fromMemberName, debt.amount, 'THEY_OWE_YOU', group.name);
+                iouDetails.push({
+                    personName: debt.fromMemberName,
+                    amount: debt.amount,
+                    direction: 'THEY_OWE_YOU',
+                });
+            } else if (debt.fromIsYou && !debt.toIsYou && debt.amount > 0.01) {
+                // You owe Friend!
+                await syncGroupBalanceToLocalIou(debt.toMemberName, debt.amount, 'YOU_OWE_THEM', group.name);
+                iouDetails.push({
+                    personName: debt.toMemberName,
+                    amount: debt.amount,
+                    direction: 'YOU_OWE_THEM',
+                });
+            }
+        }
+    }
+
+    // 6. Mark group as permanently closed, locking changes and setting active balance to 0
+    await db.runAsync(
+        `UPDATE local_split_groups
+         SET is_closed = 1,
+             closed_at = CURRENT_TIMESTAMP,
+             final_imported_tx_id = ?,
+             final_imported_share = ?,
+             final_imported_account_name = ?,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+        [expenseTxId, totalShare, chosenAccName, groupId]
+    );
+
+    return {
+        groupId,
+        finalShare: totalShare,
+        expenseTxId,
+        importedIousCount: iouDetails.length,
+        iouDetails,
     };
 };
 
@@ -760,6 +1046,7 @@ export const getAllLocalAggregatedDebts = async (): Promise<{
     let totalOwed = 0;
 
     for (const g of groups) {
+        if (g.is_closed === 1) continue;
         const { simplifiedDebts } = await calculateLocalGroupBalances(g.id);
         for (const d of simplifiedDebts) {
             if (d.fromIsYou && !d.toIsYou) {

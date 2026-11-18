@@ -21,6 +21,7 @@ import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { ExportStatementModal } from '../components/ExportStatementModal';
+import { AuditReconcileModal } from '../components/AuditReconcileModal';
 
 const EditAccountDialog = React.memo(function EditAccountDialog({ 
     visible, account, onDismiss, onSave, onDeleteRequest 
@@ -315,6 +316,7 @@ export default function ManageAccountsScreen({ navigation }: any) {
     const [accountToDelete, setAccountToDelete] = useState<Account | null>(null);
 
     const [isDeleteAccountDataVisible, setIsDeleteAccountDataVisible] = useState(false);
+    const [isAuditModalVisible, setIsAuditModalVisible] = useState(false);
     const [isExportModalVisible, setIsExportModalVisible] = useState(false);
     const [exportAccount, setExportAccount] = useState<Account | null>(null);
     const [isProcessing, setIsProcessing] = useState(false);
@@ -450,16 +452,28 @@ export default function ManageAccountsScreen({ navigation }: any) {
         <GestureHandlerRootView style={styles.container}>
             <View style={styles.subHeaderArea}>
                 <Text style={styles.subHeaderText}>Drag handles to prioritize</Text>
-                {accounts.length > 0 && (
-                    <TouchableOpacity 
-                        style={styles.deleteAccountDataHeaderBtn} 
-                        onPress={() => setIsDeleteAccountDataVisible(true)}
-                        activeOpacity={0.7}
-                    >
-                        <MaterialCommunityIcons name="delete-sweep-outline" size={14} color={colors.error} />
-                        <Text style={styles.deleteAccountDataHeaderText}>Delete Account Data</Text>
-                    </TouchableOpacity>
-                )}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    {accounts.length > 0 && (
+                        <TouchableOpacity 
+                            style={styles.verifyBalancesHeaderBtn} 
+                            onPress={() => setIsAuditModalVisible(true)}
+                            activeOpacity={0.7}
+                        >
+                            <MaterialCommunityIcons name="scale-balance" size={14} color={colors.primary} />
+                            <Text style={styles.verifyBalancesHeaderText}>Verify Balances</Text>
+                        </TouchableOpacity>
+                    )}
+                    {accounts.length > 0 && (
+                        <TouchableOpacity 
+                            style={styles.deleteAccountDataHeaderBtn} 
+                            onPress={() => setIsDeleteAccountDataVisible(true)}
+                            activeOpacity={0.7}
+                        >
+                            <MaterialCommunityIcons name="delete-sweep-outline" size={14} color={colors.error} />
+                            <Text style={styles.deleteAccountDataHeaderText}>Delete Data</Text>
+                        </TouchableOpacity>
+                    )}
+                </View>
             </View>
 
             <Card style={styles.card}>
@@ -588,6 +602,12 @@ export default function ManageAccountsScreen({ navigation }: any) {
                 initialType="ACCOUNT_STATEMENT"
                 initialAccount={exportAccount}
             />
+
+            <AuditReconcileModal
+                visible={isAuditModalVisible}
+                onDismiss={() => setIsAuditModalVisible(false)}
+                onReconciled={loadData}
+            />
         </GestureHandlerRootView>
     );
 }
@@ -596,6 +616,8 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
     subHeaderArea: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
     subHeaderText: { color: colors.textMuted, fontWeight: 'bold', fontSize: 12, textTransform: 'uppercase', letterSpacing: 1 },
+    verifyBalancesHeaderBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? 'rgba(99, 102, 241, 0.15)' : '#eef2ff', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(99, 102, 241, 0.3)' : '#c7d2fe' },
+    verifyBalancesHeaderText: { fontSize: 11, fontWeight: '700', color: colors.primary, marginLeft: 4 },
     deleteAccountDataHeaderBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : '#fee2e2', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(239, 68, 68, 0.3)' : '#fecaca' },
     deleteAccountDataHeaderText: { fontSize: 11, fontWeight: '700', color: colors.error, marginLeft: 4 },
     

@@ -46,7 +46,6 @@ export const setupPushNotificationChannels = async (): Promise<void> => {
             importance: Notifications.AndroidImportance.HIGH,
             vibrationPattern: [0, 300, 200, 300],
             lightColor: '#8b5cf6',
-            sound: 'default',
         });
 
         await Notifications.setNotificationChannelAsync('group-activity', {
@@ -55,7 +54,6 @@ export const setupPushNotificationChannels = async (): Promise<void> => {
             importance: Notifications.AndroidImportance.HIGH,
             vibrationPattern: [0, 250, 250, 250],
             lightColor: '#10b981',
-            sound: 'default',
         });
     } catch (err) {
         console.warn('[PushNotificationService] Failed to configure notification channels:', err);
@@ -136,6 +134,15 @@ export const registerForPushNotificationsAsync = async (): Promise<PushTokenRegi
     }
 };
 
+let hasLoggedPermissionNotice = false;
+
+export const isFirestorePermissionDeniedError = (error: any): boolean => {
+    if (!error) return false;
+    const code = error?.code || '';
+    const message = error?.message || String(error);
+    return code === 'firestore/permission-denied' || message.includes('permission-denied');
+};
+
 /**
  * Synchronize the user's push tokens to Firebase Firestore.
  * Saves under:
@@ -178,44 +185,81 @@ export const syncPushTokenWithBackend = async (targetUid?: string): Promise<bool
             return false;
         }
 
-        // 1. Save / Update User profile document if logged in
-        if (currentUid && currentUid !== 'anonymous') {
-            const userRef = doc(db, 'users', currentUid);
-            const userUpdate: Record<string, unknown> = {
-                updatedAt: serverTimestamp(),
-            };
-            if (expoPushToken) {
-                userUpdate.expoPushToken = expoPushToken;
-                userUpdate.pushTokens = arrayUnion(expoPushToken);
+        const appVersion = Constants?.expoConfig?.version || '1.1.6';
+        let syncedAny = false;
+
+        // 1. Save / Update User profile document if authenticated with Firebase
+        // Only write to users collection if we have an authenticated Firebase session matching currentUid
+        if (authUser && authUser.uid === currentUid && !authUser.isAnonymous) {
+            try {
+                const userRef = doc(db, 'users', currentUid);
+                const userUpdate: Record<string, unknown> = {
+                    updatedAt: serverTimestamp(),
+                };
+                if (expoPushToken) {
+                    userUpdate.expoPushToken = expoPushToken;
+                    userUpdate.pushTokens = arrayUnion(expoPushToken);
+                }
+                if (fcmToken) {
+                    userUpdate.fcmToken = fcmToken;
+                }
+                await setDoc(userRef, userUpdate, { merge: true });
+                syncedAny = true;
+            } catch (userErr: any) {
+                if (isFirestorePermissionDeniedError(userErr)) {
+                    if (!hasLoggedPermissionNotice) {
+                        hasLoggedPermissionNotice = true;
+                        console.info('[PushNotificationService] Firestore permission denied for user token sync. Check firestore.rules in Firebase Console.');
+                    }
+                } else {
+                    console.warn('[PushNotificationService] Failed to update user push token:', userErr?.message || userErr);
+                }
             }
-            if (fcmToken) {
-                userUpdate.fcmToken = fcmToken;
-            }
-            await setDoc(userRef, userUpdate, { merge: true });
         }
 
         // 2. Save / Update Device broadcast subscription document
         const primaryToken = expoPushToken || fcmToken;
         if (primaryToken) {
-            const docId = primaryToken.replace(/[^a-zA-Z0-9_-]/g, '_');
-            const subRef = doc(db, 'push_subscriptions', docId);
+            try {
+                const docId = primaryToken.replace(/[^a-zA-Z0-9_-]/g, '_');
+                const subRef = doc(db, 'push_subscriptions', docId);
 
-            await setDoc(subRef, {
-                expoPushToken: expoPushToken || null,
-                fcmToken: fcmToken || null,
-                uid: currentUid,
-                platform: Platform.OS,
-                appVersion: '1.1.5',
-                lastActiveAt: serverTimestamp(),
-            }, { merge: true });
+                await setDoc(subRef, {
+                    expoPushToken: expoPushToken || null,
+                    fcmToken: fcmToken || null,
+                    uid: currentUid,
+                    platform: Platform.OS,
+                    appVersion,
+                    lastActiveAt: serverTimestamp(),
+                }, { merge: true });
+                syncedAny = true;
+            } catch (subErr: any) {
+                if (isFirestorePermissionDeniedError(subErr)) {
+                    if (!hasLoggedPermissionNotice) {
+                        hasLoggedPermissionNotice = true;
+                        console.info('[PushNotificationService] Firestore permission denied for push subscription. Check firestore.rules in Firebase Console.');
+                    }
+                } else {
+                    console.warn('[PushNotificationService] Failed to update push subscription:', subErr?.message || subErr);
+                }
+            }
         }
 
+        // Record sync timestamp and UID so we do not spam repeated requests on every state update
         await AsyncStorage.setItem(STORAGE_KEYS.SYNCED_UID, currentUid);
         await AsyncStorage.setItem(STORAGE_KEYS.TOKEN_LAST_SYNC, now.toString());
 
-        return true;
-    } catch (syncErr) {
-        console.warn('[PushNotificationService] Sync to backend failed:', syncErr);
+        return syncedAny;
+    } catch (syncErr: any) {
+        if (isFirestorePermissionDeniedError(syncErr)) {
+            if (!hasLoggedPermissionNotice) {
+                hasLoggedPermissionNotice = true;
+                console.info('[PushNotificationService] Push token sync skipped: Firestore permissions not granted or user unauthenticated.');
+            }
+            await AsyncStorage.setItem(STORAGE_KEYS.TOKEN_LAST_SYNC, Date.now().toString()).catch(() => {});
+        } else {
+            console.warn('[PushNotificationService] Sync to backend failed:', syncErr?.message || syncErr);
+        }
         return false;
     }
 };

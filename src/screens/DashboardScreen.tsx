@@ -1371,17 +1371,6 @@ export default function DashboardScreen({ navigation, route }: any) {
     }
   }, [route?.params?.openScanner, handleOpenScanner, navigation]);
 
-  // Handle direct openAiChat request from launcher shortcuts or deep links
-  useEffect(() => {
-    if (route?.params?.openAiChat) {
-      const timer = setTimeout(() => {
-        navigation.navigate('AiChat');
-        navigation.setParams({ openAiChat: undefined });
-      }, 0);
-      return () => clearTimeout(timer);
-    }
-  }, [route?.params?.openAiChat, navigation]);
-
   const handleQrScanSuccess = useCallback((data: ParsedUpiData) => {
     setQuickUpiHandleKey(k => k + 1);
     setQuickUpiAmountKey(k => k + 1);
@@ -1902,7 +1891,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                 if (toAcc?.type === 'CASH') runningCashTotal -= amt;
             }
             if (isLiquidAcc && !isToLiquid) runningTotal += amt;
-            else if (!isLiquidAcc && isToLiquid) runningTotal += amt;
+            else if (!isLiquidAcc && isToLiquid) runningTotal -= amt;
         }
     });
 

@@ -480,6 +480,8 @@ const en = {
     youOweThem: 'You owe them',
     allSettledUp: 'All settled up',
     outstandingDebt: 'Outstanding Balance',
+    swap: 'Swap',
+    tapToSwap: 'Tap to swap',
   },
 
   // ─── Manage Accounts ─────────────────────────────────────

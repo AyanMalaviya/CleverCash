@@ -143,14 +143,23 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
         let totalLent = 0;
         let totalBorrowed = 0;
         let totalPocketMoney = 0;
+        let totalSettled = 0;
         let countLent = 0;
         let countBorrowed = 0;
         let countPocketMoney = 0;
+        let countSettled = 0;
 
         transactions.forEach(tx => {
-            if (tx.type === 'TRANSFER' && tx.to_account_id === accountId) {
+            const isSettlementTx = (tx.type === 'TRANSFER' && tx.account_id === accountId) ||
+                                  (tx.type === 'TRANSFER' && tx.to_account_id === accountId && (tx.title.toLowerCase().includes('settle') || tx.notes?.toLowerCase().includes('settle')));
+            const isPureLoanTx = tx.type === 'TRANSFER' && tx.to_account_id === accountId && !isSettlementTx;
+
+            if (isPureLoanTx) {
                 totalLent += tx.amount;
                 countLent += 1;
+            } else if (isSettlementTx) {
+                totalSettled += tx.amount;
+                countSettled += 1;
             } else if (tx.type === 'EXPENSE' && tx.account_id === accountId) {
                 totalBorrowed += tx.amount;
                 countBorrowed += 1;
@@ -165,9 +174,11 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
             totalLent,
             totalBorrowed,
             totalPocketMoney,
+            totalSettled,
             countLent,
             countBorrowed,
             countPocketMoney,
+            countSettled,
             pendingBalance,
         };
     }, [transactions, account, accountId]);
@@ -182,9 +193,10 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                 if (!titleMatch && !notesMatch) return false;
             }
 
-            const isTransferToIou = tx.type === 'TRANSFER' && tx.to_account_id === accountId;
+            const isSettlement = (tx.type === 'TRANSFER' && tx.account_id === accountId) ||
+                                 (tx.type === 'TRANSFER' && tx.to_account_id === accountId && (tx.title.toLowerCase().includes('settle') || tx.notes?.toLowerCase().includes('settle')));
+            const isTransferToIou = tx.type === 'TRANSFER' && tx.to_account_id === accountId && !isSettlement;
             const isExpenseOnIou = tx.type === 'EXPENSE' && tx.account_id === accountId;
-            const isSettlement = tx.type === 'TRANSFER' && tx.account_id === accountId;
             const isPocketMoney = tx.type === 'INCOME' && tx.to_account_id === accountId;
 
             if (filter === 'LENT') return isTransferToIou;
@@ -281,12 +293,37 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
 
     const handleBorrowMore = useCallback(() => {
         if (!account) return;
-        navigation.navigate('AddTransaction', {
-            iouAccountId: account.id,
-            prefilledType: 'EXPENSE',
-            title: `${account.name} paid for me`,
-        });
-    }, [account, navigation]);
+        const primaryAccount = realAccounts.find(a => a.type === 'BANK') || realAccounts.find(a => a.type === 'CASH') || realAccounts[0];
+
+        Alert.alert(
+            `Borrow from ${account.name}`,
+            'How did this borrowing happen?',
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'They Paid For My Expense',
+                    onPress: () => {
+                        navigation.navigate('AddTransaction', {
+                            iouAccountId: account.id,
+                            prefilledType: 'INCOME',
+                            title: `${account.name} paid for me`,
+                        });
+                    },
+                },
+                {
+                    text: 'Received Cash / Transfer',
+                    onPress: () => {
+                        navigation.navigate('AddTransfer', {
+                            fromAccountId: account.id,
+                            toAccountId: primaryAccount?.id,
+                            isFromIouMode: true,
+                            title: `Borrowed from ${account.name}`,
+                        });
+                    },
+                },
+            ]
+        );
+    }, [account, realAccounts, navigation]);
 
     const handleShareReminder = useCallback(async () => {
         if (!account) return;
@@ -405,8 +442,9 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
         if (!account) return;
 
         const latestSettlement = transactions.find(tx => 
-            (tx.type === 'TRANSFER' && tx.account_id === account.id) || 
-            tx.title.toLowerCase().includes('settle')
+            (tx.type === 'TRANSFER' && (tx.account_id === account.id || (tx.to_account_id === account.id && (tx.title.toLowerCase().includes('settle') || tx.notes?.toLowerCase().includes('settle'))))) ||
+            tx.title.toLowerCase().includes('settle') ||
+            (tx.notes?.toLowerCase().includes('settle') ?? false)
         );
 
         if (!latestSettlement) {
@@ -760,9 +798,10 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                     ) : (
                         <Card style={styles.ledgerCard}>
                             {filteredTransactions.map((tx, idx) => {
-                                const isTransferToIou = tx.type === 'TRANSFER' && tx.to_account_id === accountId;
+                                const isSettlement = (tx.type === 'TRANSFER' && tx.account_id === accountId) ||
+                                                     (tx.type === 'TRANSFER' && tx.to_account_id === accountId && (tx.title.toLowerCase().includes('settle') || tx.notes?.toLowerCase().includes('settle')));
+                                const isTransferToIou = tx.type === 'TRANSFER' && tx.to_account_id === accountId && !isSettlement;
                                 const isExpenseOnIou = tx.type === 'EXPENSE' && tx.account_id === accountId;
-                                const isSettlement = tx.type === 'TRANSFER' && tx.account_id === accountId;
                                 const isPocketMoney = tx.type === 'INCOME' && tx.to_account_id === accountId;
 
                                 const txCat = tx.category_id ? categoriesMap.get(tx.category_id) : null;
@@ -1042,7 +1081,15 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                                                     onPress={() => {
                                                         const tx = selectedTxForAction;
                                                         setSelectedTxForAction(null);
-                                                        navigation.navigate('AddTransaction', { transactionToEdit: tx });
+                                                        if (tx.type === 'TRANSFER' && !tx.category_id && !tx.image_uri) {
+                                                            navigation.navigate('AddTransfer', { transferToEdit: tx });
+                                                        } else {
+                                                            navigation.navigate('AddTransaction', { 
+                                                                transactionToEdit: tx,
+                                                                isIou: true,
+                                                                iouAccountId: account?.id,
+                                                            });
+                                                        }
                                                     }}
                                                     activeOpacity={0.7}
                                                 >

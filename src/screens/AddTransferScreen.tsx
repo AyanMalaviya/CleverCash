@@ -175,6 +175,53 @@ export default function AddTransferScreen({ route, navigation }: any) {
         }
     };
 
+    const handleSwapAccounts = useCallback(() => {
+        Keyboard.dismiss();
+        if (fromAccountId === null && toAccountId === null) return;
+
+        const oldFromId = fromAccountId;
+        const oldToId = toAccountId;
+        const oldFromIou = isFromIouMode;
+        const oldToIou = isToIouMode;
+
+        setFromAccountId(oldToId);
+        setToAccountId(oldFromId);
+        setIsFromIouMode(oldToIou);
+        setIsToIouMode(oldFromIou);
+    }, [fromAccountId, toAccountId, isFromIouMode, isToIouMode]);
+
+    const handleSelectFromAccount = useCallback((selectedAccId: number) => {
+        Keyboard.dismiss();
+        if (toAccountId === selectedAccId) {
+            // Tapped account is currently destination: SWAP them!
+            const oldFromId = fromAccountId;
+            const oldFromAcc = accounts.find(a => a.id === oldFromId);
+            setFromAccountId(selectedAccId);
+            setToAccountId(oldFromId);
+            if (oldFromAcc) {
+                setIsToIouMode(oldFromAcc.type === 'IOU');
+            }
+        } else {
+            setFromAccountId(selectedAccId);
+        }
+    }, [toAccountId, fromAccountId, accounts]);
+
+    const handleSelectToAccount = useCallback((selectedAccId: number) => {
+        Keyboard.dismiss();
+        if (fromAccountId === selectedAccId) {
+            // Tapped account is currently source: SWAP them!
+            const oldToId = toAccountId;
+            const oldToAcc = accounts.find(a => a.id === oldToId);
+            setToAccountId(selectedAccId);
+            setFromAccountId(oldToId);
+            if (oldToAcc) {
+                setIsFromIouMode(oldToAcc.type === 'IOU');
+            }
+        } else {
+            setToAccountId(selectedAccId);
+        }
+    }, [fromAccountId, toAccountId, accounts]);
+
     const handleFromIouToggle = (val: boolean) => {
         Keyboard.dismiss();
         setIsFromIouMode(val);
@@ -389,7 +436,22 @@ export default function AddTransferScreen({ route, navigation }: any) {
                 {/* --- FROM SECTION --- */}
                 <View style={styles.routingBox}>
                     <View style={styles.headerRow}>
-                        <Text variant="labelMedium" style={{ color: colors.error, fontWeight: 'bold' }}>{t('transfer.from').toUpperCase()}</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <Text variant="labelMedium" style={{ color: colors.error, fontWeight: 'bold' }}>{t('transfer.from').toUpperCase()}</Text>
+                            {fromAccountId !== null && toAccountId !== null && (
+                                <TouchableOpacity 
+                                    onPress={handleSwapAccounts} 
+                                    disabled={isSaving}
+                                    style={[styles.headerSwapPill, { borderColor: isDark ? colors.border : '#cbd5e1', backgroundColor: colors.surfaceVariant }]}
+                                    accessibilityLabel="Swap Accounts"
+                                >
+                                    <MaterialCommunityIcons name="swap-vertical" size={13} color={colors.primary} />
+                                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: colors.primary }}>
+                                        {t('transfer.swap') || 'Swap'}
+                                    </Text>
+                                </TouchableOpacity>
+                            )}
+                        </View>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                             <Text style={{ fontSize: 10, color: colors.textMuted, marginRight: 6, fontWeight: 'bold' }}>IOU MODE</Text>
                             <Switch value={isFromIouMode} onValueChange={handleFromIouToggle} color={colors.error} style={{ transform: [{ scale: 0.7 }] }} disabled={isSaving} />
@@ -406,11 +468,13 @@ export default function AddTransferScreen({ route, navigation }: any) {
                             <View style={styles.wrapContainer}>
                                 {fromVisibleAccounts.map(acc => {
                                     const isSelected = fromAccountId === acc.id;
-                                    const isDisabled = toAccountId === acc.id || isSaving; 
+                                    const isSelectedInTo = toAccountId === acc.id;
                                     return (
                                         <Chip 
-                                            key={acc.id} selected={isSelected} disabled={isDisabled}
-                                            onPress={() => { Keyboard.dismiss(); setFromAccountId(acc.id); }} 
+                                            key={acc.id} 
+                                            selected={isSelected} 
+                                            disabled={isSaving}
+                                            onPress={() => handleSelectFromAccount(acc.id)} 
                                             style={[
                                                 styles.gridChip, 
                                                 { backgroundColor: colors.chipBg }, 
@@ -418,12 +482,22 @@ export default function AddTransferScreen({ route, navigation }: any) {
                                                     backgroundColor: isDark ? '#dc2626' : colors.error,
                                                     borderColor: isDark ? '#f87171' : colors.error,
                                                     borderWidth: 1,
+                                                },
+                                                !isSelected && isSelectedInTo && {
+                                                    borderColor: isDark ? '#f87171' : colors.error,
+                                                    borderWidth: 1,
+                                                    borderStyle: 'dashed',
                                                 }
                                             ]} 
                                             showSelectedOverlay 
-                                            textStyle={[styles.chipText, { color: isSelected ? '#ffffff' : colors.chipText }, isSelected && { fontWeight: 'bold' }]}
+                                            textStyle={[
+                                                styles.chipText, 
+                                                { color: isSelected ? '#ffffff' : (isSelectedInTo ? colors.error : colors.chipText) }, 
+                                                isSelected && { fontWeight: 'bold' }
+                                            ]}
+                                            icon={isSelectedInTo && !isSelected ? "swap-horizontal" : undefined}
                                         >
-                                            {acc.name}
+                                            {acc.name}{isSelectedInTo && !isSelected ? ` (${t('transfer.tapToSwap') || 'Tap to swap'})` : ''}
                                         </Chip>
                                     );
                                 })}
@@ -435,15 +509,45 @@ export default function AddTransferScreen({ route, navigation }: any) {
                     )}
                 </View>
 
-                {/* Arrow Divider */}
+                {/* Interactive Swap Button */}
                 <View style={styles.arrowDivider}>
-                    <MaterialCommunityIcons name="arrow-down-circle" size={32} color={isDark ? colors.textMuted : '#ccc'} />
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        onPress={handleSwapAccounts}
+                        disabled={isSaving}
+                        style={[
+                            styles.swapButtonCircle,
+                            {
+                                backgroundColor: isDark ? colors.card : '#ffffff',
+                                borderColor: isDark ? colors.border : '#e2e8f0',
+                            }
+                        ]}
+                        accessibilityLabel="Swap From and To Accounts"
+                        accessibilityRole="button"
+                    >
+                        <MaterialCommunityIcons name="swap-vertical" size={24} color={colors.primary} />
+                    </TouchableOpacity>
                 </View>
 
                 {/* --- TO SECTION --- */}
                 <View style={styles.routingBox}>
                     <View style={styles.headerRow}>
-                        <Text variant="labelMedium" style={{ color: colors.success, fontWeight: 'bold' }}>{t('transfer.to').toUpperCase()}</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <Text variant="labelMedium" style={{ color: colors.success, fontWeight: 'bold' }}>{t('transfer.to').toUpperCase()}</Text>
+                            {fromAccountId !== null && toAccountId !== null && (
+                                <TouchableOpacity 
+                                    onPress={handleSwapAccounts} 
+                                    disabled={isSaving}
+                                    style={[styles.headerSwapPill, { borderColor: isDark ? colors.border : '#cbd5e1', backgroundColor: colors.surfaceVariant }]}
+                                    accessibilityLabel="Swap Accounts"
+                                >
+                                    <MaterialCommunityIcons name="swap-vertical" size={13} color={colors.primary} />
+                                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: colors.primary }}>
+                                        {t('transfer.swap') || 'Swap'}
+                                    </Text>
+                                </TouchableOpacity>
+                            )}
+                        </View>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                             <Text style={{ fontSize: 10, color: colors.textMuted, marginRight: 6, fontWeight: 'bold' }}>IOU MODE</Text>
                             <Switch value={isToIouMode} onValueChange={handleToIouToggle} color={colors.success} style={{ transform: [{ scale: 0.7 }] }} disabled={isSaving} />
@@ -460,11 +564,13 @@ export default function AddTransferScreen({ route, navigation }: any) {
                             <View style={styles.wrapContainer}>
                                 {toVisibleAccounts.map(acc => {
                                     const isSelected = toAccountId === acc.id;
-                                    const isDisabled = fromAccountId === acc.id || isSaving; 
+                                    const isSelectedInFrom = fromAccountId === acc.id;
                                     return (
                                         <Chip 
-                                            key={acc.id} selected={isSelected} disabled={isDisabled}
-                                            onPress={() => { Keyboard.dismiss(); setToAccountId(acc.id); }} 
+                                            key={acc.id} 
+                                            selected={isSelected} 
+                                            disabled={isSaving}
+                                            onPress={() => handleSelectToAccount(acc.id)} 
                                             style={[
                                                 styles.gridChip, 
                                                 { backgroundColor: colors.chipBg }, 
@@ -472,12 +578,22 @@ export default function AddTransferScreen({ route, navigation }: any) {
                                                     backgroundColor: isDark ? '#059669' : colors.success,
                                                     borderColor: isDark ? '#34d399' : colors.success,
                                                     borderWidth: 1,
+                                                },
+                                                !isSelected && isSelectedInFrom && {
+                                                    borderColor: isDark ? '#34d399' : colors.success,
+                                                    borderWidth: 1,
+                                                    borderStyle: 'dashed',
                                                 }
                                             ]} 
                                             showSelectedOverlay 
-                                            textStyle={[styles.chipText, { color: isSelected ? '#ffffff' : colors.chipText }, isSelected && { fontWeight: 'bold' }]}
+                                            textStyle={[
+                                                styles.chipText, 
+                                                { color: isSelected ? '#ffffff' : (isSelectedInFrom ? colors.success : colors.chipText) }, 
+                                                isSelected && { fontWeight: 'bold' }
+                                            ]}
+                                            icon={isSelectedInFrom && !isSelected ? "swap-horizontal" : undefined}
                                         >
-                                            {acc.name}
+                                            {acc.name}{isSelectedInFrom && !isSelected ? ` (${t('transfer.tapToSwap') || 'Tap to swap'})` : ''}
                                         </Chip>
                                     );
                                 })}
@@ -570,7 +686,29 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
 
     routingContainer: { marginBottom: 20 },
     routingBox: { backgroundColor: colors.card, padding: 16, borderRadius: 16, elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder },
-    arrowDivider: { alignItems: 'center', marginVertical: -12, zIndex: 10 },
+    arrowDivider: { alignItems: 'center', marginVertical: -14, zIndex: 10 },
+    swapButtonCircle: {
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        borderWidth: 1.5,
+        justifyContent: 'center',
+        alignItems: 'center',
+        elevation: 3,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.15,
+        shadowRadius: 3,
+    },
+    headerSwapPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        borderRadius: 12,
+        borderWidth: 1,
+        gap: 3,
+    },
 
     headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
     wrapContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 4 },

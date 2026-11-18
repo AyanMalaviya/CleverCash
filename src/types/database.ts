@@ -8,6 +8,7 @@ export interface Account {
     name: string;
     type: AccountType;
     balance: number;
+    initial_balance?: number;
     currency: string;
 }
 

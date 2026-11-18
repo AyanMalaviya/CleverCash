@@ -41,6 +41,7 @@ import {
 import { saveUserUpiId, getUserUpiId, saveUserCustomDisplayName } from '../services/AuthService';
 import {
     getAccounts, getCategories, addTransaction,
+    syncGroupBalanceToLocalIou, syncMultipleGroupBalancesToLocalIou,
 } from '../database/services';
 import { Account, Category } from '../types/database';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
@@ -2051,6 +2052,64 @@ export default function GroupsScreen() {
         } finally {
             if (isMounted.current) setSendingReminderForUid(null);
         }
+    };
+
+    const handleImportSingleCloudDebtToIou = async (item: AggregatedDebtItem) => {
+        const direction = item.direction === 'OWED_TO_YOU' ? 'THEY_OWE_YOU' : 'YOU_OWE_THEM';
+        const directionText = item.direction === 'OWED_TO_YOU' ? `${item.otherName} owes you` : `You owe ${item.otherName}`;
+
+        Alert.alert(
+            'Import to IOU Accounts',
+            `Import "${directionText} ${formatAmount(item.amount)}" into CleverCash IOU Accounts?\n\nThis will sync ${item.otherName}'s ledger in the main app.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Import to IOU',
+                    onPress: async () => {
+                        try {
+                            const res = await syncGroupBalanceToLocalIou(item.otherName, item.amount, direction, item.groupName);
+                            if (res.amountAdded === 0) {
+                                toast(`${item.otherName}'s IOU is already up to date! ✓`);
+                            } else {
+                                toast(`Imported to ${item.otherName}'s IOU account! ✅`);
+                            }
+                        } catch (e: any) {
+                            Alert.alert('Error', e.message || 'Failed to import debt.');
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    const handleImportAllCloudDebtsToIou = async (debts: AggregatedDebtItem[], type: 'owe' | 'owed') => {
+        if (!debts.length) return;
+        Alert.alert(
+            'Import All to IOU Accounts',
+            `Import all ${debts.length} pending cloud balance(s) into CleverCash IOU Accounts?\n\nBalances with your group members will be synced into your personal IOU ledgers.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Import All',
+                    onPress: async () => {
+                        try {
+                            const items = debts.map(d => ({
+                                personName: d.otherName,
+                                amount: d.amount,
+                                direction: d.direction === 'OWED_TO_YOU' ? ('THEY_OWE_YOU' as const) : ('YOU_OWE_THEM' as const),
+                            }));
+                            const res = await syncMultipleGroupBalancesToLocalIou(items, 'Cloud Groups');
+                            Alert.alert(
+                                'IOUs Imported',
+                                `Successfully imported ${res.length} balance(s) into CleverCash IOU Accounts! 🎉`
+                            );
+                        } catch (e: any) {
+                            Alert.alert('Error', e.message || 'Failed to import debts.');
+                        }
+                    },
+                },
+            ]
+        );
     };
 
     const openRecycleBin = async () => {
@@ -4191,6 +4250,44 @@ export default function GroupsScreen() {
                                                                 </TouchableOpacity>
                                                             </View>
                                                         )}
+
+                                                        {(isYouPaying || isYouReceiving) && (
+                                                            <TouchableOpacity
+                                                                style={[styles.debtSecondaryBtn, { marginTop: 6, borderColor: '#6366f1' }]}
+                                                                onPress={() => {
+                                                                    const personName = isYouReceiving ? bal.fromName : bal.toName;
+                                                                    const direction = isYouReceiving ? 'THEY_OWE_YOU' : 'YOU_OWE_THEM';
+                                                                    Alert.alert(
+                                                                        'Import to IOU Accounts',
+                                                                        `Import "${isYouReceiving ? `${personName} owes you` : `You owe ${personName}`} ${formatCurrency(bal.amount)}" into CleverCash IOU Accounts?`,
+                                                                        [
+                                                                            { text: 'Cancel', style: 'cancel' },
+                                                                            {
+                                                                                text: 'Import to IOU',
+                                                                                onPress: async () => {
+                                                                                    try {
+                                                                                        const res = await syncGroupBalanceToLocalIou(personName, bal.amount, direction, selectedGroup?.name || 'Cloud Group');
+                                                                                        if (res.amountAdded === 0) {
+                                                                                            toast(`${personName}'s IOU is already up to date! ✓`);
+                                                                                        } else {
+                                                                                            toast(`Imported to ${personName}'s IOU account! ✅`);
+                                                                                        }
+                                                                                    } catch (e: any) {
+                                                                                        Alert.alert('Error', e.message || 'Failed to import to IOU.');
+                                                                                    }
+                                                                                },
+                                                                            },
+                                                                        ]
+                                                                    );
+                                                                }}
+                                                                activeOpacity={0.8}
+                                                            >
+                                                                <MaterialCommunityIcons name="account-arrow-right-outline" size={15} color="#6366f1" />
+                                                                <Text style={[styles.debtSecondaryBtnText, { color: '#6366f1', fontWeight: '800' }]}>
+                                                                    Import to CleverCash IOU
+                                                                </Text>
+                                                            </TouchableOpacity>
+                                                        )}
                                                     </Card>
                                                 );
                                             })}
@@ -6290,6 +6387,26 @@ export default function GroupsScreen() {
 
                                 return (
                                     <View style={{ gap: 10, paddingVertical: 4 }}>
+                                        {/* Batch Import Bar */}
+                                        <View style={styles.iouQuickSyncBar}>
+                                            <View style={{ flex: 1, paddingRight: 8 }}>
+                                                <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }}>
+                                                    Sync All to CleverCash IOUs
+                                                </Text>
+                                                <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                                                    Import all {filteredDebts.length} cloud balance(s) into your personal IOU accounts
+                                                </Text>
+                                            </View>
+                                            <TouchableOpacity
+                                                style={[styles.iouQuickSyncBtn, { backgroundColor: debtBreakdownType === 'owe' ? colors.error : '#10b981' }]}
+                                                onPress={() => handleImportAllCloudDebtsToIou(filteredDebts, debtBreakdownType)}
+                                                activeOpacity={0.8}
+                                            >
+                                                <MaterialCommunityIcons name="account-arrow-right-outline" size={14} color="#ffffff" />
+                                                <Text style={[styles.iouQuickSyncBtnText, { color: '#ffffff' }]}>Import All</Text>
+                                            </TouchableOpacity>
+                                        </View>
+
                                         {filteredDebts.map((item, idx) => (
                                             <Card key={`${item.groupId}_${item.otherUid}_${idx}`} style={[styles.debtCard, { padding: 14 }]}>
                                                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
@@ -6350,6 +6467,16 @@ export default function GroupsScreen() {
                                                                     Settle (Cash)
                                                                 </Text>
                                                             </TouchableOpacity>
+                                                            <TouchableOpacity
+                                                                style={[styles.debtSecondaryBtn, { flex: 1 }]}
+                                                                onPress={() => handleImportSingleCloudDebtToIou(item)}
+                                                                activeOpacity={0.8}
+                                                            >
+                                                                <MaterialCommunityIcons name="account-arrow-right-outline" size={15} color="#ef4444" />
+                                                                <Text style={[styles.debtSecondaryBtnText, { color: '#ef4444', fontWeight: '800' }]}>
+                                                                    Import IOU
+                                                                </Text>
+                                                            </TouchableOpacity>
                                                         </>
                                                     ) : (
                                                         <>
@@ -6376,6 +6503,16 @@ export default function GroupsScreen() {
                                                                 <MaterialCommunityIcons name="qrcode-scan" size={15} color="#059669" />
                                                                 <Text style={[styles.debtSecondaryBtnText, { color: '#059669', fontWeight: '800' }]}>
                                                                     Show QR
+                                                                </Text>
+                                                            </TouchableOpacity>
+                                                            <TouchableOpacity
+                                                                style={[styles.debtSecondaryBtn, { flex: 1, paddingVertical: 10 }]}
+                                                                onPress={() => handleImportSingleCloudDebtToIou(item)}
+                                                                activeOpacity={0.8}
+                                                            >
+                                                                <MaterialCommunityIcons name="account-arrow-right-outline" size={15} color="#10b981" />
+                                                                <Text style={[styles.debtSecondaryBtnText, { color: '#10b981', fontWeight: '800' }]}>
+                                                                    Import IOU
                                                                 </Text>
                                                             </TouchableOpacity>
                                                             <TouchableOpacity

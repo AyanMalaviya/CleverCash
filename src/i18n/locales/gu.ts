@@ -482,6 +482,8 @@ const gu: TranslationKeys = {
     youOweThem: 'તમારે તેમને આપવાના છે',
     allSettledUp: 'બધું ચૂકતે થઈ ગયું',
     outstandingDebt: 'બાકી રકમ',
+    swap: 'અદલાબદલી કરો',
+    tapToSwap: 'બદલવા માટે ટેપ કરો',
   },
 
   // ─── Manage Accounts ─────────────────────────────────────

@@ -12,8 +12,6 @@ const withAndroidShortcuts = (config) => {
   config = withStringsXml(config, (xmlConfig) => {
     xmlConfig.modResults = AndroidConfig.Strings.setStringItem(
       [
-        { _: 'Ask AI', $: { name: 'shortcut_ai_chat' } },
-        { _: 'Offline AI Assistant', $: { name: 'shortcut_ai_chat_long' } },
         { _: 'Scan UPI QR', $: { name: 'shortcut_scan_upi' } },
         { _: 'Scan Any UPI QR Code', $: { name: 'shortcut_scan_upi_long' } },
         { _: 'Add Expense', $: { name: 'shortcut_add_expense' } },
@@ -54,10 +52,9 @@ const withAndroidShortcuts = (config) => {
         fs.mkdirSync(drawableDir, { recursive: true });
       }
 
-      // Copy UPI, Expense, and AI icons to drawable folder
+      // Copy UPI and Expense icons to drawable folder
       const upiSrc = path.join(projectRoot, 'assets', 'upi-icon.png');
       const expenseSrc = path.join(projectRoot, 'assets', 'add-expense-icon.png');
-      const aiSrc = path.join(projectRoot, 'assets', 'ai-icon.png');
 
       if (fs.existsSync(upiSrc)) {
         fs.copyFileSync(upiSrc, path.join(drawableDir, 'ic_shortcut_upi.png'));
@@ -65,26 +62,11 @@ const withAndroidShortcuts = (config) => {
       if (fs.existsSync(expenseSrc)) {
         fs.copyFileSync(expenseSrc, path.join(drawableDir, 'ic_shortcut_expense.png'));
       }
-      if (fs.existsSync(aiSrc)) {
-        fs.copyFileSync(aiSrc, path.join(drawableDir, 'ic_shortcut_ai.png'));
-      }
 
       const packageName = modConfig.android?.package || 'com.ayanmalaviya.CleverCash';
 
       const shortcutsXmlContent = `<?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
-    <shortcut
-        android:shortcutId="ai_chat"
-        android:enabled="true"
-        android:icon="@drawable/ic_shortcut_ai"
-        android:shortcutShortLabel="@string/shortcut_ai_chat"
-        android:shortcutLongLabel="@string/shortcut_ai_chat_long">
-        <intent
-            android:action="android.intent.action.VIEW"
-            android:targetPackage="${packageName}"
-            android:targetClass="${packageName}.MainActivity"
-            android:data="clevercash://ai-chat" />
-    </shortcut>
     <shortcut
         android:shortcutId="scan_upi"
         android:enabled="true"
