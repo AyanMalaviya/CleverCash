@@ -1,6 +1,6 @@
 // src/screens/DashboardScreen.tsx
 import React, { useState, useCallback, useMemo, useEffect, useRef } from "react";
-import { View, StyleSheet, ScrollView, Alert, RefreshControl, Image, TouchableOpacity, Modal, Pressable, BackHandler, ToastAndroid, Platform, TextInput, Linking, AppState, AppStateStatus } from "react-native";
+import { View, StyleSheet, ScrollView, Alert, RefreshControl, Image, TouchableOpacity, Modal, Pressable, BackHandler, ToastAndroid, Platform, TextInput, Linking, AppState, AppStateStatus, useWindowDimensions } from "react-native";
 import { Text, Card, FAB, Button, List, Divider, IconButton, Switch, Chip, ActivityIndicator, TextInput as PaperInput } from "react-native-paper";
 import { useFocusEffect } from "@react-navigation/native";
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -191,10 +191,10 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
   },
 
   // Modern Accounts Toolbar & Transfer Bridge
-  accountsToolbar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 14, paddingTop: 6, paddingBottom: 6 },
+  accountsToolbar: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 14, paddingTop: 6, paddingBottom: 6, gap: 6 },
   toolbarTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   toolbarTitleText: { fontSize: 13, fontWeight: '800', letterSpacing: -0.2 },
-  modeDropdownPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 9, paddingVertical: 4.5, borderRadius: 11, borderWidth: 1, gap: 5 },
+  modeDropdownPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 9, paddingVertical: 4.5, borderRadius: 11, borderWidth: 1, gap: 5, flexShrink: 1 },
   modeDropdownText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.2 },
   toolbarActionsGroup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   toolbarActionPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 9, borderWidth: 1, gap: 4 },
@@ -487,8 +487,8 @@ const createDashboardStyles = (colors: AppColors, isDark: boolean) => StyleSheet
 
   // --- NATIVE MODAL STYLES ---
   modalBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' },
-  centerModalContainer: { margin: 24, padding: 20, backgroundColor: colors.surface, borderRadius: 20, elevation: 5, marginTop: 'auto', marginBottom: 'auto', borderWidth: isDark ? 1 : 0, borderColor: colors.border },
-  bottomSheetContainer: { marginTop: 'auto', backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, elevation: 5, borderTopWidth: isDark ? 1 : 0, borderColor: colors.border },
+  centerModalContainer: { margin: 20, padding: 20, width: '90%', maxWidth: 460, maxHeight: '88%', alignSelf: 'center', backgroundColor: colors.surface, borderRadius: 20, elevation: 5, marginTop: 'auto', marginBottom: 'auto', borderWidth: isDark ? 1 : 0, borderColor: colors.border },
+  bottomSheetContainer: { marginTop: 'auto', maxHeight: '90%', width: '100%', maxWidth: 560, alignSelf: 'center', backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, elevation: 5, borderTopWidth: isDark ? 1 : 0, borderColor: colors.border },
   modalHandleBar: { width: 40, height: 4, backgroundColor: colors.border, borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
   
   editLayoutHeader: { marginBottom: 16, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: colors.border },
@@ -896,6 +896,7 @@ export default function DashboardScreen({ navigation, route }: any) {
   const { formatAmount, formatCompact, currencySymbol } = useCurrency();
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const styles = useMemo(() => createDashboardStyles(colors, isDark), [colors, isDark]);
   const [isLoading, setIsLoading] = useState(true);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -4227,7 +4228,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                 </Text>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 360 }}>
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Math.min(360, windowHeight * 0.48) }}>
                 {/* OPTION 1: SINGLE PERSONAL ACCOUNT */}
                 <TouchableOpacity
                     activeOpacity={0.8}
@@ -4730,7 +4731,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                     Total: {formatAmount(balanceBreakdownType === 'BANK' ? bankBalance : balanceBreakdownType === 'CASH' ? cashBalance : creditBalance)}
                 </Text>
             </View>
-            <ScrollView style={{ maxHeight: 300 }} showsVerticalScrollIndicator={false}>
+            <ScrollView style={{ maxHeight: Math.min(300, windowHeight * 0.45) }} showsVerticalScrollIndicator={false}>
               {accounts.filter((a) => a.type === balanceBreakdownType).length === 0 ? (
                   <View style={{ paddingVertical: 20, alignItems: 'center' }}>
                       <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
@@ -4908,7 +4909,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                 </Text>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 380 }}>
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Math.min(380, windowHeight * 0.52) }}>
                 <View style={{ gap: 10 }}>
                     <View style={styles.txDetailRow}>
                         <Text variant="labelSmall" style={styles.txDetailLabel}>Date & Time</Text>
@@ -5327,7 +5328,7 @@ export default function DashboardScreen({ navigation, route }: any) {
               </Text>
 
               {/* Transaction list */}
-              <ScrollView style={{ maxHeight: 260 }} showsVerticalScrollIndicator={false}>
+              <ScrollView style={{ maxHeight: Math.min(260, windowHeight * 0.36) }} showsVerticalScrollIndicator={false}>
                 {isIouLoading ? (
                   <View style={{ padding: 24, alignItems: 'center' }}>
                     <ActivityIndicator size="small" color={isDark ? '#818cf8' : '#6366f1'} />

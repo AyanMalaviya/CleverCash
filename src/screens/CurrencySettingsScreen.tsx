@@ -1,6 +1,6 @@
 // src/screens/CurrencySettingsScreen.tsx
 import React, { useState, useMemo } from 'react';
-import { StyleSheet, View, ScrollView, TouchableOpacity, FlatList, TextInput as RNTextInput } from 'react-native';
+import { StyleSheet, View, ScrollView, TouchableOpacity, FlatList, TextInput as RNTextInput, useWindowDimensions } from 'react-native';
 import { Card, Text, Dialog, Portal, Button, Divider, RadioButton } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ export default function CurrencySettingsScreen({ navigation }: any) {
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useAppTheme();
     const { t } = useLanguage();
+    const { height: windowHeight } = useWindowDimensions();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const {
@@ -289,7 +290,7 @@ export default function CurrencySettingsScreen({ navigation }: any) {
                         <FlatList
                             data={filteredCurrencies}
                             keyExtractor={item => item.code}
-                            style={{ maxHeight: 340, marginTop: 10 }}
+                            style={{ maxHeight: Math.min(340, windowHeight * 0.45), marginTop: 10 }}
                             keyboardShouldPersistTaps="handled"
                             renderItem={({ item }) => {
                                 const isSelected = item.code === currencyCode;

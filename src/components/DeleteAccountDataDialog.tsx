@@ -1,6 +1,6 @@
 // src/components/DeleteAccountDataDialog.tsx
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, Alert, Keyboard, Dimensions } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Alert, Keyboard, useWindowDimensions } from 'react-native';
 import { Dialog, Portal, Text, Button, TextInput as PaperInput, Switch, ActivityIndicator, Divider } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -29,6 +29,7 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
     const { colors, isDark } = useAppTheme();
     const { formatAmount } = useCurrency();
     const { t } = useLanguage();
+    const { width: windowWidth, height: windowHeight } = useWindowDimensions();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const [allAccounts, setAllAccounts] = useState<Account[]>([]);
@@ -170,7 +171,14 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
             <Dialog 
                 visible={visible} 
                 onDismiss={() => !isExecuting && onDismiss()} 
-                style={styles.dialogCard}
+                style={[
+                    styles.dialogCard,
+                    {
+                        maxHeight: Math.min(windowHeight * 0.85, 680),
+                        width: Math.min(windowWidth - 28, 480),
+                        alignSelf: 'center',
+                    },
+                ]}
             >
                 <Dialog.Title style={styles.dialogTitle}>
                     <MaterialCommunityIcons name="delete-sweep-outline" size={22} color={colors.error} />
@@ -377,14 +385,11 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
     );
 });
 
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
-
 const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     dialogCard: {
         backgroundColor: colors.surface,
         borderRadius: 16,
-        maxHeight: SCREEN_HEIGHT * 0.85,
-        marginHorizontal: 16,
+        marginHorizontal: 14,
         overflow: 'hidden',
     },
     dialogTitle: {

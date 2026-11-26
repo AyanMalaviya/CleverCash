@@ -8,7 +8,7 @@ import {
   StyleSheet,
   Pressable,
   Animated,
-  Dimensions,
+  useWindowDimensions,
   ScrollView,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -30,6 +30,10 @@ interface IconDescriptor {
 export const ThemedAlertModal: React.FC = () => {
   const { colors, isDark, themeMode } = useAppTheme();
   const { t } = useLanguage();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const dialogWidth = Math.min(Math.max(windowWidth - 40, 260), 380);
+  const dialogMaxHeight = Math.max(240, windowHeight * 0.86);
+  const msgMaxHeight = Math.max(100, Math.min(260, windowHeight * 0.38));
 
   const getLocalizedButtonText = (rawText?: string) => {
     if (!rawText) return t('common.ok');
@@ -242,6 +246,8 @@ export const ThemedAlertModal: React.FC = () => {
           style={[
             styles.dialogCard,
             {
+              width: dialogWidth,
+              maxHeight: dialogMaxHeight,
               backgroundColor: colors.surface,
               borderColor:
                 themeMode === 'MIDNIGHT'
@@ -264,7 +270,7 @@ export const ThemedAlertModal: React.FC = () => {
 
           {/* Dialog Message */}
           {alertData.message ? (
-            <ScrollView style={{ maxHeight: 240 }} showsVerticalScrollIndicator={false}>
+            <ScrollView style={{ maxHeight: msgMaxHeight }} showsVerticalScrollIndicator={false}>
               <Text style={[styles.messageText, { color: colors.textSecondary }]}>
                 {alertData.message}
               </Text>
@@ -383,21 +389,17 @@ export const ThemedAlertModal: React.FC = () => {
   );
 };
 
-const { width } = Dimensions.get('window');
-const DIALOG_MAX_WIDTH = Math.min(width - 48, 360);
-
 const styles = StyleSheet.create({
   backdropContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 24,
+    padding: 20,
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
   },
   dialogCard: {
-    width: DIALOG_MAX_WIDTH,
     borderRadius: 24,
     borderWidth: 1.5,
     paddingTop: 24,

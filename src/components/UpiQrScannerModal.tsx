@@ -1,6 +1,6 @@
 // src/components/UpiQrScannerModal.tsx
 import React, { useState } from 'react';
-import { View, StyleSheet, Modal, TouchableOpacity, Dimensions } from 'react-native';
+import { View, StyleSheet, Modal, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { Text, Button, ActivityIndicator } from 'react-native-paper';
 import { CameraView, useCameraPermissions, BarcodeScanningResult } from 'expo-camera';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -13,15 +13,14 @@ interface UpiQrScannerModalProps {
     onScanSuccess: (data: ParsedUpiData) => void;
 }
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const SCAN_BOX_SIZE = Math.min(SCREEN_WIDTH * 0.72, 280);
-
 export const UpiQrScannerModal: React.FC<UpiQrScannerModalProps> = ({
     visible,
     onClose,
     onScanSuccess,
 }) => {
     const insets = useSafeAreaInsets();
+    const { width, height } = useWindowDimensions();
+    const scanBoxSize = Math.round(Math.min(Math.min(width, height) * 0.68, 280));
     const [permission, requestPermission] = useCameraPermissions();
     const [torchOn, setTorchOn] = useState(false);
     const [scanned, setScanned] = useState(false);
@@ -127,7 +126,7 @@ export const UpiQrScannerModal: React.FC<UpiQrScannerModalProps> = ({
 
                             {/* CENTER SCANNER FRAME */}
                             <View style={styles.scanTargetContainer}>
-                                <View style={styles.scanTarget}>
+                                <View style={[styles.scanTarget, { width: scanBoxSize, height: scanBoxSize }]}>
                                     {/* CORNER ACCENTS */}
                                     <View style={[styles.corner, styles.cornerTL]} />
                                     <View style={[styles.corner, styles.cornerTR]} />
@@ -136,7 +135,7 @@ export const UpiQrScannerModal: React.FC<UpiQrScannerModalProps> = ({
                                 </View>
 
                                 {errorMessage ? (
-                                    <View style={styles.errorBanner}>
+                                    <View style={[styles.errorBanner, { maxWidth: scanBoxSize + 40 }]}>
                                         <MaterialCommunityIcons name="alert-circle" size={18} color="#ef4444" />
                                         <Text style={styles.errorText}>{errorMessage}</Text>
                                     </View>
@@ -238,8 +237,6 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     scanTarget: {
-        width: SCAN_BOX_SIZE,
-        height: SCAN_BOX_SIZE,
         borderRadius: 20,
         position: 'relative',
         backgroundColor: 'transparent',
@@ -299,7 +296,6 @@ const styles = StyleSheet.create({
         borderRadius: 12,
         marginTop: 20,
         gap: 6,
-        maxWidth: SCAN_BOX_SIZE + 40,
     },
     errorText: {
         color: '#ffffff',

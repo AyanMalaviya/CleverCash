@@ -91,15 +91,48 @@ export const getAccounts = async (): Promise<Account[]> => {
 export const updateAccount = async (id: number, name: string, type: AccountType, balance: number, initialBalance?: number): Promise<void> => {
     if (!id || isNaN(id)) throw new Error("Invalid account ID.");
     const db = await openDatabase();
+    const cleanName = name?.trim() || 'Unnamed Account';
+    const cleanType = type ?? 'CASH';
+    const safeBalance = isNaN(balance) ? 0 : Math.round(Number(balance) * 100) / 100;
+
     if (initialBalance !== undefined) {
+        const safeInitial = isNaN(initialBalance) ? 0 : Math.round(Number(initialBalance) * 100) / 100;
         await db.runAsync(
             'UPDATE accounts SET name = ?, type = ?, balance = ?, initial_balance = ? WHERE id = ?',
-            [name?.trim() || 'Unnamed Account', type ?? 'CASH', isNaN(balance) ? 0 : Number(balance), isNaN(initialBalance) ? 0 : Number(initialBalance), id]
+            [cleanName, cleanType, safeBalance, safeInitial, id]
+        );
+        return;
+    }
+
+    const existing = await db.getFirstAsync<Account>('SELECT * FROM accounts WHERE id = ?', [id]);
+    if (!existing) {
+        await db.runAsync(
+            'UPDATE accounts SET name = ?, type = ?, balance = ? WHERE id = ?',
+            [cleanName, cleanType, safeBalance, id]
+        );
+        return;
+    }
+
+    const balanceChanged = Math.abs(safeBalance - existing.balance) > 0.001;
+    const typeChanged = cleanType !== existing.type;
+
+    if (balanceChanged || typeChanged || existing.initial_balance === undefined || existing.initial_balance === null) {
+        const txs = await db.getAllAsync<Transaction>(
+            'SELECT * FROM transactions WHERE account_id = ? OR to_account_id = ?',
+            [id, id]
+        );
+        const ledger = computeAccountLedgerStats(txs, id, cleanType);
+        const syncedInitialBalance = balanceChanged || existing.initial_balance === undefined || existing.initial_balance === null
+            ? Math.round((safeBalance - ledger.allTimeNet) * 100) / 100
+            : existing.initial_balance;
+        await db.runAsync(
+            'UPDATE accounts SET name = ?, type = ?, balance = ?, initial_balance = ? WHERE id = ?',
+            [cleanName, cleanType, safeBalance, syncedInitialBalance, id]
         );
     } else {
         await db.runAsync(
             'UPDATE accounts SET name = ?, type = ?, balance = ? WHERE id = ?',
-            [name?.trim() || 'Unnamed Account', type ?? 'CASH', isNaN(balance) ? 0 : Number(balance), id]
+            [cleanName, cleanType, safeBalance, id]
         );
     }
 };
@@ -2003,6 +2036,11 @@ export const clearIouHistoryKeepBalance = async (iouAccountId: number): Promise<
 // --- ACCOUNT BALANCE AUDIT & RECONCILIATION ---
 // ==========================================
 
+export interface AccountAuditFilterOptions {
+    startDate?: Date | null;
+    endDate?: Date | null;
+}
+
 export interface AccountAuditSummary {
     accountId: number;
     accountName: string;
@@ -2015,111 +2053,240 @@ export interface AccountAuditSummary {
     totalPocketMoneyIn: number;
     netTransactionSum: number;
     initialBalance: number;
+    inferredInitialBalance: boolean;
     expectedBalance: number;
     drift: number;
     hasDrift: boolean;
     transactionCount: number;
+    // Period-aware breakdown fields
+    isFiltered: boolean;
+    periodOpeningBalance: number;
+    periodClosingBalance: number;
+    afterPeriodNet: number;
+    beforeTransactionCount: number;
+    afterTransactionCount: number;
+    allTimeNet: number;
+    allTimeTransactionCount: number;
 }
 
-export const getAccountAuditSummary = async (accountId: number): Promise<AccountAuditSummary | null> => {
+interface ComputedLedgerStats {
+    totalIncome: number;
+    totalExpense: number;
+    totalTransferOut: number;
+    totalTransferIn: number;
+    totalPocketMoneyIn: number;
+    netTransactionSum: number;
+    transactionCount: number;
+    beforeNet: number;
+    afterNet: number;
+    beforeTransactionCount: number;
+    afterTransactionCount: number;
+    allTimeNet: number;
+    allTimeTransactionCount: number;
+}
+
+/**
+ * Computes signed ledger effects for a single account directly from its rows so that
+ * self-transfers (e.g. group IOU THEY_OWE_YOU syncs), gift-income metadata (`to_account_id`),
+ * and mixed SQLite date strings match balance mutations 1:1.
+ */
+const computeAccountLedgerStats = (
+    txs: Transaction[],
+    accountId: number,
+    accountType: AccountType,
+    filter?: AccountAuditFilterOptions
+): ComputedLedgerStats => {
+    const startMs = filter?.startDate ? filter.startDate.getTime() : null;
+    const endMs = filter?.endDate ? filter.endDate.getTime() : null;
+
+    let totalIncome = 0;
+    let totalExpense = 0;
+    let totalTransferOut = 0;
+    let totalTransferIn = 0;
+    let totalPocketMoneyIn = 0;
+    let netTransactionSum = 0;
+    let transactionCount = 0;
+
+    let beforeNet = 0;
+    let afterNet = 0;
+    let beforeTransactionCount = 0;
+    let afterTransactionCount = 0;
+    let allTimeNet = 0;
+    let allTimeTransactionCount = 0;
+
+    for (const tx of txs) {
+        const amt = Number(tx.amount) || 0;
+        let delta = 0;
+        let affectsBalance = false;
+        let bucket: 'INC' | 'EXP' | 'TF_IN' | 'TF_OUT' | 'NONE' = 'NONE';
+
+        if (tx.type === 'INCOME') {
+            if (tx.account_id === accountId) {
+                delta = amt;
+                affectsBalance = true;
+                bucket = 'INC';
+            } else if (tx.to_account_id === accountId) {
+                // Pocket money metadata link to a person IOU account never mutates balance
+                totalPocketMoneyIn += amt;
+            }
+        } else if (tx.type === 'EXPENSE') {
+            if (tx.account_id === accountId) {
+                delta = -amt;
+                affectsBalance = true;
+                bucket = 'EXP';
+            }
+        } else if (tx.type === 'TRANSFER') {
+            if (tx.account_id === accountId && tx.to_account_id === accountId) {
+                // Group sync THEY_OWE_YOU records a self-transfer that credited the IOU balance by +amt
+                delta = accountType === 'IOU' ? amt : 0;
+                affectsBalance = true;
+                bucket = accountType === 'IOU' ? 'TF_IN' : 'NONE';
+            } else if (tx.to_account_id === accountId) {
+                delta = amt;
+                affectsBalance = true;
+                bucket = 'TF_IN';
+            } else if (tx.account_id === accountId) {
+                delta = -amt;
+                affectsBalance = true;
+                bucket = 'TF_OUT';
+            }
+        }
+
+        if (!affectsBalance) continue;
+
+        allTimeNet += delta;
+        allTimeTransactionCount += 1;
+
+        const txMs = parseTxDate(tx.date).getTime();
+        if (startMs !== null && txMs < startMs) {
+            beforeNet += delta;
+            beforeTransactionCount += 1;
+            continue;
+        }
+        if (endMs !== null && txMs > endMs) {
+            afterNet += delta;
+            afterTransactionCount += 1;
+            continue;
+        }
+
+        if (bucket === 'INC') totalIncome += amt;
+        else if (bucket === 'EXP') totalExpense += amt;
+        else if (bucket === 'TF_IN') totalTransferIn += amt;
+        else if (bucket === 'TF_OUT') totalTransferOut += amt;
+
+        netTransactionSum += delta;
+        transactionCount += 1;
+    }
+
+    const round2 = (n: number) => Math.round(n * 100) / 100;
+    return {
+        totalIncome: round2(totalIncome),
+        totalExpense: round2(totalExpense),
+        totalTransferOut: round2(totalTransferOut),
+        totalTransferIn: round2(totalTransferIn),
+        totalPocketMoneyIn: round2(totalPocketMoneyIn),
+        netTransactionSum: round2(netTransactionSum),
+        transactionCount,
+        beforeNet: round2(beforeNet),
+        afterNet: round2(afterNet),
+        beforeTransactionCount,
+        afterTransactionCount,
+        allTimeNet: round2(allTimeNet),
+        allTimeTransactionCount,
+    };
+};
+
+export const getAccountAuditSummary = async (
+    accountId: number,
+    filter?: AccountAuditFilterOptions
+): Promise<AccountAuditSummary | null> => {
     if (!accountId || isNaN(accountId)) return null;
     const db = await openDatabase();
-    
+
     const account = await db.getFirstAsync<Account>('SELECT * FROM accounts WHERE id = ?', [accountId]);
     if (!account) return null;
 
-    // Income directly on this account
-    const incRow = await db.getFirstAsync<{ sum: number, count: number }>(
-        "SELECT COALESCE(SUM(amount), 0) as sum, COUNT(*) as count FROM transactions WHERE account_id = ? AND type = 'INCOME'",
-        [accountId]
-    );
-    // Expense directly on this account
-    const expRow = await db.getFirstAsync<{ sum: number, count: number }>(
-        "SELECT COALESCE(SUM(amount), 0) as sum, COUNT(*) as count FROM transactions WHERE account_id = ? AND type = 'EXPENSE'",
-        [accountId]
-    );
-    // Transfers Out of this account
-    const tfOutRow = await db.getFirstAsync<{ sum: number, count: number }>(
-        "SELECT COALESCE(SUM(amount), 0) as sum, COUNT(*) as count FROM transactions WHERE account_id = ? AND type = 'TRANSFER'",
-        [accountId]
-    );
-    // Transfers Into this account
-    const tfInRow = await db.getFirstAsync<{ sum: number, count: number }>(
-        "SELECT COALESCE(SUM(amount), 0) as sum, COUNT(*) as count FROM transactions WHERE to_account_id = ? AND type = 'TRANSFER'",
-        [accountId]
-    );
-    // Pocket money / Gifts received into this account
-    const pmInRow = await db.getFirstAsync<{ sum: number, count: number }>(
-        "SELECT COALESCE(SUM(amount), 0) as sum, COUNT(*) as count FROM transactions WHERE to_account_id = ? AND type = 'INCOME'",
-        [accountId]
+    const txs = await db.getAllAsync<Transaction>(
+        'SELECT * FROM transactions WHERE account_id = ? OR to_account_id = ?',
+        [accountId, accountId]
     );
 
-    const totalIncome = incRow?.sum || 0;
-    const totalExpense = expRow?.sum || 0;
-    const totalTransferOut = tfOutRow?.sum || 0;
-    const totalTransferIn = tfInRow?.sum || 0;
-    const totalPocketMoneyIn = pmInRow?.sum || 0;
+    const stats = computeAccountLedgerStats(txs, accountId, account.type, filter);
 
-    let netTransactionSum = 0;
-    if (account.type === 'IOU') {
-        // For IOU persons:
-        // Money lent to them (+ they owe you): Transfer in (to_account_id = IOU) or Direct Income synced
-        // Money repaid by them (- debt cleared): Transfer out (account_id = IOU)
-        // They paid for you (- you owe them): Expense on IOU
-        netTransactionSum = (totalTransferIn + totalIncome) - (totalTransferOut + totalExpense);
+    const hasExplicitInitial = account.initial_balance !== undefined && account.initial_balance !== null;
+    // Legacy accounts created before initial_balance or directly edited earlier when zero transactions exist
+    // had SQLite DEFAULT 0.0; if there are no transactions and stored balance != 0, treat stored balance as opening.
+    const isZeroTxLegacyOrDirect =
+        stats.allTimeTransactionCount === 0 &&
+        Math.abs(account.balance) > 0.009 &&
+        (!hasExplicitInitial || Math.abs(account.initial_balance || 0) <= 0.009);
+
+    let initialBalance = 0;
+    let inferredInitialBalance = false;
+    if (isZeroTxLegacyOrDirect) {
+        initialBalance = Math.round(account.balance * 100) / 100;
+        inferredInitialBalance = true;
+    } else if (hasExplicitInitial) {
+        initialBalance = account.initial_balance as number;
     } else {
-        // For standard Bank / Cash / Credit accounts:
-        // Cash in: Income + Transfers in + Pocket money in
-        // Cash out: Expenses + Transfers out
-        netTransactionSum = (totalIncome + totalTransferIn + totalPocketMoneyIn) - (totalExpense + totalTransferOut);
+        initialBalance = account.type === 'IOU'
+            ? 0.0
+            : Math.round((account.balance - stats.allTimeNet) * 100) / 100;
+        inferredInitialBalance = account.type !== 'IOU';
     }
 
-    netTransactionSum = Math.round(netTransactionSum * 100) / 100;
-    const totalCount = (incRow?.count || 0) + (expRow?.count || 0) + (tfOutRow?.count || 0) + (tfInRow?.count || 0) + (pmInRow?.count || 0);
-    
-    const initialBalance = account.initial_balance !== undefined && account.initial_balance !== null
-        ? account.initial_balance
-        : (account.type === 'IOU' ? 0.0 : (totalCount === 0 ? account.balance : Math.round((account.balance - netTransactionSum) * 100) / 100));
-
-    const expectedBalance = Math.round((initialBalance + netTransactionSum) * 100) / 100;
+    const expectedBalance = Math.round((initialBalance + stats.allTimeNet) * 100) / 100;
     const drift = Math.round((account.balance - expectedBalance) * 100) / 100;
     const hasDrift = Math.abs(drift) > 0.009;
+
+    const isFiltered = Boolean(filter?.startDate || filter?.endDate);
+    const periodOpeningBalance = Math.round((initialBalance + stats.beforeNet) * 100) / 100;
+    const periodClosingBalance = Math.round((periodOpeningBalance + stats.netTransactionSum) * 100) / 100;
 
     return {
         accountId: account.id,
         accountName: account.name,
         accountType: account.type,
         storedBalance: account.balance,
-        totalIncome,
-        totalExpense,
-        totalTransferOut,
-        totalTransferIn,
-        totalPocketMoneyIn,
-        netTransactionSum,
+        totalIncome: stats.totalIncome,
+        totalExpense: stats.totalExpense,
+        totalTransferOut: stats.totalTransferOut,
+        totalTransferIn: stats.totalTransferIn,
+        totalPocketMoneyIn: stats.totalPocketMoneyIn,
+        netTransactionSum: stats.netTransactionSum,
         initialBalance,
+        inferredInitialBalance,
         expectedBalance,
         drift,
         hasDrift,
-        transactionCount: totalCount,
+        transactionCount: stats.transactionCount,
+        isFiltered,
+        periodOpeningBalance,
+        periodClosingBalance,
+        afterPeriodNet: stats.afterNet,
+        beforeTransactionCount: stats.beforeTransactionCount,
+        afterTransactionCount: stats.afterTransactionCount,
+        allTimeNet: stats.allTimeNet,
+        allTimeTransactionCount: stats.allTimeTransactionCount,
     };
 };
 
-export const auditAllAccounts = async (): Promise<AccountAuditSummary[]> => {
+export const auditAllAccounts = async (
+    filter?: AccountAuditFilterOptions
+): Promise<AccountAuditSummary[]> => {
     const db = await openDatabase();
     const accounts = await db.getAllAsync<Account>('SELECT * FROM accounts ORDER BY type, name');
     const results: AccountAuditSummary[] = [];
     for (const acc of accounts) {
-        const summary = await getAccountAuditSummary(acc.id);
+        const summary = await getAccountAuditSummary(acc.id, filter);
         if (summary) results.push(summary);
     }
     return results;
 };
 
 /**
- * Re-aligns an account balance by setting it to (initialBalance + netTransactionSum).
- * If initialBalance is omitted:
- * - For IOU accounts, initial balance defaults to 0.0 (net of all IOU transfers & expenses).
- * - For real accounts (Bank/Cash), initial balance defaults to its stored initial balance.
+ * Re-aligns an account's stored balance by setting it to (initialBalance + allTimeNet).
+ * Always computes over all-time transactions regardless of UI period filters.
  */
 export const recalculateAndSetAccountBalance = async (
     accountId: number,
@@ -2130,7 +2297,7 @@ export const recalculateAndSetAccountBalance = async (
     const db = await openDatabase();
 
     const initBal = initialBalance !== undefined ? initialBalance : summary.initialBalance;
-    const calculatedNewBal = Math.round((initBal + summary.netTransactionSum) * 100) / 100;
+    const calculatedNewBal = Math.round((initBal + summary.allTimeNet) * 100) / 100;
 
     await db.runAsync('UPDATE accounts SET balance = ?, initial_balance = ? WHERE id = ?', [calculatedNewBal, initBal, accountId]);
     triggerAutoBackupAfterTransaction();
@@ -2138,5 +2305,28 @@ export const recalculateAndSetAccountBalance = async (
     return {
         previousBalance: summary.storedBalance,
         newBalance: calculatedNewBal,
+    };
+};
+
+/**
+ * Accepts the account's current stored balance as ground truth (e.g. started with an existing
+ * balance before tracking transactions, or directly adjusted earlier) and syncs initial_balance
+ * so initial_balance + allTimeNet === storedBalance.
+ */
+export const syncAccountOpeningFromCurrentBalance = async (
+    accountId: number
+): Promise<{ previousInitialBalance: number; newInitialBalance: number; currentBalance: number }> => {
+    const summary = await getAccountAuditSummary(accountId);
+    if (!summary) throw new Error("Account not found.");
+    const db = await openDatabase();
+
+    const newInitialBalance = Math.round((summary.storedBalance - summary.allTimeNet) * 100) / 100;
+    await db.runAsync('UPDATE accounts SET initial_balance = ? WHERE id = ?', [newInitialBalance, accountId]);
+    triggerAutoBackupAfterTransaction();
+
+    return {
+        previousInitialBalance: summary.initialBalance,
+        newInitialBalance,
+        currentBalance: summary.storedBalance,
     };
 };

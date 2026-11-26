@@ -3,7 +3,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
     View, StyleSheet, ScrollView, TouchableOpacity, Alert, RefreshControl,
     Modal, Pressable, TextInput, Share, ToastAndroid, Platform, Image,
-    KeyboardAvoidingView, StatusBar,
+    KeyboardAvoidingView, StatusBar, useWindowDimensions,
 } from 'react-native';
 import { Text, Card, FAB, Button, Divider, ActivityIndicator, IconButton, ProgressBar, Switch } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -322,14 +322,14 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
     // Modals
     modalAvoidContainer: { flex: 1, justifyContent: 'flex-end' },
     centerModalAvoidContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
-    centerJoinCard: { width: '100%', maxWidth: 380, backgroundColor: colors.surface, borderRadius: 20, padding: 24, elevation: 8, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
+    centerJoinCard: { width: '100%', maxWidth: 400, maxHeight: '90%', alignSelf: 'center', backgroundColor: colors.surface, borderRadius: 20, padding: 24, elevation: 8, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
     recycleBinHeaderBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceVariant, alignItems: 'center', justifyContent: 'center', marginRight: 8 },
     upiButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#7c3aed', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10, elevation: 1 },
     upiButtonText: { color: '#ffffff', fontWeight: '800', fontSize: 13 },
     modalBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' },
-    bottomSheet: { marginTop: 'auto', backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, elevation: 5, borderTopWidth: isDark ? 1 : 0, borderColor: colors.border },
-    bottomSheetTall: { marginTop: 'auto', backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, elevation: 5, maxHeight: '88%', borderTopWidth: isDark ? 1 : 0, borderColor: colors.border },
-    centerModal: { margin: 24, padding: 24, backgroundColor: colors.surface, borderRadius: 20, elevation: 5, marginTop: 'auto', marginBottom: 'auto', maxHeight: '80%', borderWidth: isDark ? 1 : 0, borderColor: colors.border },
+    bottomSheet: { marginTop: 'auto', width: '100%', maxWidth: 560, alignSelf: 'center', backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, elevation: 5, borderTopWidth: isDark ? 1 : 0, borderColor: colors.border },
+    bottomSheetTall: { marginTop: 'auto', width: '100%', maxWidth: 560, alignSelf: 'center', backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, elevation: 5, maxHeight: '88%', borderTopWidth: isDark ? 1 : 0, borderColor: colors.border },
+    centerModal: { margin: 20, padding: 24, width: '90%', maxWidth: 460, alignSelf: 'center', backgroundColor: colors.surface, borderRadius: 20, elevation: 5, marginTop: 'auto', marginBottom: 'auto', maxHeight: '85%', borderWidth: isDark ? 1 : 0, borderColor: colors.border },
     handleBar: { width: 40, height: 4, backgroundColor: colors.border, borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
     modalTitle: { fontWeight: '900', color: colors.text, marginBottom: 16 },
 
@@ -1494,6 +1494,7 @@ export default function GroupsScreen() {
     const { formatAmount, currencySymbol } = useCurrency();
     const { t } = useLanguage();
     const insets = useSafeAreaInsets();
+    const { height: windowHeight } = useWindowDimensions();
     const { user, isSigningIn, signIn, refreshAuth } = useAuth();
     const styles = useMemo(() => createGroupsStyles(colors, isDark), [colors, isDark]);
     const route = useRoute<any>();
@@ -6370,7 +6371,7 @@ export default function GroupsScreen() {
                         </View>
 
                         {/* Debt List */}
-                        <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
+                        <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Math.min(420, windowHeight * 0.56) }}>
                             {(() => {
                                 const targetDirection = debtBreakdownType === 'owe' ? 'YOU_OWE' : 'OWED_TO_YOU';
                                 const filteredDebts = allAggregatedDebts.filter(d => d.direction === targetDirection);
@@ -6600,7 +6601,7 @@ export default function GroupsScreen() {
                                 </View>
                             </Card>
                         ) : (
-                            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 380 }}>
+                            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Math.min(380, windowHeight * 0.5) }}>
                                 <View style={{ gap: 10 }}>
                                     {recycleBinGroups.map((grp) => {
                                         const groupDeletedAt = grp.deletedAt || recycleBinTimestamp;

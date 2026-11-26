@@ -452,7 +452,7 @@ export default function ManageAccountsScreen({ navigation }: any) {
         <GestureHandlerRootView style={styles.container}>
             <View style={styles.subHeaderArea}>
                 <Text style={styles.subHeaderText}>Drag handles to prioritize</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <View style={styles.subHeaderActions}>
                     {accounts.length > 0 && (
                         <TouchableOpacity 
                             style={styles.verifyBalancesHeaderBtn} 
@@ -482,7 +482,7 @@ export default function ManageAccountsScreen({ navigation }: any) {
                         <Text variant="bodyMedium" style={styles.noDataText}>No accounts found.</Text>
                     </Card.Content>
                 ) : (
-                    <View style={{ height: '90%' }}>
+                    <View style={{ flex: 1 }}>
                         <DraggableFlatList
                             data={accounts}
                             onDragEnd={({ data }) => handleDragEnd(data)}
@@ -614,14 +614,15 @@ export default function ManageAccountsScreen({ navigation }: any) {
 
 const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
-    subHeaderArea: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    subHeaderText: { color: colors.textMuted, fontWeight: 'bold', fontSize: 12, textTransform: 'uppercase', letterSpacing: 1 },
-    verifyBalancesHeaderBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? 'rgba(99, 102, 241, 0.15)' : '#eef2ff', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(99, 102, 241, 0.3)' : '#c7d2fe' },
+    subHeaderArea: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 8, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+    subHeaderText: { color: colors.textMuted, fontWeight: 'bold', fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, flexShrink: 1 },
+    subHeaderActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+    verifyBalancesHeaderBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? 'rgba(99, 102, 241, 0.15)' : '#eef2ff', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(99, 102, 241, 0.3)' : '#c7d2fe' },
     verifyBalancesHeaderText: { fontSize: 11, fontWeight: '700', color: colors.primary, marginLeft: 4 },
-    deleteAccountDataHeaderBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : '#fee2e2', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(239, 68, 68, 0.3)' : '#fecaca' },
+    deleteAccountDataHeaderBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : '#fee2e2', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(239, 68, 68, 0.3)' : '#fecaca' },
     deleteAccountDataHeaderText: { fontSize: 11, fontWeight: '700', color: colors.error, marginLeft: 4 },
     
-    card: { marginHorizontal: 16, marginBottom: 16, backgroundColor: colors.card, borderRadius: 20, elevation: 1, overflow: 'hidden', borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder },
+    card: { flex: 1, marginHorizontal: 16, marginBottom: 16, backgroundColor: colors.card, borderRadius: 20, elevation: 1, overflow: 'hidden', borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder },
     noDataText: { color: colors.textMuted, fontStyle: 'italic', textAlign: 'center', marginVertical: 20 },
     
     itemContainer: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 8, backgroundColor: colors.card },

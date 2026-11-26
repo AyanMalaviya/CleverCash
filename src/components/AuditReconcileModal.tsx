@@ -1,11 +1,15 @@
 // src/components/AuditReconcileModal.tsx
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, Alert, Dimensions } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Alert, Platform, useWindowDimensions } from 'react-native';
 import { Dialog, Portal, Text, Button, ActivityIndicator, TextInput as PaperInput } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-
-import { 
-    auditAllAccounts, recalculateAndSetAccountBalance, AccountAuditSummary 
+import DateTimePicker from '@react-native-community/datetimepicker';
+import {
+    auditAllAccounts,
+    recalculateAndSetAccountBalance,
+    syncAccountOpeningFromCurrentBalance,
+    AccountAuditSummary,
+    AccountAuditFilterOptions,
 } from '../database/services';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -14,8 +18,71 @@ import { AppIcon3D } from './AppIcon3D';
 export interface AuditReconcileModalProps {
     visible: boolean;
     onDismiss: () => void;
-    onReconciled: () => Promise<void> | void;
+    onReconciled?: () => void;
 }
+
+type AuditPeriodPreset = 'ALL' | '7D' | '30D' | '3M' | '6M' | 'CUSTOM';
+type AuditStatusFilter = 'ALL' | 'MISMATCH';
+
+const PERIOD_OPTIONS: { id: AuditPeriodPreset; label: string }[] = [
+    { id: 'ALL', label: 'All Time' },
+    { id: '7D', label: 'Last 7 Days' },
+    { id: '30D', label: 'Last 30 Days' },
+    { id: '3M', label: '3 Months' },
+    { id: '6M', label: '6 Months' },
+    { id: 'CUSTOM', label: 'Custom' },
+];
+
+const startOfDay = (d: Date): Date => {
+    const copy = new Date(d);
+    copy.setHours(0, 0, 0, 0);
+    return copy;
+};
+
+const endOfDay = (d: Date): Date => {
+    const copy = new Date(d);
+    copy.setHours(23, 59, 59, 999);
+    return copy;
+};
+
+const formatShortDate = (d: Date): string =>
+    d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+
+const buildFilterDates = (
+    preset: AuditPeriodPreset,
+    customStart: Date,
+    customEnd: Date
+): AccountAuditFilterOptions | undefined => {
+    if (preset === 'ALL') return undefined;
+
+    const now = new Date();
+    const end = endOfDay(now);
+
+    if (preset === '7D') {
+        const start = startOfDay(now);
+        start.setDate(start.getDate() - 6);
+        return { startDate: start, endDate: end };
+    }
+    if (preset === '30D') {
+        const start = startOfDay(now);
+        start.setDate(start.getDate() - 29);
+        return { startDate: start, endDate: end };
+    }
+    if (preset === '3M') {
+        const start = startOfDay(now);
+        start.setMonth(start.getMonth() - 3);
+        return { startDate: start, endDate: end };
+    }
+    if (preset === '6M') {
+        const start = startOfDay(now);
+        start.setMonth(start.getMonth() - 6);
+        return { startDate: start, endDate: end };
+    }
+
+    const s = startOfDay(customStart);
+    const e = endOfDay(customEnd);
+    return s.getTime() <= e.getTime() ? { startDate: s, endDate: e } : { startDate: startOfDay(customEnd), endDate: endOfDay(customStart) };
+};
 
 export const AuditReconcileModal = React.memo(function AuditReconcileModal({
     visible,
@@ -24,27 +91,50 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
 }: AuditReconcileModalProps) {
     const { colors, isDark } = useAppTheme();
     const { formatAmount } = useCurrency();
-    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+    const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+
+    const styles = useMemo(
+        () => createStyles(colors, isDark, windowWidth, windowHeight),
+        [colors, isDark, windowWidth, windowHeight]
+    );
 
     const [summaries, setSummaries] = useState<AccountAuditSummary[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [isReconciling, setIsReconciling] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [reconcilingId, setReconcilingId] = useState<number | null>(null);
+    const [isReconcilingAll, setIsReconcilingAll] = useState(false);
+
+    // Date & Status filters
+    const [periodPreset, setPeriodPreset] = useState<AuditPeriodPreset>('ALL');
+    const [statusFilter, setStatusFilter] = useState<AuditStatusFilter>('ALL');
+    const [customStart, setCustomStart] = useState<Date>(() => {
+        const d = new Date();
+        d.setDate(d.getDate() - 30);
+        return startOfDay(d);
+    });
+    const [customEnd, setCustomEnd] = useState<Date>(() => endOfDay(new Date()));
+    const [showStartPicker, setShowStartPicker] = useState(false);
+    const [showEndPicker, setShowEndPicker] = useState(false);
 
     // Edit Opening Balance Modal
     const [editingInitialAcc, setEditingInitialAcc] = useState<AccountAuditSummary | null>(null);
     const [customInitialStr, setCustomInitialStr] = useState('');
 
+    const activeFilter = useMemo(
+        () => buildFilterDates(periodPreset, customStart, customEnd),
+        [periodPreset, customStart, customEnd]
+    );
+
     const runAudit = useCallback(async () => {
-        setIsLoading(true);
+        setLoading(true);
         try {
-            const results = await auditAllAccounts();
+            const results = await auditAllAccounts(activeFilter);
             setSummaries(results);
-        } catch (e: any) {
-            Alert.alert("Audit Error", e.message || "Could not complete balance audit.");
+        } catch (err) {
+            console.error('Balance audit failed:', err);
         } finally {
-            setIsLoading(false);
+            setLoading(false);
         }
-    }, []);
+    }, [activeFilter]);
 
     useEffect(() => {
         if (visible) {
@@ -52,197 +142,432 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
         }
     }, [visible, runAudit]);
 
-    const driftAccounts = useMemo(() => {
-        return summaries.filter(s => s.hasDrift);
-    }, [summaries]);
+    const handleUseTransactionTotal = async (summary: AccountAuditSummary) => {
+        Alert.alert(
+            'Recalculate Stored Balance?',
+            `Set "${summary.accountName}" balance to ${formatAmount(summary.expectedBalance)} based on opening balance (${formatAmount(summary.initialBalance)}) + all transactions?\n\nPrevious balance: ${formatAmount(summary.storedBalance)}`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Update Balance',
+                    onPress: async () => {
+                        setReconcilingId(summary.accountId);
+                        try {
+                            await recalculateAndSetAccountBalance(summary.accountId);
+                            await runAudit();
+                            onReconciled?.();
+                        } catch (e: any) {
+                            Alert.alert('Error', e.message || 'Could not update account balance.');
+                        } finally {
+                            setReconcilingId(null);
+                        }
+                    },
+                },
+            ]
+        );
+    };
 
-    const handleReconcileSingle = async (summary: AccountAuditSummary, customInit?: number) => {
-        setIsReconciling(true);
-        try {
-            const res = await recalculateAndSetAccountBalance(summary.accountId, customInit);
-            await runAudit();
-            await onReconciled();
-            Alert.alert(
-                "Balance Reconciled ✅",
-                `Updated "${summary.accountName}" balance from ${formatAmount(res.previousBalance)} to ${formatAmount(res.newBalance)} to match your transaction history.`
-            );
-        } catch (e: any) {
-            Alert.alert("Error", e.message || "Failed to reconcile balance.");
-        } finally {
-            setIsReconciling(false);
-        }
+    const handleSyncOpeningToCurrent = async (summary: AccountAuditSummary) => {
+        const impliedOpening = Math.round((summary.storedBalance - summary.allTimeNet) * 100) / 100;
+        Alert.alert(
+            'Trust Current Balance?',
+            `Keep "${summary.accountName}" at its current balance of ${formatAmount(summary.storedBalance)} and adjust its starting/opening balance (before transactions) from ${formatAmount(summary.initialBalance)} to ${formatAmount(impliedOpening)}?\n\nChoose this if the account already had money when you started or if you directly edited its balance.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Trust Current Balance',
+                    onPress: async () => {
+                        setReconcilingId(summary.accountId);
+                        try {
+                            await syncAccountOpeningFromCurrentBalance(summary.accountId);
+                            await runAudit();
+                            onReconciled?.();
+                        } catch (e: any) {
+                            Alert.alert('Error', e.message || 'Could not sync opening balance.');
+                        } finally {
+                            setReconcilingId(null);
+                        }
+                    },
+                },
+            ]
+        );
     };
 
     const handleReconcileAll = async () => {
-        if (driftAccounts.length === 0) return;
-        setIsReconciling(true);
-        try {
-            for (const acc of driftAccounts) {
-                await recalculateAndSetAccountBalance(acc.accountId);
-            }
-            await runAudit();
-            await onReconciled();
-            Alert.alert(
-                "All Balances Reconciled! 🎉",
-                `Fixed balances for ${driftAccounts.length} account(s) to match transaction history.`
-            );
-        } catch (e: any) {
-            Alert.alert("Error", e.message || "Failed to reconcile all accounts.");
-        } finally {
-            setIsReconciling(false);
-        }
+        const drifted = summaries.filter((s) => s.hasDrift);
+        if (drifted.length === 0) return;
+
+        Alert.alert(
+            'Recalculate All Drifted Accounts?',
+            `Update stored balances for ${drifted.length} account(s) to match their opening balance + recorded transactions?\n\n(Tip: If an account had an intentional starting balance or direct balance update, use "Trust Current" on that card instead.)`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Recalculate All',
+                    onPress: async () => {
+                        setIsReconcilingAll(true);
+                        try {
+                            for (const acc of drifted) {
+                                await recalculateAndSetAccountBalance(acc.accountId);
+                            }
+                            await runAudit();
+                            onReconciled?.();
+                            Alert.alert('Balanced ✅', `Recalculated ${drifted.length} account(s) from ledger transactions.`);
+                        } catch (e: any) {
+                            Alert.alert('Error', e.message || 'Failed to recalculate all accounts.');
+                        } finally {
+                            setIsReconcilingAll(false);
+                        }
+                    },
+                },
+            ]
+        );
     };
 
     const handleSaveCustomInitial = async () => {
         if (!editingInitialAcc) return;
-        const val = parseFloat(customInitialStr);
-        if (isNaN(val)) {
-            Alert.alert("Invalid Input", "Please enter a valid numeric opening balance.");
+        const parsed = parseFloat(customInitialStr);
+        if (isNaN(parsed)) {
+            Alert.alert('Invalid Amount', 'Please enter a valid number for the starting balance.');
             return;
         }
-        const acc = editingInitialAcc;
-        setEditingInitialAcc(null);
-        await handleReconcileSingle(acc, val);
+        setReconcilingId(editingInitialAcc.accountId);
+        try {
+            await recalculateAndSetAccountBalance(editingInitialAcc.accountId, parsed);
+            setEditingInitialAcc(null);
+            await runAudit();
+            onReconciled?.();
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to update starting balance.');
+        } finally {
+            setReconcilingId(null);
+        }
     };
+
+    const mismatchCount = summaries.filter((s) => s.hasDrift).length;
+    const displayedSummaries = useMemo(() => {
+        if (statusFilter === 'MISMATCH') {
+            return summaries.filter((s) => s.hasDrift);
+        }
+        return summaries;
+    }, [summaries, statusFilter]);
+
+    const rangeLabelText = useMemo(() => {
+        if (!activeFilter?.startDate || !activeFilter?.endDate) {
+            return 'All time ledger history';
+        }
+        return `${formatShortDate(activeFilter.startDate)} – ${formatShortDate(activeFilter.endDate)}`;
+    }, [activeFilter]);
+
+    const signedAmount = (val: number) => `${val > 0 ? '+' : val < 0 ? '-' : ''}${formatAmount(Math.abs(val))}`;
 
     return (
         <Portal>
             <Dialog visible={visible} onDismiss={onDismiss} style={styles.dialogCard}>
-                <View style={styles.header}>
-                    <View style={styles.headerTitleRow}>
-                        <MaterialCommunityIcons name="scale-balance" size={24} color={colors.primary} />
-                        <Text style={styles.title}>Balance Reconciliation</Text>
+                <View style={styles.headerContainer}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <AppIcon3D name="analytics" size="small" />
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={styles.title}>Balance Verification</Text>
+                            <Text style={styles.subtitle}>
+                                {loading
+                                    ? 'Auditing all accounts...'
+                                    : mismatchCount === 0
+                                        ? 'All accounts are 100% balanced'
+                                        : `${mismatchCount} ${mismatchCount === 1 ? 'account has' : 'accounts have'} a balance difference`}
+                            </Text>
+                        </View>
                     </View>
-                    <Text style={styles.subtitle}>
-                        Verify that current account balances mathematically match all recorded transactions.
-                    </Text>
+
+                    {/* Period Filter Pills */}
+                    <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={styles.filterPillsRow}
+                    >
+                        {PERIOD_OPTIONS.map((opt) => {
+                            const active = periodPreset === opt.id;
+                            return (
+                                <TouchableOpacity
+                                    key={opt.id}
+                                    onPress={() => setPeriodPreset(opt.id)}
+                                    style={[styles.filterPill, active && styles.filterPillActive]}
+                                    activeOpacity={0.75}
+                                >
+                                    <Text style={[styles.filterPillText, active && styles.filterPillTextActive]}>
+                                        {opt.label}
+                                    </Text>
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </ScrollView>
+
+                    {/* Custom Date Range Pickers */}
+                    {periodPreset === 'CUSTOM' && (
+                        <View style={styles.customRangeRow}>
+                            <TouchableOpacity
+                                style={styles.customDateBtn}
+                                onPress={() => setShowStartPicker(true)}
+                                activeOpacity={0.75}
+                            >
+                                <MaterialCommunityIcons name="calendar-start" size={14} color={colors.primary} />
+                                <Text style={styles.customDateBtnText} numberOfLines={1}>
+                                    From: {formatShortDate(customStart)}
+                                </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={styles.customDateBtn}
+                                onPress={() => setShowEndPicker(true)}
+                                activeOpacity={0.75}
+                            >
+                                <MaterialCommunityIcons name="calendar-end" size={14} color={colors.primary} />
+                                <Text style={styles.customDateBtnText} numberOfLines={1}>
+                                    To: {formatShortDate(customEnd)}
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
+                    )}
+
+                    {/* Date Range + Mismatch Toggle Summary Bar */}
+                    <View style={styles.rangeMetaRow}>
+                        <Text style={styles.rangeLabel} numberOfLines={1}>
+                            {rangeLabelText}
+                        </Text>
+                        {!loading && mismatchCount > 0 && (
+                            <TouchableOpacity
+                                onPress={() => setStatusFilter((prev) => (prev === 'ALL' ? 'MISMATCH' : 'ALL'))}
+                                style={[
+                                    styles.mismatchFilterChip,
+                                    statusFilter === 'MISMATCH' && styles.mismatchFilterChipActive,
+                                ]}
+                            >
+                                <Text
+                                    style={[
+                                        styles.mismatchFilterText,
+                                        statusFilter === 'MISMATCH' && styles.mismatchFilterTextActive,
+                                    ]}
+                                >
+                                    {statusFilter === 'MISMATCH' ? 'Show All' : `Only Diffs (${mismatchCount})`}
+                                </Text>
+                            </TouchableOpacity>
+                        )}
+                    </View>
                 </View>
 
                 <Dialog.ScrollArea style={styles.scrollArea}>
-                    {isLoading ? (
-                        <View style={styles.centerContainer}>
+                    {loading ? (
+                        <View style={styles.loadingBox}>
                             <ActivityIndicator size="large" color={colors.primary} />
-                            <Text style={styles.loadingText}>Auditing accounts & transaction records...</Text>
+                            <Text style={{ marginTop: 12, color: colors.textSecondary, fontSize: 13 }}>
+                                Checking balances & ledger math...
+                            </Text>
+                        </View>
+                    ) : displayedSummaries.length === 0 ? (
+                        <View style={styles.emptyBox}>
+                            <MaterialCommunityIcons name="check-decagram" size={40} color={colors.success} />
+                            <Text style={{ marginTop: 8, color: colors.textSecondary, textAlign: 'center', fontSize: 13 }}>
+                                {summaries.length === 0
+                                    ? 'No accounts found.'
+                                    : 'No mismatched accounts in this view.'}
+                            </Text>
                         </View>
                     ) : (
-                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 12 }}>
-                            {/* Status Banner */}
-                            {driftAccounts.length === 0 ? (
-                                <View style={[styles.statusBanner, styles.bannerClean]}>
-                                    <MaterialCommunityIcons name="check-circle" size={20} color={colors.success} />
-                                    <View style={{ flex: 1 }}>
-                                        <Text style={[styles.bannerTitle, { color: colors.success }]}>
-                                            All Balances Accurate
-                                        </Text>
-                                        <Text style={styles.bannerSubtitle}>
-                                            Every account matches 100% of its recorded transactions.
-                                        </Text>
-                                    </View>
-                                </View>
-                            ) : (
-                                <View style={[styles.statusBanner, styles.bannerDrift]}>
-                                    <MaterialCommunityIcons name="alert-circle" size={20} color={colors.warning} />
-                                    <View style={{ flex: 1 }}>
-                                        <Text style={[styles.bannerTitle, { color: isDark ? '#fbbf24' : '#b45309' }]}>
-                                            Discrepancy Found in {driftAccounts.length} Account{driftAccounts.length > 1 ? 's' : ''}
-                                        </Text>
-                                        <Text style={styles.bannerSubtitle}>
-                                            Stored balances differ from recorded transactions. Reconcile to fix.
-                                        </Text>
-                                    </View>
-                                    <TouchableOpacity
-                                        style={styles.reconcileAllBtn}
-                                        onPress={handleReconcileAll}
-                                        disabled={isReconciling}
-                                    >
-                                        <Text style={styles.reconcileAllText}>Fix All</Text>
-                                    </TouchableOpacity>
-                                </View>
-                            )}
-
-                            {/* Account Breakdown Cards */}
-                            {summaries.map(s => {
-                                const isDiscrepant = s.hasDrift;
+                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 8 }}>
+                            {displayedSummaries.map((item) => {
+                                const isBusy = reconcilingId === item.accountId;
+                                const isFiltered = item.isFiltered;
                                 return (
-                                    <View 
-                                        key={s.accountId} 
+                                    <View
+                                        key={item.accountId}
                                         style={[
-                                            styles.accountCard, 
-                                            isDiscrepant && styles.accountCardDrift
+                                            styles.accCard,
+                                            item.hasDrift && {
+                                                borderColor: colors.error,
+                                                backgroundColor: isDark ? 'rgba(239, 68, 68, 0.08)' : '#fff5f5',
+                                            },
                                         ]}
                                     >
-                                        {/* Header Row */}
-                                        <View style={styles.accHeaderRow}>
-                                            <View style={{ marginRight: 10 }}>
+                                        <View style={styles.accHeader}>
+                                            <View style={styles.accTitleRow}>
                                                 <AppIcon3D
-                                                    name={s.accountType === 'BANK' ? 'bank' : s.accountType === 'CREDIT' ? 'credit' : s.accountType === 'IOU' ? 'iou' : 'cash'}
-                                                    size="small"
+                                                    name={
+                                                        item.accountType === 'BANK'
+                                                            ? 'bank'
+                                                            : item.accountType === 'CASH'
+                                                                ? 'cash'
+                                                                : item.accountType === 'CREDIT'
+                                                                    ? 'credit'
+                                                                    : 'person'
+                                                    }
+                                                    size="xsmall"
                                                 />
-                                            </View>
-                                            <View style={{ flex: 1 }}>
-                                                <Text style={styles.accName} numberOfLines={1}>{s.accountName}</Text>
-                                                <Text style={styles.accType}>{s.accountType} • {s.transactionCount} transactions</Text>
+                                                <View style={{ flex: 1, minWidth: 0 }}>
+                                                    <Text style={styles.accName} numberOfLines={1}>
+                                                        {item.accountName}
+                                                    </Text>
+                                                    <Text style={styles.accType}>
+                                                        {item.accountType} • {item.transactionCount} tx
+                                                        {isFiltered ? ` (of ${item.allTimeTransactionCount} total)` : ''}
+                                                    </Text>
+                                                </View>
                                             </View>
 
-                                            {/* Status Badge */}
-                                            <View style={[styles.badge, isDiscrepant ? styles.badgeDrift : styles.badgeClean]}>
-                                                <Text style={[styles.badgeText, { color: isDiscrepant ? colors.error : colors.success }]}>
-                                                    {isDiscrepant ? `Drift: ${s.drift > 0 ? '+' : ''}${formatAmount(s.drift)}` : 'In Sync ✅'}
-                                                </Text>
-                                            </View>
-                                        </View>
-
-                                        {/* Figures Grid */}
-                                        <View style={styles.figuresGrid}>
-                                            <View style={styles.figCol}>
-                                                <Text style={styles.figLabel}>CURRENT STORED</Text>
-                                                <Text style={[styles.figVal, { color: colors.text }]}>{formatAmount(s.storedBalance)}</Text>
-                                            </View>
-                                            <View style={styles.figCol}>
-                                                <Text style={styles.figLabel}>TRANSACTION SUM</Text>
-                                                <Text style={[styles.figVal, { color: s.netTransactionSum >= 0 ? colors.success : colors.error }]}>
-                                                    {s.netTransactionSum > 0 ? '+' : ''}{formatAmount(s.netTransactionSum)}
-                                                </Text>
-                                            </View>
-                                            <View style={styles.figCol}>
-                                                <Text style={styles.figLabel}>EXPECTED BALANCE</Text>
-                                                <Text style={[styles.figVal, { color: isDiscrepant ? colors.warning : colors.text, fontWeight: '800' }]}>
-                                                    {formatAmount(s.expectedBalance)}
-                                                </Text>
-                                            </View>
-                                        </View>
-
-                                        {/* Detail & Action Row */}
-                                        <View style={styles.accActionRow}>
-                                            <TouchableOpacity 
-                                                onPress={() => {
-                                                    setEditingInitialAcc(s);
-                                                    setCustomInitialStr(s.initialBalance.toString());
-                                                }}
-                                                style={styles.openBalBtn}
-                                            >
-                                                <MaterialCommunityIcons name="pencil-outline" size={13} color={colors.textSecondary} />
-                                                <Text style={styles.openBalText}>
-                                                    Opening Bal: {formatAmount(s.initialBalance)}
-                                                </Text>
-                                            </TouchableOpacity>
-
-                                            {isDiscrepant && (
-                                                <Button
-                                                    mode="contained"
-                                                    compact
-                                                    buttonColor={colors.primary}
-                                                    textColor="#fff"
-                                                    onPress={() => handleReconcileSingle(s)}
-                                                    loading={isReconciling}
-                                                    disabled={isReconciling}
-                                                    style={styles.singleReconcileBtn}
-                                                    labelStyle={{ fontSize: 11, fontWeight: '700' }}
-                                                >
-                                                    Set to {formatAmount(s.expectedBalance)}
-                                                </Button>
+                                            {item.hasDrift ? (
+                                                <View style={styles.driftBadge}>
+                                                    <MaterialCommunityIcons name="alert-circle" size={12} color={colors.error} />
+                                                    <Text style={styles.driftBadgeText}>
+                                                        Diff: {item.drift > 0 ? '+' : ''}
+                                                        {formatAmount(item.drift)}
+                                                    </Text>
+                                                </View>
+                                            ) : (
+                                                <View style={styles.okBadge}>
+                                                    <MaterialCommunityIcons name="check-circle" size={12} color={colors.success} />
+                                                    <Text style={styles.okBadgeText}>Verified</Text>
+                                                </View>
                                             )}
                                         </View>
+
+                                        {item.inferredInitialBalance && !isFiltered && (
+                                            <View style={styles.infoBannerRow}>
+                                                <MaterialCommunityIcons name="information-outline" size={13} color={colors.primary} />
+                                                <Text style={styles.infoBannerText}>
+                                                    Starting/direct balance matched with {item.allTimeTransactionCount === 0 ? 'no transactions' : 'account baseline'}.
+                                                </Text>
+                                            </View>
+                                        )}
+
+                                        <View style={styles.breakdownBox}>
+                                            {/* Opening / Start Balance Row */}
+                                            <View style={styles.rowItem}>
+                                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1, minWidth: 0 }}>
+                                                    <Text style={styles.rowLabel} numberOfLines={1}>
+                                                        {isFiltered ? 'Balance at Period Start' : 'Starting Balance'}
+                                                    </Text>
+                                                    {!isFiltered && (
+                                                        <TouchableOpacity
+                                                            onPress={() => {
+                                                                setEditingInitialAcc(item);
+                                                                setCustomInitialStr(String(item.initialBalance));
+                                                            }}
+                                                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                                        >
+                                                            <MaterialCommunityIcons name="pencil" size={13} color={colors.primary} />
+                                                        </TouchableOpacity>
+                                                    )}
+                                                </View>
+                                                <Text style={styles.rowVal}>{formatAmount(isFiltered ? item.periodOpeningBalance : item.initialBalance)}</Text>
+                                            </View>
+
+                                            {/* Period Inflows */}
+                                            <View style={styles.rowItem}>
+                                                <Text style={styles.rowLabel}>
+                                                    {item.accountType === 'IOU'
+                                                        ? (isFiltered ? 'Lent / Synced In Range (+)' : 'Lent / Added (+)')
+                                                        : (isFiltered ? 'Income & Transfers In (+)' : 'Income & Transfers In (+)')}
+                                                </Text>
+                                                <Text style={[styles.rowVal, { color: colors.success }]}>
+                                                    +{formatAmount(item.totalIncome + item.totalTransferIn)}
+                                                </Text>
+                                            </View>
+
+                                            {/* Period Outflows */}
+                                            <View style={styles.rowItem}>
+                                                <Text style={styles.rowLabel}>
+                                                    {item.accountType === 'IOU'
+                                                        ? (isFiltered ? 'Settled / Borrowed In Range (-)' : 'Settled / Borrowed (-)')
+                                                        : 'Expenses & Transfers Out (-)'}
+                                                </Text>
+                                                <Text style={[styles.rowVal, { color: colors.error }]}>
+                                                    -{formatAmount(item.totalExpense + item.totalTransferOut)}
+                                                </Text>
+                                            </View>
+
+                                            {/* Period Net */}
+                                            <View style={styles.rowItem}>
+                                                <Text style={styles.rowLabel}>
+                                                    {isFiltered ? 'Net Change In Period' : 'All-Time Ledger Net'}
+                                                </Text>
+                                                <Text style={[styles.rowVal, { fontWeight: '700' }]}>
+                                                    {signedAmount(item.netTransactionSum)}
+                                                </Text>
+                                            </View>
+
+                                            {isFiltered && (
+                                                <View style={styles.rowItem}>
+                                                    <Text style={styles.rowLabel}>Expected at Period End</Text>
+                                                    <Text style={[styles.rowVal, { fontWeight: '800', color: colors.primary }]}>
+                                                        {formatAmount(item.periodClosingBalance)}
+                                                    </Text>
+                                                </View>
+                                            )}
+
+                                            {isFiltered && item.afterTransactionCount > 0 && (
+                                                <View style={styles.rowItem}>
+                                                    <Text style={styles.rowLabel}>
+                                                        After Period ({item.afterTransactionCount} tx)
+                                                    </Text>
+                                                    <Text style={styles.rowVal}>
+                                                        {signedAmount(item.afterPeriodNet)}
+                                                    </Text>
+                                                </View>
+                                            )}
+
+                                            <View style={styles.divider} />
+
+                                            <View style={styles.rowItem}>
+                                                <Text style={[styles.rowLabel, { fontWeight: '700', color: colors.text }]}>
+                                                    {isFiltered ? 'Expected Now (All-Time)' : 'Expected Balance'}
+                                                </Text>
+                                                <Text style={[styles.rowVal, { fontWeight: '800', color: colors.primary }]}>
+                                                    {formatAmount(item.expectedBalance)}
+                                                </Text>
+                                            </View>
+
+                                            <View style={styles.rowItem}>
+                                                <Text style={[styles.rowLabel, { fontWeight: '700', color: colors.text }]}>
+                                                    Current Stored Balance
+                                                </Text>
+                                                <Text
+                                                    style={[
+                                                        styles.rowVal,
+                                                        { fontWeight: '800', color: item.hasDrift ? colors.error : colors.text },
+                                                    ]}
+                                                >
+                                                    {formatAmount(item.storedBalance)}
+                                                </Text>
+                                            </View>
+                                        </View>
+
+                                        {item.hasDrift && (
+                                            <View style={styles.driftActionsWrap}>
+                                                <TouchableOpacity
+                                                    style={[styles.secondaryActionBtn, { borderColor: colors.primary }]}
+                                                    onPress={() => handleSyncOpeningToCurrent(item)}
+                                                    disabled={isBusy}
+                                                    activeOpacity={0.75}
+                                                >
+                                                    <MaterialCommunityIcons name="check-bold" size={14} color={colors.primary} />
+                                                    <Text style={[styles.secondaryActionText, { color: colors.primary }]} numberOfLines={1}>
+                                                        Trust Current ({formatAmount(item.storedBalance)})
+                                                    </Text>
+                                                </TouchableOpacity>
+
+                                                <Button
+                                                    mode="contained"
+                                                    buttonColor={colors.error}
+                                                    textColor="#fff"
+                                                    compact
+                                                    loading={isBusy}
+                                                    disabled={isBusy}
+                                                    onPress={() => handleUseTransactionTotal(item)}
+                                                    style={styles.fixBtn}
+                                                    labelStyle={{ fontSize: 11.5, fontWeight: '700' }}
+                                                >
+                                                    Use Tx Total ({formatAmount(item.expectedBalance)})
+                                                </Button>
+                                            </View>
+                                        )}
                                     </View>
                                 );
                             })}
@@ -251,222 +576,361 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
                 </Dialog.ScrollArea>
 
                 <Dialog.Actions style={styles.actions}>
-                    <Button 
-                        mode="text" 
-                        onPress={runAudit} 
-                        disabled={isLoading || isReconciling}
-                        icon="refresh"
-                    >
-                        Re-scan
+                    <Button onPress={onDismiss} textColor={colors.textSecondary} compact>
+                        Close
                     </Button>
-                    <Button 
-                        mode="contained" 
-                        buttonColor={colors.primary}
-                        textColor="#fff"
-                        onPress={onDismiss}
-                    >
-                        Done
-                    </Button>
+                    {mismatchCount > 0 && !loading && (
+                        <Button
+                            mode="contained"
+                            buttonColor={colors.primary}
+                            textColor={colors.onPrimary}
+                            onPress={handleReconcileAll}
+                            loading={isReconcilingAll}
+                            disabled={isReconcilingAll}
+                            style={{ borderRadius: 10 }}
+                            compact
+                        >
+                            Recalculate All ({mismatchCount})
+                        </Button>
+                    )}
                 </Dialog.Actions>
             </Dialog>
 
             {/* Custom Opening Balance Modal */}
-            {editingInitialAcc && (
-                <Dialog visible={!!editingInitialAcc} onDismiss={() => setEditingInitialAcc(null)} style={styles.dialogCard}>
-                    <Dialog.Title style={styles.title}>Opening Balance</Dialog.Title>
-                    <Dialog.Content>
-                        <Text style={{ fontSize: 13, color: colors.textSecondary, marginBottom: 12 }}>
-                            {`Enter the starting balance for "${editingInitialAcc.accountName}" before any recorded transactions.`}
-                        </Text>
-                        <PaperInput
-                            label="Opening Balance"
-                            value={customInitialStr}
-                            onChangeText={setCustomInitialStr}
-                            keyboardType="numeric"
-                            mode="outlined"
-                            style={{ backgroundColor: colors.surfaceVariant }}
-                        />
-                    </Dialog.Content>
-                    <Dialog.Actions>
-                        <Button onPress={() => setEditingInitialAcc(null)}>Cancel</Button>
-                        <Button mode="contained" onPress={handleSaveCustomInitial}>Save & Reconcile</Button>
-                    </Dialog.Actions>
-                </Dialog>
+            <Dialog visible={!!editingInitialAcc} onDismiss={() => setEditingInitialAcc(null)} style={styles.subDialogCard}>
+                <Dialog.Title style={styles.title}>Starting Balance</Dialog.Title>
+                <Dialog.Content>
+                    <Text style={{ fontSize: 12.5, color: colors.textSecondary, marginBottom: 12, lineHeight: 18 }}>
+                        Set the opening balance of &quot;{editingInitialAcc?.accountName}&quot; before any transactions took place:
+                    </Text>
+                    <PaperInput
+                        key={editingInitialAcc ? `init-${editingInitialAcc.accountId}` : 'init-closed'}
+                        label="Starting Balance"
+                        defaultValue={customInitialStr}
+                        onChangeText={setCustomInitialStr}
+                        keyboardType="numeric"
+                        mode="outlined"
+                        autoCorrect={false}
+                        spellCheck={false}
+                        autoFocus
+                    />
+                </Dialog.Content>
+                <Dialog.Actions>
+                    <Button onPress={() => setEditingInitialAcc(null)}>Cancel</Button>
+                    <Button mode="contained" onPress={handleSaveCustomInitial}>
+                        Save & Update
+                    </Button>
+                </Dialog.Actions>
+            </Dialog>
+
+            {showStartPicker && (
+                <DateTimePicker
+                    value={customStart}
+                    mode="date"
+                    display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                    maximumDate={customEnd}
+                    onChange={(_e, date) => {
+                        setShowStartPicker(false);
+                        if (date) setCustomStart(startOfDay(date));
+                    }}
+                />
+            )}
+
+            {showEndPicker && (
+                <DateTimePicker
+                    value={customEnd}
+                    mode="date"
+                    display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                    minimumDate={customStart}
+                    onChange={(_e, date) => {
+                        setShowEndPicker(false);
+                        if (date) setCustomEnd(endOfDay(date));
+                    }}
+                />
             )}
         </Portal>
     );
 });
 
-const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
-    dialogCard: {
-        backgroundColor: colors.card,
-        borderRadius: 24,
-        maxHeight: '90%',
-        marginHorizontal: 16,
-        borderWidth: isDark ? 1 : 0,
-        borderColor: colors.border,
-    },
-    header: {
-        paddingHorizontal: 20,
-        paddingTop: 18,
-        paddingBottom: 8,
-    },
-    headerTitleRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        marginBottom: 4,
-    },
-    title: {
-        fontSize: 18,
-        fontWeight: 'bold',
-        color: colors.text,
-    },
-    subtitle: {
-        fontSize: 12,
-        color: colors.textSecondary,
-        lineHeight: 16,
-    },
-    scrollArea: {
-        paddingHorizontal: 16,
-        maxHeight: Dimensions.get('window').height * 0.65,
-    },
-    centerContainer: {
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingVertical: 36,
-        gap: 12,
-    },
-    loadingText: {
-        fontSize: 13,
-        color: colors.textSecondary,
-    },
-    statusBanner: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        padding: 12,
-        borderRadius: 14,
-        gap: 10,
-        marginBottom: 12,
-    },
-    bannerClean: {
-        backgroundColor: isDark ? 'rgba(34, 197, 94, 0.15)' : '#ecfdf5',
-        borderWidth: 1,
-        borderColor: isDark ? 'rgba(34, 197, 94, 0.3)' : '#a7f3d0',
-    },
-    bannerDrift: {
-        backgroundColor: isDark ? 'rgba(245, 158, 11, 0.15)' : '#fffbeb',
-        borderWidth: 1,
-        borderColor: isDark ? 'rgba(245, 158, 11, 0.3)' : '#fde68a',
-    },
-    bannerTitle: {
-        fontSize: 13,
-        fontWeight: 'bold',
-    },
-    bannerSubtitle: {
-        fontSize: 11,
-        color: colors.textSecondary,
-        marginTop: 1,
-    },
-    reconcileAllBtn: {
-        backgroundColor: colors.primary,
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-        borderRadius: 8,
-    },
-    reconcileAllText: {
-        color: '#fff',
-        fontSize: 11,
-        fontWeight: 'bold',
-    },
-    accountCard: {
-        backgroundColor: colors.surfaceVariant,
-        borderRadius: 16,
-        padding: 12,
-        marginBottom: 10,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-    accountCardDrift: {
-        borderColor: isDark ? 'rgba(239, 68, 68, 0.4)' : '#fca5a5',
-        backgroundColor: isDark ? 'rgba(239, 68, 68, 0.06)' : '#fff5f5',
-    },
-    accHeaderRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginBottom: 10,
-    },
-    accName: {
-        fontSize: 14,
-        fontWeight: 'bold',
-        color: colors.text,
-    },
-    accType: {
-        fontSize: 11,
-        color: colors.textSecondary,
-        marginTop: 1,
-    },
-    badge: {
-        paddingHorizontal: 8,
-        paddingVertical: 3,
-        borderRadius: 8,
-    },
-    badgeClean: {
-        backgroundColor: isDark ? 'rgba(34, 197, 94, 0.2)' : '#dcfce7',
-    },
-    badgeDrift: {
-        backgroundColor: isDark ? 'rgba(239, 68, 68, 0.2)' : '#fee2e2',
-    },
-    badgeText: {
-        fontSize: 11,
-        fontWeight: '800',
-    },
-    figuresGrid: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        backgroundColor: colors.card,
-        padding: 8,
-        borderRadius: 10,
-        marginBottom: 8,
-    },
-    figCol: {
-        flex: 1,
-        alignItems: 'center',
-    },
-    figLabel: {
-        fontSize: 9,
-        fontWeight: '700',
-        color: colors.textMuted,
-        letterSpacing: 0.5,
-        marginBottom: 2,
-    },
-    figVal: {
-        fontSize: 12,
-        fontWeight: '600',
-    },
-    accActionRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginTop: 4,
-    },
-    openBalBtn: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 4,
-        paddingVertical: 2,
-    },
-    openBalText: {
-        fontSize: 11,
-        color: colors.textSecondary,
-        textDecorationLine: 'underline',
-    },
-    singleReconcileBtn: {
-        borderRadius: 8,
-    },
-    actions: {
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        justifyContent: 'space-between',
-    },
-});
+const createStyles = (colors: AppColors, isDark: boolean, windowWidth: number, windowHeight: number) =>
+    StyleSheet.create({
+        dialogCard: {
+            backgroundColor: colors.card,
+            borderRadius: 24,
+            borderWidth: 1,
+            borderColor: colors.border,
+            maxHeight: Math.min(windowHeight * 0.9, 760),
+            width: Math.min(windowWidth - 24, 520),
+            alignSelf: 'center',
+            overflow: 'hidden',
+        },
+        subDialogCard: {
+            backgroundColor: colors.card,
+            borderRadius: 20,
+            borderWidth: 1,
+            borderColor: colors.border,
+            width: Math.min(windowWidth - 40, 400),
+            alignSelf: 'center',
+        },
+        headerContainer: {
+            paddingHorizontal: 18,
+            paddingTop: 16,
+            paddingBottom: 8,
+            borderBottomWidth: 1,
+            borderBottomColor: colors.divider,
+        },
+        title: {
+            fontSize: 17,
+            fontWeight: '800',
+            color: colors.text,
+        },
+        subtitle: {
+            fontSize: 12,
+            color: colors.textSecondary,
+            marginTop: 2,
+        },
+        filterPillsRow: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
+            paddingTop: 10,
+            paddingBottom: 6,
+        },
+        filterPill: {
+            paddingHorizontal: 10,
+            paddingVertical: 5,
+            borderRadius: 14,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.surfaceVariant,
+        },
+        filterPillActive: {
+            backgroundColor: colors.primary,
+            borderColor: colors.primary,
+        },
+        filterPillText: {
+            fontSize: 11,
+            fontWeight: '700',
+            color: colors.textSecondary,
+        },
+        filterPillTextActive: {
+            color: '#ffffff',
+        },
+        customRangeRow: {
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            gap: 8,
+            marginTop: 4,
+            marginBottom: 4,
+        },
+        customDateBtn: {
+            flexGrow: 1,
+            flexBasis: 130,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
+            paddingHorizontal: 10,
+            paddingVertical: 6,
+            borderRadius: 10,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.surfaceVariant,
+        },
+        customDateBtnText: {
+            fontSize: 11.5,
+            fontWeight: '700',
+            color: colors.text,
+            flexShrink: 1,
+        },
+        rangeMetaRow: {
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 6,
+            marginTop: 4,
+        },
+        rangeLabel: {
+            fontSize: 11,
+            color: colors.textMuted,
+            fontWeight: '600',
+            flexShrink: 1,
+        },
+        mismatchFilterChip: {
+            paddingHorizontal: 8,
+            paddingVertical: 3,
+            borderRadius: 10,
+            borderWidth: 1,
+            borderColor: colors.error,
+        },
+        mismatchFilterChipActive: {
+            backgroundColor: colors.error,
+        },
+        mismatchFilterText: {
+            fontSize: 10.5,
+            fontWeight: '700',
+            color: colors.error,
+        },
+        mismatchFilterTextActive: {
+            color: '#ffffff',
+        },
+        scrollArea: {
+            maxHeight: Math.max(180, Math.min(windowHeight * 0.56, 520)),
+            paddingHorizontal: 14,
+            borderTopWidth: 0,
+            borderBottomWidth: 0,
+        },
+        loadingBox: {
+            padding: 36,
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        emptyBox: {
+            padding: 32,
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        accCard: {
+            backgroundColor: colors.surfaceVariant,
+            borderRadius: 16,
+            padding: 12,
+            marginBottom: 10,
+            borderWidth: 1,
+            borderColor: colors.border,
+        },
+        accHeader: {
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 8,
+            marginBottom: 8,
+        },
+        accTitleRow: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            flex: 1,
+            minWidth: 140,
+        },
+        accName: {
+            fontSize: 14.5,
+            fontWeight: '800',
+            color: colors.text,
+        },
+        accType: {
+            fontSize: 11,
+            color: colors.textMuted,
+            fontWeight: '600',
+        },
+        driftBadge: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 4,
+            backgroundColor: isDark ? 'rgba(239, 68, 68, 0.2)' : '#fee2e2',
+            paddingHorizontal: 8,
+            paddingVertical: 3,
+            borderRadius: 10,
+            flexShrink: 0,
+        },
+        driftBadgeText: {
+            fontSize: 11,
+            fontWeight: '800',
+            color: colors.error,
+        },
+        okBadge: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 4,
+            backgroundColor: isDark ? 'rgba(16, 185, 129, 0.2)' : '#d1fae5',
+            paddingHorizontal: 8,
+            paddingVertical: 3,
+            borderRadius: 10,
+            flexShrink: 0,
+        },
+        okBadgeText: {
+            fontSize: 11,
+            fontWeight: '800',
+            color: colors.success,
+        },
+        infoBannerRow: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
+            marginBottom: 8,
+            paddingHorizontal: 8,
+            paddingVertical: 5,
+            borderRadius: 8,
+            backgroundColor: isDark ? 'rgba(99, 102, 241, 0.14)' : '#eef2ff',
+        },
+        infoBannerText: {
+            flex: 1,
+            fontSize: 11,
+            color: colors.textSecondary,
+        },
+        breakdownBox: {
+            backgroundColor: colors.card,
+            borderRadius: 12,
+            padding: 10,
+            gap: 5,
+        },
+        rowItem: {
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 8,
+        },
+        rowLabel: {
+            fontSize: 12,
+            color: colors.textSecondary,
+            flexShrink: 1,
+        },
+        rowVal: {
+            fontSize: 12,
+            fontWeight: '600',
+            color: colors.text,
+            flexShrink: 0,
+        },
+        divider: {
+            height: 1,
+            backgroundColor: colors.divider,
+            marginVertical: 3,
+        },
+        driftActionsWrap: {
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            gap: 8,
+            marginTop: 10,
+        },
+        secondaryActionBtn: {
+            flexGrow: 1,
+            flexBasis: 140,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 5,
+            paddingVertical: 8,
+            paddingHorizontal: 10,
+            borderRadius: 10,
+            borderWidth: 1.2,
+            backgroundColor: colors.card,
+        },
+        secondaryActionText: {
+            fontSize: 11.5,
+            fontWeight: '800',
+        },
+        fixBtn: {
+            flexGrow: 1,
+            flexBasis: 140,
+            borderRadius: 10,
+            justifyContent: 'center',
+        },
+        actions: {
+            flexWrap: 'wrap',
+            justifyContent: 'flex-end',
+            gap: 6,
+            paddingHorizontal: 16,
+            paddingBottom: 14,
+            paddingTop: 6,
+        },
+    });

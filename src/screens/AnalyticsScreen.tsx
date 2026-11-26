@@ -1,6 +1,6 @@
 // src/screens/AnalyticsScreen.tsx
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
-import { View, StyleSheet, ScrollView, Dimensions, TouchableOpacity, Modal, Pressable, TextInput } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Modal, Pressable, TextInput, useWindowDimensions } from 'react-native';
 import { Text, Card, Divider, List, Button, Chip, Switch, ActivityIndicator, ProgressBar } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { PieChart, LineChart } from 'react-native-gifted-charts';
@@ -64,8 +64,6 @@ const DEFAULT_CATEGORY_LAYOUT: CategoryWidgetConfig[] = [
     { id: 'SORT', title: 'Sort & Direction Bar', visible: true },
     { id: 'CATEGORY_LIST', title: 'Category Cards & Drilldown', visible: true },
 ];
-
-const { width } = Dimensions.get('window');
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
@@ -1001,6 +999,8 @@ export default function AnalyticsScreen({ navigation }: any) {
     const { formatAmount, formatCompact } = useCurrency();
     const { t } = useLanguage();
     const insets = useSafeAreaInsets();
+    const { width: windowWidth } = useWindowDimensions();
+    const chartWidth = Math.max(220, Math.min(windowWidth - 50, 620));
     const styles = useMemo(() => createAnalyticsStyles(colors, isDark), [colors, isDark]);
     const [isLoading, setIsLoading] = useState(true);
     const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -2469,7 +2469,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                     <LineChart
                         data={trendData} maxValue={chartMaxValue} color={colors.error} thickness={3}
                         dataPointsColor={colors.error} dataPointsRadius={4} textShiftY={-12} textColor={colors.textSecondary} textFontSize={10}
-                        hideRules hideYAxisText yAxisThickness={0} xAxisThickness={0} width={width - 50} height={140} curved
+                        hideRules hideYAxisText yAxisThickness={0} xAxisThickness={0} width={chartWidth} height={140} curved
                         initialSpacing={20} endSpacing={20} areaChart startFillColor={isDark ? "rgba(255, 59, 48, 0.3)" : "rgba(255, 59, 48, 0.2)"} endFillColor="rgba(255, 59, 48, 0.0)"
                     />
                 </Card.Content>

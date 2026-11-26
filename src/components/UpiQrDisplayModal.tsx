@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import {
     View, StyleSheet, Modal, TouchableOpacity, Share,
     ToastAndroid, Platform, StatusBar, TextInput, Linking,
-    KeyboardAvoidingView, ScrollView, Alert,
+    KeyboardAvoidingView, ScrollView, Alert, useWindowDimensions,
 } from 'react-native';
 import { Text, IconButton, Button } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -39,6 +39,8 @@ export const UpiQrDisplayModal: React.FC<UpiQrDisplayModalProps> = ({
     onOpenProfile,
 }) => {
     const { colors, isDark } = useAppTheme();
+    const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+    const qrSize = Math.min(200, Math.max(132, Math.floor(Math.min(windowWidth - 120, windowHeight * 0.34))));
     const [copied, setCopied] = useState(false);
     const [prevProps, setPrevProps] = useState({ amount, visible, upiId });
     const [isEditingAmount, setIsEditingAmount] = useState(false);
@@ -170,7 +172,15 @@ export const UpiQrDisplayModal: React.FC<UpiQrDisplayModalProps> = ({
                     behavior={Platform.OS === 'ios' ? 'padding' : undefined}
                     style={{ width: '100%', alignItems: 'center' }}
                 >
-                    <View style={[styles.modalCard, { backgroundColor: isDark ? '#1e1e24' : '#ffffff' }]}>
+                    <View
+                        style={[
+                            styles.modalCard,
+                            {
+                                backgroundColor: isDark ? '#1e1e24' : '#ffffff',
+                                maxHeight: Math.min(windowHeight * 0.9, 760),
+                            },
+                        ]}
+                    >
                         <KeyboardAwareScrollView
                             contentContainerStyle={{ alignItems: 'center', width: '100%', paddingBottom: 16 }}
                             showsVerticalScrollIndicator={false}
@@ -259,7 +269,7 @@ export const UpiQrDisplayModal: React.FC<UpiQrDisplayModalProps> = ({
                                 <View style={styles.qrContainer}>
                                     <QRCode
                                         value={qrValue}
-                                        size={200}
+                                        size={qrSize}
                                         color="#000000"
                                         backgroundColor="#ffffff"
                                     />

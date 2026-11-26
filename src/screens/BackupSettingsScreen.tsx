@@ -1,6 +1,6 @@
 // src/screens/BackupSettingsScreen.tsx
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { StyleSheet, View, ScrollView, TouchableOpacity, Alert, Linking, ActivityIndicator, Platform } from 'react-native';
+import { StyleSheet, View, ScrollView, TouchableOpacity, Alert, Linking, ActivityIndicator, Platform, useWindowDimensions } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { Card, Text, Switch, Dialog, Portal, Button, TextInput as PaperInput, Divider, Checkbox, RadioButton, IconButton } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -59,6 +59,7 @@ const formatBytes = (bytesStr?: string): string => {
 export default function BackupSettingsScreen({ navigation }: any) {
     const isMounted = useRef(true);
     const insets = useSafeAreaInsets();
+    const { height: windowHeight } = useWindowDimensions();
     const { colors, isDark } = useAppTheme();
     const { t } = useLanguage();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
@@ -1058,7 +1059,7 @@ export default function BackupSettingsScreen({ navigation }: any) {
                         </View>
                     )}
 
-                    <Dialog.ScrollArea style={{ maxHeight: 320, paddingHorizontal: 0 }}>
+                    <Dialog.ScrollArea style={{ maxHeight: Math.min(340, windowHeight * 0.48), paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
                             enableOnAndroid={true}
                             extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}

@@ -107,7 +107,7 @@ export const triggerTestUpdateNotification = async (version: string = '1.1.7'): 
         version,
         isOTA: false,
         downloadUrl: 'https://github.com/AyanMalaviya/clevercash.prod/releases',
-        releaseNotes: 'Smoother typing, customizable payday reminders, and performance improvements.',
+        releaseNotes: 'Scan UPI QR codes to pay directly via Google Pay, PayZapp, PhonePe & more, plus date-filtered balance verification and responsive UI fixes.',
         force: true,
     });
 };
@@ -315,7 +315,7 @@ export const checkOTAUpdate = async (manual: boolean = false): Promise<OtaCheckD
  * Automatic startup prompts are disabled in local __DEV__ mode.
  */
 export const checkAppUpdate = async (manual: boolean = false): Promise<UpdateCheckResult> => {
-    const currentVersion = Application.nativeApplicationVersion || '1.1.6';
+    const currentVersion = Application.nativeApplicationVersion || '1.1.7';
     const buildNumber = Application.nativeBuildVersion || '1';
 
     // Disable automatic startup update prompts only in active Metro dev (__DEV__) mode

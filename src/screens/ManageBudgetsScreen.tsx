@@ -555,7 +555,7 @@ export default function ManageBudgetsScreen({ navigation }: any) {
                             bounces={false}
                         >
                             <View style={styles.modalHeader}>
-                                <View>
+                                <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
                                     <Text style={[styles.modalTitle, { color: colors.text }]}>
                                         {editingBudget ? 'Edit Budget' : 'Set Category Budget'}
                                     </Text>

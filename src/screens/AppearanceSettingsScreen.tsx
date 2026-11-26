@@ -1,6 +1,6 @@
 // src/screens/AppearanceSettingsScreen.tsx
 import React, { useState, useEffect, useMemo } from 'react';
-import { StyleSheet, View, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { StyleSheet, View, ScrollView, TouchableOpacity, Alert, useWindowDimensions } from 'react-native';
 import { Card, Text, Dialog, Portal, Button, Divider, RadioButton } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { AppIcon3D } from '../components/AppIcon3D';
 
 export default function AppearanceSettingsScreen({ navigation }: any) {
     const insets = useSafeAreaInsets();
+    const { height: windowHeight } = useWindowDimensions();
     const { themeMode, setThemeMode, iconTheme, setIconTheme, colors, isDark } = useAppTheme();
     const { t } = useLanguage();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
@@ -405,7 +406,7 @@ export default function AppearanceSettingsScreen({ navigation }: any) {
             <Portal>
                 <Dialog visible={showTimezoneDialog} onDismiss={() => setShowTimezoneDialog(false)} style={styles.dialog}>
                     <Dialog.Title style={styles.dialogTitle}>Select Timezone</Dialog.Title>
-                    <Dialog.ScrollArea style={{ maxHeight: 300, paddingHorizontal: 0 }}>
+                    <Dialog.ScrollArea style={{ maxHeight: Math.min(340, windowHeight * 0.48), paddingHorizontal: 0 }}>
                         <ScrollView>
                             {TIMEZONE_OPTIONS.map((tz) => (
                                 <TouchableOpacity

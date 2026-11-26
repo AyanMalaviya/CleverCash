@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, Modal, Pressable, Alert, ActivityIndicator, Platform, StatusBar, ScrollView } from 'react-native';
+import { View, Text, Image, TouchableOpacity, StyleSheet, Modal, Pressable, Alert, ActivityIndicator, Platform, StatusBar, ScrollView, useWindowDimensions } from 'react-native';
 import { NavigationContainer, getFocusedRouteNameFromRoute, createNavigationContainerRef, DrawerActions } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -568,6 +568,8 @@ function DrawerNavigator() {
     const { colors, isDark, themeMode } = useAppTheme();
     const { user } = useAuth();
     const { t, currentLanguage, setLanguage } = useLanguage();
+    const { width: windowWidth } = useWindowDimensions();
+    const responsiveDrawerWidth = Math.min(Math.round(windowWidth * 0.82), 340);
     return (
         <Drawer.Navigator
             drawerContent={(props) => <CustomDrawerContent {...props} />}
@@ -582,13 +584,13 @@ function DrawerNavigator() {
                     headerTintColor: colors.headerText,
                     // Branded left: logo + title
                     headerLeft: () => (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingLeft: 16 }}>
-                            <View style={{ width: 44, height: 44, borderRadius: 14, marginRight: 12, overflow: 'hidden', borderWidth: 1, borderColor: colors.logoBorder, backgroundColor: colors.logoBg, elevation: themeMode === 'MIDNIGHT' ? 0 : 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: themeMode === 'MIDNIGHT' ? 0 : 0.15, shadowRadius: 3, justifyContent: 'center', alignItems: 'center' }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingLeft: 16, flexShrink: 1 }}>
+                            <View style={{ width: 42, height: 42, borderRadius: 14, marginRight: 10, overflow: 'hidden', borderWidth: 1, borderColor: colors.logoBorder, backgroundColor: colors.logoBg, elevation: themeMode === 'MIDNIGHT' ? 0 : 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: themeMode === 'MIDNIGHT' ? 0 : 0.15, shadowRadius: 3, justifyContent: 'center', alignItems: 'center' }}>
                                 <Image source={require('../assets/images/logo-navbar.png')} style={{ width: '92%', height: '92%' }} resizeMode="contain" />
                             </View>
-                            <View>
-                                <Text style={{ fontSize: 11, color: colors.textMuted, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' }}>CleverCash</Text>
-                                <Text style={{ fontSize: 24, color: colors.headerText, fontWeight: '900', letterSpacing: -0.5, marginTop: -2 }}>{screenTitle}</Text>
+                            <View style={{ flexShrink: 1 }}>
+                                <Text style={{ fontSize: 11, color: colors.textMuted, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' }} numberOfLines={1}>CleverCash</Text>
+                                <Text style={{ fontSize: 22, color: colors.headerText, fontWeight: '900', letterSpacing: -0.5, marginTop: -2 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{screenTitle}</Text>
                             </View>
                         </View>
                     ),
@@ -661,7 +663,7 @@ function DrawerNavigator() {
                             </TouchableOpacity>
                         </View>
                     ),
-                    drawerStyle: { width: '80%', backgroundColor: isDark ? '#121212' : '#f8fafc' },
+                    drawerStyle: { width: responsiveDrawerWidth, backgroundColor: isDark ? '#121212' : '#f8fafc' },
                 };
             }}
         >

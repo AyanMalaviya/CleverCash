@@ -3,7 +3,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     View, StyleSheet, ScrollView, TouchableOpacity, Alert,
     Modal, TextInput, Platform, ToastAndroid, KeyboardAvoidingView,
-    Share, Pressable, Image,
+    Share, Pressable, Image, useWindowDimensions,
 } from 'react-native';
 import { Text, FAB, Button, IconButton, ActivityIndicator, Card } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -38,6 +38,7 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
     const { colors, isDark } = useAppTheme();
     const { formatAmount } = useCurrency();
     const insets = useSafeAreaInsets();
+    const { height: windowHeight } = useWindowDimensions();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const [loading, setLoading] = useState(true);
@@ -713,7 +714,7 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                         </View>
 
                         {/* Debts List */}
-                        <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
+                        <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Math.min(420, windowHeight * 0.56) }}>
                             {(() => {
                                 const targetDirection = debtBreakdownType === 'owe' ? 'YOU_OWE' : 'OWED_TO_YOU';
                                 const filteredDebts = allAggregatedDebts.filter(d => d.direction === targetDirection);

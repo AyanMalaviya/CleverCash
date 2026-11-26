@@ -1,6 +1,6 @@
 // src/screens/ManageCategoriesScreen.tsx
 import React, { useState, useCallback, useMemo } from 'react';
-import { View, StyleSheet, Alert, Keyboard, Platform, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, Alert, Keyboard, Platform, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { Card, Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, ActivityIndicator } from 'react-native-paper';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useFocusEffect } from '@react-navigation/native';
@@ -32,6 +32,7 @@ export default function ManageCategoriesScreen({ navigation }: any) {
     const { formatAmount } = useCurrency();
     const { t } = useLanguage();
     const insets = useSafeAreaInsets();
+    const { height: windowHeight } = useWindowDimensions();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
     const [rawCategories, setRawCategories] = useState<Category[]>([]);
@@ -448,7 +449,7 @@ export default function ManageCategoriesScreen({ navigation }: any) {
             <Portal>
                 <Dialog visible={isDialogVisible} onDismiss={() => !isProcessing && setIsDialogVisible(false)} style={styles.dialogCard}>
                     <Dialog.Title style={{ color: colors.text, fontWeight: 'bold' }}>{t('manageCategories.editCategory')}</Dialog.Title>
-                    <Dialog.ScrollArea style={{ maxHeight: 360, paddingHorizontal: 0 }}>
+                    <Dialog.ScrollArea style={{ maxHeight: Math.min(380, windowHeight * 0.52), paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
                             showsVerticalScrollIndicator={false}
                             keyboardShouldPersistTaps="handled"
