@@ -3,6 +3,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Alert, Platform, useWindowDimensions } from 'react-native';
 import { Dialog, Portal, Text, Button, ActivityIndicator, TextInput as PaperInput } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import {
     auditAllAccounts,
@@ -22,7 +23,15 @@ export interface AuditReconcileModalProps {
 }
 
 type AuditPeriodPreset = 'ALL' | '7D' | '30D' | '3M' | '6M' | 'CUSTOM';
-type AuditStatusFilter = 'ALL' | 'MISMATCH';
+type AuditStatusFilter = 'ALL' | 'MISMATCH' | 'IGNORED';
+
+interface IgnoredAuditEntry {
+    accountId: number;
+    ignoredDrift: number;
+    ignoredAt: string;
+}
+
+const AUDIT_IGNORED_STORAGE_KEY = '@balance_audit_ignored_accounts';
 
 const PERIOD_OPTIONS: { id: AuditPeriodPreset; label: string }[] = [
     { id: 'ALL', label: 'All Time' },
@@ -106,6 +115,7 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
     // Date & Status filters
     const [periodPreset, setPeriodPreset] = useState<AuditPeriodPreset>('ALL');
     const [statusFilter, setStatusFilter] = useState<AuditStatusFilter>('ALL');
+    const [ignoredMap, setIgnoredMap] = useState<Record<string, IgnoredAuditEntry>>({});
     const [customStart, setCustomStart] = useState<Date>(() => {
         const d = new Date();
         d.setDate(d.getDate() - 30);
@@ -124,11 +134,33 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
         [periodPreset, customStart, customEnd]
     );
 
+    const saveIgnoredMap = useCallback(async (nextMap: Record<string, IgnoredAuditEntry>) => {
+        setIgnoredMap(nextMap);
+        try {
+            await AsyncStorage.setItem(AUDIT_IGNORED_STORAGE_KEY, JSON.stringify(nextMap));
+        } catch (err) {
+            console.warn('Failed to persist ignored balance checks:', err);
+        }
+    }, []);
+
     const runAudit = useCallback(async () => {
         setLoading(true);
         try {
-            const results = await auditAllAccounts(activeFilter);
+            const [results, rawIgnored] = await Promise.all([
+                auditAllAccounts(activeFilter),
+                AsyncStorage.getItem(AUDIT_IGNORED_STORAGE_KEY).catch(() => null),
+            ]);
             setSummaries(results);
+            if (rawIgnored) {
+                try {
+                    const parsed = JSON.parse(rawIgnored);
+                    if (parsed && typeof parsed === 'object') {
+                        setIgnoredMap(parsed);
+                    }
+                } catch {
+                    // Ignore malformed storage entry
+                }
+            }
         } catch (err) {
             console.error('Balance audit failed:', err);
         } finally {
@@ -193,13 +225,69 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
         );
     };
 
+    const handleIgnoreSingle = async (summary: AccountAuditSummary) => {
+        const nextMap: Record<string, IgnoredAuditEntry> = {
+            ...ignoredMap,
+            [String(summary.accountId)]: {
+                accountId: summary.accountId,
+                ignoredDrift: summary.drift,
+                ignoredAt: new Date().toISOString(),
+            },
+        };
+        await saveIgnoredMap(nextMap);
+    };
+
+    const handleUnignoreSingle = async (accountId: number) => {
+        const nextMap = { ...ignoredMap };
+        delete nextMap[String(accountId)];
+        await saveIgnoredMap(nextMap);
+    };
+
+    const handleIgnoreAll = async () => {
+        const activeDrifted = summaries.filter((s) => s.hasDrift && !ignoredMap[String(s.accountId)]);
+        if (activeDrifted.length === 0) return;
+
+        Alert.alert(
+            'Ignore All Balance Differences?',
+            `Keep all ${activeDrifted.length} account balance(s) exactly as they are and ignore these differences for now?\n\nNo balances will be modified. You can review or restore checks anytime from the "Ignored" filter.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Ignore All',
+                    onPress: async () => {
+                        const nowIso = new Date().toISOString();
+                        const nextMap = { ...ignoredMap };
+                        for (const acc of activeDrifted) {
+                            nextMap[String(acc.accountId)] = {
+                                accountId: acc.accountId,
+                                ignoredDrift: acc.drift,
+                                ignoredAt: nowIso,
+                            };
+                        }
+                        await saveIgnoredMap(nextMap);
+                        if (statusFilter === 'MISMATCH') {
+                            setStatusFilter('ALL');
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
+    const handleUnignoreAll = async () => {
+        await saveIgnoredMap({});
+        if (statusFilter === 'IGNORED') {
+            setStatusFilter('ALL');
+        }
+    };
+
     const handleReconcileAll = async () => {
-        const drifted = summaries.filter((s) => s.hasDrift);
+        const drifted = summaries.filter((s) => s.hasDrift && !ignoredMap[String(s.accountId)]);
         if (drifted.length === 0) return;
 
         Alert.alert(
-            'Recalculate All Drifted Accounts?',
-            `Update stored balances for ${drifted.length} account(s) to match their opening balance + recorded transactions?\n\n(Tip: If an account had an intentional starting balance or direct balance update, use "Trust Current" on that card instead.)`,
+            'Recalculate All Unignored Accounts?',
+            `Update stored balances for ${drifted.length} account(s) to match their opening balance + recorded transactions?\n\n(Ignored accounts will NOT be touched. Tip: If an account had an intentional starting balance or direct balance update, use "Trust Current" or "Ignore" instead.)`,
             [
                 { text: 'Cancel', style: 'cancel' },
                 {
@@ -244,13 +332,26 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
         }
     };
 
-    const mismatchCount = summaries.filter((s) => s.hasDrift).length;
+    const activeMismatches = useMemo(
+        () => summaries.filter((s) => s.hasDrift && !ignoredMap[String(s.accountId)]),
+        [summaries, ignoredMap]
+    );
+    const ignoredMismatches = useMemo(
+        () => summaries.filter((s) => s.hasDrift && !!ignoredMap[String(s.accountId)]),
+        [summaries, ignoredMap]
+    );
+    const mismatchCount = activeMismatches.length;
+    const ignoredCount = ignoredMismatches.length;
+
     const displayedSummaries = useMemo(() => {
         if (statusFilter === 'MISMATCH') {
-            return summaries.filter((s) => s.hasDrift);
+            return activeMismatches;
+        }
+        if (statusFilter === 'IGNORED') {
+            return ignoredMismatches;
         }
         return summaries;
-    }, [summaries, statusFilter]);
+    }, [summaries, activeMismatches, ignoredMismatches, statusFilter]);
 
     const rangeLabelText = useMemo(() => {
         if (!activeFilter?.startDate || !activeFilter?.endDate) {
@@ -272,9 +373,11 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
                             <Text style={styles.subtitle}>
                                 {loading
                                     ? 'Auditing all accounts...'
-                                    : mismatchCount === 0
+                                    : mismatchCount === 0 && ignoredCount === 0
                                         ? 'All accounts are 100% balanced'
-                                        : `${mismatchCount} ${mismatchCount === 1 ? 'account has' : 'accounts have'} a balance difference`}
+                                        : mismatchCount === 0
+                                            ? `All active accounts verified • ${ignoredCount} ignored`
+                                            : `${mismatchCount} ${mismatchCount === 1 ? 'account has' : 'accounts have'} a difference${ignoredCount > 0 ? ` • ${ignoredCount} ignored` : ''}`}
                             </Text>
                         </View>
                     </View>
@@ -328,28 +431,50 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
                         </View>
                     )}
 
-                    {/* Date Range + Mismatch Toggle Summary Bar */}
+                    {/* Date Range + Mismatch / Ignored Filter Summary Bar */}
                     <View style={styles.rangeMetaRow}>
                         <Text style={styles.rangeLabel} numberOfLines={1}>
                             {rangeLabelText}
                         </Text>
-                        {!loading && mismatchCount > 0 && (
-                            <TouchableOpacity
-                                onPress={() => setStatusFilter((prev) => (prev === 'ALL' ? 'MISMATCH' : 'ALL'))}
-                                style={[
-                                    styles.mismatchFilterChip,
-                                    statusFilter === 'MISMATCH' && styles.mismatchFilterChipActive,
-                                ]}
-                            >
-                                <Text
-                                    style={[
-                                        styles.mismatchFilterText,
-                                        statusFilter === 'MISMATCH' && styles.mismatchFilterTextActive,
-                                    ]}
-                                >
-                                    {statusFilter === 'MISMATCH' ? 'Show All' : `Only Diffs (${mismatchCount})`}
-                                </Text>
-                            </TouchableOpacity>
+                        {!loading && (mismatchCount > 0 || ignoredCount > 0) && (
+                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                                {mismatchCount > 0 && (
+                                    <TouchableOpacity
+                                        onPress={() => setStatusFilter((prev) => (prev === 'MISMATCH' ? 'ALL' : 'MISMATCH'))}
+                                        style={[
+                                            styles.mismatchFilterChip,
+                                            statusFilter === 'MISMATCH' && styles.mismatchFilterChipActive,
+                                        ]}
+                                    >
+                                        <Text
+                                            style={[
+                                                styles.mismatchFilterText,
+                                                statusFilter === 'MISMATCH' && styles.mismatchFilterTextActive,
+                                            ]}
+                                        >
+                                            {statusFilter === 'MISMATCH' ? 'Show All' : `Only Diffs (${mismatchCount})`}
+                                        </Text>
+                                    </TouchableOpacity>
+                                )}
+                                {ignoredCount > 0 && (
+                                    <TouchableOpacity
+                                        onPress={() => setStatusFilter((prev) => (prev === 'IGNORED' ? 'ALL' : 'IGNORED'))}
+                                        style={[
+                                            styles.ignoredFilterChip,
+                                            statusFilter === 'IGNORED' && styles.ignoredFilterChipActive,
+                                        ]}
+                                    >
+                                        <Text
+                                            style={[
+                                                styles.ignoredFilterText,
+                                                statusFilter === 'IGNORED' && styles.ignoredFilterTextActive,
+                                            ]}
+                                        >
+                                            {statusFilter === 'IGNORED' ? 'Show All' : `Ignored (${ignoredCount})`}
+                                        </Text>
+                                    </TouchableOpacity>
+                                )}
+                            </View>
                         )}
                     </View>
                 </View>
@@ -376,14 +501,21 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
                             {displayedSummaries.map((item) => {
                                 const isBusy = reconcilingId === item.accountId;
                                 const isFiltered = item.isFiltered;
+                                const isIgnored = item.hasDrift && !!ignoredMap[String(item.accountId)];
+                                const isActiveDrift = item.hasDrift && !isIgnored;
                                 return (
                                     <View
                                         key={item.accountId}
                                         style={[
                                             styles.accCard,
-                                            item.hasDrift && {
+                                            isActiveDrift && {
                                                 borderColor: colors.error,
                                                 backgroundColor: isDark ? 'rgba(239, 68, 68, 0.08)' : '#fff5f5',
+                                            },
+                                            isIgnored && {
+                                                borderColor: colors.border,
+                                                borderStyle: 'dashed',
+                                                opacity: 0.9,
                                             },
                                         ]}
                                     >
@@ -412,12 +544,19 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
                                                 </View>
                                             </View>
 
-                                            {item.hasDrift ? (
+                                            {isActiveDrift ? (
                                                 <View style={styles.driftBadge}>
                                                     <MaterialCommunityIcons name="alert-circle" size={12} color={colors.error} />
                                                     <Text style={styles.driftBadgeText}>
                                                         Diff: {item.drift > 0 ? '+' : ''}
                                                         {formatAmount(item.drift)}
+                                                    </Text>
+                                                </View>
+                                            ) : isIgnored ? (
+                                                <View style={styles.ignoredBadge}>
+                                                    <MaterialCommunityIcons name="eye-off-outline" size={12} color={colors.textSecondary} />
+                                                    <Text style={styles.ignoredBadgeText}>
+                                                        Ignored ({item.drift > 0 ? '+' : ''}{formatAmount(item.drift)})
                                                     </Text>
                                                 </View>
                                             ) : (
@@ -531,7 +670,7 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
                                                 <Text
                                                     style={[
                                                         styles.rowVal,
-                                                        { fontWeight: '800', color: item.hasDrift ? colors.error : colors.text },
+                                                        { fontWeight: '800', color: isActiveDrift ? colors.error : colors.text },
                                                     ]}
                                                 >
                                                     {formatAmount(item.storedBalance)}
@@ -539,8 +678,20 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
                                             </View>
                                         </View>
 
-                                        {item.hasDrift && (
+                                        {isActiveDrift && (
                                             <View style={styles.driftActionsWrap}>
+                                                <TouchableOpacity
+                                                    style={[styles.ignoreBtn, { borderColor: colors.border }]}
+                                                    onPress={() => handleIgnoreSingle(item)}
+                                                    disabled={isBusy}
+                                                    activeOpacity={0.75}
+                                                >
+                                                    <MaterialCommunityIcons name="eye-off-outline" size={14} color={colors.textSecondary} />
+                                                    <Text style={[styles.ignoreBtnText, { color: colors.textSecondary }]} numberOfLines={1}>
+                                                        Ignore
+                                                    </Text>
+                                                </TouchableOpacity>
+
                                                 <TouchableOpacity
                                                     style={[styles.secondaryActionBtn, { borderColor: colors.primary }]}
                                                     onPress={() => handleSyncOpeningToCurrent(item)}
@@ -568,6 +719,21 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
                                                 </Button>
                                             </View>
                                         )}
+
+                                        {isIgnored && (
+                                            <View style={styles.driftActionsWrap}>
+                                                <TouchableOpacity
+                                                    style={[styles.ignoreBtn, { borderColor: colors.border }]}
+                                                    onPress={() => handleUnignoreSingle(item.accountId)}
+                                                    activeOpacity={0.75}
+                                                >
+                                                    <MaterialCommunityIcons name="eye-outline" size={14} color={colors.primary} />
+                                                    <Text style={[styles.ignoreBtnText, { color: colors.primary }]} numberOfLines={1}>
+                                                        Restore Check (Unignore)
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            </View>
+                                        )}
                                     </View>
                                 );
                             })}
@@ -579,19 +745,42 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
                     <Button onPress={onDismiss} textColor={colors.textSecondary} compact>
                         Close
                     </Button>
-                    {mismatchCount > 0 && !loading && (
+                    {ignoredCount > 0 && !loading && (mismatchCount === 0 || statusFilter === 'IGNORED') && (
                         <Button
-                            mode="contained"
-                            buttonColor={colors.primary}
-                            textColor={colors.onPrimary}
-                            onPress={handleReconcileAll}
-                            loading={isReconcilingAll}
-                            disabled={isReconcilingAll}
-                            style={{ borderRadius: 10 }}
+                            mode="outlined"
+                            textColor={colors.primary}
+                            onPress={handleUnignoreAll}
+                            style={{ borderRadius: 10, borderColor: colors.border }}
                             compact
                         >
-                            Recalculate All ({mismatchCount})
+                            Unignore All ({ignoredCount})
                         </Button>
+                    )}
+                    {mismatchCount > 0 && !loading && (
+                        <>
+                            <Button
+                                mode="outlined"
+                                textColor={colors.textSecondary}
+                                onPress={handleIgnoreAll}
+                                disabled={isReconcilingAll}
+                                style={{ borderRadius: 10, borderColor: colors.border }}
+                                compact
+                            >
+                                Ignore All ({mismatchCount})
+                            </Button>
+                            <Button
+                                mode="contained"
+                                buttonColor={colors.primary}
+                                textColor={colors.onPrimary}
+                                onPress={handleReconcileAll}
+                                loading={isReconcilingAll}
+                                disabled={isReconcilingAll}
+                                style={{ borderRadius: 10 }}
+                                compact
+                            >
+                                Fix All ({mismatchCount})
+                            </Button>
+                        </>
                     )}
                 </Dialog.Actions>
             </Dialog>
@@ -774,6 +963,26 @@ const createStyles = (colors: AppColors, isDark: boolean, windowWidth: number, w
         mismatchFilterTextActive: {
             color: '#ffffff',
         },
+        ignoredFilterChip: {
+            paddingHorizontal: 8,
+            paddingVertical: 3,
+            borderRadius: 10,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.surfaceVariant,
+        },
+        ignoredFilterChipActive: {
+            backgroundColor: colors.primary,
+            borderColor: colors.primary,
+        },
+        ignoredFilterText: {
+            fontSize: 10.5,
+            fontWeight: '700',
+            color: colors.textSecondary,
+        },
+        ignoredFilterTextActive: {
+            color: '#ffffff',
+        },
         scrollArea: {
             maxHeight: Math.max(180, Math.min(windowHeight * 0.56, 520)),
             paddingHorizontal: 14,
@@ -838,6 +1047,23 @@ const createStyles = (colors: AppColors, isDark: boolean, windowWidth: number, w
             fontWeight: '800',
             color: colors.error,
         },
+        ignoredBadge: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 4,
+            backgroundColor: colors.card,
+            borderWidth: 1,
+            borderColor: colors.border,
+            paddingHorizontal: 8,
+            paddingVertical: 3,
+            borderRadius: 10,
+            flexShrink: 0,
+        },
+        ignoredBadgeText: {
+            fontSize: 11,
+            fontWeight: '700',
+            color: colors.textSecondary,
+        },
         okBadge: {
             flexDirection: 'row',
             alignItems: 'center',
@@ -901,6 +1127,23 @@ const createStyles = (colors: AppColors, isDark: boolean, windowWidth: number, w
             flexWrap: 'wrap',
             gap: 8,
             marginTop: 10,
+        },
+        ignoreBtn: {
+            flexGrow: 0.7,
+            flexBasis: 90,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 5,
+            paddingVertical: 8,
+            paddingHorizontal: 10,
+            borderRadius: 10,
+            borderWidth: 1,
+            backgroundColor: colors.card,
+        },
+        ignoreBtnText: {
+            fontSize: 11.5,
+            fontWeight: '700',
         },
         secondaryActionBtn: {
             flexGrow: 1,

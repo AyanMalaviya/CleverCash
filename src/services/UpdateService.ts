@@ -107,7 +107,7 @@ export const triggerTestUpdateNotification = async (version: string = '1.1.7'): 
         version,
         isOTA: false,
         downloadUrl: 'https://github.com/AyanMalaviya/clevercash.prod/releases',
-        releaseNotes: 'Scan UPI QR codes to pay directly via Google Pay, PayZapp, PhonePe & more, plus date-filtered balance verification and responsive UI fixes.',
+        releaseNotes: 'Scan UPI QR codes to pay directly via Google Pay, PayZapp, PhonePe & more, plus date-filtered balance verification with ignore options and responsive UI fixes.',
         force: true,
     });
 };
