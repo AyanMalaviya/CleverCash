@@ -20,12 +20,6 @@ import {
     formatReminderTime,
 } from '../services/NotificationService';
 import {
-    isUpdateNotificationsEnabled,
-    setUpdateNotificationsEnabled,
-    checkAppUpdate,
-    triggerTestUpdateNotification,
-} from '../services/UpdateService';
-import {
     getCachedPushTokens,
     registerForPushNotificationsAsync,
     syncPushTokenWithBackend,
@@ -51,11 +45,8 @@ export default function NotificationSettingsScreen({ navigation }: any) {
     const [budgetAlertsActive, setBudgetAlertsActive] = useState(true);
     const [quickActionsActive, setQuickActionsActive] = useState(false);
     const [salaryConfig, setSalaryConfig] = useState<SalaryReminderConfig>(DEFAULT_SALARY_REMINDER_CONFIG);
-    const [updateAlertsActive, setUpdateAlertsActive] = useState(true);
 
     const [isTestingSalary, setIsTestingSalary] = useState(false);
-    const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
-    const [isTestingUpdate, setIsTestingUpdate] = useState(false);
     const [isTestingNotification, setIsTestingNotification] = useState(false);
     const [expoPushToken, setExpoPushToken] = useState<string | null>(null);
     const [fcmToken, setFcmToken] = useState<string | null>(null);
@@ -71,17 +62,15 @@ export default function NotificationSettingsScreen({ navigation }: any) {
 
     useEffect(() => {
         const load = async () => {
-            const [savedBudget, savedQuick, config, updateAlerts, tokens] = await Promise.all([
+            const [savedBudget, savedQuick, config, tokens] = await Promise.all([
                 isBudgetAlertsEnabled(),
                 isQuickActionsEnabled(),
                 getSalaryReminderConfig(),
-                isUpdateNotificationsEnabled(),
                 getCachedPushTokens(),
             ]);
             setBudgetAlertsActive(savedBudget);
             setQuickActionsActive(savedQuick);
             setSalaryConfig(config);
-            setUpdateAlertsActive(updateAlerts);
             setExpoPushToken(tokens.expoPushToken);
             setFcmToken(tokens.fcmToken);
         };
@@ -177,53 +166,6 @@ export default function NotificationSettingsScreen({ navigation }: any) {
             Alert.alert("Notification Error", e?.message || "Failed to trigger salary reminder.");
         } finally {
             setIsTestingSalary(false);
-        }
-    };
-
-    // ─── APP UPDATE HANDLERS ────────────────────────────────────────────────
-    const handleToggleUpdateAlerts = async (val: boolean) => {
-        setUpdateAlertsActive(val);
-        await setUpdateNotificationsEnabled(val);
-    };
-
-    const handleCheckForUpdates = async () => {
-        try {
-            setIsCheckingUpdate(true);
-            await checkAppUpdate(true);
-        } finally {
-            setIsCheckingUpdate(false);
-        }
-    };
-
-    const handleTestUpdateNotification = async () => {
-        try {
-            setIsTestingUpdate(true);
-            const perm = await Notifications.getPermissionsAsync();
-            let status = perm.status;
-            if (status !== 'granted') {
-                const req = await Notifications.requestPermissionsAsync();
-                status = req.status;
-                if (status !== 'granted') {
-                    Alert.alert(
-                        "Permission Required",
-                        "Notification permissions are disabled in system settings.",
-                        [
-                            { text: "Cancel", style: "cancel" },
-                            { text: "Open Settings", onPress: () => Linking.openSettings().catch(() => {}) }
-                        ]
-                    );
-                    return;
-                }
-            }
-            await triggerTestUpdateNotification();
-            Alert.alert(
-                "Update Alert Preview Sent! 🚀",
-                "Check your notification panel to see how new version release notifications appear."
-            );
-        } catch (e: any) {
-            Alert.alert("Notification Error", e?.message || "Failed to trigger update notification.");
-        } finally {
-            setIsTestingUpdate(false);
         }
     };
 
@@ -451,69 +393,7 @@ export default function NotificationSettingsScreen({ navigation }: any) {
                 </View>
             </Card>
 
-            {/* ─── 2. APP RELEASE & OTA UPDATE NOTIFICATIONS ────────────────── */}
-            <View style={styles.sectionHeaderArea}>
-                <Text style={styles.sectionHeaderText}>APP UPDATE NOTIFICATIONS</Text>
-            </View>
-
-            <Card style={styles.card}>
-                <View style={styles.settingItemRow}>
-                    <AppIcon3D name="update" size="small" customColor="#6366f1" />
-                    <View style={{ flex: 1, marginHorizontal: 12 }}>
-                        <Text style={styles.settingTitle}>{t('notifications.updateAlerts')}</Text>
-                        <Text style={styles.settingSubtitle}>
-                            {updateAlertsActive
-                                ? 'Status bar alerts enabled for new versions & OTA updates'
-                                : '○ Status bar alerts turned off'}
-                        </Text>
-                    </View>
-                    <Switch
-                        value={updateAlertsActive}
-                        onValueChange={handleToggleUpdateAlerts}
-                        color="#6366f1"
-                    />
-                </View>
-
-                <Divider style={styles.divider} />
-
-                <View style={{ padding: 14 }}>
-                    <Text style={[styles.settingSubtitle, { marginBottom: 12, lineHeight: 18 }]}>
-                        {updateAlertsActive
-                            ? 'You will automatically receive an alert in your notification bar whenever an Over-The-Air or APK update is released.'
-                            : 'Update notifications are muted. You can still check for updates manually below at any time.'}
-                    </Text>
-
-                    <View style={{ flexDirection: 'row', gap: 10 }}>
-                        <Button
-                            mode="contained-tonal"
-                            icon="refresh"
-                            loading={isCheckingUpdate}
-                            disabled={isCheckingUpdate}
-                            onPress={handleCheckForUpdates}
-                            buttonColor={isDark ? 'rgba(99, 102, 241, 0.2)' : 'rgba(99, 102, 241, 0.15)'}
-                            textColor="#6366f1"
-                            style={{ flex: 1.2, borderRadius: 12 }}
-                            contentStyle={{ height: 42 }}
-                        >
-                            Check Updates
-                        </Button>
-                        <Button
-                            mode="outlined"
-                            icon="bell-ring-outline"
-                            loading={isTestingUpdate}
-                            disabled={isTestingUpdate}
-                            onPress={handleTestUpdateNotification}
-                            textColor="#6366f1"
-                            style={{ flex: 1, borderRadius: 12, borderColor: '#6366f1' }}
-                            contentStyle={{ height: 42 }}
-                        >
-                            Preview Alert
-                        </Button>
-                    </View>
-                </View>
-            </Card>
-
-            {/* ─── 3. BUDGET OVERSPENDING ALERTS ───────────────────────────── */}
+            {/* ─── 2. BUDGET OVERSPENDING ALERTS ───────────────────────────── */}
             <View style={styles.sectionHeaderArea}>
                 <Text style={styles.sectionHeaderText}>{t('notifications.budgetAlerts')}</Text>
             </View>

@@ -125,9 +125,10 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
     const [showStartPicker, setShowStartPicker] = useState(false);
     const [showEndPicker, setShowEndPicker] = useState(false);
 
-    // Edit Opening Balance Modal
+    // Edit Opening Balance Modal & Bulk Fix Choice Modal
     const [editingInitialAcc, setEditingInitialAcc] = useState<AccountAuditSummary | null>(null);
     const [customInitialStr, setCustomInitialStr] = useState('');
+    const [showBulkFixDialog, setShowBulkFixDialog] = useState(false);
 
     const activeFilter = useMemo(
         () => buildFilterDates(periodPreset, customStart, customEnd),
@@ -281,35 +282,50 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
         }
     };
 
-    const handleReconcileAll = async () => {
+    const executeBulkRecalculateStored = async () => {
         const drifted = summaries.filter((s) => s.hasDrift && !ignoredMap[String(s.accountId)]);
         if (drifted.length === 0) return;
 
-        Alert.alert(
-            'Recalculate All Unignored Accounts?',
-            `Update stored balances for ${drifted.length} account(s) to match their opening balance + recorded transactions?\n\n(Ignored accounts will NOT be touched. Tip: If an account had an intentional starting balance or direct balance update, use "Trust Current" or "Ignore" instead.)`,
-            [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Recalculate All',
-                    onPress: async () => {
-                        setIsReconcilingAll(true);
-                        try {
-                            for (const acc of drifted) {
-                                await recalculateAndSetAccountBalance(acc.accountId);
-                            }
-                            await runAudit();
-                            onReconciled?.();
-                            Alert.alert('Balanced ✅', `Recalculated ${drifted.length} account(s) from ledger transactions.`);
-                        } catch (e: any) {
-                            Alert.alert('Error', e.message || 'Failed to recalculate all accounts.');
-                        } finally {
-                            setIsReconcilingAll(false);
-                        }
-                    },
-                },
-            ]
-        );
+        setIsReconcilingAll(true);
+        try {
+            for (const acc of drifted) {
+                await recalculateAndSetAccountBalance(acc.accountId);
+            }
+            setShowBulkFixDialog(false);
+            await runAudit();
+            onReconciled?.();
+            Alert.alert('Stored Balances Updated ✅', `Updated stored balances for ${drifted.length} account(s) to match recorded transactions.`);
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to update stored balances.');
+        } finally {
+            setIsReconcilingAll(false);
+        }
+    };
+
+    const executeBulkSyncOpening = async () => {
+        const drifted = summaries.filter((s) => s.hasDrift && !ignoredMap[String(s.accountId)]);
+        if (drifted.length === 0) return;
+
+        setIsReconcilingAll(true);
+        try {
+            for (const acc of drifted) {
+                await syncAccountOpeningFromCurrentBalance(acc.accountId);
+            }
+            setShowBulkFixDialog(false);
+            await runAudit();
+            onReconciled?.();
+            Alert.alert('Starting Balances Synced ✅', `Kept all ${drifted.length} current stored balance(s) unchanged and updated their opening balances.`);
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to sync starting balances.');
+        } finally {
+            setIsReconcilingAll(false);
+        }
+    };
+
+    const handleReconcileAll = () => {
+        const drifted = summaries.filter((s) => s.hasDrift && !ignoredMap[String(s.accountId)]);
+        if (drifted.length === 0) return;
+        setShowBulkFixDialog(true);
     };
 
     const handleSaveCustomInitial = async () => {
@@ -498,6 +514,16 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
                         </View>
                     ) : (
                         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 8 }}>
+                            {mismatchCount > 0 && statusFilter !== 'IGNORED' && (
+                                <View style={styles.legendBanner}>
+                                    <MaterialCommunityIcons name="information-outline" size={14} color={colors.primary} style={{ marginTop: 1 }} />
+                                    <Text style={styles.legendBannerText}>
+                                        <Text style={{ fontWeight: '700', color: colors.text }}>Fix All</Text> lets you either{' '}
+                                        <Text style={{ fontWeight: '700', color: colors.error }}>change stored balances</Text> to match transactions or{' '}
+                                        <Text style={{ fontWeight: '700', color: colors.primary }}>keep current balances</Text> &amp; sync starting balances. Or tap <Text style={{ fontWeight: '700', color: colors.text }}>Ignore</Text>.
+                                    </Text>
+                                </View>
+                            )}
                             {displayedSummaries.map((item) => {
                                 const isBusy = reconcilingId === item.accountId;
                                 const isFiltered = item.isFiltered;
@@ -715,7 +741,7 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
                                                     style={styles.fixBtn}
                                                     labelStyle={{ fontSize: 11.5, fontWeight: '700' }}
                                                 >
-                                                    Use Tx Total ({formatAmount(item.expectedBalance)})
+                                                    Set Bal to {formatAmount(item.expectedBalance)}
                                                 </Button>
                                             </View>
                                         )}
@@ -782,6 +808,85 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
                             </Button>
                         </>
                     )}
+                </Dialog.Actions>
+            </Dialog>
+
+            {/* Bulk Fix Options Choice Modal */}
+            <Dialog
+                visible={showBulkFixDialog}
+                onDismiss={() => !isReconcilingAll && setShowBulkFixDialog(false)}
+                style={styles.subDialogCard}
+            >
+                <Dialog.Title style={styles.title}>Fix All ({mismatchCount})</Dialog.Title>
+                <Dialog.Content>
+                    <Text style={{ fontSize: 12.5, color: colors.textSecondary, marginBottom: 12, lineHeight: 18 }}>
+                        Choose how to handle these {mismatchCount} unignored account(s). Ignored accounts will not be changed:
+                    </Text>
+
+                    <TouchableOpacity
+                        activeOpacity={0.75}
+                        disabled={isReconcilingAll}
+                        onPress={executeBulkSyncOpening}
+                        style={[styles.bulkOptionCard, { borderColor: colors.primary }]}
+                    >
+                        <View style={styles.bulkOptionHeader}>
+                            <MaterialCommunityIcons name="check-decagram" size={18} color={colors.primary} />
+                            <Text style={[styles.bulkOptionTitle, { color: colors.primary }]}>
+                                Keep Current Balances (Sync Start)
+                            </Text>
+                        </View>
+                        <Text style={styles.bulkOptionDesc}>
+                            Keeps every current stored balance unchanged and updates each account&apos;s starting balance before transactions.
+                        </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        activeOpacity={0.75}
+                        disabled={isReconcilingAll}
+                        onPress={executeBulkRecalculateStored}
+                        style={[
+                            styles.bulkOptionCard,
+                            {
+                                borderColor: colors.error,
+                                backgroundColor: isDark ? 'rgba(239, 68, 68, 0.1)' : '#fff5f5',
+                            },
+                        ]}
+                    >
+                        <View style={styles.bulkOptionHeader}>
+                            <MaterialCommunityIcons name="alert-circle-outline" size={18} color={colors.error} />
+                            <Text style={[styles.bulkOptionTitle, { color: colors.error }]}>
+                                Change Stored Balances (Use Tx Total)
+                            </Text>
+                        </View>
+                        <Text style={styles.bulkOptionDesc}>
+                            Warning: This WILL overwrite your current stored account balances to match recorded transaction totals.
+                        </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        activeOpacity={0.75}
+                        disabled={isReconcilingAll}
+                        onPress={() => {
+                            setShowBulkFixDialog(false);
+                            handleIgnoreAll();
+                        }}
+                        style={[styles.bulkOptionCard, { borderColor: colors.border, marginBottom: 0 }]}
+                    >
+                        <View style={styles.bulkOptionHeader}>
+                            <MaterialCommunityIcons name="eye-off-outline" size={18} color={colors.textSecondary} />
+                            <Text style={[styles.bulkOptionTitle, { color: colors.text }]}>
+                                Ignore All Without Changing
+                            </Text>
+                        </View>
+                        <Text style={styles.bulkOptionDesc}>
+                            Leaves all balances untouched and hides these difference warnings until unignored.
+                        </Text>
+                    </TouchableOpacity>
+                </Dialog.Content>
+                <Dialog.Actions>
+                    <Button onPress={() => setShowBulkFixDialog(false)} disabled={isReconcilingAll}>
+                        Cancel
+                    </Button>
                 </Dialog.Actions>
             </Dialog>
 
@@ -1175,5 +1280,45 @@ const createStyles = (colors: AppColors, isDark: boolean, windowWidth: number, w
             paddingHorizontal: 16,
             paddingBottom: 14,
             paddingTop: 6,
+        },
+        legendBanner: {
+            flexDirection: 'row',
+            alignItems: 'flex-start',
+            gap: 6,
+            padding: 10,
+            marginBottom: 10,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: isDark ? 'rgba(99, 102, 241, 0.1)' : '#f8fafc',
+        },
+        legendBannerText: {
+            flex: 1,
+            fontSize: 11,
+            lineHeight: 16,
+            color: colors.textSecondary,
+        },
+        bulkOptionCard: {
+            padding: 12,
+            borderRadius: 14,
+            borderWidth: 1.2,
+            backgroundColor: colors.surfaceVariant,
+            marginBottom: 10,
+        },
+        bulkOptionHeader: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            marginBottom: 4,
+        },
+        bulkOptionTitle: {
+            fontSize: 13,
+            fontWeight: '800',
+            flexShrink: 1,
+        },
+        bulkOptionDesc: {
+            fontSize: 11.5,
+            lineHeight: 16,
+            color: colors.textSecondary,
         },
     });

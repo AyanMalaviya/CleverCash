@@ -1,7 +1,7 @@
 // src/screens/ManageCategoriesScreen.tsx
 import React, { useState, useCallback, useMemo } from 'react';
 import { View, StyleSheet, Alert, Keyboard, Platform, TouchableOpacity, useWindowDimensions } from 'react-native';
-import { Card, Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, ActivityIndicator } from 'react-native-paper';
+import { Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, ActivityIndicator } from 'react-native-paper';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -418,11 +418,11 @@ export default function ManageCategoriesScreen({ navigation }: any) {
             </View>
 
             {/* ── DRAGGABLE CATEGORIES LIST ── */}
-            <Card style={styles.card}>
+            <View style={styles.card}>
                 {categories.length === 0 ? (
-                    <Card.Content>
+                    <View style={{ padding: 20 }}>
                         <Text variant="bodyMedium" style={styles.noDataText}>{t('manageCategories.noCategories')}</Text>
-                    </Card.Content>
+                    </View>
                 ) : (
                     <View style={{ flex: 1 }}>
                         <DraggableFlatList
@@ -435,7 +435,7 @@ export default function ManageCategoriesScreen({ navigation }: any) {
                         />
                     </View>
                 )}
-            </Card>
+            </View>
 
             <FAB 
                 icon="plus" 

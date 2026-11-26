@@ -1,7 +1,7 @@
 // src/screens/ManageAccountsScreen.tsx
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { View, StyleSheet, Alert, Keyboard, TouchableOpacity, Platform } from 'react-native';
-import { Card, Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, SegmentedButtons, ActivityIndicator, Switch } from 'react-native-paper';
+import { Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, SegmentedButtons, ActivityIndicator, Switch } from 'react-native-paper';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -476,11 +476,11 @@ export default function ManageAccountsScreen({ navigation }: any) {
                 </View>
             </View>
 
-            <Card style={styles.card}>
+            <View style={styles.card}>
                 {accounts.length === 0 ? (
-                    <Card.Content>
+                    <View style={{ padding: 20 }}>
                         <Text variant="bodyMedium" style={styles.noDataText}>No accounts found.</Text>
-                    </Card.Content>
+                    </View>
                 ) : (
                     <View style={{ flex: 1 }}>
                         <DraggableFlatList
@@ -553,7 +553,7 @@ export default function ManageAccountsScreen({ navigation }: any) {
                         />
                     </View>
                 )}
-            </Card>
+            </View>
 
             <FAB icon="plus" style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} onPress={() => navigation.navigate('AddAccount')} label="Add Account" color={colors.fabIcon} />
 

@@ -54,14 +54,6 @@ export const setupNotificationCategories = async () => {
                 lightColor: '#10b981',
                 lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
             });
-            await Notifications.setNotificationChannelAsync('app-updates', {
-                name: 'App Updates & Releases',
-                description: 'Notifications when new CleverCash versions and Over-The-Air updates are available',
-                importance: Notifications.AndroidImportance.HIGH,
-                vibrationPattern: [0, 250, 250, 250],
-                lightColor: '#6366f1',
-                lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-            });
             await Notifications.setNotificationChannelAsync('announcements', {
                 name: 'Announcements & News',
                 description: 'Important updates, news, and official announcements from CleverCash',
@@ -109,19 +101,6 @@ export const setupNotificationCategories = async () => {
             },
             {
                 identifier: 'DISMISS_SALARY',
-                buttonTitle: 'Later',
-                options: { opensAppToForeground: false },
-            },
-        ]);
-
-        await Notifications.setNotificationCategoryAsync('APP_UPDATE_CATEGORY', [
-            {
-                identifier: 'UPDATE_NOW',
-                buttonTitle: '🚀 Update Now',
-                options: { opensAppToForeground: true },
-            },
-            {
-                identifier: 'DISMISS_UPDATE',
                 buttonTitle: 'Later',
                 options: { opensAppToForeground: false },
             },

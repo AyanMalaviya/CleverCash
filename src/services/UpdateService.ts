@@ -2,115 +2,12 @@
 import { Alert, Linking } from 'react-native';
 import * as Application from 'expo-application';
 import * as Updates from 'expo-updates';
-import * as Notifications from 'expo-notifications';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export interface VersionInfo {
     latestVersion: string;
     downloadUrl: string;
     releaseNotes: string;
 }
-
-export const LAST_NOTIFIED_UPDATE_VERSION_KEY = '@clevercash_last_notified_update_version';
-export const UPDATE_NOTIFICATIONS_STORAGE_KEY = '@clevercash_update_notifications_enabled';
-
-export interface PostUpdateNotificationOptions {
-    version: string;
-    isOTA: boolean;
-    downloadUrl?: string;
-    releaseNotes?: string;
-    force?: boolean;
-}
-
-/**
- * Checks if app update notifications are enabled. Defaults to true.
- */
-export const isUpdateNotificationsEnabled = async (): Promise<boolean> => {
-    try {
-        const stored = await AsyncStorage.getItem(UPDATE_NOTIFICATIONS_STORAGE_KEY);
-        return stored === null ? true : stored === 'true';
-    } catch {
-        return true;
-    }
-};
-
-/**
- * Enables or disables app update notifications in the notification bar.
- */
-export const setUpdateNotificationsEnabled = async (enabled: boolean): Promise<void> => {
-    try {
-        await AsyncStorage.setItem(UPDATE_NOTIFICATIONS_STORAGE_KEY, enabled ? 'true' : 'false');
-    } catch (e) {
-        console.warn('[UpdateService] Failed to save update notification setting:', e);
-    }
-};
-
-/**
- * Posts an update notification in Android's notification shade.
- * Automatically deduplicates APK notifications so users are not spammed.
- */
-export const postUpdateNotification = async (options: PostUpdateNotificationOptions): Promise<void> => {
-    try {
-        if (!options.force) {
-            const enabled = await isUpdateNotificationsEnabled();
-            if (!enabled) {
-                return; // User has turned off update notifications
-            }
-
-            const lastNotified = await AsyncStorage.getItem(LAST_NOTIFIED_UPDATE_VERSION_KEY);
-            const dedupeKey = options.isOTA ? `ota_${options.version}_${Date.now()}` : `apk_${options.version}`;
-            if (!options.isOTA && lastNotified === dedupeKey) {
-                return; // Already notified user about this APK release
-            }
-            await AsyncStorage.setItem(LAST_NOTIFIED_UPDATE_VERSION_KEY, dedupeKey);
-        }
-
-        const title = options.isOTA
-            ? 'CleverCash Update Ready! ✨'
-            : `CleverCash Update Available! (v${options.version}) 🚀`;
-
-        const body = options.isOTA
-            ? 'A quick update has been downloaded. Tap to restart CleverCash with the latest improvements.'
-            : options.releaseNotes
-            ? options.releaseNotes.includes('\n')
-                ? `A new version (v${options.version}) is ready with new features and improvements. Tap to update!`
-                : `New release v${options.version} is ready: ${options.releaseNotes}`
-            : `A new version (v${options.version}) of CleverCash is available. Tap to update!`;
-
-        await Notifications.scheduleNotificationAsync({
-            content: {
-                title,
-                body,
-                sound: true,
-                categoryIdentifier: 'APP_UPDATE_CATEGORY',
-                data: {
-                    type: 'APP_UPDATE',
-                    isOTA: options.isOTA,
-                    downloadUrl: options.downloadUrl,
-                    version: options.version,
-                },
-            },
-            trigger: {
-                channelId: 'app-updates',
-            },
-        });
-    } catch (e) {
-        console.warn('[UpdateService] Failed to post update notification:', e);
-    }
-};
-
-/**
- * Triggers a test/preview update notification.
- */
-export const triggerTestUpdateNotification = async (version: string = '1.1.7'): Promise<void> => {
-    await postUpdateNotification({
-        version,
-        isOTA: false,
-        downloadUrl: 'https://github.com/AyanMalaviya/clevercash.prod/releases',
-        releaseNotes: 'Scan UPI QR codes to pay directly via Google Pay, PayZapp, PhonePe & more, plus date-filtered balance verification with ignore options and responsive UI fixes.',
-        force: true,
-    });
-};
 
 /**
  * URLs pointing to version.json metadata.
@@ -269,12 +166,6 @@ export const checkOTAUpdate = async (manual: boolean = false): Promise<OtaCheckD
                 isOtaUpdateDownloaded = true;
                 details.downloaded = true;
 
-                // Post system status bar notification
-                await postUpdateNotification({
-                    version: Updates.runtimeVersion || 'latest',
-                    isOTA: true,
-                });
-
                 Alert.alert(
                     'Update Ready to Apply! 🚀',
                     'A new update has been downloaded. Restart CleverCash now to apply the latest improvements?',
@@ -359,15 +250,6 @@ export const checkAppUpdate = async (manual: boolean = false): Promise<UpdateChe
         const updateAvailable = isNewerVersion(info.latestVersion, currentVersion);
 
         if (updateAvailable) {
-            // Post system status bar notification
-            await postUpdateNotification({
-                version: info.latestVersion,
-                isOTA: false,
-                downloadUrl: info.downloadUrl,
-                releaseNotes: info.releaseNotes,
-                force: manual,
-            });
-
             Alert.alert(
                 `Update Available! (v${info.latestVersion}) 🚀`,
                 `A new and improved version of CleverCash (v${info.latestVersion}) is ready!\n\nWhat's new:\n${info.releaseNotes}\n\nUpdate now to enjoy the latest features and improvements.`,

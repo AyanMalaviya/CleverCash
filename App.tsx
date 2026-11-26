@@ -8,7 +8,6 @@ import * as SystemUI from 'expo-system-ui';
 
 import * as Notifications from 'expo-notifications';
 import * as QuickActions from 'expo-quick-actions';
-import * as Updates from 'expo-updates';
 import { DatabaseProvider, useDatabase } from './src/context/DatabaseContext';
 import AppNavigator, { navigate } from './src/navigation/AppNavigator';
 import { PaperProvider, Text } from 'react-native-paper';
@@ -25,7 +24,7 @@ import {
     registerForPushNotificationsAsync,
     syncPushTokenWithBackend,
 } from './src/services/PushNotificationService';
-import { checkAppUpdate, openAppDownloadUrl } from './src/services/UpdateService';
+import { checkAppUpdate } from './src/services/UpdateService';
 import {
     setupQuickActionCategories,
     publishQuickActionNotification,
@@ -451,42 +450,6 @@ const RootHarness = () => {
                     title: 'Salary',
                     type: 'INCOME',
                 });
-                return;
-            }
-
-            // 7. App Release & Over-The-Air Update Notification
-            if (action === 'UPDATE_NOW' || data?.type === 'APP_UPDATE') {
-                if (data?.isOTA) {
-                    Alert.alert(
-                        'Instant Update Ready! 🚀',
-                        'Restart CleverCash to apply the downloaded Over-The-Air update?',
-                        [
-                            { text: 'Later', style: 'cancel' },
-                            {
-                                text: 'Restart Now',
-                                onPress: async () => {
-                                    try {
-                                        await Updates.reloadAsync();
-                                    } catch (e: any) {
-                                        Alert.alert('Restart Failed', e?.message || 'Please close and reopen the app to apply the update.');
-                                    }
-                                },
-                            },
-                        ]
-                    );
-                } else if (data?.downloadUrl) {
-                    Alert.alert(
-                        `CleverCash Update (v${data.version || ''}) 🚀`,
-                        'A new version of CleverCash is available. Download and update now?',
-                        [
-                            { text: 'Later', style: 'cancel' },
-                            {
-                                text: 'Download Now',
-                                onPress: () => openAppDownloadUrl(data.downloadUrl),
-                            },
-                        ]
-                    );
-                }
                 return;
             }
 
