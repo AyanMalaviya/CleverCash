@@ -37,7 +37,7 @@ import {
     syncGroupBalanceToLocalIou, syncMultipleGroupBalancesToLocalIou,
 } from '../database/services';
 import { Account, Category } from '../types/database';
-import { launchUpiPaymentWithApp } from '../services/UpiService';
+import { executeUpiPayment, handleUpiFailureRecovery } from '../services/UpiService';
 
 
 export const formatMemberLabel = (name?: string | null, isYou?: boolean | number): string => {
@@ -256,8 +256,24 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
             Alert.alert('No UPI ID', `${debt.toMemberName} does not have a UPI ID saved.`);
             return;
         }
+        const note = `${group?.name || 'CleverSplit'} Settlement`;
         try {
-            await launchUpiPaymentWithApp(debt.toUpiId, debt.toMemberName, debt.amount, `${group?.name} Settlement`);
+            const res = await executeUpiPayment({
+                upiId: debt.toUpiId,
+                name: debt.toMemberName,
+                amount: debt.amount,
+                note,
+            });
+            if (!res.launched) {
+                Alert.alert('Cannot Open UPI', 'No UPI payment app found. Please ensure Google Pay, PhonePe, Paytm, or PayZapp is installed.');
+            } else if (res.status === 'FAILURE') {
+                await handleUpiFailureRecovery({
+                    upiId: debt.toUpiId,
+                    payeeName: debt.toMemberName,
+                    amount: debt.amount,
+                    note,
+                });
+            }
         } catch (e) {
             console.warn('UPI app launch error:', e);
         }

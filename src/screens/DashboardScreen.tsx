@@ -26,19 +26,20 @@ import { AppIcon3D } from '../components/AppIcon3D';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Notifications from 'expo-notifications';
+import * as Clipboard from 'expo-clipboard';
 import { isNotificationWarningDisabled, setNotificationWarningDisabled } from '../services/QuickActionService';
 import { setBudgetAlertsEnabled } from '../services/BudgetAlertService';
 import { 
-    getUpiPaymentUrl, 
-    validateUpiId, 
     getUpiValidationStatus,
     getRecentUpiPayees, 
     saveRecentUpiPayee, 
     POPULAR_UPI_HANDLES, 
     UPI_APPS, 
+    UpiAppId,
     RecentUpiPayee, 
     launchUpiAppDirect,
-    launchUpiPaymentWithApp,
+    executeUpiPayment,
+    handleUpiFailureRecovery,
     ParsedUpiData,
     PendingUpiPayment,
     savePendingUpiPayment,
@@ -960,6 +961,7 @@ export default function DashboardScreen({ navigation, route }: any) {
   const [upiSelectedCategoryId, setUpiSelectedCategoryId] = useState<number | null>(null);
   const [isProcessingUpi, setIsProcessingUpi] = useState(false);
   const [recentUpiPayeesList, setRecentUpiPayeesList] = useState<RecentUpiPayee[]>([]);
+  const [scannedQrData, setScannedQrData] = useState<ParsedUpiData | null>(null);
   const [isQrScannerVisible, setIsQrScannerVisible] = useState(false);
   const [unverifiedTx, setUnverifiedTx] = useState<{ id: number; amount: number; payee: string } | null>(null);
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingUpiPayment | null>(null);
@@ -1374,6 +1376,7 @@ export default function DashboardScreen({ navigation, route }: any) {
   const handleQrScanSuccess = useCallback((data: ParsedUpiData) => {
     setQuickUpiHandleKey(k => k + 1);
     setQuickUpiAmountKey(k => k + 1);
+    setScannedQrData(data);
     if (data.upiId) {
       setUpiPayeeId(data.upiId);
     }
@@ -1403,6 +1406,7 @@ export default function DashboardScreen({ navigation, route }: any) {
 
   const handleOpenUpiModal = useCallback(async () => {
     setIsQuickActionsVisible(false);
+    setScannedQrData(null);
     setQuickUpiHandleKey(k => k + 1);
     setQuickUpiAmountKey(k => k + 1);
     // Find active bank or cash account (excluding IOU)
@@ -1424,7 +1428,15 @@ export default function DashboardScreen({ navigation, route }: any) {
     setIsUpiModalVisible(true);
   }, [accounts, categories]);
 
+  const handleUpiPayeeTextChange = useCallback((text: string) => {
+    setUpiPayeeId(text);
+    setScannedQrData(prev => (
+      prev && prev.upiId.trim().toLowerCase() === text.trim().toLowerCase() ? prev : null
+    ));
+  }, []);
+
   const handleApplyUpiHandle = useCallback((handle: string) => {
+    setScannedQrData(null);
     setQuickUpiHandleKey(k => k + 1);
     setUpiPayeeId(prev => {
       const clean = prev.trim();
@@ -1438,6 +1450,7 @@ export default function DashboardScreen({ navigation, route }: any) {
   }, []);
 
   const handleSelectRecentPayee = useCallback((payee: RecentUpiPayee) => {
+    setScannedQrData(null);
     setQuickUpiHandleKey(k => k + 1);
     setUpiPayeeId(payee.upiId);
     if (payee.name) {
@@ -1453,6 +1466,109 @@ export default function DashboardScreen({ navigation, route }: any) {
     });
   }, []);
 
+  const launchAndHandleUpiPayment = useCallback(async (targetApp: UpiAppId, omitAmount: boolean = false) => {
+    const numAmount = parseFloat(upiAmount);
+    const cleanUpi = upiPayeeId.trim();
+    const hasUpiId = cleanUpi.length > 0;
+    const selectedAcc = accounts.find(a => a.id === upiSelectedAccountId);
+    const selectedCat = categories.find(c => c.id === upiSelectedCategoryId);
+    const cleanName = upiPayeeName.trim() || (hasUpiId ? cleanUpi.split('@')[0] : 'UPI Payment');
+    const cleanNote = upiNote.trim() || 'CleverCash Payment';
+
+    const paymentSnapshot: PendingUpiPayment = {
+      amount: numAmount,
+      accountId: upiSelectedAccountId!,
+      accountName: selectedAcc?.name || 'Bank',
+      categoryId: upiSelectedCategoryId,
+      categoryName: selectedCat?.name || 'Expense',
+      payeeName: cleanName,
+      upiId: cleanUpi,
+      note: cleanNote,
+      timestamp: Date.now()
+    };
+
+    // 1. Save to pending confirmation in AsyncStorage (DO NOT insert into SQLite yet!)
+    await savePendingUpiPayment(paymentSnapshot);
+
+    if (hasUpiId) {
+      await saveRecentUpiPayee(cleanUpi, cleanName);
+    }
+
+    const activeQr = scannedQrData;
+
+    // 2. Close & reset modal
+    setIsUpiModalVisible(false);
+    setScannedQrData(null);
+    setUpiPayeeId('');
+    setUpiPayeeName('');
+    setUpiAmount('');
+    setUpiNote('');
+
+    // 3. Launch UPI payment intent or app
+    if (hasUpiId) {
+      const res = await executeUpiPayment({
+        upiId: cleanUpi,
+        name: cleanName,
+        amount: numAmount,
+        note: cleanNote,
+        targetApp,
+        omitAmount,
+        scannedQr: activeQr,
+      });
+
+      if (!res.launched) {
+        Alert.alert(
+          'Cannot Open UPI',
+          'No UPI app could process this link. You can still confirm and record this transaction if paid outside.',
+          [
+            { text: 'Cancel', style: 'cancel', onPress: () => clearPendingUpiPayment() },
+            {
+              text: 'Record in Ledger',
+              style: 'default',
+              onPress: async () => {
+                const pending = await getPendingUpiPayment();
+                if (pending) setPendingConfirmation(pending);
+              }
+            }
+          ]
+        );
+        return;
+      }
+
+      if (res.status === 'FAILURE') {
+        await clearPendingUpiPayment();
+        if (isMounted.current) setPendingConfirmation(null);
+        await handleUpiFailureRecovery({
+          upiId: cleanUpi,
+          payeeName: cleanName,
+          amount: numAmount,
+          note: cleanNote,
+          targetApp,
+          onBeforeRetryWithoutAmount: async () => {
+            await savePendingUpiPayment({ ...paymentSnapshot, timestamp: Date.now() });
+          },
+        });
+        return;
+      }
+
+      if (res.signedAmountNotPrefilled && Platform.OS === 'android') {
+        ToastAndroid.show(`Verified merchant QR opened — confirm ₹${numAmount} in UPI app.`, ToastAndroid.LONG);
+      } else if (Platform.OS === 'android') {
+        ToastAndroid.show('Opening UPI app... Confirm payment when you return.', ToastAndroid.SHORT);
+      }
+    } else {
+      const opened = await launchUpiAppDirect(targetApp);
+      if (!opened) {
+        Alert.alert(
+          'UPI App Not Found',
+          'Could not find that UPI app installed on this device.'
+        );
+      } else if (Platform.OS === 'android') {
+        ToastAndroid.show('Opening UPI app... Confirm payment when you return.', ToastAndroid.SHORT);
+      }
+    }
+  }, [upiAmount, upiSelectedAccountId, upiPayeeId, upiPayeeName, upiNote, upiSelectedCategoryId, accounts, categories, scannedQrData]);
+
   const handleExecuteUpiPayment = useCallback(async () => {
     const numAmount = parseFloat(upiAmount);
     if (isNaN(numAmount) || numAmount <= 0) {
@@ -1465,9 +1581,7 @@ export default function DashboardScreen({ navigation, route }: any) {
     }
 
     const cleanUpi = upiPayeeId.trim();
-    const hasUpiId = cleanUpi.length > 0;
-
-    if (hasUpiId) {
+    if (cleanUpi.length > 0) {
       const status = getUpiValidationStatus(cleanUpi);
       if (status === 'missing_handle') {
         Alert.alert(
@@ -1480,108 +1594,58 @@ export default function DashboardScreen({ navigation, route }: any) {
 
     setIsProcessingUpi(true);
     try {
-      const selectedAcc = accounts.find(a => a.id === upiSelectedAccountId);
-      const selectedCat = categories.find(c => c.id === upiSelectedCategoryId);
-      const cleanName = upiPayeeName.trim() || (hasUpiId ? cleanUpi.split('@')[0] : 'UPI Payment');
-      const cleanNote = upiNote.trim() || 'CleverCash Payment';
-
-      // 1. Save to pending confirmation in AsyncStorage (DO NOT insert into SQLite yet!)
-      await savePendingUpiPayment({
-        amount: numAmount,
-        accountId: upiSelectedAccountId,
-        accountName: selectedAcc?.name || 'Bank',
-        categoryId: upiSelectedCategoryId,
-        categoryName: selectedCat?.name || 'Expense',
-        payeeName: cleanName,
-        upiId: cleanUpi,
-        note: cleanNote,
-        timestamp: Date.now()
-      });
-
-      if (hasUpiId) {
-        await saveRecentUpiPayee(cleanUpi, cleanName);
-      }
-
-      // 2. Close modal
-      setIsUpiModalVisible(false);
-      setUpiPayeeId('');
-      setUpiPayeeName('');
-      setUpiAmount('');
-      setUpiNote('');
-
-      // 3. Launch UPI payment intent or app
-      if (hasUpiId) {
-        const launched = await launchUpiPaymentWithApp(cleanUpi, cleanName, numAmount, cleanNote);
-        if (!launched) {
-          Alert.alert(
-            'Cannot Open UPI',
-            'No UPI app could process this link. You can still confirm and record this transaction if paid outside.',
-            [
-              { text: 'Cancel', style: 'cancel', onPress: () => clearPendingUpiPayment() },
-              { 
-                text: 'Record in Ledger', 
-                style: 'default',
-                onPress: async () => {
-                  const pending = await getPendingUpiPayment();
-                  if (pending) setPendingConfirmation(pending);
-                }
-              }
-            ]
-          );
-        }
-      } else {
-        await launchUpiAppDirect('generic');
-      }
-
-      if (Platform.OS === 'android') {
-        ToastAndroid.show('Opening UPI app... Confirm payment when you return.', ToastAndroid.SHORT);
-      }
+      await launchAndHandleUpiPayment('generic');
     } catch (e: any) {
       Alert.alert('Payment Error', e.message || 'Failed to process payment');
     } finally {
       if (isMounted.current) setIsProcessingUpi(false);
     }
-  }, [upiAmount, upiSelectedAccountId, upiPayeeId, upiPayeeName, upiNote, upiSelectedCategoryId, accounts, categories, t]);
+  }, [upiAmount, upiSelectedAccountId, upiPayeeId, t, launchAndHandleUpiPayment]);
 
-  const handleLaunchDirectUpiApp = useCallback(async (appId: 'gpay' | 'phonepe' | 'paytm' | 'payzapp' | 'bhim' | 'generic') => {
+  const handleLaunchDirectUpiApp = useCallback(async (appId: UpiAppId) => {
     const numAmount = parseFloat(upiAmount);
     const hasAmountAndAccount = !isNaN(numAmount) && numAmount > 0 && upiSelectedAccountId;
-    const cleanUpi = upiPayeeId.trim();
 
     if (hasAmountAndAccount) {
-      const selectedAcc = accounts.find(a => a.id === upiSelectedAccountId);
-      const selectedCat = categories.find(c => c.id === upiSelectedCategoryId);
-      const cleanName = upiPayeeName.trim() || (cleanUpi ? cleanUpi.split('@')[0] : 'UPI Payment');
-      const cleanNote = upiNote.trim() || 'CleverCash Payment';
-
-      // Save pending confirmation
-      await savePendingUpiPayment({
-        amount: numAmount,
-        accountId: upiSelectedAccountId,
-        accountName: selectedAcc?.name || 'Bank',
-        categoryId: upiSelectedCategoryId,
-        categoryName: selectedCat?.name || 'Expense',
-        payeeName: cleanName,
-        upiId: cleanUpi,
-        note: cleanNote,
-        timestamp: Date.now()
-      });
-
-      setIsUpiModalVisible(false);
-      setUpiPayeeId('');
-      setUpiPayeeName('');
-      setUpiAmount('');
-      setUpiNote('');
-
-      if (cleanUpi) {
-        await launchUpiPaymentWithApp(cleanUpi, cleanName, numAmount, cleanNote, appId);
-      } else {
-        await launchUpiAppDirect(appId);
+      const cleanUpi = upiPayeeId.trim();
+      if (cleanUpi.length > 0 && getUpiValidationStatus(cleanUpi) === 'missing_handle') {
+        Alert.alert(
+          'Missing Bank Handle',
+          `Your UPI ID seems to be missing a bank handle. Please tap one of the shortcuts below (such as ${cleanUpi}@okhdfcbank or ${cleanUpi}@paytm).`
+        );
+        return;
       }
+      await launchAndHandleUpiPayment(appId);
     } else {
-      await launchUpiAppDirect(appId);
+      const opened = await launchUpiAppDirect(appId);
+      if (!opened) {
+        Alert.alert('App Not Installed', 'Could not find that UPI app installed on this device.');
+      }
     }
-  }, [upiAmount, upiSelectedAccountId, upiPayeeId, upiPayeeName, upiNote, upiSelectedCategoryId, accounts, categories]);
+  }, [upiAmount, upiSelectedAccountId, upiPayeeId, launchAndHandleUpiPayment]);
+
+  const handleRetryPendingWithoutAmount = useCallback(async () => {
+    const retryUpi = pendingConfirmation?.upiId?.trim();
+    if (!pendingConfirmation || !retryUpi) return;
+    const pending = { ...pendingConfirmation };
+    try {
+      await Clipboard.setStringAsync(retryUpi);
+    } catch {
+      // Ignore
+    }
+    await savePendingUpiPayment({ ...pending, timestamp: Date.now() });
+    setPendingConfirmation(null);
+    if (Platform.OS === 'android') {
+      ToastAndroid.show(`UPI ID copied — enter ₹${pending.amount} inside UPI app.`, ToastAndroid.SHORT);
+    }
+    await executeUpiPayment({
+      upiId: retryUpi,
+      name: pending.payeeName,
+      amount: 0,
+      note: pending.note,
+      omitAmount: true,
+    });
+  }, [pendingConfirmation]);
 
   const handleConfirmAndSavePendingPayment = useCallback(async () => {
     if (!pendingConfirmation) return;
@@ -3398,7 +3462,7 @@ export default function DashboardScreen({ navigation, route }: any) {
               <TextInput
                 key={`upi-payee-${quickUpiHandleKey}`}
                 defaultValue={upiPayeeId}
-                onChangeText={setUpiPayeeId}
+                onChangeText={handleUpiPayeeTextChange}
                 placeholder={t('dashboard.upiIdPlaceholder') || 'e.g. merchant@upi or 9876543210@paytm (or leave blank)'}
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
@@ -3905,6 +3969,30 @@ export default function DashboardScreen({ navigation, route }: any) {
                 {t('dashboard.confirmNo') || 'No, Payment Failed / Canceled'}
               </Text>
             </TouchableOpacity>
+
+            {/* RETRY WITHOUT PRESET AMOUNT (For P2P GPay / PayZapp limit errors) */}
+            {pendingConfirmation?.upiId ? (
+              <TouchableOpacity
+                activeOpacity={0.8}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  paddingVertical: 11,
+                  borderRadius: 14,
+                  backgroundColor: isDark ? 'rgba(99, 102, 241, 0.16)' : '#eef2ff',
+                  borderWidth: 1,
+                  borderColor: isDark ? 'rgba(129, 140, 248, 0.35)' : '#c7d2fe',
+                  gap: 6,
+                }}
+                onPress={handleRetryPendingWithoutAmount}
+              >
+                <MaterialCommunityIcons name="refresh" size={16} color={isDark ? '#a5b4fc' : '#4f46e5'} />
+                <Text style={{ color: isDark ? '#c7d2fe' : '#4338ca', fontSize: 13, fontWeight: '700' }}>
+                  GPay / PayZapp Error? Retry Without Amount
+                </Text>
+              </TouchableOpacity>
+            ) : null}
 
             {/* EDIT DETAILS */}
             <TouchableOpacity

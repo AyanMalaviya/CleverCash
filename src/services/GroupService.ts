@@ -256,13 +256,7 @@ export const onFirestorePermissionDenied = (listener: PermDeniedListener): (() =
 
 // ─── Group CRUD ──────────────────────────────────────────────────
 
-export const getUpiPaymentUrl = (upiId: string, name: string, amount: number, note?: string): string => {
-    const cleanUpi = (upiId || '').trim();
-    const cleanName = encodeURIComponent((name || 'Friend').trim());
-    const cleanAmount = (amount || 0).toFixed(2);
-    const cleanNote = encodeURIComponent((note || 'CleverCash Settlement').trim());
-    return `upi://pay?pa=${cleanUpi}&pn=${cleanName}&am=${cleanAmount}&cu=INR&tn=${cleanNote}`;
-};
+export { getUpiPaymentUrl } from './UpiService';
 
 export const createGroup = async (
     name: string, 

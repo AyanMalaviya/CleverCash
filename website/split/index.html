@@ -3066,13 +3066,26 @@
       }).join('');
     }
 
+    function buildSafeWebUpiUrl(upiId, payeeName, amount, note) {
+      const cleanUpi = (upiId || '').replace(/\s+/g, '');
+      const cleanText = (val, fallback) => {
+        const s = (val || '').trim().replace(/[^a-zA-Z0-9 .\-_]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50);
+        return s || fallback;
+      };
+      const cleanPn = encodeURIComponent(cleanText(payeeName, cleanUpi.split('@')[0] || 'Member'));
+      const cleanTn = encodeURIComponent(cleanText(note, 'CleverSplit Settlement'));
+      const numAmt = parseFloat(amount);
+      const amPart = !isNaN(numAmt) && numAmt > 0 ? `&am=${numAmt.toFixed(2)}` : '';
+      return `upi://pay?pa=${cleanUpi}&pn=${cleanPn}${amPart}&cu=INR&tn=${cleanTn}`;
+    }
+
     window.payViaUpiFromBreakdown = function(idx) {
       const item = allAggregatedDebts[idx];
       if (!item || !item.otherUpiId) {
         showToast('This member has not added a UPI ID.', 'fa-solid fa-circle-exclamation');
         return;
       }
-      const upiUrl = `upi://pay?pa=${encodeURIComponent(item.otherUpiId)}&pn=${encodeURIComponent(item.otherName)}&am=${encodeURIComponent(item.amount.toFixed(2))}&cu=INR&tn=${encodeURIComponent('CleverSplit Settlement')}`;
+      const upiUrl = buildSafeWebUpiUrl(item.otherUpiId, item.otherName, item.amount, 'CleverSplit Settlement');
       window.location.href = upiUrl;
     };
 
@@ -4325,7 +4338,7 @@
           if (isUserFrom) {
             // User owes money: Pay via UPI or Record Settlement
             const cleanUpi = upiId ? upiId.trim() : '';
-            const upiUrl = `upi://pay?pa=${encodeURIComponent(cleanUpi)}&pn=${encodeURIComponent(bal.toName)}&am=${bal.amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('CleverSplit: ' + selectedGroup.name)}`;
+            const upiUrl = buildSafeWebUpiUrl(cleanUpi, bal.toName, bal.amount, 'CleverSplit ' + selectedGroup.name);
             
             actionButtons = `
               <div class="pt-2 border-t border-white/5 space-y-2">
@@ -7388,11 +7401,7 @@
     function renderActiveQrCode() {
       if (!currentQrData) return;
       const cleanUpi = (currentQrData.upiId || '').trim();
-      const cleanPn = encodeURIComponent(currentQrData.payeeName || 'Member');
-      const cleanAm = currentQrData.amount > 0 ? currentQrData.amount.toFixed(2) : '';
-      const cleanTn = encodeURIComponent(currentQrData.note || 'CleverSplit Settlement');
-
-      const upiUri = `upi://pay?pa=${cleanUpi}&pn=${cleanPn}${cleanAm ? `&am=${cleanAm}` : ''}&cu=INR&tn=${cleanTn}`;
+      const upiUri = buildSafeWebUpiUrl(cleanUpi, currentQrData.payeeName || 'Member', currentQrData.amount, currentQrData.note || 'CleverSplit Settlement');
       currentQrData.upiUri = upiUri;
 
       const amtEl = document.getElementById('upi-qr-amount');

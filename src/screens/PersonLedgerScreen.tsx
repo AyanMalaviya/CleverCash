@@ -338,8 +338,10 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                 message += `Hey ${account.name}! Here is a friendly balance update:\n`;
                 message += `• Pending Balance: *${formatAmount(absBalance)}* (Owed to me)\n`;
                 if (userUpiId) {
-                    message += `• Pay via UPI: *${userUpiId}*\n`;
-                    message += `• Instant Payment Link: upi://pay?pa=${encodeURIComponent(userUpiId)}&pn=${encodeURIComponent(account.name)}&am=${absBalance}&cu=INR\n`;
+                    const cleanUpi = userUpiId.replace(/\s+/g, '');
+                    const cleanPn = encodeURIComponent((account.name || 'Friend').replace(/[^a-zA-Z0-9 .\-_]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50) || 'Friend');
+                    message += `• Pay via UPI: *${cleanUpi}*\n`;
+                    message += `• Instant Payment Link: upi://pay?pa=${cleanUpi}&pn=${cleanPn}&am=${absBalance.toFixed(2)}&cu=INR&tn=Settlement\n`;
                 }
             } else if (youOweThem) {
                 message += `Hey ${account.name}! Keeping our accounts crystal clear:\n`;

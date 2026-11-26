@@ -111,6 +111,7 @@
         }
       ],
       "./plugins/withAndroidShortcuts",
+      "./plugins/withUpiQueries",
       "./plugins/withReleaseSigning",
       "expo-system-ui",
       "expo-sqlite",

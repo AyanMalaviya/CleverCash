@@ -3,7 +3,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
     View, StyleSheet, ScrollView, TouchableOpacity, Alert, RefreshControl,
     Modal, Pressable, TextInput, Share, ToastAndroid, Platform, Image,
-    KeyboardAvoidingView, StatusBar, Linking,
+    KeyboardAvoidingView, StatusBar,
 } from 'react-native';
 import { Text, Card, FAB, Button, Divider, ActivityIndicator, IconButton, ProgressBar, Switch } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -24,7 +24,7 @@ import {
     subscribeToMyGroups, subscribeToGroupExpenses,
     createGroup, joinGroupByCode, deleteGroup, leaveGroup,
     restoreGroup, permanentlyDeleteGroup, getRecycleBinGroupsOnce,
-    updateUserUpiInAllGroups, getUpiPaymentUrl,
+    updateUserUpiInAllGroups,
     addGroupExpense, updateGroupExpense, deleteGroupExpense,
     setExpenseSplitSettled, recordGroupSettlement,
     confirmGroupSettlement, declineGroupSettlement,
@@ -39,6 +39,7 @@ import {
     updateUserNameInAllGroups,
 } from '../services/GroupService';
 import { saveUserUpiId, getUserUpiId, saveUserCustomDisplayName } from '../services/AuthService';
+import { executeUpiPayment, handleUpiFailureRecovery } from '../services/UpiService';
 import {
     getAccounts, getCategories, addTransaction,
     syncGroupBalanceToLocalIou, syncMultipleGroupBalancesToLocalIou,
@@ -2008,13 +2009,22 @@ export default function GroupsScreen() {
             Alert.alert('No UPI ID', `${payeeName} has not added a UPI ID in their profile yet.`);
             return;
         }
-        const url = getUpiPaymentUrl(upiId, payeeName, amount, 'CleverCash Settlement');
         try {
-            const supported = await Linking.canOpenURL(url).catch(() => true);
-            if (supported) {
-                await Linking.openURL(url);
-            } else {
-                Alert.alert('Cannot Open UPI', 'No UPI payment app found. Please ensure Google Pay, PhonePe, Paytm, or BHIM is installed.');
+            const res = await executeUpiPayment({
+                upiId,
+                name: payeeName,
+                amount,
+                note: 'CleverCash Settlement',
+            });
+            if (!res.launched) {
+                Alert.alert('Cannot Open UPI', 'No UPI payment app found. Please ensure Google Pay, PhonePe, Paytm, or PayZapp is installed.');
+            } else if (res.status === 'FAILURE') {
+                await handleUpiFailureRecovery({
+                    upiId,
+                    payeeName,
+                    amount,
+                    note: 'CleverCash Settlement',
+                });
             }
         } catch (e: any) {
             Alert.alert('UPI Error', e.message || 'Failed to open UPI app.');

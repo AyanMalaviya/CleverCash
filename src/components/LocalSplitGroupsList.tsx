@@ -22,7 +22,7 @@ import {
 } from '../services/LocalSplitService';
 import { LocalSplitGroupDetailView } from './LocalSplitGroupDetailView';
 import { getUserUpiId } from '../services/AuthService';
-import { launchUpiPaymentWithApp } from '../services/UpiService';
+import { executeUpiPayment, handleUpiFailureRecovery } from '../services/UpiService';
 import { UpiQrDisplayModal } from './UpiQrDisplayModal';
 import { useAuth } from '../context/AuthContext';
 import { syncGroupBalanceToLocalIou, syncMultipleGroupBalancesToLocalIou } from '../database/services';
@@ -186,8 +186,24 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
             Alert.alert('No UPI ID', `${item.otherMemberName} does not have a UPI ID saved.`);
             return;
         }
+        const note = `${item.groupName} Settlement`;
         try {
-            await launchUpiPaymentWithApp(item.otherUpiId, item.otherMemberName, item.amount, `${item.groupName} Settlement`);
+            const res = await executeUpiPayment({
+                upiId: item.otherUpiId,
+                name: item.otherMemberName,
+                amount: item.amount,
+                note,
+            });
+            if (!res.launched) {
+                Alert.alert('Cannot Open UPI', 'No UPI payment app found. Please ensure Google Pay, PhonePe, Paytm, or PayZapp is installed.');
+            } else if (res.status === 'FAILURE') {
+                await handleUpiFailureRecovery({
+                    upiId: item.otherUpiId,
+                    payeeName: item.otherMemberName,
+                    amount: item.amount,
+                    note,
+                });
+            }
         } catch (e: any) {
             Alert.alert('Payment Error', e.message || 'Failed to open UPI payment app.');
         }

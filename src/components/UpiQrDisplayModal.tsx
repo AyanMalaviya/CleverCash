@@ -12,6 +12,7 @@ import QRCode from 'react-native-qrcode-svg';
 import * as Clipboard from 'expo-clipboard';
 import { useAppTheme } from '../context/ThemeContext';
 import { buildUpiQrString } from '../services/LocalSplitService';
+import { launchUpiUriWithFallback, handleUpiFailureRecovery } from '../services/UpiService';
 import { UpiLogo } from './UpiLogo';
 
 export interface UpiQrDisplayModalProps {
@@ -121,9 +122,16 @@ export const UpiQrDisplayModal: React.FC<UpiQrDisplayModalProps> = ({
             return;
         }
         try {
-            const canOpen = await Linking.canOpenURL(qrValue).catch(() => true);
-            if (canOpen) {
-                await Linking.openURL(qrValue);
+            const res = await launchUpiUriWithFallback(qrValue, 'generic');
+            if (!res.launched) {
+                Alert.alert('Cannot Open UPI', 'No compatible UPI payment app found on this device.');
+            } else if (res.status === 'FAILURE') {
+                await handleUpiFailureRecovery({
+                    upiId: effectiveUpi,
+                    payeeName: payeeName || 'CleverSplit',
+                    amount: parsedAmount,
+                    note: groupName ? `${groupName} Settlement` : 'CleverSplit Settlement',
+                });
             }
         } catch (e) {
             console.warn('UPI app launch error:', e);

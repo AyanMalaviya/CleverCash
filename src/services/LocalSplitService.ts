@@ -974,6 +974,7 @@ export const closeLocalGroupAndExportToApp = async (
 
 /**
  * Generates an NPCI-compliant UPI URI for QR codes or deep-linking.
+ * Sanitizes colons, parentheses, and emojis that break PayZapp & bank parsers.
  */
 export const buildUpiQrString = (
     upiId: string,
@@ -981,10 +982,12 @@ export const buildUpiQrString = (
     payeeName: string = 'CleverSplit',
     note: string = 'Group Settlement'
 ): string => {
-    const cleanUpi = upiId.trim();
-    const cleanPn = encodeURIComponent(payeeName.trim());
+    const cleanUpi = (upiId || '').replace(/\s+/g, '');
+    const rawPn = (payeeName || 'CleverSplit').trim().replace(/[^a-zA-Z0-9 .\-_]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50) || 'CleverSplit';
+    const rawTn = (note || 'Group Settlement').trim().replace(/[^a-zA-Z0-9 .\-_]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50) || 'Group Settlement';
+    const cleanPn = encodeURIComponent(rawPn);
     const cleanAm = amount > 0 ? amount.toFixed(2) : '';
-    const cleanTn = encodeURIComponent(note.trim());
+    const cleanTn = encodeURIComponent(rawTn);
 
     return `upi://pay?pa=${cleanUpi}&pn=${cleanPn}${cleanAm ? `&am=${cleanAm}` : ''}&cu=INR&tn=${cleanTn}`;
 };

@@ -1,5 +1,5 @@
 // Service Worker for CleverSplit PWA
-const CACHE_NAME = 'cleversplit-cache-v5';
+const CACHE_NAME = 'cleversplit-cache-v6';
 const STATIC_ASSETS = [
   '/',
   '/split',
