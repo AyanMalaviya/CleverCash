@@ -4,7 +4,7 @@ import { View, StyleSheet, Alert, Keyboard, TouchableOpacity, Platform } from 'r
 import { TextInput, Button, Text, Chip, HelperText, Card, Switch, ActivityIndicator } from 'react-native-paper';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
-import { getAccounts, addTransfer, updateTransfer } from '../database/services';
+import { getAccounts, addTransfer, updateTransfer, parseTxDate } from '../database/services';
 import { Account } from '../types/database';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
@@ -35,7 +35,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
     const [title, setTitle] = useState(paramTitle || (editingTransfer ? editingTransfer.title : 'Account Transfer'));
     const [amount, setAmount] = useState(paramAmount !== undefined && paramAmount !== null ? String(paramAmount) : (editingTransfer ? editingTransfer.amount.toString() : ''));
     const [amountKey, setAmountKey] = useState(0);
-    const [date, setDate] = useState(editingTransfer && editingTransfer.date ? new Date(editingTransfer.date) : new Date());
+    const [date, setDate] = useState(editingTransfer && editingTransfer.date ? parseTxDate(editingTransfer.date) : new Date());
     const [notes, setNotes] = useState(paramNotes || (editingTransfer ? (editingTransfer.notes || '') : ''));
     
     const [fromAccountId, setFromAccountId] = useState<number | null>(paramFromAccountId ?? (editingTransfer ? editingTransfer.account_id : null));

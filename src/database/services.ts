@@ -1,7 +1,7 @@
 // src/database/services.ts
 import { openDatabase } from './db';
 import { 
-    Account, Transaction, AccountType, TransactionType, Category, CategorySortMode,
+    Account, BalanceAdjustment, Transaction, AccountType, TransactionType, Category, CategorySortMode,
     ScheduledPayment, PendingApproval, BudgetPeriod, CategoryBudget, 
     CategoryBudgetProgress, BudgetPeriodSummary, RecycleBinItem 
 } from '../types/database';
@@ -9,6 +9,10 @@ import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { triggerAutoBackupAfterTransaction } from '../services/AutoBackupService';
 import { checkAndNotifyBudgetCrossing } from '../services/BudgetAlertService';
+import { insertActivityLogWithDb } from '../services/ActivityLogService';
+import { parseTxDate, sortTransactionsChronoDesc, round2 } from '../utils/balanceTimeline';
+
+export { parseTxDate };
 
 // --- HELPER: AUTO-DELETE OLD IMAGES ---
 const deleteOldImageSafely = async (imageUri: string | null) => {
@@ -27,54 +31,46 @@ const deleteOldImageSafely = async (imageUri: string | null) => {
     }
 };
 
-// --- HELPER: ROBUST DATE PARSER FOR SQLITE & EXPORTED/RESTORED DATES ---
-export const parseTxDate = (val: any): Date => {
-    if (!val) return new Date();
-    if (val instanceof Date) return isNaN(val.getTime()) ? new Date() : val;
-    if (typeof val === 'number') return new Date(val);
-    if (typeof val === 'string') {
-        const trimmed = val.trim();
-        const num = Number(trimmed);
-        if (!isNaN(num) && num > 1000000000) {
-            return new Date(num > 1000000000000 ? num : num * 1000);
-        }
-        // Match DD/MM/YYYY or DD-MM-YYYY
-        const dmyMatch = trimmed.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
-        if (dmyMatch) {
-            const day = parseInt(dmyMatch[1], 10);
-            const month = parseInt(dmyMatch[2], 10) - 1;
-            const year = parseInt(dmyMatch[3], 10);
-            const parsedDmy = new Date(year, month, day);
-            if (!isNaN(parsedDmy.getTime())) return parsedDmy;
-        }
-        // SQLite CURRENT_TIMESTAMP is "YYYY-MM-DD HH:MM:SS" (in UTC).
-        // Adding 'Z' ensures JS treats it as UTC and converts correctly to user timezone.
-        if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(trimmed)) {
-            const utcIso = trimmed.replace(' ', 'T') + 'Z';
-            const parsed = new Date(utcIso);
-            if (!isNaN(parsed.getTime())) return parsed;
-        }
-        const normalized = trimmed.includes(' ') && !trimmed.includes('T') ? trimmed.replace(' ', 'T') : trimmed;
-        const parsed = new Date(normalized);
-        if (!isNaN(parsed.getTime())) return parsed;
-    }
-    const fallback = new Date(val);
-    return isNaN(fallback.getTime()) ? new Date() : fallback;
-};
-
 // ==========================================
 // --- ACCOUNT OPERATIONS ---
 // ==========================================
 
+export type BalanceUpdateMode = 'ADJUSTMENT' | 'INITIAL_BALANCE';
+
+export const getBalanceAdjustments = async (accountId?: number): Promise<BalanceAdjustment[]> => {
+    try {
+        const db = await openDatabase();
+        const rows = accountId !== undefined && accountId !== null
+            ? await db.getAllAsync<BalanceAdjustment>('SELECT * FROM balance_adjustments WHERE account_id = ?', [accountId])
+            : await db.getAllAsync<BalanceAdjustment>('SELECT * FROM balance_adjustments');
+        return rows.sort((a, b) => (parseTxDate(b.date).getTime() - parseTxDate(a.date).getTime()) || ((b.id || 0) - (a.id || 0)));
+    } catch {
+        return [];
+    }
+};
+
 export const addAccount = async (name: string, type: AccountType, balance: number = 0.0, initialBalance?: number): Promise<number> => {
     try {
         const db = await openDatabase();
-        const safeBalance = isNaN(balance) ? 0 : Number(balance);
-        const safeInitialBalance = initialBalance !== undefined ? (isNaN(initialBalance) ? 0 : Number(initialBalance)) : safeBalance;
+        const cleanName = name?.trim() || 'Unnamed Account';
+        const cleanType = type ?? 'CASH';
+        const safeBalance = isNaN(balance) ? 0 : round2(balance);
+        const safeInitialBalance = initialBalance !== undefined ? (isNaN(initialBalance) ? 0 : round2(initialBalance)) : safeBalance;
         const result = await db.runAsync(
             'INSERT INTO accounts (name, type, balance, initial_balance, currency) VALUES (?, ?, ?, ?, ?)',
-            [name?.trim() || 'Unnamed Account', type ?? 'CASH', safeBalance, safeInitialBalance, 'INR']
+            [cleanName, cleanType, safeBalance, safeInitialBalance, 'INR']
         );
+        await insertActivityLogWithDb(db, {
+            category: 'ACCOUNT',
+            action: 'ACCOUNT_ADDED',
+            title: `Added ${cleanType} account "${cleanName}"`,
+            details: `New ${cleanType.toLowerCase()} account created.`,
+            accountId: result.lastInsertRowId,
+            accountName: cleanName,
+            newValue: String(safeBalance),
+            delta: safeBalance,
+            source: 'Add Account',
+        });
         return result.lastInsertRowId;
     } catch (error: any) {
         throw new Error("The database is currently busy. Please wait a second and try again.");
@@ -88,52 +84,161 @@ export const getAccounts = async (): Promise<Account[]> => {
     } catch (error: any) { return []; }
 };
 
-export const updateAccount = async (id: number, name: string, type: AccountType, balance: number, initialBalance?: number): Promise<void> => {
+export const updateAccount = async (
+    id: number,
+    name: string,
+    type: AccountType,
+    balance: number,
+    initialBalance?: number,
+    balanceUpdateMode: BalanceUpdateMode = 'ADJUSTMENT'
+): Promise<void> => {
     if (!id || isNaN(id)) throw new Error("Invalid account ID.");
     const db = await openDatabase();
     const cleanName = name?.trim() || 'Unnamed Account';
     const cleanType = type ?? 'CASH';
-    const safeBalance = isNaN(balance) ? 0 : Math.round(Number(balance) * 100) / 100;
+    const safeBalance = isNaN(balance) ? 0 : round2(balance);
 
     if (initialBalance !== undefined) {
-        const safeInitial = isNaN(initialBalance) ? 0 : Math.round(Number(initialBalance) * 100) / 100;
+        const safeInitial = isNaN(initialBalance) ? 0 : round2(initialBalance);
+        const existingRow = await db.getFirstAsync<Account>('SELECT * FROM accounts WHERE id = ?', [id]);
         await db.runAsync(
             'UPDATE accounts SET name = ?, type = ?, balance = ?, initial_balance = ? WHERE id = ?',
             [cleanName, cleanType, safeBalance, safeInitial, id]
         );
+        if (existingRow && Math.abs(safeBalance - existingRow.balance) > 0.001) {
+            await insertActivityLogWithDb(db, {
+                category: 'BALANCE',
+                action: 'BALANCE_UPDATED',
+                title: `Updated balance for "${cleanName}"`,
+                details: 'Updated balance & initial balance.',
+                accountId: id,
+                accountName: cleanName,
+                previousValue: String(existingRow.balance),
+                newValue: String(safeBalance),
+                delta: round2(safeBalance - existingRow.balance),
+                source: 'Account Update',
+            });
+        }
         return;
     }
 
-    const existing = await db.getFirstAsync<Account>('SELECT * FROM accounts WHERE id = ?', [id]);
-    if (!existing) {
-        await db.runAsync(
-            'UPDATE accounts SET name = ?, type = ?, balance = ? WHERE id = ?',
-            [cleanName, cleanType, safeBalance, id]
-        );
-        return;
-    }
+    await db.execAsync('BEGIN TRANSACTION;');
+    try {
+        const existing = await db.getFirstAsync<Account>('SELECT * FROM accounts WHERE id = ?', [id]);
+        if (!existing) {
+            await db.runAsync(
+                'UPDATE accounts SET name = ?, type = ?, balance = ? WHERE id = ?',
+                [cleanName, cleanType, safeBalance, id]
+            );
+            await db.execAsync('COMMIT;');
+            return;
+        }
 
-    const balanceChanged = Math.abs(safeBalance - existing.balance) > 0.001;
-    const typeChanged = cleanType !== existing.type;
+        const balanceChanged = Math.abs(safeBalance - existing.balance) > 0.001;
+        const typeChanged = cleanType !== existing.type;
+        const hasStoredInitial = existing.initial_balance !== undefined && existing.initial_balance !== null;
 
-    if (balanceChanged || typeChanged || existing.initial_balance === undefined || existing.initial_balance === null) {
-        const txs = await db.getAllAsync<Transaction>(
-            'SELECT * FROM transactions WHERE account_id = ? OR to_account_id = ?',
-            [id, id]
-        );
+        const [txs, adjs] = await Promise.all([
+            db.getAllAsync<Transaction>('SELECT * FROM transactions WHERE account_id = ? OR to_account_id = ?', [id, id]),
+            db.getAllAsync<BalanceAdjustment>('SELECT * FROM balance_adjustments WHERE account_id = ?', [id]),
+        ]);
+
         const ledger = computeAccountLedgerStats(txs, id, cleanType);
-        const syncedInitialBalance = balanceChanged || existing.initial_balance === undefined || existing.initial_balance === null
-            ? Math.round((safeBalance - ledger.allTimeNet) * 100) / 100
-            : existing.initial_balance;
-        await db.runAsync(
-            'UPDATE accounts SET name = ?, type = ?, balance = ?, initial_balance = ? WHERE id = ?',
-            [cleanName, cleanType, safeBalance, syncedInitialBalance, id]
-        );
-    } else {
-        await db.runAsync(
-            'UPDATE accounts SET name = ?, type = ?, balance = ? WHERE id = ?',
-            [cleanName, cleanType, safeBalance, id]
-        );
+        const adjNet = round2(adjs.reduce((sum, a) => sum + (Number(a.delta) || 0), 0));
+        const hasHistory = ledger.allTimeTransactionCount > 0 || adjs.length > 0;
+
+        // Preserve original pre-transaction starting balance if present (or infer before applying any new edit)
+        const preservedInitial = hasStoredInitial
+            ? Number(existing.initial_balance)
+            : round2(existing.balance - ledger.allTimeNet - adjNet);
+
+        if (balanceChanged && hasHistory && balanceUpdateMode === 'ADJUSTMENT') {
+            const delta = round2(safeBalance - existing.balance);
+            const nowIso = new Date().toISOString();
+            await db.runAsync(
+                'INSERT INTO balance_adjustments (account_id, previous_balance, new_balance, delta, date, note) VALUES (?, ?, ?, ?, ?, ?)',
+                [id, existing.balance, safeBalance, delta, nowIso, 'Balance updated in Manage Accounts']
+            );
+            await db.runAsync(
+                'UPDATE accounts SET name = ?, type = ?, balance = ?, initial_balance = ? WHERE id = ?',
+                [cleanName, cleanType, safeBalance, preservedInitial, id]
+            );
+            await insertActivityLogWithDb(db, {
+                category: 'BALANCE',
+                action: 'BALANCE_ADJUSTED',
+                title: `Updated balance for "${cleanName}"`,
+                details: 'Adjusted from now on (older transaction closing balances preserved).',
+                accountId: id,
+                accountName: cleanName,
+                previousValue: String(existing.balance),
+                newValue: String(safeBalance),
+                delta,
+                source: 'Manage Accounts',
+            });
+        } else if (balanceChanged || typeChanged || !hasStoredInitial) {
+            const syncedInitialBalance = !hasHistory
+                ? safeBalance
+                : (balanceChanged || !hasStoredInitial)
+                    ? round2(safeBalance - ledger.allTimeNet - adjNet)
+                    : preservedInitial;
+            await db.runAsync(
+                'UPDATE accounts SET name = ?, type = ?, balance = ?, initial_balance = ? WHERE id = ?',
+                [cleanName, cleanType, safeBalance, syncedInitialBalance, id]
+            );
+            if (balanceChanged) {
+                const delta = round2(safeBalance - existing.balance);
+                await insertActivityLogWithDb(db, {
+                    category: 'BALANCE',
+                    action: hasHistory ? 'OPENING_BALANCE_UPDATED' : 'BALANCE_UPDATED',
+                    title: `Updated balance for "${cleanName}"`,
+                    details: hasHistory
+                        ? 'Updated starting balance before existing transactions.'
+                        : 'Updated account starting balance.',
+                    accountId: id,
+                    accountName: cleanName,
+                    previousValue: String(existing.balance),
+                    newValue: String(safeBalance),
+                    delta,
+                    source: 'Manage Accounts',
+                });
+            } else if (existing.name !== cleanName || typeChanged) {
+                await insertActivityLogWithDb(db, {
+                    category: 'ACCOUNT',
+                    action: 'ACCOUNT_EDITED',
+                    title: `Edited account "${cleanName}"`,
+                    details: `${existing.name} (${existing.type}) → ${cleanName} (${cleanType})`,
+                    accountId: id,
+                    accountName: cleanName,
+                    previousValue: `${existing.name} (${existing.type})`,
+                    newValue: `${cleanName} (${cleanType})`,
+                    source: 'Manage Accounts',
+                });
+            }
+        } else {
+            await db.runAsync(
+                'UPDATE accounts SET name = ?, type = ?, balance = ? WHERE id = ?',
+                [cleanName, cleanType, safeBalance, id]
+            );
+            if (existing.name !== cleanName) {
+                await insertActivityLogWithDb(db, {
+                    category: 'ACCOUNT',
+                    action: 'ACCOUNT_RENAMED',
+                    title: `Renamed account to "${cleanName}"`,
+                    details: `Previously "${existing.name}"`,
+                    accountId: id,
+                    accountName: cleanName,
+                    previousValue: existing.name,
+                    newValue: cleanName,
+                    source: 'Manage Accounts',
+                });
+            }
+        }
+
+        await db.execAsync('COMMIT;');
+        triggerAutoBackupAfterTransaction();
+    } catch (error) {
+        await db.execAsync('ROLLBACK;');
+        throw error;
     }
 };
 
@@ -190,6 +295,7 @@ export const deleteAccount = async (id: number, rollbackOtherAccounts: boolean =
     const db = await openDatabase();
     await db.execAsync('BEGIN TRANSACTION;');
     try {
+        const accountRow = await db.getFirstAsync<Account>('SELECT * FROM accounts WHERE id = ?', [id]);
         const txs = await db.getAllAsync<Transaction>('SELECT * FROM transactions WHERE account_id = ? OR to_account_id = ?', [id, id]);
         for (const tx of txs) {
             if (tx.image_uri) await deleteOldImageSafely(tx.image_uri);
@@ -210,9 +316,24 @@ export const deleteAccount = async (id: number, rollbackOtherAccounts: boolean =
         }
 
         await db.runAsync('DELETE FROM transactions WHERE account_id = ? OR to_account_id = ?', [id, id]);
+        await db.runAsync('DELETE FROM balance_adjustments WHERE account_id = ?', [id]);
         await db.runAsync('DELETE FROM scheduled_payments WHERE account_id = ?', [id]);
         await db.runAsync('DELETE FROM pending_approvals WHERE account_id = ?', [id]);
         await db.runAsync('DELETE FROM accounts WHERE id = ?', [id]);
+        if (accountRow) {
+            await insertActivityLogWithDb(db, {
+                category: 'ACCOUNT',
+                action: 'ACCOUNT_DELETED',
+                title: `Deleted account "${accountRow.name}"`,
+                details: `Removed ${accountRow.type} account with ${txs.length} transactions${rollbackOtherAccounts ? ' (transfers rolled back)' : ''}.`,
+                accountId: id,
+                accountName: accountRow.name,
+                previousValue: String(accountRow.balance),
+                newValue: '0',
+                delta: round2(-accountRow.balance),
+                source: 'Manage Accounts',
+            });
+        }
         await db.execAsync('COMMIT;');
         triggerAutoBackupAfterTransaction();
     } catch (error) {
@@ -258,6 +379,7 @@ export const clearAccountTransactions = async (id: number, rollbackOtherAccounts
     const db = await openDatabase();
     await db.execAsync('BEGIN TRANSACTION;');
     try {
+        const accountRow = await db.getFirstAsync<Account>('SELECT * FROM accounts WHERE id = ?', [id]);
         const txs = await db.getAllAsync<Transaction>('SELECT * FROM transactions WHERE account_id = ? OR to_account_id = ?', [id, id]);
         for (const tx of txs) {
             if (tx.image_uri) await deleteOldImageSafely(tx.image_uri);
@@ -276,9 +398,24 @@ export const clearAccountTransactions = async (id: number, rollbackOtherAccounts
         }
 
         await db.runAsync('DELETE FROM transactions WHERE account_id = ? OR to_account_id = ?', [id, id]);
+        await db.runAsync('DELETE FROM balance_adjustments WHERE account_id = ?', [id]);
         await db.runAsync('DELETE FROM scheduled_payments WHERE account_id = ?', [id]);
         await db.runAsync('DELETE FROM pending_approvals WHERE account_id = ?', [id]);
         await db.runAsync('UPDATE accounts SET balance = 0.0, initial_balance = 0.0 WHERE id = ?', [id]);
+        if (accountRow) {
+            await insertActivityLogWithDb(db, {
+                category: 'BALANCE',
+                action: 'ACCOUNT_CLEARED',
+                title: `Cleared data for "${accountRow.name}"`,
+                details: `Deleted ${txs.length} transactions and reset balance to 0${rollbackOtherAccounts ? ' (transfers rolled back)' : ''}.`,
+                accountId: id,
+                accountName: accountRow.name,
+                previousValue: String(accountRow.balance),
+                newValue: '0',
+                delta: round2(-accountRow.balance),
+                source: 'Manage Accounts',
+            });
+        }
         await db.execAsync('COMMIT;');
         triggerAutoBackupAfterTransaction();
     } catch (error) {
@@ -419,6 +556,7 @@ export const purgeSelectedAccounts = async (
             `DELETE FROM transactions WHERE account_id IN (${validPlaceholders}) OR to_account_id IN (${validPlaceholders})`,
             [...validIds, ...validIds]
         );
+        await db.runAsync(`DELETE FROM balance_adjustments WHERE account_id IN (${validPlaceholders})`, validIds);
         await db.runAsync(`DELETE FROM scheduled_payments WHERE account_id IN (${validPlaceholders})`, validIds);
         await db.runAsync(`DELETE FROM pending_approvals WHERE account_id IN (${validPlaceholders})`, validIds);
 
@@ -426,6 +564,21 @@ export const purgeSelectedAccounts = async (
             await db.runAsync(`DELETE FROM accounts WHERE id IN (${validPlaceholders})`, validIds);
         } else {
             await db.runAsync(`UPDATE accounts SET balance = 0.0, initial_balance = 0.0 WHERE id IN (${validPlaceholders})`, validIds);
+        }
+
+        for (const acc of accounts) {
+            await insertActivityLogWithDb(db, {
+                category: deleteAccounts ? 'ACCOUNT' : 'BALANCE',
+                action: deleteAccounts ? 'ACCOUNT_DELETED' : 'ACCOUNT_CLEARED',
+                title: `${deleteAccounts ? 'Bulk deleted' : 'Bulk cleared'} "${acc.name}"`,
+                details: `${acc.type} account ${deleteAccounts ? 'deleted' : 'reset to 0'}.`,
+                accountId: acc.id,
+                accountName: acc.name,
+                previousValue: String(acc.balance),
+                newValue: '0',
+                delta: round2(-acc.balance),
+                source: 'Delete Account Data',
+            });
         }
 
         await db.execAsync('COMMIT;');
@@ -760,6 +913,9 @@ export const deleteTransaction = async (
                 }
             }
 
+            const accRow = await db.getFirstAsync<{ name: string }>('SELECT name FROM accounts WHERE id = ?', [tx.account_id]);
+            const accountName = accRow?.name || null;
+
             if (permanent) {
                 // Permanently delete: also delete receipt image from disk
                 if (tx.image_uri) {
@@ -767,10 +923,6 @@ export const deleteTransaction = async (
                 }
             } else {
                 // Move to Recycle Bin: preserve complete record and retain receipt image
-                let accountName: string | null = null;
-                const acc = await db.getFirstAsync<{ name: string }>('SELECT name FROM accounts WHERE id = ?', [tx.account_id]);
-                if (acc) accountName = acc.name;
-
                 let categoryName: string | null = null;
                 if (tx.category_id) {
                     const cat = await db.getFirstAsync<{ name: string }>('SELECT name FROM categories WHERE id = ?', [tx.category_id]);
@@ -795,6 +947,24 @@ export const deleteTransaction = async (
             }
 
             await db.runAsync('DELETE FROM transactions WHERE id = ?', [id]);
+            const revertedDelta = !revertBalance
+                ? 0
+                : tx.type === 'INCOME'
+                    ? -tx.amount
+                    : tx.amount;
+            await insertActivityLogWithDb(db, {
+                category: 'BALANCE',
+                action: 'TX_DELETED',
+                title: `Deleted ${tx.type.toLowerCase()} "${tx.title}"`,
+                details: permanent
+                    ? 'Permanently deleted transaction.'
+                    : 'Moved to Recycle Bin (recoverable for 7 days).',
+                accountId: tx.account_id,
+                accountName,
+                previousValue: String(tx.amount),
+                delta: revertedDelta,
+                source: permanent ? 'Permanent Delete' : 'Recycle Bin',
+            });
         }
         await db.execAsync('COMMIT;');
         triggerAutoBackupAfterTransaction();
@@ -835,15 +1005,14 @@ export const deleteTransactions = async (
                     }
                 }
 
+                const accRow = await db.getFirstAsync<{ name: string }>('SELECT name FROM accounts WHERE id = ?', [tx.account_id]);
+                const accountName = accRow?.name || null;
+
                 if (permanent) {
                     if (tx.image_uri) {
                         await deleteOldImageSafely(tx.image_uri);
                     }
                 } else {
-                    let accountName: string | null = null;
-                    const acc = await db.getFirstAsync<{ name: string }>('SELECT name FROM accounts WHERE id = ?', [tx.account_id]);
-                    if (acc) accountName = acc.name;
-
                     let categoryName: string | null = null;
                     if (tx.category_id) {
                         const cat = await db.getFirstAsync<{ name: string }>('SELECT name FROM categories WHERE id = ?', [tx.category_id]);
@@ -868,6 +1037,22 @@ export const deleteTransactions = async (
                 }
 
                 await db.runAsync('DELETE FROM transactions WHERE id = ?', [id]);
+                const revertedDelta = !revertBalance
+                    ? 0
+                    : tx.type === 'INCOME'
+                        ? -tx.amount
+                        : tx.amount;
+                await insertActivityLogWithDb(db, {
+                    category: 'BALANCE',
+                    action: 'TX_DELETED',
+                    title: `Deleted ${tx.type.toLowerCase()} "${tx.title}"`,
+                    details: permanent ? 'Permanently bulk deleted.' : 'Bulk moved to Recycle Bin.',
+                    accountId: tx.account_id,
+                    accountName,
+                    previousValue: String(tx.amount),
+                    delta: revertedDelta,
+                    source: permanent ? 'Permanent Delete' : 'Recycle Bin',
+                });
                 deletedCount++;
                 if (tx.category_id) affectedCategories.add(tx.category_id);
             }
@@ -1157,16 +1342,18 @@ export const getTransactionsByAccount = async (accountId: number): Promise<Trans
     if (!accountId) return [];
     try {
         const db = await openDatabase();
-        return await db.getAllAsync<Transaction>(
+        const rows = await db.getAllAsync<Transaction>(
             'SELECT * FROM transactions WHERE account_id = ? OR to_account_id = ? ORDER BY date DESC, id DESC', [accountId, accountId]
         );
+        return sortTransactionsChronoDesc(rows);
     } catch (error) { return []; }
 };
 
 export const getAllTransactions = async (): Promise<Transaction[]> => {
     try {
         const db = await openDatabase();
-        return await db.getAllAsync<Transaction>('SELECT * FROM transactions ORDER BY date DESC, id DESC');
+        const rows = await db.getAllAsync<Transaction>('SELECT * FROM transactions ORDER BY date DESC, id DESC');
+        return sortTransactionsChronoDesc(rows);
     } catch (error) { return []; }
 };
 
@@ -1403,6 +1590,17 @@ export const addScheduledPayment = async (
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [amount, type, account_id, title, frequency, next_due_date, category_id]
     );
+    const accRow = await db.getFirstAsync<{ name: string }>('SELECT name FROM accounts WHERE id = ?', [account_id]);
+    await insertActivityLogWithDb(db, {
+        category: 'SCHEDULE',
+        action: 'SCHEDULE_CREATED',
+        title: `Created schedule "${title}"`,
+        details: `${type} (${frequency}) reminder set.`,
+        accountId: account_id,
+        accountName: accRow?.name || null,
+        newValue: String(amount),
+        source: 'Scheduled Payments',
+    });
     return result.lastInsertRowId;
 };
 
@@ -1456,8 +1654,20 @@ export const deleteScheduledPayment = async (id: number): Promise<void> => {
     const db = await openDatabase();
     await db.execAsync('BEGIN TRANSACTION;');
     try {
+        const sched = await db.getFirstAsync<ScheduledPayment>('SELECT * FROM scheduled_payments WHERE id = ?', [id]);
         await db.runAsync('DELETE FROM pending_approvals WHERE schedule_id = ?', [id]);
         await db.runAsync('DELETE FROM scheduled_payments WHERE id = ?', [id]);
+        if (sched) {
+            await insertActivityLogWithDb(db, {
+                category: 'SCHEDULE',
+                action: 'SCHEDULE_DELETED',
+                title: `Deleted schedule "${sched.title}"`,
+                details: `Removed ${sched.type.toLowerCase()} (${sched.frequency}) schedule.`,
+                accountId: sched.account_id,
+                previousValue: String(sched.amount),
+                source: 'Scheduled Payments',
+            });
+        }
         await db.execAsync('COMMIT;');
     } catch (error) {
         await db.execAsync('ROLLBACK;');
@@ -1604,6 +1814,8 @@ export const factoryResetDatabase = async (): Promise<void> => {
         }
 
         await db.runAsync('DROP TABLE IF EXISTS transactions;');
+        await db.runAsync('DROP TABLE IF EXISTS balance_adjustments;');
+        await db.runAsync('DROP TABLE IF EXISTS activity_logs;');
         await db.runAsync('DROP TABLE IF EXISTS recycle_bin;');
         await db.runAsync('DROP TABLE IF EXISTS pending_approvals;'); 
         await db.runAsync('DROP TABLE IF EXISTS scheduled_payments;'); 
@@ -1869,6 +2081,20 @@ export const syncGroupBalanceToLocalIou = async (
             // Adjust balance: remove oldDelta and apply targetDelta
             newBal = parseFloat((prevBal - oldDelta + targetDelta).toFixed(2));
             await db.runAsync('UPDATE accounts SET balance = ? WHERE id = ?;', [newBal, accountId]);
+            if (Math.abs(newBal - prevBal) > 0.001) {
+                await insertActivityLogWithDb(db, {
+                    category: 'BALANCE',
+                    action: 'GROUP_IOU_SYNCED',
+                    title: `Synced group IOU "${cleanName}"`,
+                    details: `Updated from CleverSplit group "${groupName}".`,
+                    accountId,
+                    accountName: cleanName,
+                    previousValue: String(prevBal),
+                    newValue: String(newBal),
+                    delta: round2(newBal - prevBal),
+                    source: 'CleverSplit Sync',
+                });
+            }
 
             // Update primary transaction with correct amount, type and direction
             if (direction === 'THEY_OWE_YOU') {
@@ -1890,6 +2116,18 @@ export const syncGroupBalanceToLocalIou = async (
             // First-time sync of this group debt to this IOU account
             newBal = parseFloat((prevBal + targetDelta).toFixed(2));
             await db.runAsync('UPDATE accounts SET balance = ? WHERE id = ?;', [newBal, accountId]);
+            await insertActivityLogWithDb(db, {
+                category: 'BALANCE',
+                action: 'GROUP_IOU_SYNCED',
+                title: `Synced group IOU "${cleanName}"`,
+                details: `Imported from CleverSplit group "${groupName}".`,
+                accountId,
+                accountName: cleanName,
+                previousValue: String(prevBal),
+                newValue: String(newBal),
+                delta: round2(newBal - prevBal),
+                source: 'CleverSplit Sync',
+            });
 
             if (direction === 'THEY_OWE_YOU') {
                 // Money lent to friend: recorded as TRANSFER into friend's IOU account
@@ -1991,6 +2229,17 @@ export const clearIouTransactionsUpToSettlement = async (
             [iouAccountId, iouAccountId, finalCutoffDate]
         );
 
+        const cutoffMs = parseTxDate(finalCutoffDate).getTime();
+        const existingAdjs = await db.getAllAsync<BalanceAdjustment>(
+            'SELECT * FROM balance_adjustments WHERE account_id = ?',
+            [iouAccountId]
+        );
+        for (const adj of existingAdjs) {
+            if (parseTxDate(adj.date).getTime() <= cutoffMs) {
+                await db.runAsync('DELETE FROM balance_adjustments WHERE id = ?', [adj.id]);
+            }
+        }
+
         // Preserve current balance as the new opening balance baseline for this cleaned ledger
         await db.runAsync('UPDATE accounts SET initial_balance = balance WHERE id = ?', [iouAccountId]);
         await db.execAsync('COMMIT;');
@@ -2021,6 +2270,8 @@ export const clearIouHistoryKeepBalance = async (iouAccountId: number): Promise<
             'DELETE FROM transactions WHERE account_id = ? OR to_account_id = ?',
             [iouAccountId, iouAccountId]
         );
+        await db.runAsync('DELETE FROM balance_adjustments WHERE account_id = ?', [iouAccountId]);
+
         // Preserve current balance as the new opening balance baseline for this cleaned ledger
         await db.runAsync('UPDATE accounts SET initial_balance = balance WHERE id = ?', [iouAccountId]);
         await db.execAsync('COMMIT;');
@@ -2067,6 +2318,8 @@ export interface AccountAuditSummary {
     afterTransactionCount: number;
     allTimeNet: number;
     allTimeTransactionCount: number;
+    totalAdjustments: number;
+    periodAdjustments: number;
 }
 
 interface ComputedLedgerStats {
@@ -2206,18 +2459,48 @@ export const getAccountAuditSummary = async (
     const account = await db.getFirstAsync<Account>('SELECT * FROM accounts WHERE id = ?', [accountId]);
     if (!account) return null;
 
-    const txs = await db.getAllAsync<Transaction>(
-        'SELECT * FROM transactions WHERE account_id = ? OR to_account_id = ?',
-        [accountId, accountId]
-    );
+    const [txs, adjustments] = await Promise.all([
+        db.getAllAsync<Transaction>(
+            'SELECT * FROM transactions WHERE account_id = ? OR to_account_id = ?',
+            [accountId, accountId]
+        ),
+        db.getAllAsync<BalanceAdjustment>(
+            'SELECT * FROM balance_adjustments WHERE account_id = ?',
+            [accountId]
+        ),
+    ]);
 
     const stats = computeAccountLedgerStats(txs, accountId, account.type, filter);
+
+    const startMs = filter?.startDate ? filter.startDate.getTime() : null;
+    const endMs = filter?.endDate ? filter.endDate.getTime() : null;
+    let totalAdjustments = 0;
+    let beforeAdjustments = 0;
+    let afterAdjustments = 0;
+    let periodAdjustments = 0;
+    for (const adj of adjustments) {
+        const d = Number(adj.delta) || 0;
+        totalAdjustments += d;
+        const adjMs = parseTxDate(adj.date).getTime();
+        if (startMs !== null && adjMs < startMs) {
+            beforeAdjustments += d;
+        } else if (endMs !== null && adjMs > endMs) {
+            afterAdjustments += d;
+        } else {
+            periodAdjustments += d;
+        }
+    }
+    totalAdjustments = round2(totalAdjustments);
+    beforeAdjustments = round2(beforeAdjustments);
+    afterAdjustments = round2(afterAdjustments);
+    periodAdjustments = round2(periodAdjustments);
 
     const hasExplicitInitial = account.initial_balance !== undefined && account.initial_balance !== null;
     // Legacy accounts created before initial_balance or directly edited earlier when zero transactions exist
     // had SQLite DEFAULT 0.0; if there are no transactions and stored balance != 0, treat stored balance as opening.
     const isZeroTxLegacyOrDirect =
         stats.allTimeTransactionCount === 0 &&
+        adjustments.length === 0 &&
         Math.abs(account.balance) > 0.009 &&
         (!hasExplicitInitial || Math.abs(account.initial_balance || 0) <= 0.009);
 
@@ -2231,17 +2514,17 @@ export const getAccountAuditSummary = async (
     } else {
         initialBalance = account.type === 'IOU'
             ? 0.0
-            : Math.round((account.balance - stats.allTimeNet) * 100) / 100;
+            : Math.round((account.balance - stats.allTimeNet - totalAdjustments) * 100) / 100;
         inferredInitialBalance = account.type !== 'IOU';
     }
 
-    const expectedBalance = Math.round((initialBalance + stats.allTimeNet) * 100) / 100;
+    const expectedBalance = Math.round((initialBalance + stats.allTimeNet + totalAdjustments) * 100) / 100;
     const drift = Math.round((account.balance - expectedBalance) * 100) / 100;
     const hasDrift = Math.abs(drift) > 0.009;
 
     const isFiltered = Boolean(filter?.startDate || filter?.endDate);
-    const periodOpeningBalance = Math.round((initialBalance + stats.beforeNet) * 100) / 100;
-    const periodClosingBalance = Math.round((periodOpeningBalance + stats.netTransactionSum) * 100) / 100;
+    const periodOpeningBalance = Math.round((initialBalance + stats.beforeNet + beforeAdjustments) * 100) / 100;
+    const periodClosingBalance = Math.round((periodOpeningBalance + stats.netTransactionSum + periodAdjustments) * 100) / 100;
 
     return {
         accountId: account.id,
@@ -2263,11 +2546,13 @@ export const getAccountAuditSummary = async (
         isFiltered,
         periodOpeningBalance,
         periodClosingBalance,
-        afterPeriodNet: stats.afterNet,
+        afterPeriodNet: round2(stats.afterNet + afterAdjustments),
         beforeTransactionCount: stats.beforeTransactionCount,
         afterTransactionCount: stats.afterTransactionCount,
         allTimeNet: stats.allTimeNet,
         allTimeTransactionCount: stats.allTimeTransactionCount,
+        totalAdjustments,
+        periodAdjustments,
     };
 };
 
@@ -2285,7 +2570,7 @@ export const auditAllAccounts = async (
 };
 
 /**
- * Re-aligns an account's stored balance by setting it to (initialBalance + allTimeNet).
+ * Re-aligns an account's stored balance by setting it to (initialBalance + allTimeNet + totalAdjustments).
  * Always computes over all-time transactions regardless of UI period filters.
  */
 export const recalculateAndSetAccountBalance = async (
@@ -2297,9 +2582,21 @@ export const recalculateAndSetAccountBalance = async (
     const db = await openDatabase();
 
     const initBal = initialBalance !== undefined ? initialBalance : summary.initialBalance;
-    const calculatedNewBal = Math.round((initBal + summary.allTimeNet) * 100) / 100;
+    const calculatedNewBal = Math.round((initBal + summary.allTimeNet + summary.totalAdjustments) * 100) / 100;
 
     await db.runAsync('UPDATE accounts SET balance = ?, initial_balance = ? WHERE id = ?', [calculatedNewBal, initBal, accountId]);
+    await insertActivityLogWithDb(db, {
+        category: 'BALANCE',
+        action: 'BALANCE_RECONCILED',
+        title: `Reconciled "${summary.accountName}"`,
+        details: 'Matched stored balance to opening balance + recorded ledger transactions.',
+        accountId,
+        accountName: summary.accountName,
+        previousValue: String(summary.storedBalance),
+        newValue: String(calculatedNewBal),
+        delta: round2(calculatedNewBal - summary.storedBalance),
+        source: 'Verify Balances',
+    });
     triggerAutoBackupAfterTransaction();
 
     return {
@@ -2311,7 +2608,7 @@ export const recalculateAndSetAccountBalance = async (
 /**
  * Accepts the account's current stored balance as ground truth (e.g. started with an existing
  * balance before tracking transactions, or directly adjusted earlier) and syncs initial_balance
- * so initial_balance + allTimeNet === storedBalance.
+ * so initial_balance + allTimeNet + totalAdjustments === storedBalance.
  */
 export const syncAccountOpeningFromCurrentBalance = async (
     accountId: number
@@ -2320,8 +2617,20 @@ export const syncAccountOpeningFromCurrentBalance = async (
     if (!summary) throw new Error("Account not found.");
     const db = await openDatabase();
 
-    const newInitialBalance = Math.round((summary.storedBalance - summary.allTimeNet) * 100) / 100;
+    const newInitialBalance = Math.round((summary.storedBalance - summary.allTimeNet - summary.totalAdjustments) * 100) / 100;
     await db.runAsync('UPDATE accounts SET initial_balance = ? WHERE id = ?', [newInitialBalance, accountId]);
+    await insertActivityLogWithDb(db, {
+        category: 'BALANCE',
+        action: 'OPENING_BALANCE_SYNCED',
+        title: `Synced opening balance for "${summary.accountName}"`,
+        details: `Accepted current balance ${summary.storedBalance}; updated starting balance.`,
+        accountId,
+        accountName: summary.accountName,
+        previousValue: String(summary.initialBalance),
+        newValue: String(newInitialBalance),
+        delta: round2(newInitialBalance - summary.initialBalance),
+        source: 'Verify Balances',
+    });
     triggerAutoBackupAfterTransaction();
 
     return {

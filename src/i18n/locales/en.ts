@@ -59,6 +59,7 @@ const en = {
     dashboard: 'Dashboard',
     analytics: 'Analytics',
     cleverSplit: 'CleverSplit',
+    activity: 'Activity',
     settings: 'Settings',
   },
 

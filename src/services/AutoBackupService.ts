@@ -7,6 +7,7 @@ import { encryptBackup } from '../database/security';
 import { createBackupPayload } from './BackupPayloadService';
 import { uploadBackupToDriveDetailed, cleanupOldBackups, getValidGoogleAccessToken } from './GoogleDriveService';
 import { classifyError } from './ErrorReporterService';
+import { logActivity } from './ActivityLogService';
 export { getValidGoogleAccessToken } from './GoogleDriveService';
 
 export const STORAGE_KEY_ENABLED = '@auto_backup_enabled';
@@ -115,6 +116,7 @@ export const saveAutoBackupConfig = async (
     password?: string,
     backupAfterTransaction?: boolean
 ): Promise<void> => {
+    const prevConfig = await getAutoBackupConfig();
     // Clamp frequency between 0 and 7 days (0 = after transaction only)
     const safeFrequency = Math.max(0, Math.min(7, Math.round(frequencyDays)));
     const safeRetention = Math.max(1, Math.round(retentionDays));
@@ -140,10 +142,36 @@ export const saveAutoBackupConfig = async (
     if (password && password.trim().length >= 4) {
         await SecureStore.setItemAsync(SECURE_STORE_PASSWORD_KEY, password.trim());
     }
+
+    if (prevConfig.enabled !== enabled) {
+        await logActivity({
+            category: 'SYSTEM',
+            action: enabled ? 'AUTO_BACKUP_ON' : 'AUTO_BACKUP_OFF',
+            title: `Google Drive Auto-Backup turned ${enabled ? 'ON' : 'OFF'}`,
+            details: enabled
+                ? (safeFrequency === 0 ? 'Backed up after every transaction.' : `Scheduled every ${safeFrequency} day(s).`)
+                : 'Automatic Google Drive cloud backup paused.',
+            previousValue: prevConfig.enabled ? 'ON' : 'OFF',
+            newValue: enabled ? 'ON' : 'OFF',
+            source: 'Backup Settings',
+        });
+    }
 };
 
 export const setBackupAfterTransaction = async (enabled: boolean): Promise<void> => {
+    const prevStr = await AsyncStorage.getItem(STORAGE_KEY_BACKUP_AFTER_TX);
+    const prev = prevStr === 'true';
     await AsyncStorage.setItem(STORAGE_KEY_BACKUP_AFTER_TX, enabled ? 'true' : 'false');
+    if (prev !== enabled) {
+        await logActivity({
+            category: 'SYSTEM',
+            action: enabled ? 'BACKUP_AFTER_TX_ON' : 'BACKUP_AFTER_TX_OFF',
+            title: `Instant Cloud Backup After Transaction ${enabled ? 'ON' : 'OFF'}`,
+            previousValue: prev ? 'ON' : 'OFF',
+            newValue: enabled ? 'ON' : 'OFF',
+            source: 'Backup Settings',
+        });
+    }
 };
 
 export const getAutoBackupPassword = async (): Promise<string | null> => {

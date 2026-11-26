@@ -201,7 +201,7 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
     };
 
     const handleSyncOpeningToCurrent = async (summary: AccountAuditSummary) => {
-        const impliedOpening = Math.round((summary.storedBalance - summary.allTimeNet) * 100) / 100;
+        const impliedOpening = Math.round((summary.storedBalance - summary.allTimeNet - summary.totalAdjustments) * 100) / 100;
         Alert.alert(
             'Trust Current Balance?',
             `Keep "${summary.accountName}" at its current balance of ${formatAmount(summary.storedBalance)} and adjust its starting/opening balance (before transactions) from ${formatAmount(summary.initialBalance)} to ${formatAmount(impliedOpening)}?\n\nChoose this if the account already had money when you started or if you directly edited its balance.`,
@@ -657,6 +657,17 @@ export const AuditReconcileModal = React.memo(function AuditReconcileModal({
                                                     {signedAmount(item.netTransactionSum)}
                                                 </Text>
                                             </View>
+
+                                            {Math.abs(isFiltered ? item.periodAdjustments : item.totalAdjustments) > 0.009 && (
+                                                <View style={styles.rowItem}>
+                                                    <Text style={styles.rowLabel}>
+                                                        {isFiltered ? 'Manual Adjustments In Period' : 'Manual Balance Adjustments'}
+                                                    </Text>
+                                                    <Text style={[styles.rowVal, { fontWeight: '600', color: colors.primary }]}>
+                                                        {signedAmount(isFiltered ? item.periodAdjustments : item.totalAdjustments)}
+                                                    </Text>
+                                                </View>
+                                            )}
 
                                             {isFiltered && (
                                                 <View style={styles.rowItem}>

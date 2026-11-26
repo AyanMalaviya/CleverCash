@@ -9,9 +9,17 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import DraggableFlatList, { ScaleDecorator } from 'react-native-draggable-flatlist';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { getAllTransactions, getAccounts, getCategories, parseTxDate, getBudgetProgress, getCategoryBudgets } from '../database/services';
+import { getAllTransactions, getAccounts, getCategories, parseTxDate, getBudgetProgress, getCategoryBudgets, getBalanceAdjustments } from '../database/services';
 import { formatTxDate, getTxDateSeparatorLabel, loadStoredTimezone } from '../utils/dateUtils';
-import { Transaction, Category, Account, BudgetPeriod, CategoryBudgetProgress, BudgetPeriodSummary } from '../types/database';
+import {
+    computeTxBalanceMap,
+    formatRowBalanceSubtext,
+    matchesAccountFilter,
+    sortTransactionsChronoDesc,
+    TxBalanceInfo,
+    round2,
+} from '../utils/balanceTimeline';
+import { Transaction, Category, Account, BalanceAdjustment, BudgetPeriod, CategoryBudgetProgress, BudgetPeriodSummary } from '../types/database';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
@@ -903,16 +911,10 @@ interface AnalyticsTxRowProps {
   t: Transaction;
   fromAcc?: Account | null;
   category?: Category | null;
-  balInfo?: {
-    accountBalance: number;
-    accountName: string;
-    shortAccountName: string;
-    totalBalance: number;
-    typeTotalBalance: number;
-    typeLabel: string;
-  };
+  balInfo?: TxBalanceInfo;
   balanceDisplayMode: BalanceDisplayMode;
   accountSystemMode?: AccountSystemMode;
+  accountFilter?: string;
   dateLabel?: string;
   showDivider: boolean;
   isPeakDay?: boolean;
@@ -925,6 +927,7 @@ const AnalyticsTxRow = React.memo(function AnalyticsTxRow({
   balInfo,
   balanceDisplayMode,
   accountSystemMode,
+  accountFilter = 'ALL',
   dateLabel,
   showDivider,
   isPeakDay = false,
@@ -971,13 +974,7 @@ const AnalyticsTxRow = React.memo(function AnalyticsTxRow({
             </Text>
             {balInfo !== undefined && (
               <Text style={styles.txBalanceSubtext} numberOfLines={1}>
-                {accountSystemMode === 'SINGLE'
-                  ? `Total: ${formatAmount(balInfo.totalBalance)}`
-                  : balanceDisplayMode === 'ACCOUNT'
-                  ? `${balInfo.shortAccountName}: ${formatAmount(balInfo.accountBalance)}`
-                  : balanceDisplayMode === 'TOTAL'
-                  ? `Total: ${formatAmount(balInfo.totalBalance)}`
-                  : `${balInfo.typeLabel}: ${formatAmount(balInfo.typeTotalBalance)}`}
+                {formatRowBalanceSubtext(t, balInfo, balanceDisplayMode, accountSystemMode, formatAmount, accountFilter)}
               </Text>
             )}
           </View>
@@ -1004,6 +1001,7 @@ export default function AnalyticsScreen({ navigation }: any) {
     const styles = useMemo(() => createAnalyticsStyles(colors, isDark), [colors, isDark]);
     const [isLoading, setIsLoading] = useState(true);
     const [transactions, setTransactions] = useState<Transaction[]>([]);
+    const [balanceAdjustments, setBalanceAdjustments] = useState<BalanceAdjustment[]>([]);
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     
@@ -1310,14 +1308,18 @@ export default function AnalyticsScreen({ navigation }: any) {
             const loadData = async () => {
                 try {
                     await loadStoredTimezone();
-                    const fetchedTxs = await getAllTransactions();
-                    const fetchedAccs = await getAccounts();
-                    const fetchedCats = await getCategories();
+                    const [fetchedTxs, fetchedAccs, fetchedCats, fetchedAdjs] = await Promise.all([
+                        getAllTransactions(),
+                        getAccounts(),
+                        getCategories(),
+                        getBalanceAdjustments(),
+                    ]);
                     
                     if (isActive && isMounted.current) {
                         setTransactions(fetchedTxs);
                         setAccounts(fetchedAccs);
                         setCategories(fetchedCats);
+                        setBalanceAdjustments(fetchedAdjs);
 
                         // SMART INITIALIZATION: If user has recorded transactions but none in current month,
                         // auto-select the latest month so restored transactions immediately populate the pie chart & graphs!
@@ -1434,104 +1436,8 @@ export default function AnalyticsScreen({ navigation }: any) {
     }, [transactions]);
 
     const txBalanceMap = useMemo(() => {
-        if (transactions.length === 0 || accounts.length === 0) return {};
-
-        const sorted = [...transactions].sort((a, b) => {
-            const da = parseTxDate(a.date).getTime();
-            const db = parseTxDate(b.date).getTime();
-            if (db !== da) return db - da;
-            return (b.id || 0) - (a.id || 0);
-        });
-
-        const runningAcc: Record<number, number> = {};
-        accounts.forEach(a => {
-            runningAcc[a.id] = a.balance;
-        });
-
-        let runningTotal = 0;
-        let runningBankTotal = 0;
-        let runningCashTotal = 0;
-        accounts.forEach(a => {
-            if (a.type === 'BANK' || a.type === 'CASH') {
-                runningTotal += a.balance;
-            }
-            if (a.type === 'BANK') runningBankTotal += a.balance;
-            if (a.type === 'CASH') runningCashTotal += a.balance;
-        });
-
-        const map: Record<number, { 
-            accountBalance: number; 
-            accountName: string; 
-            shortAccountName: string; 
-            totalBalance: number;
-            typeTotalBalance: number;
-            typeLabel: string;
-        }> = {};
-
-        sorted.forEach(t => {
-            const accId = t.account_id;
-            const acc = accountsMap.get(accId);
-            const accName = acc?.name || 'Account';
-            const shortName = accName.length > 10 ? accName.slice(0, 9) + '…' : accName;
-            const currentAccBal = runningAcc[accId] ?? 0;
-            const currentTotalBal = runningTotal;
-
-            let currentTypeTotal = currentAccBal;
-            let typeLabel = shortName;
-            if (acc?.type === 'BANK') {
-                currentTypeTotal = runningBankTotal;
-                typeLabel = 'Bank';
-            } else if (acc?.type === 'CASH') {
-                currentTypeTotal = runningCashTotal;
-                typeLabel = 'Cash';
-            } else if (acc?.type === 'CREDIT') {
-                typeLabel = 'Credit';
-            } else if (acc?.type === 'IOU') {
-                typeLabel = 'IOU';
-            }
-
-            map[t.id] = {
-                accountBalance: currentAccBal,
-                accountName: accName,
-                shortAccountName: shortName,
-                totalBalance: currentTotalBal,
-                typeTotalBalance: currentTypeTotal,
-                typeLabel: typeLabel,
-            };
-
-            const rawType = String(t.type || '').trim().toUpperCase();
-            const amt = Math.abs(Number(t.amount) || 0);
-            const isLiquidAcc = acc && (acc.type === 'BANK' || acc.type === 'CASH');
-            const toAcc = t.to_account_id ? accountsMap.get(t.to_account_id) : null;
-            const isToLiquid = toAcc && (toAcc.type === 'BANK' || toAcc.type === 'CASH');
-
-            if (rawType === 'EXPENSE' || rawType === 'DEBIT') {
-                runningAcc[accId] = currentAccBal + amt;
-                if (isLiquidAcc) runningTotal += amt;
-                if (acc?.type === 'BANK') runningBankTotal += amt;
-                if (acc?.type === 'CASH') runningCashTotal += amt;
-            } else if (rawType === 'INCOME' || rawType === 'CREDIT') {
-                runningAcc[accId] = currentAccBal - amt;
-                if (isLiquidAcc) runningTotal -= amt;
-                if (acc?.type === 'BANK') runningBankTotal -= amt;
-                if (acc?.type === 'CASH') runningCashTotal -= amt;
-            } else if (rawType === 'TRANSFER') {
-                runningAcc[accId] = currentAccBal + amt;
-                if (acc?.type === 'BANK') runningBankTotal += amt;
-                if (acc?.type === 'CASH') runningCashTotal += amt;
-                if (t.to_account_id) {
-                    const toBal = runningAcc[t.to_account_id] ?? 0;
-                    runningAcc[t.to_account_id] = toBal - amt;
-                    if (toAcc?.type === 'BANK') runningBankTotal -= amt;
-                    if (toAcc?.type === 'CASH') runningCashTotal -= amt;
-                }
-                if (isLiquidAcc && !isToLiquid) runningTotal += amt;
-                else if (!isLiquidAcc && isToLiquid) runningTotal -= amt;
-            }
-        });
-
-        return map;
-    }, [transactions, accounts, accountsMap]);
+        return computeTxBalanceMap(transactions, accounts, accountsMap, balanceAdjustments);
+    }, [transactions, accounts, accountsMap, balanceAdjustments]);
 
     const isPrevDisabled = useMemo(() => {
         if (timeFilter === 'ALL') return true;
@@ -1606,7 +1512,7 @@ export default function AnalyticsScreen({ navigation }: any) {
             customEndDate.setHours(23, 59, 59, 999);
         }
 
-        return transactions.filter(t => {
+        return sortTransactionsChronoDesc(transactions.filter(t => {
             const tDate = parseTxDate(t.date);
             let timeMatch = true;
             if (timeFilter === "DAY") {
@@ -1622,16 +1528,8 @@ export default function AnalyticsScreen({ navigation }: any) {
             }
             if (!timeMatch) return false;
 
-            if (accountFilter === 'ALL') return true;
-            const acc = accountsMap.get(t.account_id);
-            if (accountFilter === 'BANK') return acc?.type === 'BANK';
-            if (accountFilter === 'CASH') return acc?.type === 'CASH';
-            if (accountFilter.startsWith('ID:')) {
-                const targetId = parseInt(accountFilter.replace('ID:', ''), 10);
-                return t.account_id === targetId || t.to_account_id === targetId;
-            }
-            return true;
-        });
+            return matchesAccountFilter(t, accountFilter, accountsMap);
+        }));
     }, [transactions, timeFilter, customStart, customEnd, selectedDate, accountFilter, accountsMap]);
 
     // --- OPTIMIZATION: Single-Pass Array Calculation to stop 5x JS Thread Blocking! ---
@@ -1694,6 +1592,7 @@ export default function AnalyticsScreen({ navigation }: any) {
             closing: number;
             cashIn: number;
             cashOut: number;
+            periodAdj: number;
             net: number;
             isAffected: boolean;
             txCount: number;
@@ -1707,6 +1606,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                 closing: a.balance,
                 cashIn: 0,
                 cashOut: 0,
+                periodAdj: 0,
                 net: 0,
                 isAffected: false,
                 txCount: 0,
@@ -1725,6 +1625,7 @@ export default function AnalyticsScreen({ navigation }: any) {
             const isLiquidAcc = acc && acc.type !== 'IOU';
             const toAcc = t.to_account_id ? accountsMap.get(t.to_account_id) : null;
             const isToLiquid = toAcc && toAcc.type !== 'IOU';
+            const isSelfTransfer = rawType === 'TRANSFER' && t.to_account_id === t.account_id;
 
             let affectedTotal = 0;
             if (rawType === 'INCOME' || rawType === 'CREDIT') {
@@ -1732,8 +1633,10 @@ export default function AnalyticsScreen({ navigation }: any) {
             } else if (rawType === 'EXPENSE' || rawType === 'DEBIT') {
                 if (isLiquidAcc) affectedTotal -= safeAmount;
             } else if (rawType === 'TRANSFER') {
-                if (isLiquidAcc && !isToLiquid) affectedTotal -= safeAmount;
-                else if (!isLiquidAcc && isToLiquid) affectedTotal += safeAmount;
+                if (!isSelfTransfer) {
+                    if (isLiquidAcc && !isToLiquid) affectedTotal -= safeAmount;
+                    else if (!isLiquidAcc && isToLiquid) affectedTotal += safeAmount;
+                }
             }
 
             if (tDate > endOfPeriod) {
@@ -1744,9 +1647,15 @@ export default function AnalyticsScreen({ navigation }: any) {
                 } else if (rawType === 'EXPENSE' || rawType === 'DEBIT') {
                     if (futureImpacts[t.account_id] !== undefined) futureImpacts[t.account_id] -= safeAmount;
                 } else if (rawType === 'TRANSFER') {
-                    if (futureImpacts[t.account_id] !== undefined) futureImpacts[t.account_id] -= safeAmount;
-                    if (t.to_account_id && futureImpacts[t.to_account_id] !== undefined) {
-                        futureImpacts[t.to_account_id] += safeAmount;
+                    if (isSelfTransfer) {
+                        if (acc?.type === 'IOU' && futureImpacts[t.account_id] !== undefined) {
+                            futureImpacts[t.account_id] += safeAmount;
+                        }
+                    } else {
+                        if (futureImpacts[t.account_id] !== undefined) futureImpacts[t.account_id] -= safeAmount;
+                        if (t.to_account_id && futureImpacts[t.to_account_id] !== undefined) {
+                            futureImpacts[t.to_account_id] += safeAmount;
+                        }
                     }
                 }
             } else if (tDate >= startOfPeriod && tDate <= endOfPeriod) {
@@ -1765,16 +1674,42 @@ export default function AnalyticsScreen({ navigation }: any) {
                         accountFlow[t.account_id].isAffected = true;
                     }
                 } else if (rawType === 'TRANSFER') {
-                    if (accountFlow[t.account_id]) {
-                        accountFlow[t.account_id].cashOut += safeAmount;
-                        accountFlow[t.account_id].txCount += 1;
-                        accountFlow[t.account_id].isAffected = true;
+                    if (isSelfTransfer) {
+                        if (acc?.type === 'IOU' && accountFlow[t.account_id]) {
+                            accountFlow[t.account_id].cashIn += safeAmount;
+                            accountFlow[t.account_id].txCount += 1;
+                            accountFlow[t.account_id].isAffected = true;
+                        }
+                    } else {
+                        if (accountFlow[t.account_id]) {
+                            accountFlow[t.account_id].cashOut += safeAmount;
+                            accountFlow[t.account_id].txCount += 1;
+                            accountFlow[t.account_id].isAffected = true;
+                        }
+                        if (t.to_account_id && accountFlow[t.to_account_id]) {
+                            accountFlow[t.to_account_id].cashIn += safeAmount;
+                            accountFlow[t.to_account_id].txCount += 1;
+                            accountFlow[t.to_account_id].isAffected = true;
+                        }
                     }
-                    if (t.to_account_id && accountFlow[t.to_account_id]) {
-                        accountFlow[t.to_account_id].cashIn += safeAmount;
-                        accountFlow[t.to_account_id].txCount += 1;
-                        accountFlow[t.to_account_id].isAffected = true;
-                    }
+                }
+            }
+        });
+
+        balanceAdjustments.forEach(adj => {
+            const aDate = parseTxDate(adj.date);
+            const delta = Number(adj.delta) || 0;
+            const acc = accountsMap.get(adj.account_id);
+            const isLiquidAcc = acc && acc.type !== 'IOU';
+
+            if (aDate > endOfPeriod) {
+                if (isLiquidAcc) totalFutureImpact += delta;
+                if (futureImpacts[adj.account_id] !== undefined) futureImpacts[adj.account_id] += delta;
+            } else if (aDate >= startOfPeriod && aDate <= endOfPeriod) {
+                if (isLiquidAcc) totalPeriodImpact += delta;
+                if (accountFlow[adj.account_id]) {
+                    accountFlow[adj.account_id].periodAdj += delta;
+                    accountFlow[adj.account_id].isAffected = true;
                 }
             }
         });
@@ -1782,13 +1717,13 @@ export default function AnalyticsScreen({ navigation }: any) {
         accounts.forEach(a => {
             const item = accountFlow[a.id];
             const futureImp = futureImpacts[a.id] || 0;
-            item.closing = a.balance - futureImp;
-            item.net = item.cashIn - item.cashOut;
-            item.opening = item.closing - item.net;
+            item.closing = round2(a.balance - futureImp);
+            item.net = round2(item.cashIn - item.cashOut + item.periodAdj);
+            item.opening = round2(item.closing - item.net);
         });
 
-        const closingBal = currentTotalBal - totalFutureImpact;
-        const openingBal = closingBal - totalPeriodImpact; 
+        const closingBal = round2(currentTotalBal - totalFutureImpact);
+        const openingBal = round2(closingBal - totalPeriodImpact); 
         const growth = openingBal !== 0 ? ((closingBal - openingBal) / Math.abs(openingBal)) * 100 : 0;
 
         const bankAccountsList = accounts
@@ -1836,7 +1771,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                 affectedCount: cashAffectedCount
             }
         };
-    }, [accounts, transactions, timeFilter, selectedDate, customStart, customEnd, minDate, maxDate]);
+    }, [accounts, accountsMap, transactions, balanceAdjustments, timeFilter, selectedDate, customStart, customEnd, minDate, maxDate]);
 
     // Now securely using the pre-filtered expense array!
     const categoryData = useMemo(() => {
@@ -2500,6 +2435,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                 balInfo={txBalanceMap[t.id]}
                                 balanceDisplayMode={balanceDisplayMode}
                                 accountSystemMode={accountSystemMode}
+                                accountFilter={accountFilter}
                                 showDivider={idx < peakDayInfo.transactions.length - 1}
                                 isPeakDay={true}
                             />
@@ -2546,6 +2482,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                 balInfo={txBalanceMap[t.id]}
                                 balanceDisplayMode={balanceDisplayMode}
                                 accountSystemMode={accountSystemMode}
+                                accountFilter={accountFilter}
                                 dateLabel={getDateSeparatorLabel(t.date)}
                                 showDivider={index < topExpenses.length - 1}
                                 isPeakDay={false}

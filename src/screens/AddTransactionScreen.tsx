@@ -7,7 +7,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { addTransaction, updateTransaction, getAccounts, getCategoriesOrdered, getCategorySortMode, addIouTransaction, updateIouTransaction } from '../database/services';
+import { addTransaction, updateTransaction, getAccounts, getCategoriesOrdered, getCategorySortMode, addIouTransaction, updateIouTransaction, parseTxDate } from '../database/services';
 import { Account, TransactionType, Category, CategorySortMode } from '../types/database';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
@@ -39,7 +39,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     const [title, setTitle] = useState(initialTitle);
     const [amount, setAmount] = useState(initialAmount);
     const [type, setType] = useState<TransactionType>(initialType);
-    const [date, setDate] = useState(editingTx ? new Date(editingTx.date) : new Date());
+    const [date, setDate] = useState(editingTx ? parseTxDate(editingTx.date) : new Date());
     const [notes, setNotes] = useState(editingTx ? (editingTx.notes || '') : ''); 
     
     const [selectedAccountId, setSelectedAccountId] = useState<number | null>(editingTx ? editingTx.account_id : null);

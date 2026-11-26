@@ -11,10 +11,18 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { 
     getAccounts, getAllTransactions, deleteTransaction, getCategories, addTransaction,
     processScheduledPayments, getPendingApprovals, approvePendingPayment, rejectPendingPayment,
-    snoozePendingApproval, parseTxDate, getTransactionsByAccount, addAccount
+    snoozePendingApproval, parseTxDate, getTransactionsByAccount, addAccount, getBalanceAdjustments
 } from '../database/services';
 import { formatTxDate, formatTxDateTime, getTxDateSeparatorLabel, loadStoredTimezone } from '../utils/dateUtils';
-import { Account, Transaction, Category, PendingApproval } from "../types/database";
+import {
+    computeTxBalanceMap,
+    formatRowBalanceSubtext,
+    matchesAccountFilter,
+    sortTransactionsChronoDesc,
+    TxBalanceInfo,
+    round2,
+} from '../utils/balanceTimeline';
+import { Account, BalanceAdjustment, Transaction, Category, PendingApproval } from "../types/database";
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
@@ -77,20 +85,10 @@ interface TransactionRowProps {
   fromAcc?: Account;
   toAcc?: Account | null;
   category?: Category | null;
-  balInfo?: {
-    accountBalance: number;
-    accountBalanceBefore: number;
-    toAccountBalance?: number;
-    toAccountBalanceBefore?: number;
-    accountName: string;
-    shortAccountName: string;
-    totalBalance: number;
-    totalBalanceBefore: number;
-    typeTotalBalance: number;
-    typeLabel: string;
-  };
+  balInfo?: TxBalanceInfo;
   balanceDisplayMode: BalanceDisplayMode;
   accountSystemMode?: AccountSystemMode;
+  accountFilter?: string;
   showDateSeparator: boolean;
   isFirstDateSeparator?: boolean;
   dateSeparatorLabel: string;
@@ -706,6 +704,7 @@ const TransactionRow = React.memo(function TransactionRow({
   balInfo,
   balanceDisplayMode,
   accountSystemMode,
+  accountFilter = 'ALL',
   showDateSeparator,
   isFirstDateSeparator,
   dateSeparatorLabel,
@@ -838,13 +837,7 @@ const TransactionRow = React.memo(function TransactionRow({
             </Text>
             {balInfo !== undefined && (
               <Text style={styles.txBalanceSubtext} numberOfLines={1}>
-                {accountSystemMode === 'SINGLE'
-                  ? `Total: ${formatAmount(balInfo.totalBalance)}`
-                  : balanceDisplayMode === 'ACCOUNT'
-                  ? `${balInfo.shortAccountName}: ${formatAmount(balInfo.accountBalance)}`
-                  : balanceDisplayMode === 'TOTAL'
-                  ? `Total: ${formatAmount(balInfo.totalBalance)}`
-                  : `${balInfo.typeLabel}: ${formatAmount(balInfo.typeTotalBalance)}`}
+                {formatRowBalanceSubtext(t, balInfo, balanceDisplayMode, accountSystemMode, formatAmount, accountFilter)}
               </Text>
             )}
           </View>
@@ -900,6 +893,7 @@ export default function DashboardScreen({ navigation, route }: any) {
   const styles = useMemo(() => createDashboardStyles(colors, isDark), [colors, isDark]);
   const [isLoading, setIsLoading] = useState(true);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [balanceAdjustments, setBalanceAdjustments] = useState<BalanceAdjustment[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [pendingApprovals, setPendingApprovals] = useState<PendingApproval[]>([]);
@@ -1266,8 +1260,8 @@ export default function DashboardScreen({ navigation, route }: any) {
         ]);
         if (!isMounted.current) return;
         
-        const [fetchedPending, fetchedAccounts, fetchedTransactions, fetchedCategories, savedOrder] = await Promise.all([
-            getPendingApprovals(), getAccounts(), getAllTransactions(), getCategories(), AsyncStorage.getItem('@account_order')
+        const [fetchedPending, fetchedAccounts, fetchedTransactions, fetchedAdjustments, fetchedCategories, savedOrder] = await Promise.all([
+            getPendingApprovals(), getAccounts(), getAllTransactions(), getBalanceAdjustments(), getCategories(), AsyncStorage.getItem('@account_order')
         ]);
         
         let orderedAccounts = fetchedAccounts;
@@ -1288,6 +1282,7 @@ export default function DashboardScreen({ navigation, route }: any) {
             setPendingApprovals(fetchedPending);
             setAccounts(orderedAccounts);
             setTransactions(fetchedTransactions);
+            setBalanceAdjustments(fetchedAdjustments);
             setCategories(fetchedCategories);
 
             if (fetchedTransactions.length > 0 && timeFilter === 'MONTH') {
@@ -1833,135 +1828,8 @@ export default function DashboardScreen({ navigation, route }: any) {
   }, [transactions]);
 
   const txBalanceMap = useMemo(() => {
-    if (transactions.length === 0 || accounts.length === 0) return {};
-
-    const sorted = [...transactions].sort((a, b) => {
-        const da = parseTxDate(a.date).getTime();
-        const db = parseTxDate(b.date).getTime();
-        if (db !== da) return db - da;
-        return (b.id || 0) - (a.id || 0);
-    });
-
-    const runningAcc: Record<number, number> = {};
-    accounts.forEach(a => {
-        runningAcc[a.id] = a.balance;
-    });
-
-    let runningTotal = 0;
-    let runningBankTotal = 0;
-    let runningCashTotal = 0;
-    accounts.forEach(a => {
-        if (a.type === 'BANK' || a.type === 'CASH') {
-            runningTotal += a.balance;
-        }
-        if (a.type === 'BANK') runningBankTotal += a.balance;
-        if (a.type === 'CASH') runningCashTotal += a.balance;
-    });
-
-    const map: Record<number, { 
-        accountBalance: number; 
-        accountBalanceBefore: number;
-        toAccountBalance?: number;
-        toAccountBalanceBefore?: number;
-        accountName: string; 
-        shortAccountName: string;
-        totalBalance: number;
-        totalBalanceBefore: number;
-        typeTotalBalance: number;
-        typeLabel: string;
-    }> = {};
-
-    sorted.forEach(t => {
-        const accId = t.account_id;
-        const acc = accountsMap.get(accId);
-        const accName = acc?.name || 'Account';
-        const shortName = accName.length > 10 ? accName.slice(0, 9) + '…' : accName;
-        const currentAccBal = runningAcc[accId] ?? 0;
-        const currentTotalBal = runningTotal;
-
-        let currentTypeTotal = currentAccBal;
-        let typeLabel = shortName;
-        if (acc?.type === 'BANK') {
-            currentTypeTotal = runningBankTotal;
-            typeLabel = 'Bank';
-        } else if (acc?.type === 'CASH') {
-            currentTypeTotal = runningCashTotal;
-            typeLabel = 'Cash';
-        } else if (acc?.type === 'CREDIT') {
-            typeLabel = 'Credit';
-        } else if (acc?.type === 'IOU') {
-            typeLabel = 'IOU';
-        }
-
-        const rawType = String(t.type || '').trim().toUpperCase();
-        const amt = Math.abs(Number(t.amount) || 0);
-        const isLiquidAcc = acc && (acc.type === 'BANK' || acc.type === 'CASH');
-        const toAcc = t.to_account_id ? accountsMap.get(t.to_account_id) : null;
-        const isToLiquid = toAcc && (toAcc.type === 'BANK' || toAcc.type === 'CASH');
-
-        let accBalBefore = currentAccBal;
-        let totBalBefore = currentTotalBal;
-        let toAccBalBefore: number | undefined;
-        let toAccBalAfter: number | undefined;
-
-        if (rawType === 'EXPENSE' || rawType === 'DEBIT') {
-            accBalBefore = currentAccBal + amt;
-            if (isLiquidAcc) totBalBefore = currentTotalBal + amt;
-        } else if (rawType === 'INCOME' || rawType === 'CREDIT') {
-            accBalBefore = currentAccBal - amt;
-            if (isLiquidAcc) totBalBefore = currentTotalBal - amt;
-        } else if (rawType === 'TRANSFER') {
-            accBalBefore = currentAccBal + amt;
-            if (t.to_account_id) {
-                const toBal = runningAcc[t.to_account_id] ?? 0;
-                toAccBalAfter = toBal;
-                toAccBalBefore = toBal - amt;
-            }
-            if (isLiquidAcc && !isToLiquid) totBalBefore = currentTotalBal + amt;
-            else if (!isLiquidAcc && isToLiquid) totBalBefore = currentTotalBal - amt;
-        }
-
-        map[t.id] = {
-            accountBalance: currentAccBal,
-            accountBalanceBefore: accBalBefore,
-            toAccountBalance: toAccBalAfter,
-            toAccountBalanceBefore: toAccBalBefore,
-            accountName: accName,
-            shortAccountName: shortName,
-            totalBalance: currentTotalBal,
-            totalBalanceBefore: totBalBefore,
-            typeTotalBalance: currentTypeTotal,
-            typeLabel: typeLabel,
-        };
-
-        if (rawType === 'EXPENSE' || rawType === 'DEBIT') {
-            runningAcc[accId] = currentAccBal + amt;
-            if (isLiquidAcc) runningTotal += amt;
-            if (acc?.type === 'BANK') runningBankTotal += amt;
-            if (acc?.type === 'CASH') runningCashTotal += amt;
-        } else if (rawType === 'INCOME' || rawType === 'CREDIT') {
-            runningAcc[accId] = currentAccBal - amt;
-            if (isLiquidAcc) runningTotal -= amt;
-            if (acc?.type === 'BANK') runningBankTotal -= amt;
-            if (acc?.type === 'CASH') runningCashTotal -= amt;
-        } else if (rawType === 'TRANSFER') {
-            runningAcc[accId] = currentAccBal + amt;
-            if (acc?.type === 'BANK') runningBankTotal += amt;
-            if (acc?.type === 'CASH') runningCashTotal += amt;
-
-            if (t.to_account_id) {
-                const toBal = runningAcc[t.to_account_id] ?? 0;
-                runningAcc[t.to_account_id] = toBal - amt;
-                if (toAcc?.type === 'BANK') runningBankTotal -= amt;
-                if (toAcc?.type === 'CASH') runningCashTotal -= amt;
-            }
-            if (isLiquidAcc && !isToLiquid) runningTotal += amt;
-            else if (!isLiquidAcc && isToLiquid) runningTotal -= amt;
-        }
-    });
-
-    return map;
-  }, [transactions, accounts, accountsMap]);
+    return computeTxBalanceMap(transactions, accounts, accountsMap, balanceAdjustments);
+  }, [transactions, accounts, accountsMap, balanceAdjustments]);
 
   const isPrevDisabled = useMemo(() => {
       const minD = new Date(minDate); minD.setHours(0,0,0,0);
@@ -2014,7 +1882,7 @@ export default function DashboardScreen({ navigation, route }: any) {
       let currentFilterBal = 0;
       accounts.forEach(a => {
           if (accountFilter === 'ALL') {
-              currentFilterBal += a.balance;
+              if (a.type !== 'IOU') currentFilterBal += a.balance;
           } else if (accountFilter.startsWith('ID:')) {
               const filterId = parseInt(accountFilter.replace('ID:', ''), 10);
               if (a.id === filterId) currentFilterBal += a.balance;
@@ -2040,31 +1908,38 @@ export default function DashboardScreen({ navigation, route }: any) {
           endOfPeriod = new Date(customEnd); endOfPeriod.setHours(23,59,59,999);
       }
 
+      const matchesBalAccount = (accId: number | null | undefined): boolean => {
+          if (!accId) return false;
+          const acc = accountsMap.get(accId);
+          if (!acc) return false;
+          if (accountFilter === 'ALL') return acc.type !== 'IOU';
+          if (accountFilter.startsWith('ID:')) {
+              const filterId = parseInt(accountFilter.replace('ID:', ''), 10);
+              return acc.id === filterId;
+          }
+          return acc.type === accountFilter;
+      };
+
       let futureImpact = 0;
       let periodImpact = 0;
       
       transactions.forEach(t => {
           const tDate = parseTxDate(t.date);
+          const amt = Math.abs(Number(t.amount) || 0);
+          const rawType = String(t.type || '').trim().toUpperCase();
           let affectedBalance = 0;
-          const isFromFiltered = accountFilter === 'ALL'
-              ? true
-              : accountFilter.startsWith('ID:')
-              ? t.account_id === parseInt(accountFilter.replace('ID:', ''), 10)
-              : accountsMap.get(t.account_id)?.type === accountFilter;
+          const isFromFiltered = matchesBalAccount(t.account_id);
+          const isToFiltered = matchesBalAccount(t.to_account_id);
 
-          const isToFiltered = t.to_account_id
-              ? (accountFilter === 'ALL'
-                  ? true
-                  : accountFilter.startsWith('ID:')
-                  ? t.to_account_id === parseInt(accountFilter.replace('ID:', ''), 10)
-                  : accountsMap.get(t.to_account_id)?.type === accountFilter)
-              : false;
-
-          if (t.type === 'INCOME' && isFromFiltered) affectedBalance += t.amount;
-          if (t.type === 'EXPENSE' && isFromFiltered) affectedBalance -= t.amount;
-          if (t.type === 'TRANSFER') {
-              if (isFromFiltered && !isToFiltered) affectedBalance -= t.amount; 
-              if (!isFromFiltered && isToFiltered) affectedBalance += t.amount; 
+          if ((rawType === 'INCOME' || rawType === 'CREDIT') && isFromFiltered) affectedBalance += amt;
+          if ((rawType === 'EXPENSE' || rawType === 'DEBIT') && isFromFiltered) affectedBalance -= amt;
+          if (rawType === 'TRANSFER') {
+              if (t.account_id === t.to_account_id) {
+                  if (isFromFiltered && accountsMap.get(t.account_id)?.type === 'IOU') affectedBalance += amt;
+              } else {
+                  if (isFromFiltered && !isToFiltered) affectedBalance -= amt;
+                  if (!isFromFiltered && isToFiltered) affectedBalance += amt;
+              }
           }
 
           if (tDate > endOfPeriod) {
@@ -2074,11 +1949,22 @@ export default function DashboardScreen({ navigation, route }: any) {
           }
       });
 
-      const closingBal = currentFilterBal - futureImpact;
-      const openingBal = closingBal - periodImpact; 
+      balanceAdjustments.forEach(adj => {
+          if (!matchesBalAccount(adj.account_id)) return;
+          const aDate = parseTxDate(adj.date);
+          const delta = Number(adj.delta) || 0;
+          if (aDate > endOfPeriod) {
+              futureImpact += delta;
+          } else if (aDate >= startOfPeriod && aDate <= endOfPeriod) {
+              periodImpact += delta;
+          }
+      });
+
+      const closingBal = round2(currentFilterBal - futureImpact);
+      const openingBal = round2(closingBal - periodImpact);
 
       return { openingBalance: openingBal, closingBalance: closingBal };
-  }, [accounts, transactions, timeFilter, selectedDate, customStart, customEnd, accountFilter, accountsMap]);
+  }, [accounts, transactions, balanceAdjustments, timeFilter, selectedDate, customStart, customEnd, accountFilter, accountsMap]);
 
   const filteredTransactions = useMemo(() => {
     const selYear = selectedDate.getFullYear();
@@ -2105,15 +1991,7 @@ export default function DashboardScreen({ navigation, route }: any) {
 
     return transactions.filter((t) => {
       const tDate = parseTxDate(t.date);
-      if (accountFilter !== 'ALL') {
-        if (accountFilter.startsWith('ID:')) {
-          const filterId = parseInt(accountFilter.replace('ID:', ''), 10);
-          if (t.account_id !== filterId && t.to_account_id !== filterId) return false;
-        } else {
-          const account = accountsMap.get(t.account_id);
-          if (!account || account.type !== accountFilter) return false;
-        }
-      }
+      if (!matchesAccountFilter(t, accountFilter, accountsMap)) return false;
 
       if (timeFilter === 'DAY') {
         return (
@@ -2181,8 +2059,10 @@ export default function DashboardScreen({ navigation, route }: any) {
 
   // If search query is present, search across all-time transactions (filters bypassed).
   // Otherwise, display filteredTransactions according to active dashboard filters.
+  // Always keep identical chronological sort order to txBalanceMap so running balances match row sequence 1:1.
   const displayTransactions = useMemo(() => {
-    return isSearching ? searchedTransactions : filteredTransactions;
+    const base = isSearching ? searchedTransactions : filteredTransactions;
+    return sortTransactionsChronoDesc(base);
   }, [isSearching, searchedTransactions, filteredTransactions]);
 
   const visibleTransactions = useMemo(() => {
@@ -3155,6 +3035,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                             balInfo={txBalanceMap[t.id]}
                             balanceDisplayMode={balanceDisplayMode}
                             accountSystemMode={accountSystemMode}
+                            accountFilter={accountFilter}
                             showDateSeparator={showDateSeparator}
                             isFirstDateSeparator={isFirstDateSeparator}
                             dateSeparatorLabel={getDateSeparatorLabel(t.date)}

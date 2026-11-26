@@ -17,7 +17,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { Account, Transaction, Category } from '../types/database';
-import { getAccounts, getAllTransactions, getCategories, getTransactionsByAccount } from '../database/services';
+import { getAccounts, getAllTransactions, getCategories, getTransactionsByAccount, parseTxDate } from '../database/services';
 import {
     StatementType,
     ExportFormat,
@@ -139,9 +139,14 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                 }
 
                 const allAccountTxs = await getTransactionsByAccount(target.id);
+                const startMs = dateRange.startDate.getTime();
+                const endMs = dateRange.endDate.getTime();
                 const filteredTxs = period === 'ALL_TIME'
                     ? allAccountTxs
-                    : allAccountTxs.filter((t: Transaction) => t.date >= startStr && t.date <= endStr);
+                    : allAccountTxs.filter((t: Transaction) => {
+                        const ms = parseTxDate(t.date).getTime();
+                        return ms >= startMs && ms <= endMs;
+                    });
 
                 if (filteredTxs.length === 0 && period !== 'ALL_TIME') {
                     Alert.alert('No Transactions', `No transactions found for ${target.name} in ${dateRange.label}.`);
@@ -157,6 +162,7 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                     categories,
                     periodLabel: dateRange.label,
                     startDateStr: startStr,
+                    endDateStr: endStr,
                     isAllTime: period === 'ALL_TIME',
                     format: exportFormat,
                     currencySymbol: currencySymbol || 'INR',
@@ -169,9 +175,14 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                 }
 
                 const allPartyTxs = await getTransactionsByAccount(selectedParty.id);
+                const startMs = dateRange.startDate.getTime();
+                const endMs = dateRange.endDate.getTime();
                 const filteredTxs = period === 'ALL_TIME'
                     ? allPartyTxs
-                    : allPartyTxs.filter((t: Transaction) => t.date >= startStr && t.date <= endStr);
+                    : allPartyTxs.filter((t: Transaction) => {
+                        const ms = parseTxDate(t.date).getTime();
+                        return ms >= startMs && ms <= endMs;
+                    });
 
                 if (filteredTxs.length === 0) {
                     Alert.alert('No Transactions', `No transactions found for ${selectedParty.name} in ${dateRange.label}.`);
@@ -188,8 +199,13 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                 });
             } else if (statementType === 'EXPENSE_SHEET') {
                 const allTxs = await getAllTransactions();
+                const startMs = dateRange.startDate.getTime();
+                const endMs = dateRange.endDate.getTime();
                 const filtered = allTxs.filter((t: Transaction) => {
-                    if (period !== 'ALL_TIME' && (t.date < startStr || t.date > endStr)) return false;
+                    if (period !== 'ALL_TIME') {
+                        const ms = parseTxDate(t.date).getTime();
+                        if (ms < startMs || ms > endMs) return false;
+                    }
                     if (selectedAccountId !== 'ALL') {
                         return t.account_id === selectedAccountId || t.to_account_id === selectedAccountId;
                     }

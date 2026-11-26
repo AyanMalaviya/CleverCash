@@ -3,7 +3,9 @@ import { cacheDirectory, documentDirectory, writeAsStringAsync, EncodingType } f
 import * as Sharing from 'expo-sharing';
 import * as Print from 'expo-print';
 import * as XLSX from 'xlsx-js-style';
-import { Account, Transaction, Category } from '../types/database';
+import { Account, BalanceAdjustment, Transaction, Category } from '../types/database';
+import { getBalanceAdjustments } from '../database/services';
+import { parseTxDate, round2 } from '../utils/balanceTimeline';
 
 export type StatementType =
     | 'ACCOUNT_STATEMENT' // General Ledger Account Statement (Passbook)
@@ -800,6 +802,7 @@ export const exportAccountStatement = async (params: {
     categories: Category[];
     periodLabel: string;
     startDateStr: string;
+    endDateStr?: string;
     isAllTime: boolean;
     format: ExportFormat;
     currencySymbol?: string;
@@ -812,6 +815,7 @@ export const exportAccountStatement = async (params: {
         categories,
         periodLabel,
         startDateStr,
+        endDateStr,
         isAllTime,
         format,
         currencySymbol: rawCurrency = 'INR',
@@ -824,25 +828,85 @@ export const exportAccountStatement = async (params: {
     const catMap = new Map<number, Category>();
     categories.forEach(c => catMap.set(c.id, c));
 
-    // Calculate opening balance at startDateStr
-    let futureNetChange = 0;
+    const balanceAdjustments: BalanceAdjustment[] = await getBalanceAdjustments(account.id);
+    const startMs = parseTxDate(startDateStr).getTime();
+
+    // Calculate opening balance at startDateStr (including manual balance adjustments)
+    let netSinceStart = 0;
     if (!isAllTime) {
         allAccountTransactions.forEach(tx => {
-            if (tx.date >= startDateStr) {
+            if (parseTxDate(tx.date).getTime() >= startMs) {
+                const amt = Number(tx.amount) || 0;
                 if (tx.type === 'INCOME' && tx.account_id === account.id) {
-                    futureNetChange += tx.amount;
+                    netSinceStart += amt;
                 } else if (tx.type === 'EXPENSE' && tx.account_id === account.id) {
-                    futureNetChange -= tx.amount;
+                    netSinceStart -= amt;
                 } else if (tx.type === 'TRANSFER') {
-                    if (tx.account_id === account.id) futureNetChange -= tx.amount;
-                    if (tx.to_account_id === account.id) futureNetChange += tx.amount;
+                    if (tx.account_id === account.id && tx.to_account_id === account.id) {
+                        if (account.type === 'IOU') netSinceStart += amt;
+                    } else {
+                        if (tx.account_id === account.id) netSinceStart -= amt;
+                        if (tx.to_account_id === account.id) netSinceStart += amt;
+                    }
                 }
+            }
+        });
+        balanceAdjustments.forEach(adj => {
+            if (parseTxDate(adj.date).getTime() >= startMs) {
+                netSinceStart += Number(adj.delta) || 0;
             }
         });
     }
 
-    const openingBalance = isAllTime ? 0 : account.balance - futureNetChange;
-    const sortedTxs = [...transactions].sort((a, b) => a.date.localeCompare(b.date));
+    let allTimeTxAndAdjNet = 0;
+    if (isAllTime) {
+        allAccountTransactions.forEach(tx => {
+            const amt = Number(tx.amount) || 0;
+            if (tx.type === 'INCOME' && tx.account_id === account.id) allTimeTxAndAdjNet += amt;
+            else if (tx.type === 'EXPENSE' && tx.account_id === account.id) allTimeTxAndAdjNet -= amt;
+            else if (tx.type === 'TRANSFER') {
+                if (tx.account_id === account.id && tx.to_account_id === account.id) {
+                    if (account.type === 'IOU') allTimeTxAndAdjNet += amt;
+                } else {
+                    if (tx.account_id === account.id) allTimeTxAndAdjNet -= amt;
+                    if (tx.to_account_id === account.id) allTimeTxAndAdjNet += amt;
+                }
+            }
+        });
+        balanceAdjustments.forEach(adj => {
+            allTimeTxAndAdjNet += Number(adj.delta) || 0;
+        });
+    }
+
+    const openingBalance = isAllTime
+        ? (account.initial_balance !== undefined && account.initial_balance !== null
+            ? round2(account.initial_balance)
+            : round2(account.balance - allTimeTxAndAdjNet))
+        : round2(account.balance - netSinceStart);
+
+    // Interleave transactions and manual balance adjustments in ascending timestamp order
+    type StatementEvent =
+        | { kind: 'TX'; ms: number; id: number; tx: Transaction }
+        | { kind: 'ADJ'; ms: number; id: number; adj: BalanceAdjustment };
+
+    const periodAdjCandidates = isAllTime
+        ? balanceAdjustments
+        : (() => {
+            const endMs = endDateStr ? parseTxDate(endDateStr).getTime() : Date.now();
+            return balanceAdjustments.filter(adj => {
+                const ms = parseTxDate(adj.date).getTime();
+                return ms >= startMs && ms <= endMs;
+            });
+        })();
+
+    const sortedEvents: StatementEvent[] = [
+        ...transactions.map((tx): StatementEvent => ({ kind: 'TX', ms: parseTxDate(tx.date).getTime(), id: tx.id || 0, tx })),
+        ...periodAdjCandidates.map((adj): StatementEvent => ({ kind: 'ADJ', ms: parseTxDate(adj.date).getTime(), id: adj.id || 0, adj })),
+    ].sort((a, b) => {
+        if (a.ms !== b.ms) return a.ms - b.ms;
+        if (a.kind !== b.kind) return a.kind === 'TX' ? -1 : 1;
+        return a.id - b.id;
+    });
 
     let runningBalance = openingBalance;
     let totalCredits = 0;
@@ -859,7 +923,29 @@ export const exportAccountStatement = async (params: {
         balance: number;
     }[] = [];
 
-    sortedTxs.forEach(tx => {
+    sortedEvents.forEach(ev => {
+        if (ev.kind === 'ADJ') {
+            const { adj } = ev;
+            const delta = round2(Number(adj.delta) || 0);
+            const debitAmt = delta < 0 ? Math.abs(delta) : 0;
+            const creditAmt = delta > 0 ? delta : 0;
+            totalDebits += debitAmt;
+            totalCredits += creditAmt;
+            runningBalance = round2(runningBalance + delta);
+            ledgerRows.push({
+                date: parseTxDate(adj.date).toISOString().substring(0, 10),
+                ref: `ADJ-#${adj.id.toString().padStart(4, '0')}`,
+                description: adj.note || 'Balance Adjustment',
+                category: 'Adjustment',
+                notes: `${adj.previous_balance} → ${adj.new_balance}`,
+                debit: debitAmt,
+                credit: creditAmt,
+                balance: runningBalance,
+            });
+            return;
+        }
+
+        const tx = ev.tx;
         let debitAmt = 0;
         let creditAmt = 0;
         let desc = tx.title;
@@ -870,31 +956,37 @@ export const exportAccountStatement = async (params: {
         if (tx.type === 'INCOME' && tx.account_id === account.id) {
             creditAmt = tx.amount;
             totalCredits += tx.amount;
-            runningBalance += tx.amount;
+            runningBalance = round2(runningBalance + tx.amount);
         } else if (tx.type === 'EXPENSE' && tx.account_id === account.id) {
             debitAmt = tx.amount;
             totalDebits += tx.amount;
-            runningBalance -= tx.amount;
+            runningBalance = round2(runningBalance - tx.amount);
         } else if (tx.type === 'TRANSFER') {
-            if (tx.account_id === account.id) {
+            if (tx.account_id === account.id && tx.to_account_id === account.id) {
+                if (account.type === 'IOU') {
+                    creditAmt = tx.amount;
+                    totalCredits += tx.amount;
+                    runningBalance = round2(runningBalance + tx.amount);
+                }
+            } else if (tx.account_id === account.id) {
                 // Outflow
                 debitAmt = tx.amount;
                 totalDebits += tx.amount;
-                runningBalance -= tx.amount;
+                runningBalance = round2(runningBalance - tx.amount);
                 const toAcc = tx.to_account_id ? accMap.get(tx.to_account_id) : null;
                 desc = `Transfer to ${toAcc?.name || 'Account'}`;
             } else if (tx.to_account_id === account.id) {
                 // Inflow
                 creditAmt = tx.amount;
                 totalCredits += tx.amount;
-                runningBalance += tx.amount;
+                runningBalance = round2(runningBalance + tx.amount);
                 const fromAcc = accMap.get(tx.account_id);
                 desc = `Transfer from ${fromAcc?.name || 'Account'}`;
             }
         }
 
         ledgerRows.push({
-            date: tx.date.substring(0, 10),
+            date: parseTxDate(tx.date).toISOString().substring(0, 10),
             ref: `TX-#${tx.id.toString().padStart(5, '0')}`,
             description: desc,
             category: categoryName,
@@ -904,6 +996,9 @@ export const exportAccountStatement = async (params: {
             balance: runningBalance,
         });
     });
+
+    totalCredits = round2(totalCredits);
+    totalDebits = round2(totalDebits);
 
     const netPeriodMovement = totalCredits - totalDebits;
     const docRef = generateDocumentReference('GL');
@@ -1112,7 +1207,11 @@ export const exportPartyIouStatement = async (params: {
     const { partyAccount, transactions, periodLabel, format, currencySymbol: rawCurrency = 'INR' } = params;
     const sym = resolveCurrencySymbol(rawCurrency);
 
-    const sortedTxs = [...transactions].sort((a, b) => a.date.localeCompare(b.date));
+    const sortedTxs = [...transactions].sort((a, b) => {
+        const da = parseTxDate(a.date).getTime();
+        const db = parseTxDate(b.date).getTime();
+        return (da - db) || ((a.id || 0) - (b.id || 0));
+    });
 
     let totalLent = 0;       // Debited to Party (Receivable created)
     let totalBorrowed = 0;   // Credited by Party (Payable / Settlement)
@@ -1161,7 +1260,7 @@ export const exportPartyIouStatement = async (params: {
         }
 
         ledgerRows.push({
-            date: tx.date.substring(0, 10),
+            date: parseTxDate(tx.date).toISOString().substring(0, 10),
             ref: `IOU-#${tx.id.toString().padStart(4, '0')}`,
             description: tx.title + labelSuffix,
             lent: lentAmt,
@@ -1365,7 +1464,11 @@ export const exportIncomeExpenseStatement = async (params: {
     const catMap = new Map<number, Category>();
     categories.forEach(c => catMap.set(c.id, c));
 
-    const sortedTxs = [...transactions].sort((a, b) => a.date.localeCompare(b.date));
+    const sortedTxs = [...transactions].sort((a, b) => {
+        const da = parseTxDate(a.date).getTime();
+        const db = parseTxDate(b.date).getTime();
+        return (da - db) || ((a.id || 0) - (b.id || 0));
+    });
 
     // Aggregates
     let totalIncome = 0;
@@ -1408,7 +1511,7 @@ export const exportIncomeExpenseStatement = async (params: {
         }
 
         auditLedgerRows.push({
-            date: tx.date.substring(0, 10),
+            date: parseTxDate(tx.date).toISOString().substring(0, 10),
             ref: `TX-#${tx.id.toString().padStart(5, '0')}`,
             title: tx.title,
             type: tx.type,

@@ -2,6 +2,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import { logActivity } from './ActivityLogService';
 
 export const QUICK_ACTIONS_STORAGE_KEY = '@clevercash_quick_actions_enabled';
 export const NOTIFICATION_WARNING_STORAGE_KEY = '@clevercash_notification_warning_disabled';
@@ -82,11 +83,25 @@ export const isNotificationWarningDisabled = async (): Promise<boolean> => {
  * Sets Quick Actions setting and updates lock screen notification accordingly.
  */
 export const setQuickActionsEnabled = async (enabled: boolean): Promise<void> => {
+    const prev = await isQuickActionsEnabled();
     await AsyncStorage.setItem(QUICK_ACTIONS_STORAGE_KEY, enabled ? 'true' : 'false');
     if (enabled) {
         await publishQuickActionNotification();
     } else {
         await dismissQuickActionNotification();
+    }
+    if (prev !== enabled) {
+        await logActivity({
+            category: 'NOTIFICATION',
+            action: enabled ? 'QUICK_ACTIONS_ON' : 'QUICK_ACTIONS_OFF',
+            title: `Lock-Screen Quick Actions turned ${enabled ? 'ON' : 'OFF'}`,
+            details: enabled
+                ? 'Silent lock-screen notification shortcuts enabled.'
+                : 'Lock-screen quick action shortcuts removed.',
+            previousValue: prev ? 'ON' : 'OFF',
+            newValue: enabled ? 'ON' : 'OFF',
+            source: 'Notification Settings',
+        });
     }
 };
 
@@ -94,7 +109,21 @@ export const setQuickActionsEnabled = async (enabled: boolean): Promise<void> =>
  * Sets whether the startup notification disabled warning is suppressed.
  */
 export const setNotificationWarningDisabled = async (disabled: boolean): Promise<void> => {
+    const prev = await isNotificationWarningDisabled();
     await AsyncStorage.setItem(NOTIFICATION_WARNING_STORAGE_KEY, disabled ? 'true' : 'false');
+    if (prev !== disabled) {
+        await logActivity({
+            category: 'NOTIFICATION',
+            action: disabled ? 'WARNING_BANNER_DISMISSED' : 'WARNING_BANNER_ENABLED',
+            title: `Notification Permission Warning ${disabled ? 'Dismissed' : 'Enabled'}`,
+            details: disabled
+                ? 'Dashboard missing-permission prompt silenced permanently.'
+                : 'Dashboard missing-permission prompt re-enabled.',
+            previousValue: prev ? 'OFF' : 'ON',
+            newValue: disabled ? 'OFF' : 'ON',
+            source: 'Dashboard',
+        });
+    }
 };
 
 /**

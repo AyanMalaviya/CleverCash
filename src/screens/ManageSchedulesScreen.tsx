@@ -36,6 +36,7 @@ import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { SnoozePaymentModal, SnoozeTargetPayment } from '../components/SnoozePaymentModal';
 import { scheduleCustomDelayNotification } from '../services/NotificationService';
+import { logActivity } from '../services/ActivityLogService';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -511,6 +512,16 @@ export default function ManageSchedulesScreen({ navigation }: any) {
                                 newActive,
                                 item.category_id ?? null,
                             );
+                            await logActivity({
+                                category: 'SCHEDULE',
+                                action: newActive === 1 ? 'SCHEDULE_RESUMED' : 'SCHEDULE_PAUSED',
+                                title: `${newActive === 1 ? 'Resumed' : 'Paused'} schedule "${item.title}"`,
+                                details: `${item.type} (${item.frequency}) reminder`,
+                                accountId: item.account_id,
+                                previousValue: item.is_active === 1 ? 'ACTIVE' : 'PAUSED',
+                                newValue: newActive === 1 ? 'ACTIVE' : 'PAUSED',
+                                source: 'Scheduled Payments',
+                            });
                             await refreshData();
                         } catch (error: any) {
                             Alert.alert('Error', error.message || `Failed to ${action.toLowerCase()} schedule.`);

@@ -2,6 +2,7 @@
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as ScreenCapture from 'expo-screen-capture';
+import { logActivity } from './ActivityLogService';
 
 const PIN_KEY = 'CLEVERCASH_APP_LOCK_PIN';
 
@@ -35,18 +36,42 @@ export const initializeSecuritySettings = async (): Promise<void> => {
 
 // Saves the 6-digit PIN securely and enables privacy mode (blocks screenshots)
 export const enableAppLock = async (pin: string): Promise<void> => {
+    const wasEnabled = await isAppLockEnabled();
     await SecureStore.setItemAsync(PIN_KEY, pin);
     await enablePrivacyMode();
+    await logActivity({
+        category: 'SECURITY',
+        action: wasEnabled ? 'APP_LOCK_PIN_CHANGED' : 'APP_LOCK_ON',
+        title: wasEnabled ? 'Security PIN updated' : 'App Lock turned ON',
+        details: wasEnabled
+            ? 'Updated App Lock PIN and privacy protection.'
+            : 'Enabled PIN & biometric lock with screen-capture protection.',
+        previousValue: wasEnabled ? 'ON' : 'OFF',
+        newValue: 'ON',
+        source: 'Security Settings',
+    });
 };
 
 // Removes the PIN and disables privacy mode (allows screenshots)
 export const disableAppLock = async (): Promise<void> => {
+    const wasEnabled = await isAppLockEnabled();
     try {
         await SecureStore.deleteItemAsync(PIN_KEY);
     } catch (e) {
         console.warn("Failed to delete PIN from SecureStore:", e);
     }
     await disablePrivacyMode();
+    if (wasEnabled) {
+        await logActivity({
+            category: 'SECURITY',
+            action: 'APP_LOCK_OFF',
+            title: 'App Lock turned OFF',
+            details: 'Removed App Lock PIN and biometric lock.',
+            previousValue: 'ON',
+            newValue: 'OFF',
+            source: 'Security Settings',
+        });
+    }
 };
 
 // Checks if the user has enabled the lock

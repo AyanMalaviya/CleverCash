@@ -19,6 +19,7 @@ import AppIcon3D, { Icon3DName } from '../components/AppIcon3D';
 import DashboardScreen from '../screens/DashboardScreen';
 import AnalyticsScreen from '../screens/AnalyticsScreen';
 import GroupsScreen from '../screens/GroupsScreen';
+import ActivityScreen from '../screens/ActivityScreen';
 import AddTransactionScreen from '../screens/AddTransactionScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import SecuritySettingsScreen from '../screens/SecuritySettingsScreen';
@@ -88,6 +89,14 @@ function BottomTabs() {
                 options={{ 
                     tabBarLabel: t('tabs.cleverSplit'),
                     tabBarIcon: ({ color }) => <MaterialCommunityIcons name="account-group-outline" size={26} color={color} />,
+                }}
+            />
+            <Tab.Screen
+                name="Activity"
+                component={ActivityScreen}
+                options={{ 
+                    tabBarLabel: t('tabs.activity'),
+                    tabBarIcon: ({ color }) => <MaterialCommunityIcons name="history" size={25} color={color} />,
                 }}
             />
         </Tab.Navigator>
@@ -379,8 +388,14 @@ function CustomDrawerContent(props: any) {
                         icon3d="trash"
                         title="Recycle Bin"
                         subtitle="Preserves deleted entries • 7d retention"
-                        showDivider={false}
                         onPress={() => navigation.navigate('RecycleBin')}
+                    />
+                    <DrawerItemRow
+                        icon3d="history"
+                        title={t('tabs.activity')}
+                        subtitle="Account, balance & notification logs"
+                        showDivider={false}
+                        onPress={() => navigation.navigate('MainTabs', { screen: 'Activity' })}
                     />
                 </View>
             </View>
@@ -575,7 +590,13 @@ function DrawerNavigator() {
             drawerContent={(props) => <CustomDrawerContent {...props} />}
             screenOptions={({ navigation, route }) => {
                 const routeName = getFocusedRouteNameFromRoute(route) ?? 'Dashboard';
-                const screenTitle = routeName === 'Analytics' ? t('tabs.analytics') : routeName === 'Groups' ? t('tabs.cleverSplit') : t('tabs.dashboard');
+                const screenTitle = routeName === 'Analytics'
+                    ? t('tabs.analytics')
+                    : routeName === 'Groups'
+                    ? t('tabs.cleverSplit')
+                    : routeName === 'Activity'
+                    ? t('tabs.activity')
+                    : t('tabs.dashboard');
 
                 return {
                     drawerPosition: 'right',

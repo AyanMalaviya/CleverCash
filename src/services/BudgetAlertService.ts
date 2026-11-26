@@ -2,7 +2,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { openDatabase } from '../database/db';
+import { parseTxDate } from '../database/services';
 import { formatCurrencyAmount } from './CurrencyService';
+import { logActivity } from './ActivityLogService';
 
 const BUDGET_ALERTS_ENABLED_KEY = '@budget_crossing_notifications_enabled';
 
@@ -18,7 +20,21 @@ export const isBudgetAlertsEnabled = async (): Promise<boolean> => {
 
 export const setBudgetAlertsEnabled = async (enabled: boolean): Promise<void> => {
     try {
+        const prev = await isBudgetAlertsEnabled();
         await AsyncStorage.setItem(BUDGET_ALERTS_ENABLED_KEY, enabled ? 'true' : 'false');
+        if (prev !== enabled) {
+            await logActivity({
+                category: 'NOTIFICATION',
+                action: enabled ? 'BUDGET_ALERTS_ON' : 'BUDGET_ALERTS_OFF',
+                title: `Budget Crossing Alerts turned ${enabled ? 'ON' : 'OFF'}`,
+                details: enabled
+                    ? 'Notifications active when spending hits 80% or 100% of category budgets.'
+                    : 'Category budget limit alert notifications turned off.',
+                previousValue: prev ? 'ON' : 'OFF',
+                newValue: enabled ? 'ON' : 'OFF',
+                source: 'Notifications & Alerts',
+            });
+        }
     } catch (err) {
         console.error('Failed to save budget alert setting:', err);
     }
@@ -112,7 +128,7 @@ export const checkAndNotifyBudgetCrossing = async (categoryId?: number | null): 
             // Calculate spent within period
             let spent = 0;
             for (const tx of txs) {
-                const txDate = new Date(tx.date);
+                const txDate = parseTxDate(tx.date);
                 if (!isNaN(txDate.getTime()) && txDate >= startDate && txDate <= endDate) {
                     spent += Math.abs(Number(tx.amount) || 0);
                 }

@@ -196,6 +196,38 @@ export const initializeDatabase = async () => {
                 deleted_at DATETIME DEFAULT CURRENT_TIMESTAMP
             );
             CREATE INDEX IF NOT EXISTS idx_recycle_bin_deleted_at ON recycle_bin(deleted_at);
+
+            -- Timestamped manual balance adjustments (preserves historical tx closing balances)
+            CREATE TABLE IF NOT EXISTS balance_adjustments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                account_id INTEGER NOT NULL,
+                previous_balance REAL NOT NULL,
+                new_balance REAL NOT NULL,
+                delta REAL NOT NULL,
+                date DATETIME DEFAULT CURRENT_TIMESTAMP,
+                note TEXT,
+                FOREIGN KEY(account_id) REFERENCES accounts(id) ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS idx_balance_adjustments_account_date ON balance_adjustments(account_id, date);
+
+            -- Activity & Audit Log Table (tracks account add/edit/delete, balance adjustments, notifications, schedules & security)
+            CREATE TABLE IF NOT EXISTS activity_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                category TEXT NOT NULL,
+                action TEXT NOT NULL,
+                title TEXT NOT NULL,
+                details TEXT,
+                account_id INTEGER,
+                account_name TEXT,
+                previous_value TEXT,
+                new_value TEXT,
+                delta REAL,
+                source TEXT,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_activity_logs_created_at ON activity_logs(created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_activity_logs_category ON activity_logs(category);
+            DELETE FROM activity_logs WHERE action IN ('TX_EDITED', 'TX_RESTORED', 'SCHEDULE_APPROVED');
         `);
         
         // Migration to add image_uri to existing databases without losing data

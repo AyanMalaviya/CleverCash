@@ -185,7 +185,7 @@ export const syncPushTokenWithBackend = async (targetUid?: string): Promise<bool
             return false;
         }
 
-        const appVersion = Constants?.expoConfig?.version || '1.1.7';
+        const appVersion = Constants?.expoConfig?.version || '1.1.8';
         let syncedAny = false;
 
         // 1. Save / Update User profile document if authenticated with Firebase

@@ -25,6 +25,7 @@ import {
     syncPushTokenWithBackend,
 } from '../services/PushNotificationService';
 import { AppIcon3D } from '../components/AppIcon3D';
+import { logActivity } from '../services/ActivityLogService';
 
 const QUICK_PAYDAY_PRESETS = [1, 5, 7, 10, 15, 20, 25, 28, 30, 31];
 const QUICK_TIME_PRESETS = [
@@ -223,6 +224,14 @@ export default function NotificationSettingsScreen({ navigation }: any) {
                 await syncPushTokenWithBackend();
                 setExpoPushToken(reg.expoPushToken);
                 setFcmToken(reg.fcmToken);
+                await logActivity({
+                    category: 'NOTIFICATION',
+                    action: 'PUSH_SYNCED',
+                    title: 'Cloud Push Notifications synced',
+                    details: 'Registered device push token for real-time alerts.',
+                    newValue: 'ON',
+                    source: 'Notification Settings',
+                });
                 Alert.alert(
                     'Push Service Active! ✅',
                     'Your device token has been successfully registered and synced with the backend cloud.'

@@ -61,6 +61,7 @@ const hi: TranslationKeys = {
     dashboard: 'डैशबोर्ड',
     analytics: 'एनालिटिक्स',
     cleverSplit: 'CleverSplit',
+    activity: 'गतिविधि',
     settings: 'सेटिंग्स',
   },
 

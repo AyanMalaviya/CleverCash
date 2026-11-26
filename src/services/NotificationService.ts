@@ -14,6 +14,7 @@ import {
 import { openDatabase } from '../database/db';
 import { triggerAutoBackupAfterTransaction } from './AutoBackupService';
 import { ScheduledPayment } from '../types/database';
+import { logActivity } from './ActivityLogService';
 
 export interface PaymentNotificationMetadata {
     [key: string]: unknown;
@@ -536,6 +537,32 @@ export const saveSalaryReminderConfig = async (config: Partial<SalaryReminderCon
             await scheduleMonthlySalaryReminder(true, updated);
         } else {
             await cancelSalaryReminder();
+        }
+        if (updated.enabled !== current.enabled) {
+            await logActivity({
+                category: 'NOTIFICATION',
+                action: updated.enabled ? 'SALARY_REMINDER_ON' : 'SALARY_REMINDER_OFF',
+                title: `Monthly ${updated.title} Reminder turned ${updated.enabled ? 'ON' : 'OFF'}`,
+                details: updated.enabled
+                    ? `Scheduled on ${getDayOrdinal(updated.dayOfMonth)} of every month at ${formatReminderTime(updated.hour, updated.minute)}.`
+                    : `Monthly ${updated.title.toLowerCase()} payday reminder paused.`,
+                previousValue: current.enabled ? 'ON' : 'OFF',
+                newValue: updated.enabled ? 'ON' : 'OFF',
+                source: 'Notification Settings',
+            });
+        } else if (
+            updated.dayOfMonth !== current.dayOfMonth ||
+            updated.hour !== current.hour ||
+            updated.minute !== current.minute ||
+            updated.title !== current.title
+        ) {
+            await logActivity({
+                category: 'NOTIFICATION',
+                action: 'SALARY_REMINDER_CUSTOMIZED',
+                title: `Payday Reminder updated (${updated.title})`,
+                details: `Scheduled on ${getDayOrdinal(updated.dayOfMonth)} at ${formatReminderTime(updated.hour, updated.minute)}.`,
+                source: 'Notification Settings',
+            });
         }
     } catch (e) {
         console.warn('[NotificationService] Failed to save salary reminder config:', e);

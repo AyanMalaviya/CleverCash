@@ -61,6 +61,7 @@ const gu: TranslationKeys = {
     dashboard: 'ડેશબોર્ડ',
     analytics: 'એનાલિટિક્સ',
     cleverSplit: 'CleverSplit',
+    activity: 'પ્રવૃત્તિ',
     settings: 'સેટિંગ્સ',
   },
 

@@ -12,6 +12,33 @@ export interface Account {
     currency: string;
 }
 
+export interface BalanceAdjustment {
+    id: number;
+    account_id: number;
+    previous_balance: number;
+    new_balance: number;
+    delta: number;
+    date: string;
+    note?: string | null;
+}
+
+export type ActivityCategory = 'ACCOUNT' | 'BALANCE' | 'NOTIFICATION' | 'SCHEDULE' | 'SECURITY' | 'SYSTEM';
+
+export interface ActivityLog {
+    id: number;
+    category: ActivityCategory;
+    action: string;
+    title: string;
+    details?: string | null;
+    account_id?: number | null;
+    account_name?: string | null;
+    previous_value?: string | null;
+    new_value?: string | null;
+    delta?: number | null;
+    source?: string | null;
+    created_at: string;
+}
+
 export type CategorySortMode = 'ALPHABETICAL' | 'CUSTOM' | 'MOST_EXPENSE' | 'MOST_TRANSACTIONS';
 
 export interface Category {

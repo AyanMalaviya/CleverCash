@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { 
     getAccounts, updateAccount, deleteAccount, clearAccountTransactions, 
-    getAccountDeletionInfo, AccountDeletionInfo 
+    getAccountDeletionInfo, AccountDeletionInfo, getBalanceAdjustments, BalanceUpdateMode
 } from '../database/services';
 import { DeleteAccountDataDialog } from '../components/DeleteAccountDataDialog';
 import { Account, AccountType } from '../types/database';
@@ -29,7 +29,7 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
     visible: boolean, 
     account: Account | null, 
     onDismiss: () => void, 
-    onSave: (name: string, type: AccountType, balance: number) => Promise<void>,
+    onSave: (name: string, type: AccountType, balance: number, balanceUpdateMode: BalanceUpdateMode) => Promise<void>,
     onDeleteRequest?: (account: Account) => void
 }) {
     const { colors, isDark } = useAppTheme();
@@ -39,7 +39,28 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
     const [name, setName] = useState(account?.name ?? '');
     const [type, setType] = useState<AccountType>(account?.type ?? 'CASH');
     const [balance, setBalance] = useState(account ? account.balance.toString() : '');
+    const [balanceUpdateMode, setBalanceUpdateMode] = useState<BalanceUpdateMode>('ADJUSTMENT');
+    const [hasTxHistory, setHasTxHistory] = useState(false);
     const [isProcessing, setIsProcessing] = useState(false);
+
+    useEffect(() => {
+        if (!visible || !account) return;
+        let isActive = true;
+        Promise.all([
+            getAccountDeletionInfo(account.id).catch(() => null),
+            getBalanceAdjustments(account.id).catch(() => []),
+        ]).then(([info, adjs]) => {
+            if (!isActive) return;
+            setHasTxHistory(((info?.totalTransactions ?? 0) > 0) || adjs.length > 0);
+        });
+        return () => {
+            isActive = false;
+        };
+    }, [visible, account]);
+
+    const parsedBalNum = parseFloat(balance);
+    const safeParsedBal = isNaN(parsedBalNum) ? 0 : parsedBalNum;
+    const balanceChanged = account ? Math.abs(safeParsedBal - account.balance) > 0.001 : false;
 
     const handleSave = async () => {
         Keyboard.dismiss();
@@ -49,7 +70,7 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
         }
         setIsProcessing(true);
         const safeBalance = isNaN(parseFloat(balance)) ? 0 : parseFloat(balance);
-        await onSave(name.trim(), type, safeBalance);
+        await onSave(name.trim(), type, safeBalance, balanceUpdateMode);
         setIsProcessing(false);
     };
 
@@ -57,7 +78,7 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
         <Portal>
             <Dialog visible={visible} onDismiss={() => !isProcessing && onDismiss()} style={styles.dialogCard}>
                 <Dialog.Title style={styles.dialogTitle}>{t('manageAccounts.editAccount')}</Dialog.Title>
-                <Dialog.ScrollArea style={{ maxHeight: 380, paddingHorizontal: 0 }}>
+                <Dialog.ScrollArea style={{ maxHeight: 420, paddingHorizontal: 0 }}>
                     <KeyboardAwareScrollView
                         showsVerticalScrollIndicator={false}
                         keyboardShouldPersistTaps="handled"
@@ -103,6 +124,51 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
                             outlineColor={colors.border}
                             activeOutlineColor={colors.primary}
                         />
+                        {hasTxHistory && balanceChanged && (
+                            <View style={styles.balanceModeBox}>
+                                <Text style={styles.balanceModeTitle}>How should this balance change apply?</Text>
+                                <TouchableOpacity
+                                    style={[
+                                        styles.balanceModeOption,
+                                        balanceUpdateMode === 'ADJUSTMENT' && styles.balanceModeOptionActive,
+                                    ]}
+                                    onPress={() => setBalanceUpdateMode('ADJUSTMENT')}
+                                    activeOpacity={0.75}
+                                >
+                                    <MaterialCommunityIcons
+                                        name={balanceUpdateMode === 'ADJUSTMENT' ? 'radiobox-marked' : 'radiobox-blank'}
+                                        size={18}
+                                        color={balanceUpdateMode === 'ADJUSTMENT' ? colors.primary : colors.textMuted}
+                                    />
+                                    <View style={{ flex: 1 }}>
+                                        <Text style={styles.balanceModeOptTitle}>From Now On (Recommended)</Text>
+                                        <Text style={styles.balanceModeOptDesc}>
+                                            Keeps older transactions&apos; closing balances unchanged.
+                                        </Text>
+                                    </View>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    style={[
+                                        styles.balanceModeOption,
+                                        balanceUpdateMode === 'INITIAL_BALANCE' && styles.balanceModeOptionActive,
+                                    ]}
+                                    onPress={() => setBalanceUpdateMode('INITIAL_BALANCE')}
+                                    activeOpacity={0.75}
+                                >
+                                    <MaterialCommunityIcons
+                                        name={balanceUpdateMode === 'INITIAL_BALANCE' ? 'radiobox-marked' : 'radiobox-blank'}
+                                        size={18}
+                                        color={balanceUpdateMode === 'INITIAL_BALANCE' ? colors.primary : colors.textMuted}
+                                    />
+                                    <View style={{ flex: 1 }}>
+                                        <Text style={styles.balanceModeOptTitle}>Update Opening Balance</Text>
+                                        <Text style={styles.balanceModeOptDesc}>
+                                            Adjusts starting balance before your first transaction.
+                                        </Text>
+                                    </View>
+                                </TouchableOpacity>
+                            </View>
+                        )}
                         {account && onDeleteRequest && (
                             <Button 
                                 mode="text" 
@@ -388,11 +454,11 @@ export default function ManageAccountsScreen({ navigation }: any) {
         setIsDialogVisible(true);
     }, []);
 
-    const handleSaveEdit = useCallback(async (name: string, type: AccountType, balance: number) => {
+    const handleSaveEdit = useCallback(async (name: string, type: AccountType, balance: number, balanceUpdateMode: BalanceUpdateMode = 'ADJUSTMENT') => {
         if (!editingAccount) return;
         setIsProcessing(true);
         try {
-            await updateAccount(editingAccount.id, name, type, balance);
+            await updateAccount(editingAccount.id, name, type, balance, undefined, balanceUpdateMode);
             if (isMounted.current) {
                 setIsDialogVisible(false);
                 await loadData();
@@ -643,6 +709,12 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     dialogCard: { backgroundColor: colors.card, borderRadius: 24, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
     dialogTitle: { fontWeight: 'bold', color: colors.text },
     dialogInput: { marginBottom: 12, backgroundColor: colors.surfaceVariant },
+    balanceModeBox: { marginTop: 12, padding: 10, borderRadius: 12, backgroundColor: colors.surfaceVariant, borderWidth: 1, borderColor: colors.border, gap: 6 },
+    balanceModeTitle: { fontSize: 11.5, fontWeight: '700', color: colors.textSecondary, marginBottom: 2 },
+    balanceModeOption: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 8, borderRadius: 10, borderWidth: 1, borderColor: 'transparent' },
+    balanceModeOptionActive: { borderColor: colors.primary, backgroundColor: isDark ? 'rgba(99,102,241,0.12)' : '#eef2ff' },
+    balanceModeOptTitle: { fontSize: 12.5, fontWeight: '700', color: colors.text },
+    balanceModeOptDesc: { fontSize: 11, color: colors.textSecondary, marginTop: 1 },
     
     delAccountHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
     delAccountName: { fontSize: 16, fontWeight: '700', color: colors.text },

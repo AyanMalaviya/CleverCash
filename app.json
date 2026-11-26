@@ -3,7 +3,7 @@
     "name": "CleverCash",
     "slug": "clevercash",
     "scheme": "clevercash",
-    "version": "1.1.7",
+    "version": "1.1.8",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -14,7 +14,7 @@
       "translucent": false
     },
     "android": {
-      "versionCode": 12,
+      "versionCode": 13,
       "backgroundColor": "#000000",
       "adaptiveIcon": {
         "backgroundColor": "#000000",
@@ -149,7 +149,7 @@
       }
     },
     "owner": "ayanmalaviya",
-    "runtimeVersion": "1.1.7",
+    "runtimeVersion": "1.1.8",
     "updates": {
       "enabled": true,
       "checkAutomatically": "ON_LOAD",
