@@ -5,7 +5,13 @@ import { documentDirectory, writeAsStringAsync, deleteAsync, EncodingType } from
 
 import { encryptBackup } from '../database/security';
 import { createBackupPayload } from './BackupPayloadService';
-import { uploadBackupToDriveDetailed, cleanupOldBackups, getValidGoogleAccessToken } from './GoogleDriveService';
+import {
+    uploadBackupToDriveDetailed,
+    cleanupOldBackups,
+    getValidGoogleAccessToken,
+    listDriveBackupsDetailed,
+    getDriveBackupEffectiveTimestamp,
+} from './GoogleDriveService';
 import { classifyError } from './ErrorReporterService';
 import { logActivity } from './ActivityLogService';
 export { getValidGoogleAccessToken } from './GoogleDriveService';
@@ -287,6 +293,41 @@ export const performAutoBackup = async (
 };
 
 /**
+ * Synchronizes local last-backup timestamp with the latest backup file present in Google Drive.
+ * Prevents showing stale dates (e.g. from older restored payloads or another device).
+ */
+export const syncLastBackupTimestampFromDrive = async (
+    accessTokenOverride?: string
+): Promise<number | null> => {
+    try {
+        const token = accessTokenOverride || (await getValidGoogleAccessToken());
+        const existingStr = await AsyncStorage.getItem(STORAGE_KEY_LAST_TIMESTAMP);
+        const existingTs = existingStr ? parseInt(existingStr, 10) : NaN;
+        const fallbackTs = Number.isFinite(existingTs) ? existingTs : null;
+
+        if (!token) return fallbackTs;
+
+        const { ok, files } = await listDriveBackupsDetailed(token);
+        if (!ok) return fallbackTs;
+
+        if (files.length === 0) {
+            await AsyncStorage.removeItem(STORAGE_KEY_LAST_TIMESTAMP);
+            return null;
+        }
+
+        const latestDriveTs = getDriveBackupEffectiveTimestamp(files[0]);
+        if (latestDriveTs > 0) {
+            await AsyncStorage.setItem(STORAGE_KEY_LAST_TIMESTAMP, String(latestDriveTs));
+            return latestDriveTs;
+        }
+        return fallbackTs;
+    } catch (err) {
+        console.warn('syncLastBackupTimestampFromDrive warning:', err);
+        return null;
+    }
+};
+
+/**
  * Checks whether an auto-backup is due based on set frequency and executes it in background
  */
 let isCheckingAutoBackup = false;
@@ -302,12 +343,18 @@ export const checkAndRunAutoBackup = async (): Promise<void> => {
         if (config.frequencyDays <= 0) return;
 
         const now = Date.now();
-        const lastTime = config.lastBackupTimestamp || 0;
+        let lastTime = config.lastBackupTimestamp || 0;
         const intervalMs = config.frequencyDays * 24 * 60 * 60 * 1000;
 
         if (now - lastTime >= intervalMs) {
-            console.log(`Auto-backup is due (Frequency: ${config.frequencyDays}d). Running in background...`);
-            await performAutoBackup(false);
+            const syncedDriveTs = await syncLastBackupTimestampFromDrive();
+            if (syncedDriveTs && syncedDriveTs > lastTime) {
+                lastTime = syncedDriveTs;
+            }
+            if (now - lastTime >= intervalMs) {
+                console.log(`Auto-backup is due (Frequency: ${config.frequencyDays}d). Running in background...`);
+                await performAutoBackup(false);
+            }
         }
     } catch (e) {
         console.warn("Silent checkAndRunAutoBackup warning:", e);

@@ -2,39 +2,12 @@ import Constants from 'expo-constants';
 import { LogBox } from 'react-native';
 import PostHog from 'posthog-react-native';
 
-// Suppress transient offline / network flush errors from PostHog in LogBox
+// Suppress transient offline / network flush errors from PostHog in dev LogBox
+// without overriding global console.error.
 LogBox.ignoreLogs([
   'Error while flushing PostHog',
   'PostHogFetchNetworkError',
 ]);
-
-// Intercept console.error to filter out PostHog background flush network failures.
-// PostHog automatically queues events locally and will flush when connectivity returns;
-// logging this as an unhandled console.error triggers loud redboxes/Metro ERROR messages.
-if (typeof console !== 'undefined' && console.error) {
-  const originalConsoleError = console.error.bind(console);
-  console.error = (...args: any[]) => {
-    const firstArg = args[0];
-    const isPostHogFlushError =
-      (typeof firstArg === 'string' && (
-        firstArg.includes('Error while flushing PostHog') ||
-        firstArg.includes('PostHogFetchNetworkError')
-      )) ||
-      args.some(
-        arg =>
-          arg?.name === 'PostHogFetchNetworkError' ||
-          (typeof arg?.message === 'string' && arg.message.includes('Network error while fetching PostHog')) ||
-          String(arg).includes('PostHogFetchNetworkError')
-      );
-
-    if (isPostHogFlushError) {
-      // Offline / network failure during background telemetry flush is expected in offline-first apps.
-      // Events stay safely cached in local storage until online.
-      return;
-    }
-    originalConsoleError(...args);
-  };
-}
 
 const extra = Constants.expoConfig?.extra;
 const projectToken = extra?.posthogProjectToken as string | undefined;
@@ -111,5 +84,24 @@ export const resetPostHogUser = () => {
     posthog.reset();
   } catch (err) {
     console.warn('[PostHog] Failed to reset user:', err);
+  }
+};
+
+/**
+ * Captures an unexpected runtime/UI exception via PostHog native error tracking.
+ */
+export const captureTelemetryError = (
+  error: unknown,
+  context?: string,
+  properties?: Record<string, string | number | boolean>
+) => {
+  if (!posthog) return;
+  try {
+    posthog.captureException(error, {
+      ...(context ? { context } : {}),
+      ...(properties || {}),
+    });
+  } catch {
+    // Non-fatal telemetry failure must never cascade
   }
 };

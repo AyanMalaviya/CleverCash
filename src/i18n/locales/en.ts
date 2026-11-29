@@ -653,7 +653,6 @@ const en = {
     salaryReminder: 'Monthly Salary Reminder',
     salaryReminderDesc: 'Reminds you on your payday to log your salary and plan budgets',
     logSalaryNow: 'Log Salary Now',
-    previewSalary: 'Preview Salary Alert',
     customizeReminder: 'Customize Date & Time',
     updateAlerts: 'App Update Notifications',
     updateAlertsDesc: 'Get notified when new app updates and improvements are available',

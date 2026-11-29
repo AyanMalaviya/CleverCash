@@ -347,7 +347,7 @@ export const SnoozePaymentModal: React.FC<SnoozePaymentModalProps> = ({
                             value={selectedDate}
                             mode="date"
                             display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-                            minimumDate={new Date()}
+                            minimumDate={new Date(new Date().setHours(0, 0, 0, 0))}
                             onValueChange={(_event, date) => {
                                 setShowDatePicker(false);
                                 if (date) {
@@ -358,6 +358,7 @@ export const SnoozePaymentModal: React.FC<SnoozePaymentModalProps> = ({
                                     setShowTimePicker(true);
                                 }
                             }}
+                            onDismiss={() => setShowDatePicker(false)}
                         />
                     )}
 
@@ -375,6 +376,7 @@ export const SnoozePaymentModal: React.FC<SnoozePaymentModalProps> = ({
                                     setSelectedDate(updated);
                                 }
                             }}
+                            onDismiss={() => setShowTimePicker(false)}
                         />
                     )}
 

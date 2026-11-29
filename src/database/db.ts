@@ -1,39 +1,120 @@
 // src/database/db.ts
 import * as SQLite from 'expo-sqlite';
 
-const DB_NAME = 'finance_tracker.db';
+export const DB_NAME = 'finance_tracker.db';
+const LATEST_SCHEMA_VERSION = 2;
+
 let dbInstance: SQLite.SQLiteDatabase | null = null;
+let openDbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
+let initDbPromise: Promise<void> | null = null;
+let isDbInitialized = false;
 
-export const resetDatabaseConnection = async () => {
-    try {
-        if (dbInstance) {
-            await dbInstance.closeAsync();
-        }
-    } catch (error) {
-        console.warn("Database close warning:", error);
-    } finally {
-        dbInstance = null;
+const configureConnectionPragmas = async (db: SQLite.SQLiteDatabase): Promise<void> => {
+    await db.execAsync(`
+        PRAGMA journal_mode = WAL;
+        PRAGMA synchronous = NORMAL;
+        PRAGMA busy_timeout = 5000;
+        PRAGMA foreign_keys = ON;
+    `);
+};
+
+const ensureColumnExists = async (
+    db: SQLite.SQLiteDatabase,
+    tableName: string,
+    columnName: string,
+    columnDefinition: string
+): Promise<void> => {
+    const columns = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(${tableName});`);
+    const exists = columns.some((col) => col.name === columnName);
+    if (!exists) {
+        await db.execAsync(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${columnDefinition};`);
     }
 };
 
-export const openDatabase = async () => {
-    try {
-        if (!dbInstance) {
-            dbInstance = await SQLite.openDatabaseAsync(DB_NAME);
-        }
-        return dbInstance;
-    } catch (error) {
-        console.warn("Database locked on reload, retrying in 500ms...");
-        await new Promise(resolve => setTimeout(resolve, 500));
-        dbInstance = await SQLite.openDatabaseAsync(DB_NAME);
-        return dbInstance;
-    }
+const getUserVersion = async (db: SQLite.SQLiteDatabase): Promise<number> => {
+    const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version;');
+    return row?.user_version ?? 0;
 };
 
-export const initializeDatabase = async () => {
+/**
+ * Flushes any uncommitted WAL frames into the main database file so
+ * file-level backups snapshot a single self-contained SQLite database.
+ */
+export const checkpointDatabaseWal = async (): Promise<void> => {
     try {
         const db = await openDatabase();
-        
+        await db.execAsync('PRAGMA wal_checkpoint(TRUNCATE);');
+    } catch (error) {
+        console.warn('WAL checkpoint warning:', error);
+    }
+};
+
+export const resetDatabaseConnection = async (): Promise<void> => {
+    if (initDbPromise) {
+        try {
+            await initDbPromise;
+        } catch {
+            // Proceed with reset even if pending init failed
+        }
+    }
+    if (openDbPromise) {
+        try {
+            await openDbPromise;
+        } catch {
+            // Proceed with reset even if pending open failed
+        }
+    }
+
+    const activeDb = dbInstance;
+    dbInstance = null;
+    openDbPromise = null;
+    initDbPromise = null;
+    isDbInitialized = false;
+
+    try {
+        if (activeDb) {
+            await activeDb.execAsync('PRAGMA wal_checkpoint(TRUNCATE);').catch(() => {});
+            await activeDb.closeAsync();
+        }
+    } catch (error) {
+        console.warn('Database close warning:', error);
+    }
+};
+
+export const openDatabase = async (): Promise<SQLite.SQLiteDatabase> => {
+    if (dbInstance) {
+        return dbInstance;
+    }
+    if (openDbPromise) {
+        return openDbPromise;
+    }
+
+    openDbPromise = (async () => {
+        try {
+            const db = await SQLite.openDatabaseAsync(DB_NAME);
+            await configureConnectionPragmas(db);
+            dbInstance = db;
+            return db;
+        } catch {
+            console.warn('Database locked on reload, retrying in 500ms...');
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            const db = await SQLite.openDatabaseAsync(DB_NAME);
+            await configureConnectionPragmas(db);
+            dbInstance = db;
+            return db;
+        } finally {
+            openDbPromise = null;
+        }
+    })();
+
+    return openDbPromise;
+};
+
+const runInitializeDatabase = async (): Promise<void> => {
+    const db = await openDatabase();
+    let currentVersion = await getUserVersion(db);
+
+    if (currentVersion < 1) {
         await db.execAsync(`
             PRAGMA foreign_keys = ON;
 
@@ -64,6 +145,7 @@ export const initializeDatabase = async () => {
                 notes TEXT,
                 image_uri TEXT,
                 is_ai_generated INTEGER DEFAULT 0,
+                affects_balance INTEGER DEFAULT 1,
                 date DATETIME DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY(account_id) REFERENCES accounts(id),
                 FOREIGN KEY(to_account_id) REFERENCES accounts(id),
@@ -182,7 +264,7 @@ export const initializeDatabase = async () => {
                 FOREIGN KEY(payee_member_id) REFERENCES local_split_members(id) ON DELETE CASCADE
             );
 
-            -- Recycle Bin Table (Preserves deleted transactions/transfers for 7 days)
+            -- Recycle Bin Table (Preserves deleted transactions/transfers until restored or deleted)
             CREATE TABLE IF NOT EXISTS recycle_bin (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 item_type TEXT NOT NULL,
@@ -225,224 +307,173 @@ export const initializeDatabase = async () => {
                 source TEXT,
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS category_budgets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                category_id INTEGER NOT NULL,
+                amount REAL NOT NULL,
+                period TEXT CHECK(period IN ('WEEKLY', 'MONTHLY', 'YEARLY')) NOT NULL DEFAULT 'MONTHLY',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(category_id, period),
+                FOREIGN KEY(category_id) REFERENCES categories(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS local_split_groups (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                emoji TEXT DEFAULT '👥',
+                currency TEXT DEFAULT 'INR',
+                notes TEXT,
+                is_archived INTEGER DEFAULT 0,
+                is_closed INTEGER DEFAULT 0,
+                closed_at DATETIME,
+                final_imported_tx_id INTEGER,
+                final_imported_share REAL DEFAULT 0.0,
+                final_imported_account_name TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS local_split_members (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                group_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                is_you INTEGER DEFAULT 0,
+                phone TEXT,
+                upi_id TEXT,
+                avatar_color TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(group_id) REFERENCES local_split_groups(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS local_split_expenses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                group_id INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                amount REAL NOT NULL,
+                category TEXT DEFAULT 'Food & Dining',
+                category_icon TEXT,
+                category_color TEXT,
+                date DATETIME DEFAULT CURRENT_TIMESTAMP,
+                paid_by_member_id INTEGER NOT NULL,
+                split_type TEXT DEFAULT 'EQUAL',
+                notes TEXT,
+                receipt_uri TEXT,
+                linked_transaction_id INTEGER,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(group_id) REFERENCES local_split_groups(id) ON DELETE CASCADE,
+                FOREIGN KEY(paid_by_member_id) REFERENCES local_split_members(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS local_split_expense_splits (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                expense_id INTEGER NOT NULL,
+                member_id INTEGER NOT NULL,
+                owed_amount REAL NOT NULL,
+                FOREIGN KEY(expense_id) REFERENCES local_split_expenses(id) ON DELETE CASCADE,
+                FOREIGN KEY(member_id) REFERENCES local_split_members(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS local_split_settlements (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                group_id INTEGER NOT NULL,
+                payer_member_id INTEGER NOT NULL,
+                payee_member_id INTEGER NOT NULL,
+                amount REAL NOT NULL,
+                method TEXT DEFAULT 'CASH',
+                notes TEXT,
+                linked_transaction_id INTEGER,
+                settled_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(group_id) REFERENCES local_split_groups(id) ON DELETE CASCADE,
+                FOREIGN KEY(payer_member_id) REFERENCES local_split_members(id) ON DELETE CASCADE,
+                FOREIGN KEY(payee_member_id) REFERENCES local_split_members(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS recycle_bin (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                item_type TEXT NOT NULL,
+                original_id INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                amount REAL NOT NULL,
+                type TEXT,
+                account_name TEXT,
+                category_name TEXT,
+                payload TEXT NOT NULL,
+                deleted_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+
             CREATE INDEX IF NOT EXISTS idx_activity_logs_created_at ON activity_logs(created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_activity_logs_category ON activity_logs(category);
-            DELETE FROM activity_logs WHERE action IN ('TX_EDITED', 'TX_RESTORED', 'SCHEDULE_APPROVED');
+            CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date);
+            CREATE INDEX IF NOT EXISTS idx_transactions_account ON transactions(account_id);
+            CREATE INDEX IF NOT EXISTS idx_transactions_to_account ON transactions(to_account_id);
+            CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions(category_id);
+            CREATE INDEX IF NOT EXISTS idx_recycle_bin_deleted_at ON recycle_bin(deleted_at);
         `);
-        
-        // Migration to add image_uri to existing databases without losing data
-        try {
-            await db.execAsync(`ALTER TABLE transactions ADD COLUMN image_uri TEXT;`);
-            console.log("Migration: Added image_uri column to transactions table.");
-        } catch (e) {
-            // Column already exists, safe to ignore
-        }
 
-        // Migration to add is_ai_generated to existing databases without losing data
-        try {
-            await db.execAsync(`ALTER TABLE transactions ADD COLUMN is_ai_generated INTEGER DEFAULT 0;`);
-            console.log("Migration: Added is_ai_generated column to transactions table.");
-        } catch (e) {
-            // Column already exists, safe to ignore
-        }
+        // Upgrade legacy unversioned tables safely by checking PRAGMA table_info first
+        await ensureColumnExists(db, 'accounts', 'initial_balance', 'REAL DEFAULT 0.0');
+        await ensureColumnExists(db, 'transactions', 'image_uri', 'TEXT');
+        await ensureColumnExists(db, 'transactions', 'is_ai_generated', 'INTEGER DEFAULT 0');
+        await ensureColumnExists(db, 'transactions', 'affects_balance', 'INTEGER DEFAULT 1');
+        await ensureColumnExists(db, 'local_split_expenses', 'category_icon', 'TEXT');
+        await ensureColumnExists(db, 'local_split_expenses', 'category_color', 'TEXT');
+        await ensureColumnExists(db, 'local_split_groups', 'is_closed', 'INTEGER DEFAULT 0');
+        await ensureColumnExists(db, 'local_split_groups', 'closed_at', 'DATETIME');
+        await ensureColumnExists(db, 'local_split_groups', 'final_imported_tx_id', 'INTEGER');
+        await ensureColumnExists(db, 'local_split_groups', 'final_imported_share', 'REAL DEFAULT 0.0');
+        await ensureColumnExists(db, 'local_split_groups', 'final_imported_account_name', 'TEXT');
+        await ensureColumnExists(db, 'local_split_settlements', 'linked_transaction_id', 'INTEGER');
 
-        // Migration to ensure category_budgets table exists on existing databases
-        try {
+        // Ensure accounts CHECK constraint includes 'IOU' on legacy databases (must run outside transaction)
+        const tableDef = await db.getFirstAsync<{ sql: string }>(
+            `SELECT sql FROM sqlite_master WHERE type='table' AND name='accounts'`
+        );
+        if (tableDef?.sql && !tableDef.sql.includes("'IOU'")) {
+            console.log("Migration: accounts table CHECK constraint missing 'IOU'. Recreating table...");
             await db.execAsync(`
-                CREATE TABLE IF NOT EXISTS category_budgets (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    category_id INTEGER NOT NULL,
-                    amount REAL NOT NULL,
-                    period TEXT CHECK(period IN ('WEEKLY', 'MONTHLY', 'YEARLY')) NOT NULL DEFAULT 'MONTHLY',
-                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                    UNIQUE(category_id, period),
-                    FOREIGN KEY(category_id) REFERENCES categories(id) ON DELETE CASCADE
-                );
-            `);
-        } catch (e) {
-            // Table already exists
-        }
-
-        // Migration to ensure CleverSplit local tables exist on existing databases
-        try {
-            await db.execAsync(`
-                CREATE TABLE IF NOT EXISTS local_split_groups (
+                PRAGMA foreign_keys = OFF;
+                CREATE TABLE accounts_migrated (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     name TEXT NOT NULL,
-                    emoji TEXT DEFAULT '👥',
-                    currency TEXT DEFAULT 'INR',
-                    notes TEXT,
-                    is_archived INTEGER DEFAULT 0,
-                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                    type TEXT CHECK(type IN ('CASH', 'BANK', 'CREDIT', 'IOU')) NOT NULL,
+                    balance REAL DEFAULT 0.0,
+                    initial_balance REAL DEFAULT 0.0,
+                    currency TEXT DEFAULT 'USD'
                 );
-
-                CREATE TABLE IF NOT EXISTS local_split_members (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    group_id INTEGER NOT NULL,
-                    name TEXT NOT NULL,
-                    is_you INTEGER DEFAULT 0,
-                    phone TEXT,
-                    upi_id TEXT,
-                    avatar_color TEXT,
-                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                    FOREIGN KEY(group_id) REFERENCES local_split_groups(id) ON DELETE CASCADE
-                );
-
-                CREATE TABLE IF NOT EXISTS local_split_expenses (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    group_id INTEGER NOT NULL,
-                    title TEXT NOT NULL,
-                    amount REAL NOT NULL,
-                    category TEXT DEFAULT 'Food & Dining',
-                    category_icon TEXT,
-                    category_color TEXT,
-                    date DATETIME DEFAULT CURRENT_TIMESTAMP,
-                    paid_by_member_id INTEGER NOT NULL,
-                    split_type TEXT DEFAULT 'EQUAL',
-                    notes TEXT,
-                    receipt_uri TEXT,
-                    linked_transaction_id INTEGER,
-                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                    FOREIGN KEY(group_id) REFERENCES local_split_groups(id) ON DELETE CASCADE,
-                    FOREIGN KEY(paid_by_member_id) REFERENCES local_split_members(id) ON DELETE CASCADE
-                );
-
-                CREATE TABLE IF NOT EXISTS local_split_expense_splits (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    expense_id INTEGER NOT NULL,
-                    member_id INTEGER NOT NULL,
-                    owed_amount REAL NOT NULL,
-                    FOREIGN KEY(expense_id) REFERENCES local_split_expenses(id) ON DELETE CASCADE,
-                    FOREIGN KEY(member_id) REFERENCES local_split_members(id) ON DELETE CASCADE
-                );
-
-                CREATE TABLE IF NOT EXISTS local_split_settlements (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    group_id INTEGER NOT NULL,
-                    payer_member_id INTEGER NOT NULL,
-                    payee_member_id INTEGER NOT NULL,
-                    amount REAL NOT NULL,
-                    method TEXT DEFAULT 'CASH',
-                    notes TEXT,
-                    settled_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                    FOREIGN KEY(group_id) REFERENCES local_split_groups(id) ON DELETE CASCADE,
-                    FOREIGN KEY(payer_member_id) REFERENCES local_split_members(id) ON DELETE CASCADE,
-                    FOREIGN KEY(payee_member_id) REFERENCES local_split_members(id) ON DELETE CASCADE
-                );
+                INSERT INTO accounts_migrated (id, name, type, balance, initial_balance, currency)
+                    SELECT id, name, type, balance, COALESCE(initial_balance, 0.0), currency FROM accounts;
+                DROP TABLE accounts;
+                ALTER TABLE accounts_migrated RENAME TO accounts;
+                PRAGMA foreign_keys = ON;
             `);
-            console.log("Migration: CleverSplit local tables checked/created.");
-        } catch (e) {
-            console.warn("Migration local split tables error:", e);
         }
 
-        // Migration to add category_icon and category_color to local_split_expenses
-        try {
-            await db.execAsync(`ALTER TABLE local_split_expenses ADD COLUMN category_icon TEXT;`);
-        } catch {}
-        try {
-            await db.execAsync(`ALTER TABLE local_split_expenses ADD COLUMN category_color TEXT;`);
-        } catch {}
+        await db.execAsync('PRAGMA user_version = 1;');
+        currentVersion = 1;
+    }
 
-        // Migration to update accounts table CHECK constraint to include 'IOU' on existing databases
-        try {
-            const tableDef = await db.getFirstAsync<{ sql: string }>(
-                `SELECT sql FROM sqlite_master WHERE type='table' AND name='accounts'`
-            );
-            if (tableDef?.sql && !tableDef.sql.includes("'IOU'")) {
-                console.log("Migration: accounts table CHECK constraint missing 'IOU'. Recreating table...");
-                await db.execAsync(`
-                    PRAGMA foreign_keys = OFF;
-                    CREATE TABLE accounts_migrated (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        name TEXT NOT NULL,
-                        type TEXT CHECK(type IN ('CASH', 'BANK', 'CREDIT', 'IOU')) NOT NULL, 
-                        balance REAL DEFAULT 0.0,
-                        currency TEXT DEFAULT 'USD'
-                    );
-                    INSERT INTO accounts_migrated (id, name, type, balance, currency)
-                        SELECT id, name, type, balance, currency FROM accounts;
-                    DROP TABLE accounts;
-                    ALTER TABLE accounts_migrated RENAME TO accounts;
-                    PRAGMA foreign_keys = ON;
-                `);
-                console.log("Migration: accounts table CHECK constraint successfully migrated to include 'IOU'.");
-            }
-        } catch (migErr) {
-            console.warn("Migration accounts table check error:", migErr);
-        }
-
-        // Migration to add accounting performance indexes
-        try {
+    if (currentVersion < 2) {
+        await db.withTransactionAsync(async () => {
             await db.execAsync(`
-                CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date);
-                CREATE INDEX IF NOT EXISTS idx_transactions_account ON transactions(account_id);
-                CREATE INDEX IF NOT EXISTS idx_transactions_to_account ON transactions(to_account_id);
-                CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions(category_id);
+                CREATE INDEX IF NOT EXISTS idx_transactions_account_date ON transactions(account_id, date DESC, id DESC);
+                CREATE INDEX IF NOT EXISTS idx_transactions_to_account_date ON transactions(to_account_id, date DESC, id DESC);
+                CREATE INDEX IF NOT EXISTS idx_transactions_date_id ON transactions(date DESC, id DESC);
+                CREATE INDEX IF NOT EXISTS idx_transactions_type_date ON transactions(type, date DESC);
+                DELETE FROM activity_logs WHERE action IN ('TX_EDITED', 'TX_RESTORED', 'SCHEDULE_APPROVED');
             `);
-        } catch (idxErr) {
-            console.warn("Migration index creation note:", idxErr);
-        }
 
-        // Migration to add initial_balance column to accounts table
-        try {
-            await db.execAsync(`ALTER TABLE accounts ADD COLUMN initial_balance REAL DEFAULT 0.0;`);
-            console.log("Migration: Added initial_balance column to accounts table.");
-        } catch (e) {
-            // Column already exists, safe to ignore
-        }
-
-        // Migration to ensure recycle_bin table exists on existing databases
-        try {
-            await db.execAsync(`
-                CREATE TABLE IF NOT EXISTS recycle_bin (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    item_type TEXT NOT NULL,
-                    original_id INTEGER NOT NULL,
-                    title TEXT NOT NULL,
-                    amount REAL NOT NULL,
-                    type TEXT,
-                    account_name TEXT,
-                    category_name TEXT,
-                    payload TEXT NOT NULL,
-                    deleted_at DATETIME DEFAULT CURRENT_TIMESTAMP
-                );
-                CREATE INDEX IF NOT EXISTS idx_recycle_bin_deleted_at ON recycle_bin(deleted_at);
-            `);
-        } catch { /* Table already exists */ }
-
-        // Migration to support CleverSplit group closing and final settlement export
-        try {
-            await db.execAsync(`ALTER TABLE local_split_groups ADD COLUMN is_closed INTEGER DEFAULT 0;`);
-        } catch { /* Column already exists */ }
-        try {
-            await db.execAsync(`ALTER TABLE local_split_groups ADD COLUMN closed_at DATETIME;`);
-        } catch { /* Column already exists */ }
-        try {
-            await db.execAsync(`ALTER TABLE local_split_groups ADD COLUMN final_imported_tx_id INTEGER;`);
-        } catch { /* Column already exists */ }
-        try {
-            await db.execAsync(`ALTER TABLE local_split_groups ADD COLUMN final_imported_share REAL DEFAULT 0.0;`);
-        } catch { /* Column already exists */ }
-        try {
-            await db.execAsync(`ALTER TABLE local_split_groups ADD COLUMN final_imported_account_name TEXT;`);
-        } catch { /* Column already exists */ }
-        try {
-            await db.execAsync(`ALTER TABLE local_split_settlements ADD COLUMN linked_transaction_id INTEGER;`);
-        } catch { /* Column already exists */ }
-
-        // Migration to clean up any duplicate group IOU synced transactions and repair balances
-        try {
+            // One-time cleanup of legacy duplicate Group IOU synced transactions
             const dupTxs = await db.getAllAsync<{ account_id: number; notes: string; min_id: number; cnt: number }>(
                 `SELECT account_id, notes, MIN(id) as min_id, COUNT(*) as cnt
-                 FROM transactions 
+                 FROM transactions
                  WHERE notes LIKE 'Synced from Group:%'
                  GROUP BY account_id, notes
                  HAVING cnt > 1;`
             );
             for (const dup of dupTxs) {
                 await db.runAsync(
-                    `DELETE FROM transactions 
+                    `DELETE FROM transactions
                      WHERE account_id = ? AND notes = ? AND id != ?;`,
                     [dup.account_id, dup.notes, dup.min_id]
                 );
@@ -457,12 +488,30 @@ export const initializeDatabase = async () => {
                 const correctedBal = Math.round(((incRow?.sum || 0) - (expRow?.sum || 0)) * 100) / 100;
                 await db.runAsync('UPDATE accounts SET balance = ? WHERE id = ?;', [correctedBal, dup.account_id]);
             }
-        } catch (cleanErr) {
-            console.warn('Group IOU deduplication check note:', cleanErr);
-        }
 
-        console.log("Database initialized successfully.");
-    } catch (error: any) {
-        console.error("Safe catch - DB Init Error:", error.message);
+            await db.execAsync(`PRAGMA user_version = ${LATEST_SCHEMA_VERSION};`);
+        });
     }
+
+    isDbInitialized = true;
+    console.log(`Database initialized cleanly at schema v${LATEST_SCHEMA_VERSION}.`);
+};
+
+export const initializeDatabase = async (): Promise<void> => {
+    if (isDbInitialized && dbInstance) {
+        return;
+    }
+    if (initDbPromise) {
+        return initDbPromise;
+    }
+
+    initDbPromise = runInitializeDatabase()
+        .catch((error: any) => {
+            console.error('Safe catch - DB Init Error:', error?.message || error);
+        })
+        .finally(() => {
+            initDbPromise = null;
+        });
+
+    return initDbPromise;
 };

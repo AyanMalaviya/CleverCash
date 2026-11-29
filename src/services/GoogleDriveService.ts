@@ -311,48 +311,69 @@ export interface DriveBackupFile {
     id: string;
     name: string;
     createdTime: string;
+    modifiedTime?: string;
     size?: string;
 }
 
-// 5. LIST ALL BACKUPS (Sorted newest first)
-export const listDriveBackups = async (accessToken: string): Promise<DriveBackupFile[]> => {
+/**
+ * Returns the effective latest timestamp (ms) of a Google Drive backup file,
+ * preferring the newer of modifiedTime and createdTime so overwritten backups
+ * or older file creations still reflect their true latest upload time.
+ */
+export const getDriveBackupEffectiveTimestamp = (file: Pick<DriveBackupFile, 'createdTime' | 'modifiedTime'>): number => {
+    const createdMs = file.createdTime ? new Date(file.createdTime).getTime() : 0;
+    const modifiedMs = file.modifiedTime ? new Date(file.modifiedTime).getTime() : 0;
+    const validCreated = Number.isFinite(createdMs) ? createdMs : 0;
+    const validModified = Number.isFinite(modifiedMs) ? modifiedMs : 0;
+    return Math.max(validCreated, validModified);
+};
+
+// 5. LIST ALL BACKUPS (Sorted newest first, with API success status)
+export const listDriveBackupsDetailed = async (
+    accessToken: string
+): Promise<{ ok: boolean; files: DriveBackupFile[] }> => {
     try {
         const query = encodeURIComponent(`name contains 'CleverCash_Backup' and trashed=false`);
+        const url = `${DRIVE_API_URL}?q=${query}&spaces=drive&fields=files(id,name,createdTime,modifiedTime,size)&orderBy=modifiedTime desc,createdTime desc`;
+
         let tokenToUse = accessToken;
-        let response = await fetch(
-            `${DRIVE_API_URL}?q=${query}&spaces=drive&fields=files(id,name,createdTime,modifiedTime,size)&orderBy=createdTime desc`,
-            {
-                method: 'GET',
-                headers: { Authorization: `Bearer ${tokenToUse}` },
-            }
-        );
+        let response = await fetch(url, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${tokenToUse}` },
+        });
 
         if (response.status === 401) {
             const fresh = await getValidGoogleAccessToken(true);
             if (fresh) {
                 tokenToUse = fresh;
-                response = await fetch(
-                    `${DRIVE_API_URL}?q=${query}&spaces=drive&fields=files(id,name,createdTime,modifiedTime,size)&orderBy=createdTime desc`,
-                    {
-                        method: 'GET',
-                        headers: { Authorization: `Bearer ${tokenToUse}` },
-                    }
-                );
+                response = await fetch(url, {
+                    method: 'GET',
+                    headers: { Authorization: `Bearer ${tokenToUse}` },
+                });
             }
         }
 
-        if (!response.ok) return [];
+        if (!response.ok) return { ok: false, files: [] };
         const data = await response.json();
-        return (data.files || []).map((f: any) => ({
+        const files: DriveBackupFile[] = (data.files || []).map((f: any) => ({
             id: f.id,
             name: f.name,
-            createdTime: f.createdTime || f.modifiedTime || new Date().toISOString(),
+            createdTime: f.modifiedTime || f.createdTime || new Date().toISOString(),
+            modifiedTime: f.modifiedTime || f.createdTime,
             size: f.size,
         }));
+
+        files.sort((a, b) => getDriveBackupEffectiveTimestamp(b) - getDriveBackupEffectiveTimestamp(a));
+        return { ok: true, files };
     } catch (e) {
-        console.error("Failed to list backups from Drive:", e);
-        return [];
+        console.warn("Failed to list backups from Drive:", e);
+        return { ok: false, files: [] };
     }
+};
+
+export const listDriveBackups = async (accessToken: string): Promise<DriveBackupFile[]> => {
+    const { files } = await listDriveBackupsDetailed(accessToken);
+    return files;
 };
 
 // 6. CLEANUP OLD BACKUPS (Retention Policy)
@@ -376,7 +397,7 @@ export const cleanupOldBackups = async (
         // The first 2 files (index 0 and 1) are the newest backups -> NEVER delete them
         for (let i = 2; i < files.length; i++) {
             const file = files[i];
-            const fileTime = new Date(file.createdTime).getTime();
+            const fileTime = getDriveBackupEffectiveTimestamp(file);
             const ageInDays = (now - fileTime) / msPerDay;
 
             if (ageInDays > retentionDays) {

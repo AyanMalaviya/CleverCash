@@ -2,6 +2,7 @@
 import type * as SQLite from 'expo-sqlite';
 import { openDatabase } from '../database/db';
 import { ActivityCategory, ActivityLog } from '../types/database';
+import { emitLedgerChange } from '../events/ledgerEvents';
 import { parseTxDate, round2 } from '../utils/balanceTimeline';
 
 export interface ActivityLogInput {
@@ -48,6 +49,7 @@ export const insertActivityLogWithDb = async (
                 entry.createdAt || new Date().toISOString(),
             ]
         );
+        emitLedgerChange('activity');
     } catch (err) {
         console.warn('[ActivityLog] Insert skipped cleanly:', err);
     }
@@ -147,10 +149,12 @@ export const clearActivityLogs = async (options?: number | ClearActivityOptions)
             if (idsToDelete.length === 0) return 0;
             const placeholders = idsToDelete.map(() => '?').join(',');
             const res = await db.runAsync(`DELETE FROM activity_logs WHERE id IN (${placeholders})`, idsToDelete);
+            if (res.changes > 0) emitLedgerChange('activity');
             return res.changes;
         }
 
         const res = await db.runAsync(`DELETE FROM activity_logs ${whereSql}`, params);
+        if (res.changes > 0) emitLedgerChange('activity');
         return res.changes;
     } catch (err) {
         console.warn('[ActivityLog] Clear failed:', err);

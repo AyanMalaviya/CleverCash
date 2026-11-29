@@ -1,8 +1,7 @@
 // App.tsx
 import React, { Component, ErrorInfo, ReactNode, useEffect, useState, useRef } from 'react';
 import { StatusBar, View, StyleSheet, Alert, Linking, AppState, AppStateStatus, TouchableOpacity, Platform } from 'react-native'; 
-// --- FIXED IMPORT: Added processScheduledPayments ---
-import { getScheduledPayments, setupDefaultCategories, getPendingApprovals, approvePendingPayment, processScheduledPayments } from './src/database/services';
+import { getScheduledPayments, setupDefaultCategories, processScheduledPayments } from './src/database/services';
 import * as SplashScreen from 'expo-splash-screen';
 import * as SystemUI from 'expo-system-ui';
 
@@ -18,12 +17,14 @@ import { AppStartupLoadingScreen } from './src/components/AppStartupLoadingScree
 import { setupThemedAlert } from './src/services/ThemedAlertService';
 import { ThemedAlertModal } from './src/components/ThemedAlertModal';
 import { AutoRestoreModal } from './src/components/AutoRestoreModal';
+import { captureTelemetryError } from './src/config/posthog';
 import { sendBugReportEmail } from './src/services/ErrorReporterService';
-import { setupNotificationCategories, scheduleDelayNotification, handlePaymentNotificationAction, scheduleMonthlySalaryReminder } from './src/services/NotificationService';
 import {
-    registerForPushNotificationsAsync,
-    syncPushTokenWithBackend,
-} from './src/services/PushNotificationService';
+    setupNotificationCategories,
+    handlePaymentNotificationAction,
+    scheduleMonthlySalaryReminder,
+    syncScheduledPaymentNotifications,
+} from './src/services/NotificationService';
 import { checkAppUpdate } from './src/services/UpdateService';
 import {
     setupQuickActionCategories,
@@ -72,6 +73,9 @@ class RootErrorBoundary extends Component<RootErrorBoundaryProps, RootErrorBound
 
     componentDidCatch(error: Error, errorInfo: ErrorInfo) {
         console.error('App Boundary Error:', error, errorInfo);
+        captureTelemetryError(error, 'RootErrorBoundary', {
+            componentStack: (errorInfo?.componentStack || '').slice(0, 500),
+        });
     }
 
     render() {
@@ -80,26 +84,39 @@ class RootErrorBoundary extends Component<RootErrorBoundaryProps, RootErrorBound
                 <View style={styles.centerContainer}>
                     <Text style={styles.errorText}>Something went wrong.</Text>
                     <Text style={{ fontSize: 13, color: '#94a3b8', textAlign: 'center', marginHorizontal: 24, marginVertical: 8 }}>
-                        An unexpected technical issue occurred. You can report this directly to our developer so it can be fixed.
+                        An unexpected technical issue occurred. You can retry loading or send a report to help fix it.
                     </Text>
-                    <TouchableOpacity
-                        activeOpacity={0.8}
-                        onPress={() => {
-                            sendBugReportEmail({
-                                error: this.state.error,
-                                context: 'App Fatal Error',
-                            });
-                        }}
-                        style={{
-                            backgroundColor: '#6366f1',
-                            paddingHorizontal: 20,
-                            paddingVertical: 10,
-                            borderRadius: 12,
-                            marginTop: 12,
-                        }}
-                    >
-                        <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 14 }}>Report Bug</Text>
-                    </TouchableOpacity>
+                    <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+                        <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={() => this.setState({ hasError: false, error: null })}
+                            style={{
+                                backgroundColor: '#10b981',
+                                paddingHorizontal: 18,
+                                paddingVertical: 10,
+                                borderRadius: 12,
+                            }}
+                        >
+                            <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 14 }}>Try Again</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={() => {
+                                sendBugReportEmail({
+                                    error: this.state.error,
+                                    context: 'App Fatal Error',
+                                });
+                            }}
+                            style={{
+                                backgroundColor: '#6366f1',
+                                paddingHorizontal: 18,
+                                paddingVertical: 10,
+                                borderRadius: 12,
+                            }}
+                        >
+                            <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 14 }}>Report Bug</Text>
+                        </TouchableOpacity>
+                    </View>
                 </View>
             );
         }
@@ -191,6 +208,9 @@ const RootHarness = () => {
                 }
             } else if (nextAppState === 'active') {
                 checkAndRunAutoBackup();
+                processScheduledPayments()
+                    .then(() => syncScheduledPaymentNotifications())
+                    .catch(() => {});
                 const enabled = await isAppLockEnabled();
                 if (enabled) {
                     await enablePrivacyMode();
@@ -284,12 +304,12 @@ const RootHarness = () => {
                     await dismissQuickActionNotification();
                 }
 
-                // 3. Register for remote push notifications (FCM & Expo push tokens for backend messaging)
+                // 3. Reconcile local scheduled payment alarms and monthly payday reminders
                 if (finalStatus === 'granted') {
-                    registerForPushNotificationsAsync()
-                        .then(() => syncPushTokenWithBackend())
-                        .catch((pushErr) => {
-                            console.warn('[App] Remote push token setup error:', pushErr);
+                    processScheduledPayments()
+                        .then(() => syncScheduledPaymentNotifications())
+                        .catch((syncErr) => {
+                            console.warn('[App] Scheduled payment sync error:', syncErr);
                         });
 
                     scheduleMonthlySalaryReminder().catch((salaryErr) => {
@@ -348,20 +368,22 @@ const RootHarness = () => {
                 if (first) processedNotificationResponses.current.delete(first);
             }
 
-            // 1. Remote push navigation or external link
-            if (data?.url && typeof data.url === 'string') {
-                Linking.openURL(data.url).catch(() => {});
+            // 1. Monthly Salary Reminder Notification & Action (checked before generic screen navigation to preserve prefilledTitle)
+            if (action === 'ADD_SALARY' || data?.type === 'SALARY_REMINDER') {
+                const salaryTitle =
+                    typeof data?.prefilledTitle === 'string' && data.prefilledTitle.trim()
+                        ? data.prefilledTitle.trim()
+                        : 'Salary';
+                navigate('AddTransaction', {
+                    prefilledType: 'INCOME',
+                    prefilledTitle: salaryTitle,
+                    title: salaryTitle,
+                    type: 'INCOME',
+                });
                 return;
             }
             if (data?.screen && typeof data.screen === 'string') {
                 navigate(data.screen, data.params);
-                return;
-            }
-            if (data?.type === 'ANNOUNCEMENT') {
-                Alert.alert(
-                    response.notification.request.content.title || 'Announcement',
-                    response.notification.request.content.body || ''
-                );
                 return;
             }
 
@@ -442,17 +464,6 @@ const RootHarness = () => {
                 }
             }
 
-            // 6. Monthly Salary Reminder Notification & Action
-            if (action === 'ADD_SALARY' || data?.type === 'SALARY_REMINDER') {
-                navigate('AddTransaction', {
-                    prefilledType: 'INCOME',
-                    prefilledTitle: 'Salary',
-                    title: 'Salary',
-                    type: 'INCOME',
-                });
-                return;
-            }
-
             if (!data || !data.title) return;
         };
 
@@ -460,6 +471,18 @@ const RootHarness = () => {
         Notifications.getLastNotificationResponseAsync().then((response) => {
             if (response) {
                 handleIncomingNotificationResponse(response);
+            }
+        });
+
+        // When a scheduled notification arrives while the app is open, process due bills & keep future cycles armed
+        const receivedListener = Notifications.addNotificationReceivedListener((notification) => {
+            const notifType = (notification?.request?.content?.data as any)?.type;
+            if (notifType === 'SCHEDULED_PAYMENT') {
+                processScheduledPayments()
+                    .then(() => syncScheduledPaymentNotifications())
+                    .catch(() => {});
+            } else if (notifType === 'SALARY_REMINDER') {
+                scheduleMonthlySalaryReminder(true).catch(() => {});
             }
         });
 
@@ -535,6 +558,7 @@ const RootHarness = () => {
 
         return () => {
             linkingSubscription.remove();
+            receivedListener.remove();
             responseListener.remove();
             appStateSubscription.remove();
             quickActionSub.remove();

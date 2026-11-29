@@ -655,7 +655,6 @@ const hi: TranslationKeys = {
     salaryReminder: 'मंथली सैलरी रिमाइंडर',
     salaryReminderDesc: 'सैलरी के दिन आय दर्ज करने और बजट बनाने का रिमाइंडर पाएँ',
     logSalaryNow: 'सैलरी अभी दर्ज करें',
-    previewSalary: 'सैलरी अलर्ट प्रीव्यू',
     customizeReminder: 'तारीख और समय कस्टमाइज़ करें',
     updateAlerts: 'ऐप अपडेट नोटिफिकेशन',
     updateAlertsDesc: 'नया ऐप अपडेट या सुधार आने पर नोटिफिकेशन पाएँ',

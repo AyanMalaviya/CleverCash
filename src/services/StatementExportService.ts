@@ -2,7 +2,6 @@
 import { cacheDirectory, documentDirectory, writeAsStringAsync, EncodingType } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as Print from 'expo-print';
-import * as XLSX from 'xlsx-js-style';
 import { Account, BalanceAdjustment, Transaction, Category } from '../types/database';
 import { getBalanceAdjustments } from '../database/services';
 import { parseTxDate, round2 } from '../utils/balanceTimeline';
@@ -599,10 +598,16 @@ interface XlsxSheetDefinition {
     }[];
 }
 
+const getXlsxModule = async () => {
+    const mod = await import('xlsx-js-style');
+    return (mod as any).default ?? mod;
+};
+
 const exportStyledExcelWorkbook = async (
     fileName: string,
     sheets: XlsxSheetDefinition[]
 ): Promise<string> => {
+    const XLSX = await getXlsxModule();
     const wb = XLSX.utils.book_new();
 
     sheets.forEach(sDef => {
@@ -835,6 +840,7 @@ export const exportAccountStatement = async (params: {
     let netSinceStart = 0;
     if (!isAllTime) {
         allAccountTransactions.forEach(tx => {
+            if (Number(tx.affects_balance) === 0) return;
             if (parseTxDate(tx.date).getTime() >= startMs) {
                 const amt = Number(tx.amount) || 0;
                 if (tx.type === 'INCOME' && tx.account_id === account.id) {
@@ -861,6 +867,7 @@ export const exportAccountStatement = async (params: {
     let allTimeTxAndAdjNet = 0;
     if (isAllTime) {
         allAccountTransactions.forEach(tx => {
+            if (Number(tx.affects_balance) === 0) return;
             const amt = Number(tx.amount) || 0;
             if (tx.type === 'INCOME' && tx.account_id === account.id) allTimeTxAndAdjNet += amt;
             else if (tx.type === 'EXPENSE' && tx.account_id === account.id) allTimeTxAndAdjNet -= amt;
@@ -952,8 +959,23 @@ export const exportAccountStatement = async (params: {
 
         const cat = tx.category_id ? catMap.get(tx.category_id) : null;
         const categoryName = cat ? cat.name : (tx.type === 'TRANSFER' ? 'Internal Transfer' : 'General');
+        const affectsBal = Number(tx.affects_balance) !== 0;
 
-        if (tx.type === 'INCOME' && tx.account_id === account.id) {
+        if (!affectsBal) {
+            if (tx.type === 'TRANSFER') {
+                if (tx.account_id === account.id && tx.to_account_id !== account.id) {
+                    const toAcc = tx.to_account_id ? accMap.get(tx.to_account_id) : null;
+                    desc = `Transfer to ${toAcc?.name || 'Account'} (No Balance Effect)`;
+                } else if (tx.to_account_id === account.id && tx.account_id !== account.id) {
+                    const fromAcc = accMap.get(tx.account_id);
+                    desc = `Transfer from ${fromAcc?.name || 'Account'} (No Balance Effect)`;
+                } else {
+                    desc = `${tx.title} (No Balance Effect)`;
+                }
+            } else {
+                desc = `${tx.title} (No Balance Effect)`;
+            }
+        } else if (tx.type === 'INCOME' && tx.account_id === account.id) {
             creditAmt = tx.amount;
             totalCredits += tx.amount;
             runningBalance = round2(runningBalance + tx.amount);

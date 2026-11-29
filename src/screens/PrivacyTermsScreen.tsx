@@ -208,8 +208,8 @@ export default function PrivacyTermsScreen({ navigation, route }: any) {
                                 <View style={styles.bulletItem}>
                                     <MaterialCommunityIcons name="shield-lock-outline" size={16} color={colors.primary} style={styles.bulletIcon} />
                                     <Text style={styles.bulletText}>
-                                        <Text style={{ fontWeight: '700' }}>Restricted AppData Scope: </Text>
-                                        CleverCash requests access only to its private application folder on your Google Drive (`drive.appdata`). It cannot view, modify, or delete any of your other Google Drive files.
+                                        <Text style={{ fontWeight: '700' }}>Per-File Google Drive Access: </Text>
+                                        CleverCash requests only the minimal `drive.file` scope on your Google Drive, granting access solely to backup files that CleverCash itself creates. It cannot view, modify, or delete any of your other Google Drive files.
                                     </Text>
                                 </View>
                                 <View style={styles.bulletItem}>

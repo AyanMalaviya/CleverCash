@@ -18,6 +18,7 @@ import {
     sortTransactionsChronoDesc,
     TxBalanceInfo,
     round2,
+    txAffectsBalance,
 } from '../utils/balanceTimeline';
 import { Transaction, Category, Account, BalanceAdjustment, BudgetPeriod, CategoryBudgetProgress, BudgetPeriodSummary } from '../types/database';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -974,7 +975,7 @@ const AnalyticsTxRow = React.memo(function AnalyticsTxRow({
             </Text>
             {balInfo !== undefined && (
               <Text style={styles.txBalanceSubtext} numberOfLines={1}>
-                {formatRowBalanceSubtext(t, balInfo, balanceDisplayMode, accountSystemMode, formatAmount, accountFilter)}
+                {t.affects_balance === 0 ? 'Balance unchanged' : formatRowBalanceSubtext(t, balInfo, balanceDisplayMode, accountSystemMode, formatAmount, accountFilter)}
               </Text>
             )}
           </View>
@@ -1617,6 +1618,7 @@ export default function AnalyticsScreen({ navigation }: any) {
         let totalPeriodImpact = 0;
 
         transactions.forEach(t => {
+            if (!txAffectsBalance(t)) return;
             const tDate = parseTxDate(t.date);
             const rawType = String(t.type || '').trim().toUpperCase();
             const safeAmount = Math.abs(Number(t.amount) || 0);

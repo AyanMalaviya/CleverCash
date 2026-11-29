@@ -23,10 +23,15 @@ import { useDatabase } from '../context/DatabaseContext';
 import { ActivityCategory, ActivityLog, Account } from '../types/database';
 import { getActivityLogs, clearActivityLogs } from '../services/ActivityLogService';
 import { getAccounts } from '../database/services';
-import { formatTxDateTime, getTxDateSeparatorLabel, loadStoredTimezone } from '../utils/dateUtils';
+import { useLedgerRefresh } from '../events/ledgerEvents';
+import {
+    formatTxDateTime,
+    getTxDateSeparatorLabel,
+    getUserLocalTimeDetails,
+    getCachedTimezone,
+    loadStoredTimezone,
+} from '../utils/dateUtils';
 import { parseTxDate } from '../utils/balanceTimeline';
-import { AuditReconcileModal } from '../components/AuditReconcileModal';
-import { AppIcon3D } from '../components/AppIcon3D';
 
 type ActivityFilterTab = 'ALL' | 'BALANCE' | 'ACCOUNT' | 'NOTIFICATION' | 'SCHEDULE_SECURITY';
 
@@ -34,7 +39,6 @@ interface CategoryVisual {
     icon: keyof typeof MaterialCommunityIcons.glyphMap;
     color: string;
     bg: string;
-    label: string;
 }
 
 export default function ActivityScreen() {
@@ -54,10 +58,9 @@ export default function ActivityScreen() {
     const [accountFilterId, setAccountFilterId] = useState<number | 'ALL'>('ALL');
     const [searchQuery, setSearchQuery] = useState('');
     const [searchKey, setSearchKey] = useState(0);
-    const [visibleLimit, setVisibleLimit] = useState(50);
+    const [visibleLimit, setVisibleLimit] = useState(60);
 
     const [selectedLog, setSelectedLog] = useState<ActivityLog | null>(null);
-    const [isAuditModalVisible, setIsAuditModalVisible] = useState(false);
 
     const isMounted = useRef(true);
     const hasLoadedRef = useRef(false);
@@ -97,27 +100,16 @@ export default function ActivityScreen() {
         }, [loadActivity])
     );
 
+    useLedgerRefresh('activity', () => {
+        if (isMounted.current) {
+            loadActivity(false);
+        }
+    });
+
     const onRefresh = useCallback(() => {
         setRefreshing(true);
         loadActivity(false);
     }, [loadActivity]);
-
-    const stats = useMemo(() => {
-        let balanceCount = 0;
-        let accountCount = 0;
-        let notifCount = 0;
-        for (const item of logs) {
-            if (item.category === 'BALANCE') balanceCount += 1;
-            else if (item.category === 'ACCOUNT') accountCount += 1;
-            else if (item.category === 'NOTIFICATION') notifCount += 1;
-        }
-        return {
-            total: logs.length,
-            balanceCount,
-            accountCount,
-            notifCount,
-        };
-    }, [logs]);
 
     const filteredLogs = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
@@ -141,7 +133,7 @@ export default function ActivityScreen() {
             }
 
             if (words.length > 0) {
-                const corpus = `${item.title} ${item.details || ''} ${item.account_name || ''} ${item.action} ${item.source || ''} ${item.previous_value || ''} ${item.new_value || ''}`.toLowerCase();
+                const corpus = `${item.title} ${item.details || ''} ${item.account_name || ''} ${item.action} ${item.source || ''}`.toLowerCase();
                 if (!words.every((w) => corpus.includes(w))) return false;
             }
 
@@ -174,7 +166,6 @@ export default function ActivityScreen() {
                     bg: isOff
                         ? (isDark ? 'rgba(239,68,68,0.16)' : '#fef2f2')
                         : (isDark ? 'rgba(16,185,129,0.16)' : '#ecfdf5'),
-                    label: 'Notification',
                 };
             }
             if (item.category === 'ACCOUNT') {
@@ -183,7 +174,6 @@ export default function ActivityScreen() {
                         icon: 'bank-remove',
                         color: colors.error,
                         bg: isDark ? 'rgba(239,68,68,0.16)' : '#fef2f2',
-                        label: 'Account Removed',
                     };
                 }
                 if (act.includes('ADDED')) {
@@ -191,14 +181,12 @@ export default function ActivityScreen() {
                         icon: 'bank-plus',
                         color: colors.success,
                         bg: isDark ? 'rgba(16,185,129,0.16)' : '#ecfdf5',
-                        label: 'Account Added',
                     };
                 }
                 return {
                     icon: 'bank-outline',
                     color: colors.primary,
                     bg: isDark ? 'rgba(99,102,241,0.16)' : '#eef2ff',
-                    label: 'Account',
                 };
             }
             if (item.category === 'BALANCE') {
@@ -207,7 +195,6 @@ export default function ActivityScreen() {
                         icon: 'trash-can-outline',
                         color: colors.error,
                         bg: isDark ? 'rgba(239,68,68,0.16)' : '#fef2f2',
-                        label: 'Balance Change',
                     };
                 }
                 if (act.includes('RESTORED')) {
@@ -215,22 +202,19 @@ export default function ActivityScreen() {
                         icon: 'backup-restore',
                         color: colors.success,
                         bg: isDark ? 'rgba(16,185,129,0.16)' : '#ecfdf5',
-                        label: 'Restored',
                     };
                 }
-                if (act.includes('RECONCILED') || act.includes('SYNCED')) {
+                if (act.includes('CALIBRATED') || act.includes('ADJUSTMENT') || act.includes('RECONCILED') || act.includes('SYNCED')) {
                     return {
                         icon: 'scale-balance',
                         color: isDark ? '#fbbf24' : '#d97706',
                         bg: isDark ? 'rgba(245,158,11,0.16)' : '#fffbeb',
-                        label: 'Reconciled',
                     };
                 }
                 return {
                     icon: 'wallet-outline',
                     color: colors.primary,
                     bg: isDark ? 'rgba(99,102,241,0.16)' : '#eef2ff',
-                    label: 'Balance Update',
                 };
             }
             if (item.category === 'SCHEDULE') {
@@ -238,7 +222,6 @@ export default function ActivityScreen() {
                     icon: act.includes('PAUSED') ? 'calendar-remove-outline' : 'calendar-check-outline',
                     color: isDark ? '#60a5fa' : '#2563eb',
                     bg: isDark ? 'rgba(59,130,246,0.16)' : '#eff6ff',
-                    label: 'Schedule',
                 };
             }
             if (item.category === 'SECURITY') {
@@ -248,14 +231,12 @@ export default function ActivityScreen() {
                     bg: act.endsWith('_OFF')
                         ? (isDark ? 'rgba(239,68,68,0.16)' : '#fef2f2')
                         : (isDark ? 'rgba(16,185,129,0.16)' : '#ecfdf5'),
-                    label: 'Security',
                 };
             }
             return {
                 icon: 'cloud-sync-outline',
                 color: colors.textSecondary,
                 bg: colors.surfaceVariant,
-                label: 'System',
             };
         },
         [colors, isDark]
@@ -285,7 +266,7 @@ export default function ActivityScreen() {
 
         if (isFiltered && filteredLogs.length > 0 && filteredLogs.length < logs.length) {
             buttons.push({
-                text: `Clear Current Filter (${filteredLogs.length})`,
+                text: `Clear Filtered (${filteredLogs.length})`,
                 onPress: async () => {
                     const deleted = await clearActivityLogs({
                         categories: filterCategories,
@@ -307,7 +288,7 @@ export default function ActivityScreen() {
         }
 
         buttons.push({
-            text: `Clear All Activity (${logs.length})`,
+            text: `Clear All (${logs.length})`,
             style: 'destructive',
             onPress: async () => {
                 await clearActivityLogs();
@@ -323,12 +304,14 @@ export default function ActivityScreen() {
     }, [logs.length, filteredLogs.length, categoryTab, accountFilterId, loadActivity]);
 
     const filterTabs: { id: ActivityFilterTab; label: string; icon: keyof typeof MaterialCommunityIcons.glyphMap }[] = [
-        { id: 'ALL', label: `All (${stats.total})`, icon: 'format-list-bulleted' },
-        { id: 'BALANCE', label: `Balances (${stats.balanceCount})`, icon: 'scale-balance' },
-        { id: 'ACCOUNT', label: `Accounts (${stats.accountCount})`, icon: 'bank-outline' },
-        { id: 'NOTIFICATION', label: `Notifications (${stats.notifCount})`, icon: 'bell-outline' },
+        { id: 'ALL', label: 'All', icon: 'format-list-bulleted' },
+        { id: 'BALANCE', label: 'Balances', icon: 'scale-balance' },
+        { id: 'ACCOUNT', label: 'Accounts', icon: 'bank-outline' },
+        { id: 'NOTIFICATION', label: 'Notifications', icon: 'bell-outline' },
         { id: 'SCHEDULE_SECURITY', label: 'Schedules & Security', icon: 'shield-outline' },
     ];
+
+    const tz = getCachedTimezone();
 
     return (
         <View style={styles.container}>
@@ -337,101 +320,69 @@ export default function ActivityScreen() {
                 refreshControl={
                     <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />
                 }
-                contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}
+                contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 16) + 20 }]}
                 keyboardShouldPersistTaps="handled"
             >
-                {/* Header & Audit Shortcut Card */}
-                <View style={styles.topHeaderRow}>
-                    <View style={{ flex: 1 }}>
-                        <Text style={styles.pageSubtitle}>
-                            Abstract audit log: account add/edit/delete, balance updates, deleted transactions & notification switches
-                        </Text>
-                    </View>
-                    <View style={{ flexDirection: 'row', gap: 8 }}>
-                        <TouchableOpacity
-                            style={[styles.headerActionChip, { backgroundColor: isDark ? 'rgba(99,102,241,0.16)' : '#eef2ff', borderColor: isDark ? 'rgba(99,102,241,0.35)' : '#c7d2fe' }]}
-                            onPress={() => setIsAuditModalVisible(true)}
-                            activeOpacity={0.75}
-                        >
-                            <MaterialCommunityIcons name="scale-balance" size={14} color={colors.primary} />
-                            <Text style={[styles.headerActionChipText, { color: colors.primary }]}>Verify</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                            style={[
-                                styles.headerActionChip,
-                                {
-                                    backgroundColor: logs.length > 0
-                                        ? (isDark ? 'rgba(239,68,68,0.14)' : '#fef2f2')
-                                        : colors.surfaceVariant,
-                                    borderColor: logs.length > 0
-                                        ? (isDark ? 'rgba(239,68,68,0.35)' : '#fecaca')
-                                        : colors.border,
-                                    opacity: logs.length > 0 ? 1 : 0.65,
-                                },
-                            ]}
-                            onPress={handleClearPrompt}
-                            activeOpacity={0.75}
-                        >
-                            <MaterialCommunityIcons
-                                name="broom"
-                                size={14}
-                                color={logs.length > 0 ? colors.error : colors.textSecondary}
-                            />
-                            <Text
-                                style={[
-                                    styles.headerActionChipText,
-                                    { color: logs.length > 0 ? colors.error : colors.textSecondary },
-                                ]}
-                            >
-                                Clear Activity
-                            </Text>
-                        </TouchableOpacity>
-                    </View>
-                </View>
-
-                {/* Summary Strip */}
-                <View style={styles.summaryRow}>
-                    <View style={styles.summaryPillCard}>
-                        <Text style={styles.summaryNumber}>{stats.balanceCount}</Text>
-                        <Text style={styles.summaryLabel} numberOfLines={1}>Balance Events</Text>
-                    </View>
-                    <View style={styles.summaryPillCard}>
-                        <Text style={styles.summaryNumber}>{stats.accountCount}</Text>
-                        <Text style={styles.summaryLabel} numberOfLines={1}>Account Changes</Text>
-                    </View>
-                    <View style={styles.summaryPillCard}>
-                        <Text style={styles.summaryNumber}>{stats.notifCount}</Text>
-                        <Text style={styles.summaryLabel} numberOfLines={1}>Alert Toggles</Text>
-                    </View>
-                </View>
-
-                {/* Search Input */}
-                <View style={styles.searchBox}>
-                    <MaterialCommunityIcons name="magnify" size={18} color={colors.textMuted} />
-                    <TextInput
-                        key={searchKey}
-                        style={styles.searchInput}
-                        placeholder="Search account, balance update, or alert..."
-                        placeholderTextColor={colors.textMuted}
-                        defaultValue={searchQuery}
-                        onChangeText={(txt) => {
-                            setSearchQuery(txt);
-                            setVisibleLimit(50);
-                        }}
-                        autoCorrect={false}
-                        spellCheck={false}
-                    />
-                    {searchQuery.length > 0 && (
-                        <TouchableOpacity
-                            onPress={() => {
-                                setSearchQuery('');
-                                setSearchKey((k) => k + 1);
+                {/* Search Bar + Compact Clear */}
+                <View style={styles.searchRow}>
+                    <View style={styles.searchBox}>
+                        <MaterialCommunityIcons name="magnify" size={15} color={colors.textMuted} />
+                        <TextInput
+                            key={searchKey}
+                            style={styles.searchInput}
+                            placeholder="Search activity..."
+                            placeholderTextColor={colors.textMuted}
+                            defaultValue={searchQuery}
+                            onChangeText={(txt) => {
+                                setSearchQuery(txt);
+                                setVisibleLimit(60);
                             }}
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            autoCorrect={false}
+                            spellCheck={false}
+                        />
+                        {searchQuery.length > 0 && (
+                            <TouchableOpacity
+                                onPress={() => {
+                                    setSearchQuery('');
+                                    setSearchKey((k) => k + 1);
+                                }}
+                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            >
+                                <MaterialCommunityIcons name="close-circle" size={15} color={colors.textMuted} />
+                            </TouchableOpacity>
+                        )}
+                    </View>
+
+                    <TouchableOpacity
+                        style={[
+                            styles.clearBtn,
+                            {
+                                backgroundColor: logs.length > 0
+                                    ? (isDark ? 'rgba(239,68,68,0.14)' : '#fef2f2')
+                                    : colors.surfaceVariant,
+                                borderColor: logs.length > 0
+                                    ? (isDark ? 'rgba(239,68,68,0.35)' : '#fecaca')
+                                    : colors.border,
+                                opacity: logs.length > 0 ? 1 : 0.6,
+                            },
+                        ]}
+                        onPress={handleClearPrompt}
+                        activeOpacity={0.75}
+                    >
+                        <MaterialCommunityIcons
+                            name="broom"
+                            size={13}
+                            color={logs.length > 0 ? colors.error : colors.textSecondary}
+                        />
+                        <Text
+                            style={[
+                                styles.clearBtnText,
+                                { color: logs.length > 0 ? colors.error : colors.textSecondary },
+                            ]}
                         >
-                            <MaterialCommunityIcons name="close-circle" size={18} color={colors.textMuted} />
-                        </TouchableOpacity>
-                    )}
+                            Clear
+                        </Text>
+                    </TouchableOpacity>
                 </View>
 
                 {/* Category Filter Tabs */}
@@ -447,7 +398,7 @@ export default function ActivityScreen() {
                                 key={tab.id}
                                 onPress={() => {
                                     setCategoryTab(tab.id);
-                                    setVisibleLimit(50);
+                                    setVisibleLimit(60);
                                 }}
                                 style={[
                                     styles.filterPill,
@@ -457,7 +408,7 @@ export default function ActivityScreen() {
                             >
                                 <MaterialCommunityIcons
                                     name={tab.icon}
-                                    size={14}
+                                    size={12}
                                     color={active ? '#ffffff' : colors.textSecondary}
                                 />
                                 <Text
@@ -473,7 +424,7 @@ export default function ActivityScreen() {
                     })}
                 </ScrollView>
 
-                {/* Optional Account Quick Filter Pills */}
+                {/* Account Filter Chips */}
                 {accounts.length > 0 && (
                     <ScrollView
                         horizontal
@@ -503,7 +454,7 @@ export default function ActivityScreen() {
                                     key={acc.id}
                                     onPress={() => {
                                         setAccountFilterId(selected ? 'ALL' : acc.id);
-                                        setVisibleLimit(50);
+                                        setVisibleLimit(60);
                                     }}
                                     style={[styles.accFilterChip, selected && styles.accFilterChipActive]}
                                 >
@@ -516,26 +467,25 @@ export default function ActivityScreen() {
                     </ScrollView>
                 )}
 
-                {/* Activity Feed List */}
+                {/* Activity Feed List (Compact: Only Icon, Title & Time) */}
                 {isLoading ? (
-                    <View style={{ paddingVertical: 48, alignItems: 'center' }}>
-                        <ActivityIndicator size="large" color={colors.primary} />
-                        <Text style={{ marginTop: 12, color: colors.textSecondary, fontSize: 13 }}>
-                            Loading activity history...
+                    <View style={{ paddingVertical: 36, alignItems: 'center' }}>
+                        <ActivityIndicator size="small" color={colors.primary} />
+                        <Text style={{ marginTop: 8, color: colors.textSecondary, fontSize: 11.5 }}>
+                            Loading activity...
                         </Text>
                     </View>
                 ) : visibleLogs.length === 0 ? (
                     <Card style={styles.emptyCard}>
-                        <Card.Content style={{ alignItems: 'center', paddingVertical: 28 }}>
-                            <AppIcon3D name="history" size="large" />
-                            <Text style={styles.emptyTitle}>No Activity Recorded Yet</Text>
-                            <Text style={styles.emptyDesc}>
-                                Changes to account balances, added or deleted accounts, Verify Balances actions, deleted transactions, and notification on/off switches will appear here automatically.
-                            </Text>
+                        <Card.Content style={{ alignItems: 'center', paddingVertical: 20 }}>
+                            <MaterialCommunityIcons name="history" size={28} color={colors.textMuted} />
+                            <Text style={styles.emptyTitle}>No Activity Found</Text>
                             {(categoryTab !== 'ALL' || accountFilterId !== 'ALL' || searchQuery.length > 0) && (
                                 <Button
                                     mode="outlined"
-                                    style={{ marginTop: 14, borderRadius: 10 }}
+                                    compact
+                                    style={{ marginTop: 10, borderRadius: 8 }}
+                                    labelStyle={{ fontSize: 11 }}
                                     onPress={() => {
                                         setCategoryTab('ALL');
                                         setAccountFilterId('ALL');
@@ -560,14 +510,7 @@ export default function ActivityScreen() {
                                     ? `${prevObj.getFullYear()}-${prevObj.getMonth()}-${prevObj.getDate()}`
                                     : null;
                                 const showDateHeader = idx === 0 || curKey !== prevKey;
-
-                                const prevFmt = formatAuditValue(item.previous_value);
-                                const newFmt = formatAuditValue(item.new_value);
-                                const hasDelta = item.delta !== null && item.delta !== undefined && Math.abs(item.delta) > 0.001;
-                                const isNumericChange = Boolean(
-                                    (item.previous_value && /^-?\d+(\.\d+)?$/.test(item.previous_value.trim())) ||
-                                    (item.new_value && /^-?\d+(\.\d+)?$/.test(item.new_value.trim()))
-                                );
+                                const timeText = getUserLocalTimeDetails(tz, curDateObj).localTime12h;
 
                                 return (
                                     <View key={item.id}>
@@ -589,85 +532,19 @@ export default function ActivityScreen() {
                                             style={styles.logRow}
                                         >
                                             <View style={[styles.logIconCircle, { backgroundColor: visual.bg }]}>
-                                                <MaterialCommunityIcons name={visual.icon} size={20} color={visual.color} />
+                                                <MaterialCommunityIcons name={visual.icon} size={13} color={visual.color} />
                                             </View>
 
-                                            <View style={styles.logBody}>
-                                                <View style={styles.logTopLine}>
-                                                    <Text style={styles.logTitle} numberOfLines={1}>
-                                                        {item.title}
-                                                    </Text>
-                                                    {hasDelta && (
-                                                        <View
-                                                            style={[
-                                                                styles.deltaBadge,
-                                                                {
-                                                                    backgroundColor: (item.delta || 0) >= 0
-                                                                        ? (isDark ? 'rgba(16,185,129,0.16)' : '#ecfdf5')
-                                                                        : (isDark ? 'rgba(239,68,68,0.16)' : '#fef2f2'),
-                                                                },
-                                                            ]}
-                                                        >
-                                                            <Text
-                                                                style={[
-                                                                    styles.deltaBadgeText,
-                                                                    { color: (item.delta || 0) >= 0 ? colors.success : colors.error },
-                                                                ]}
-                                                            >
-                                                                {(item.delta || 0) >= 0 ? '+' : '-'}
-                                                                {formatAmount(Math.abs(item.delta || 0))}
-                                                            </Text>
-                                                        </View>
-                                                    )}
-                                                </View>
+                                            <Text style={styles.logTitle} numberOfLines={2}>
+                                                {item.title}
+                                            </Text>
 
-                                                {item.details ? (
-                                                    <Text style={styles.logDetails} numberOfLines={2}>
-                                                        {item.details}
-                                                    </Text>
-                                                ) : null}
-
-                                                {/* Before -> After Transition & Metadata */}
-                                                <View style={styles.logMetaRow}>
-                                                    {prevFmt !== null && newFmt !== null ? (
-                                                        <View
-                                                            style={[
-                                                                styles.transitionPill,
-                                                                !isNumericChange && {
-                                                                    backgroundColor: newFmt === 'ON' || newFmt === 'ACTIVE'
-                                                                        ? (isDark ? 'rgba(16,185,129,0.16)' : '#ecfdf5')
-                                                                        : (isDark ? 'rgba(239,68,68,0.14)' : '#fef2f2'),
-                                                                },
-                                                            ]}
-                                                        >
-                                                            <Text style={styles.transitionText} numberOfLines={1}>
-                                                                {prevFmt} → {newFmt}
-                                                            </Text>
-                                                        </View>
-                                                    ) : newFmt !== null ? (
-                                                        <View style={styles.transitionPill}>
-                                                            <Text style={styles.transitionText} numberOfLines={1}>
-                                                                {newFmt}
-                                                            </Text>
-                                                        </View>
-                                                    ) : null}
-
-                                                    {item.account_name ? (
-                                                        <View style={styles.sourcePill}>
-                                                            <Text style={styles.sourcePillText} numberOfLines={1}>
-                                                                {item.account_name}
-                                                            </Text>
-                                                        </View>
-                                                    ) : null}
-
-                                                    <Text style={styles.timestampText}>
-                                                        {formatTxDateTime(item.created_at)}
-                                                    </Text>
-                                                </View>
-                                            </View>
+                                            <Text style={styles.timestampText}>
+                                                {timeText}
+                                            </Text>
                                         </TouchableOpacity>
                                         {idx < visibleLogs.length - 1 && (
-                                            <Divider style={{ marginLeft: 64, backgroundColor: colors.divider }} />
+                                            <Divider style={{ marginLeft: 42, backgroundColor: colors.divider }} />
                                         )}
                                     </View>
                                 );
@@ -676,10 +553,10 @@ export default function ActivityScreen() {
                             {filteredLogs.length > visibleLimit && (
                                 <TouchableOpacity
                                     style={styles.showMoreBtn}
-                                    onPress={() => setVisibleLimit((prev) => prev + 50)}
+                                    onPress={() => setVisibleLimit((prev) => prev + 60)}
                                     activeOpacity={0.75}
                                 >
-                                    <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>
+                                    <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 11.5 }}>
                                         Show More ({filteredLogs.length - visibleLimit} remaining)
                                     </Text>
                                 </TouchableOpacity>
@@ -689,7 +566,7 @@ export default function ActivityScreen() {
                 )}
             </ScrollView>
 
-            {/* Detail Sheet Modal */}
+            {/* Detail Sheet Modal (tap any row to inspect full details if needed) */}
             <Modal
                 visible={selectedLog !== null}
                 transparent
@@ -700,31 +577,31 @@ export default function ActivityScreen() {
                 <View style={[styles.detailCard, { maxHeight: windowHeight * 0.78 }]}>
                     {selectedLog && (
                         <>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                                 {(() => {
                                     const vis = getVisualForLog(selectedLog);
                                     return (
-                                        <View style={[styles.logIconCircle, { backgroundColor: vis.bg }]}>
-                                            <MaterialCommunityIcons name={vis.icon} size={22} color={vis.color} />
+                                        <View style={[styles.detailIconCircle, { backgroundColor: vis.bg }]}>
+                                            <MaterialCommunityIcons name={vis.icon} size={16} color={vis.color} />
                                         </View>
                                     );
                                 })()}
                                 <View style={{ flex: 1 }}>
-                                    <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>
+                                    <Text style={{ fontSize: 13.5, fontWeight: '700', color: colors.text }}>
                                         {selectedLog.title}
                                     </Text>
-                                    <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>
+                                    <Text style={{ fontSize: 10.5, color: colors.textSecondary, marginTop: 1 }}>
                                         {formatTxDateTime(selectedLog.created_at)}
                                     </Text>
                                 </View>
-                                <IconButton icon="close" size={20} onPress={() => setSelectedLog(null)} />
+                                <IconButton icon="close" size={18} onPress={() => setSelectedLog(null)} style={{ margin: 0 }} />
                             </View>
 
-                            <Divider style={{ backgroundColor: colors.divider, marginBottom: 12 }} />
+                            <Divider style={{ backgroundColor: colors.divider, marginBottom: 8 }} />
 
                             <ScrollView showsVerticalScrollIndicator={false}>
                                 {selectedLog.details && (
-                                    <Text style={{ fontSize: 13.5, color: colors.text, lineHeight: 19, marginBottom: 12 }}>
+                                    <Text style={{ fontSize: 11.5, color: colors.text, lineHeight: 16, marginBottom: 8 }}>
                                         {selectedLog.details}
                                     </Text>
                                 )}
@@ -756,16 +633,18 @@ export default function ActivityScreen() {
                                         />
                                     )}
                                     {selectedLog.source && (
-                                        <DetailItem label="Triggered From" value={selectedLog.source} colors={colors} />
+                                        <DetailItem label="Source" value={selectedLog.source} colors={colors} />
                                     )}
                                 </View>
                             </ScrollView>
 
                             <Button
                                 mode="contained"
+                                compact
                                 buttonColor={colors.primary}
                                 textColor={colors.onPrimary}
-                                style={{ marginTop: 14, borderRadius: 10 }}
+                                labelStyle={{ fontSize: 12 }}
+                                style={{ marginTop: 10, borderRadius: 8 }}
                                 onPress={() => setSelectedLog(null)}
                             >
                                 Close
@@ -774,12 +653,6 @@ export default function ActivityScreen() {
                     )}
                 </View>
             </Modal>
-
-            <AuditReconcileModal
-                visible={isAuditModalVisible}
-                onDismiss={() => setIsAuditModalVisible(false)}
-                onReconciled={() => loadActivity(false)}
-            />
         </View>
     );
 }
@@ -796,9 +669,9 @@ function DetailItem({
     colors: AppColors;
 }) {
     return (
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 5, gap: 12 }}>
-            <Text style={{ fontSize: 12, color: colors.textSecondary }}>{label}</Text>
-            <Text style={{ fontSize: 13, fontWeight: '700', color: valueColor || colors.text, flexShrink: 1, textAlign: 'right' }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 3.5, gap: 10 }}>
+            <Text style={{ fontSize: 10.5, color: colors.textSecondary }}>{label}</Text>
+            <Text style={{ fontSize: 11, fontWeight: '700', color: valueColor || colors.text, flexShrink: 1, textAlign: 'right' }}>
                 {value}
             </Text>
         </View>
@@ -808,67 +681,52 @@ function DetailItem({
 const createStyles = (colors: AppColors, isDark: boolean) =>
     StyleSheet.create({
         container: { flex: 1, backgroundColor: colors.background },
-        scrollContent: { padding: 14 },
-        topHeaderRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12 },
-        pageSubtitle: { fontSize: 12.5, color: colors.textSecondary, lineHeight: 17 },
-        headerActionChip: {
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 4,
-            paddingHorizontal: 10,
-            paddingVertical: 6,
-            borderRadius: 10,
-            borderWidth: 1,
-        },
-        headerActionChipText: { fontSize: 12, fontWeight: '700' },
+        scrollContent: { padding: 10 },
 
-        summaryRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-        summaryPillCard: {
-            flex: 1,
-            backgroundColor: colors.card,
-            borderRadius: 14,
-            paddingVertical: 10,
-            paddingHorizontal: 10,
-            borderWidth: 1,
-            borderColor: colors.border,
-            alignItems: 'center',
-        },
-        summaryNumber: { fontSize: 17, fontWeight: '800', color: colors.text },
-        summaryLabel: { fontSize: 10.5, color: colors.textSecondary, marginTop: 2, fontWeight: '600' },
-
+        searchRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
         searchBox: {
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 8,
-            backgroundColor: colors.card,
-            borderWidth: 1,
-            borderColor: colors.border,
-            borderRadius: 12,
-            paddingHorizontal: 12,
-            height: 42,
-            marginBottom: 10,
-        },
-        searchInput: { flex: 1, fontSize: 13.5, color: colors.text, paddingVertical: 0 },
-
-        filterPillsRow: { gap: 8, paddingBottom: 10 },
-        filterPill: {
+            flex: 1,
             flexDirection: 'row',
             alignItems: 'center',
             gap: 6,
-            paddingHorizontal: 12,
-            paddingVertical: 7,
-            borderRadius: 20,
+            backgroundColor: colors.card,
+            borderWidth: 1,
+            borderColor: colors.border,
+            borderRadius: 10,
+            paddingHorizontal: 10,
+            height: 36,
+        },
+        searchInput: { flex: 1, fontSize: 12, color: colors.text, paddingVertical: 0 },
+        clearBtn: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 4,
+            paddingHorizontal: 9,
+            height: 36,
+            borderRadius: 10,
+            borderWidth: 1,
+        },
+        clearBtnText: { fontSize: 11, fontWeight: '700' },
+
+        filterPillsRow: { gap: 6, paddingBottom: 7 },
+        filterPill: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 4,
+            paddingHorizontal: 9,
+            paddingVertical: 4.5,
+            borderRadius: 14,
             backgroundColor: colors.card,
             borderWidth: 1,
             borderColor: colors.border,
         },
-        filterPillText: { fontSize: 12, color: colors.textSecondary, fontWeight: '600' },
+        filterPillText: { fontSize: 10.5, color: colors.textSecondary, fontWeight: '600' },
 
-        accountFilterRow: { gap: 6, paddingBottom: 12 },
+        accountFilterRow: { gap: 5, paddingBottom: 8 },
         accFilterChip: {
-            paddingHorizontal: 10,
-            paddingVertical: 5,
-            borderRadius: 10,
+            paddingHorizontal: 8,
+            paddingVertical: 3.5,
+            borderRadius: 8,
             backgroundColor: colors.surfaceVariant,
             borderWidth: 1,
             borderColor: colors.border,
@@ -877,68 +735,58 @@ const createStyles = (colors: AppColors, isDark: boolean) =>
             backgroundColor: isDark ? 'rgba(99,102,241,0.22)' : '#eef2ff',
             borderColor: colors.primary,
         },
-        accFilterText: { fontSize: 11.5, color: colors.textSecondary, fontWeight: '600' },
+        accFilterText: { fontSize: 10.5, color: colors.textSecondary, fontWeight: '600' },
         accFilterTextActive: { color: colors.primary, fontWeight: '700' },
 
         emptyCard: {
             backgroundColor: colors.card,
-            borderRadius: 18,
+            borderRadius: 12,
             borderWidth: 1,
             borderColor: colors.border,
-            marginTop: 8,
+            marginTop: 4,
         },
-        emptyTitle: { fontSize: 16, fontWeight: '800', color: colors.text, marginTop: 12 },
-        emptyDesc: { fontSize: 12.5, color: colors.textSecondary, textAlign: 'center', marginTop: 6, lineHeight: 18, paddingHorizontal: 12 },
+        emptyTitle: { fontSize: 12.5, fontWeight: '700', color: colors.textSecondary, marginTop: 6 },
 
         listCard: {
             backgroundColor: colors.card,
-            borderRadius: 18,
+            borderRadius: 12,
             borderWidth: 1,
             borderColor: colors.border,
             overflow: 'hidden',
         },
         dateHeader: {
-            paddingHorizontal: 14,
-            paddingVertical: 7,
+            paddingHorizontal: 10,
+            paddingVertical: 4,
             backgroundColor: colors.surfaceVariant,
             borderTopWidth: StyleSheet.hairlineWidth,
             borderBottomWidth: StyleSheet.hairlineWidth,
             borderColor: colors.border,
         },
-        dateHeaderText: { fontSize: 11, fontWeight: '800', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.6 },
-        logRow: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 14, paddingVertical: 12, gap: 12 },
-        logIconCircle: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
-        logBody: { flex: 1, minWidth: 0 },
-        logTopLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-        logTitle: { flex: 1, fontSize: 13.5, fontWeight: '700', color: colors.text },
-        deltaBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 },
-        deltaBadgeText: { fontSize: 11.5, fontWeight: '800' },
-        logDetails: { fontSize: 12, color: colors.textSecondary, marginTop: 3, lineHeight: 16.5 },
-        logMetaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 6 },
-        transitionPill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: colors.surfaceVariant },
-        transitionText: { fontSize: 11, fontWeight: '700', color: colors.text },
-        sourcePill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: isDark ? 'rgba(99,102,241,0.14)' : '#f5f3ff' },
-        sourcePillText: { fontSize: 10.5, fontWeight: '700', color: colors.primary },
-        timestampText: { fontSize: 10.5, color: colors.textMuted, marginLeft: 'auto' },
-        showMoreBtn: { paddingVertical: 13, alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+        dateHeaderText: { fontSize: 9.5, fontWeight: '800', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 },
+        logRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 7, gap: 8 },
+        logIconCircle: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+        logTitle: { flex: 1, fontSize: 11.5, fontWeight: '600', color: colors.text, lineHeight: 15 },
+        timestampText: { fontSize: 10, color: colors.textMuted, flexShrink: 0 },
+        showMoreBtn: { paddingVertical: 9, alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
 
         modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
         detailCard: {
             position: 'absolute',
             left: 18,
             right: 18,
-            top: '22%',
+            top: '24%',
             backgroundColor: colors.card,
-            borderRadius: 20,
-            padding: 16,
+            borderRadius: 16,
+            padding: 14,
             borderWidth: 1,
             borderColor: colors.border,
             elevation: 8,
         },
+        detailIconCircle: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
         detailMetaBox: {
             backgroundColor: colors.surfaceVariant,
-            borderRadius: 12,
-            padding: 12,
+            borderRadius: 10,
+            padding: 10,
             borderWidth: 1,
             borderColor: colors.border,
         },

@@ -2,7 +2,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SQLite from 'expo-sqlite';
 import { readAsStringAsync, writeAsStringAsync, deleteAsync, documentDirectory, EncodingType, makeDirectoryAsync, getInfoAsync, readDirectoryAsync } from 'expo-file-system/legacy';
-import { resetDatabaseConnection, initializeDatabase, openDatabase } from '../database/db';
+import { checkpointDatabaseWal, DB_NAME, resetDatabaseConnection, initializeDatabase } from '../database/db';
 import { setupDefaultCategories } from '../database/defaultCategories';
 
 export const ensureAbsoluteUri = (path: string): string => {
@@ -14,6 +14,15 @@ export const ensureAbsoluteUri = (path: string): string => {
 
 const EXCLUDED_STORAGE_KEYS = new Set([
     '@google_drive_token', // device session token (must not overwrite across accounts/sessions)
+    '@google_drive_email',
+    '@last_auto_backup_timestamp', // cloud sync metadata belongs to current Drive state, not old snapshot
+    '@last_auto_backup_status',
+    '@last_auto_backup_message',
+    '@last_auto_backup_error_detail',
+    '@clevercash_expo_push_token',
+    '@clevercash_fcm_token',
+    '@clevercash_push_synced_uid',
+    '@clevercash_push_last_sync_timestamp',
 ]);
 
 export interface BackupPackage {
@@ -46,18 +55,12 @@ const sanitizeDashboardLayoutJson = (jsonStr: string): string => {
 };
 
 export const createBackupPayload = async (): Promise<string> => {
-    // 0. Force SQLite WAL checkpoint so that all uncommitted/in-memory writes are synced to disk
-    try {
-        const db = await openDatabase();
-        await db.execAsync('PRAGMA wal_checkpoint(FULL);');
-    } catch (chkErr) {
-        console.warn('SQLite checkpoint before backup warning:', chkErr);
-    }
+    // 0. Force SQLite WAL checkpoint so all uncommitted frames flush into the main DB file
+    await checkpointDatabaseWal();
 
     // 1. Read SQLite DB
-    const dbName = 'finance_tracker.db';
     const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
-    const rawDbPath = `${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`;
+    const rawDbPath = `${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${DB_NAME}`;
     const absoluteDbPath = ensureAbsoluteUri(rawDbPath);
 
     const fileInfo = await getInfoAsync(absoluteDbPath);
@@ -67,38 +70,52 @@ export const createBackupPayload = async (): Promise<string> => {
 
     const dbBase64 = await readAsStringAsync(absoluteDbPath, { encoding: EncodingType.Base64 });
 
-    // 2. Read User Settings from AsyncStorage
+    // 2. Read User Settings from AsyncStorage in one batch IPC call
     const allKeys = await AsyncStorage.getAllKeys();
+    const keysToBackup = allKeys.filter((key) => !EXCLUDED_STORAGE_KEYS.has(key));
     const settingsToSave: Record<string, string> = {};
-    for (const key of allKeys) {
-        if (!EXCLUDED_STORAGE_KEYS.has(key)) {
-            try {
-                const val = await AsyncStorage.getItem(key);
+    if (keysToBackup.length > 0) {
+        try {
+            const pairs = await AsyncStorage.multiGet(keysToBackup);
+            for (const [key, val] of pairs) {
                 if (val !== null) {
                     settingsToSave[key] = key === '@dashboard_layout' ? sanitizeDashboardLayoutJson(val) : val;
                 }
-            } catch (kErr) {
-                console.warn(`Failed reading setting key ${key}:`, kErr);
+            }
+        } catch (batchErr) {
+            console.warn('Batch AsyncStorage read warning, falling back per key:', batchErr);
+            for (const key of keysToBackup) {
+                try {
+                    const val = await AsyncStorage.getItem(key);
+                    if (val !== null) {
+                        settingsToSave[key] = key === '@dashboard_layout' ? sanitizeDashboardLayoutJson(val) : val;
+                    }
+                } catch (kErr) {
+                    console.warn(`Failed reading setting key ${key}:`, kErr);
+                }
             }
         }
     }
 
-    // 3. Read Category Icon Assets (1:1 ratio custom user icons)
+    // 3. Read Category Icon Assets in parallel
     const assetsToSave: Record<string, string> = {};
     const iconsDir = ensureAbsoluteUri(`${documentDirectory}category_icons/`);
     try {
         const dirInfo = await getInfoAsync(iconsDir);
         if (dirInfo.exists && dirInfo.isDirectory) {
             const files = await readDirectoryAsync(iconsDir);
-            for (const file of files) {
-                try {
-                    const filePath = ensureAbsoluteUri(`${iconsDir.endsWith('/') ? iconsDir : `${iconsDir}/`}${file}`);
-                    const contentBase64 = await readAsStringAsync(filePath, { encoding: EncodingType.Base64 });
-                    assetsToSave[file] = contentBase64;
-                } catch (readErr) {
-                    console.warn(`Failed reading asset ${file}:`, readErr);
-                }
-            }
+            const normalizedIconsDir = iconsDir.endsWith('/') ? iconsDir : `${iconsDir}/`;
+            await Promise.all(
+                files.map(async (file) => {
+                    try {
+                        const filePath = ensureAbsoluteUri(`${normalizedIconsDir}${file}`);
+                        const contentBase64 = await readAsStringAsync(filePath, { encoding: EncodingType.Base64 });
+                        assetsToSave[file] = contentBase64;
+                    } catch (readErr) {
+                        console.warn(`Failed reading asset ${file}:`, readErr);
+                    }
+                })
+            );
         }
     } catch {
         // no assets directory or empty
@@ -146,42 +163,54 @@ export const restoreBackupPayload = async (
         dbBase64 = decryptedContent;
     }
 
-    // 1. Restore Database
-    const dbName = 'finance_tracker.db';
+    // 1. Restore Database cleanly with stale WAL/SHM cleanup
     const dbDir = SQLite.defaultDatabaseDirectory || `${documentDirectory}SQLite/`;
-    const rawDbPath = `${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${dbName}`;
+    const rawDbPath = `${dbDir.endsWith('/') ? dbDir : `${dbDir}/`}${DB_NAME}`;
     const absoluteDbPath = ensureAbsoluteUri(rawDbPath);
 
     await resetDatabaseConnection();
-    await writeAsStringAsync(absoluteDbPath, dbBase64, { encoding: EncodingType.Base64 });
-
     try {
-        await deleteAsync(ensureAbsoluteUri(`${rawDbPath}-wal`), { idempotent: true });
-        await deleteAsync(ensureAbsoluteUri(`${rawDbPath}-shm`), { idempotent: true });
+        await Promise.all([
+            deleteAsync(ensureAbsoluteUri(`${rawDbPath}-wal`), { idempotent: true }),
+            deleteAsync(ensureAbsoluteUri(`${rawDbPath}-shm`), { idempotent: true }),
+        ]);
     } catch {
         // Safe to ignore if non-existent
     }
+    await writeAsStringAsync(absoluteDbPath, dbBase64, { encoding: EncodingType.Base64 });
 
     await initializeDatabase();
     await setupDefaultCategories();
 
-    // 2. Restore User Settings into AsyncStorage
+    // 2. Restore User Settings into AsyncStorage via batch multiSet
     let settingsCount = 0;
     if (settingsToRestore) {
+        const pairs: [string, string][] = [];
         for (const [key, value] of Object.entries(settingsToRestore)) {
-            if (!EXCLUDED_STORAGE_KEYS.has(key)) {
-                try {
-                    const finalVal = key === '@dashboard_layout' ? sanitizeDashboardLayoutJson(value) : value;
-                    await AsyncStorage.setItem(key, finalVal);
-                    settingsCount++;
-                } catch (sErr) {
-                    console.warn(`Failed restoring setting ${key}:`, sErr);
+            if (!EXCLUDED_STORAGE_KEYS.has(key) && typeof value === 'string') {
+                const finalVal = key === '@dashboard_layout' ? sanitizeDashboardLayoutJson(value) : value;
+                pairs.push([key, finalVal]);
+            }
+        }
+        if (pairs.length > 0) {
+            try {
+                await AsyncStorage.multiSet(pairs);
+                settingsCount = pairs.length;
+            } catch (batchErr) {
+                console.warn('Batch AsyncStorage restore warning, falling back per key:', batchErr);
+                for (const [key, finalVal] of pairs) {
+                    try {
+                        await AsyncStorage.setItem(key, finalVal);
+                        settingsCount++;
+                    } catch (sErr) {
+                        console.warn(`Failed restoring setting ${key}:`, sErr);
+                    }
                 }
             }
         }
     }
 
-    // 3. Restore Category Icon Assets
+    // 3. Restore Category Icon Assets in parallel (guarding against path traversal)
     let assetsCount = 0;
     if (assetsToRestore) {
         const iconsDir = ensureAbsoluteUri(`${documentDirectory}category_icons/`);
@@ -190,15 +219,21 @@ export const restoreBackupPayload = async (
         } catch {
             // directory already exists
         }
-        for (const [fileName, base64Content] of Object.entries(assetsToRestore)) {
-            try {
-                const targetPath = ensureAbsoluteUri(`${iconsDir.endsWith('/') ? iconsDir : `${iconsDir}/`}${fileName}`);
-                await writeAsStringAsync(targetPath, base64Content, { encoding: EncodingType.Base64 });
-                assetsCount++;
-            } catch (aErr) {
-                console.warn(`Failed restoring asset ${fileName}:`, aErr);
-            }
-        }
+        const normalizedIconsDir = iconsDir.endsWith('/') ? iconsDir : `${iconsDir}/`;
+        await Promise.all(
+            Object.entries(assetsToRestore).map(async ([fileName, base64Content]) => {
+                if (!fileName || fileName.includes('..') || fileName.includes('/') || fileName.includes('\\')) {
+                    return;
+                }
+                try {
+                    const targetPath = ensureAbsoluteUri(`${normalizedIconsDir}${fileName}`);
+                    await writeAsStringAsync(targetPath, base64Content, { encoding: EncodingType.Base64 });
+                    assetsCount++;
+                } catch (aErr) {
+                    console.warn(`Failed restoring asset ${fileName}:`, aErr);
+                }
+            })
+        );
     }
 
     return { settingsCount, assetsCount };

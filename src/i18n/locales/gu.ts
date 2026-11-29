@@ -655,7 +655,6 @@ const gu: TranslationKeys = {
     salaryReminder: 'મહિનાનો સેલેરી રિમાઇન્ડર',
     salaryReminderDesc: 'સેલેરીના દિવસે આવક નોંધવા અને બજેટ પ્લાન કરવા માટે રિમાઇન્ડર મેળવો',
     logSalaryNow: 'સેલેરી હમણાં નોંધો',
-    previewSalary: 'સેલેરી એલર્ટ પ્રીવ્યૂ',
     customizeReminder: 'તારીખ અને સમય કસ્ટમાઇઝ કરો',
     updateAlerts: 'એપ અપડેટ નોટિફિકેશન',
     updateAlertsDesc: 'નવું એપ અપડેટ કે સુધારા આવે ત્યારે નોટિફિકેશન મેળવો',

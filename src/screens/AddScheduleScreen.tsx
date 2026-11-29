@@ -6,7 +6,11 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { useFocusEffect } from '@react-navigation/native';
 import * as Notifications from 'expo-notifications';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { schedulePaymentNotification } from '../services/NotificationService';
+import {
+    schedulePaymentNotification,
+    cancelNotificationsForSchedule,
+    syncScheduledPaymentNotifications,
+} from '../services/NotificationService';
 
 import { addScheduledPayment, updateScheduledPayment, getAccounts, getCategoriesOrdered } from '../database/services';
 import { Account, Category } from '../types/database';
@@ -134,13 +138,26 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                     ]
                 );
             } else {
-                await schedulePaymentNotification(title.trim(), numericAmount, startDate, frequency, {
-                    scheduleId: savedScheduleId,
-                    accountId: selectedAccountId,
-                    categoryId: selectedCategoryId,
-                    paymentType: type,
-                });
-                
+                const isEditedInactive = Boolean(editingItem && editingItem.is_active === 0);
+                if (isEditedInactive && savedScheduleId !== undefined) {
+                    await cancelNotificationsForSchedule(savedScheduleId);
+                } else {
+                    await schedulePaymentNotification(
+                        title.trim(),
+                        numericAmount,
+                        startDate,
+                        frequency,
+                        {
+                            scheduleId: savedScheduleId,
+                            accountId: selectedAccountId,
+                            categoryId: selectedCategoryId,
+                            paymentType: type,
+                        },
+                        { allowImmediatePastGrace: true }
+                    );
+                    await syncScheduledPaymentNotifications();
+                }
+
                 if (!isMounted.current) return;
                 
                 const navDelay = setTimeout(() => { 
@@ -269,6 +286,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                             setStartDate(newDate);
                         }
                     }}
+                    onDismiss={() => setShowDatePicker(false)}
                 />
             )}
 
@@ -285,6 +303,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                             setStartDate(newDate);
                         }
                     }}
+                    onDismiss={() => setShowTimePicker(false)}
                 />
             )}
 

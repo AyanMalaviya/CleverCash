@@ -9,7 +9,7 @@ import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { 
-    isAppLockEnabled, enableAppLock, disableAppLock, verifyPin, 
+    isAppLockEnabled, enableAppLock, disableAppLock, verifyPinDetailed, 
     hasBiometricsEnrolled, triggerBiometricAuth 
 } from '../services/SecurityLockService';
 
@@ -92,9 +92,13 @@ export default function SecuritySettingsScreen({ navigation }: any) {
     };
 
     const handleConfirmChangePin = async () => {
-        const isOldValid = await verifyPin(oldPinEntry);
-        if (!isOldValid) {
-            Alert.alert("Incorrect PIN", "The current PIN you entered is incorrect.");
+        const verification = await verifyPinDetailed(oldPinEntry);
+        if (!verification.valid) {
+            if (verification.locked) {
+                Alert.alert("Too Many Attempts", `Please wait ${verification.remainingSeconds}s before trying your PIN again.`);
+            } else {
+                Alert.alert("Incorrect PIN", "The current PIN you entered is incorrect.");
+            }
             return;
         }
         if (newPinEntry.length < 4) {
@@ -114,9 +118,13 @@ export default function SecuritySettingsScreen({ navigation }: any) {
     };
 
     const handleConfirmDisablePin = async () => {
-        const isValid = await verifyPin(disablePinEntry);
-        if (!isValid) {
-            Alert.alert("Incorrect PIN", "The PIN you entered is incorrect.");
+        const verification = await verifyPinDetailed(disablePinEntry);
+        if (!verification.valid) {
+            if (verification.locked) {
+                Alert.alert("Too Many Attempts", `Please wait ${verification.remainingSeconds}s before trying your PIN again.`);
+            } else {
+                Alert.alert("Incorrect PIN", "The PIN you entered is incorrect.");
+            }
             return;
         }
         await disableAppLock();

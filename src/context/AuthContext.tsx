@@ -9,7 +9,6 @@ import {
     getSavedUserProfile,
 } from '../services/AuthService';
 import { identifyPostHogUser, resetPostHogUser } from '../config/posthog';
-import { syncPushTokenWithBackend } from '../services/PushNotificationService';
 
 interface AuthContextType {
     user: UserProfile | null;
@@ -63,9 +62,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     useEffect(() => {
         if (user?.uid) {
             identifyPostHogUser(user);
-            syncPushTokenWithBackend(user.uid).catch((err) => {
-                console.warn('[AuthContext] Push token sync error:', err);
-            });
         }
     }, [user]);
 

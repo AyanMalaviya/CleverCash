@@ -17,10 +17,10 @@ try {
 export async function compressImageForFirestore(uri: string): Promise<string> {
     if (!ImageManipulator || !ImageManipulator.manipulateAsync) {
         Alert.alert(
-            'New Build Required ⚠️',
-            'Attaching and compressing receipts requires the newly installed native module (expo-image-manipulator).\n\nPlease install the new development or preview APK build (v1.1.1).'
+            'App Update Required',
+            'Attaching and compressing receipt images requires an updated version of CleverCash.'
         );
-        throw new Error('Native module expo-image-manipulator not linked in currently running build. Rebuild required.');
+        throw new Error('Native module expo-image-manipulator not available in this build.');
     }
 
     try {

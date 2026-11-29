@@ -35,7 +35,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { SnoozePaymentModal, SnoozeTargetPayment } from '../components/SnoozePaymentModal';
-import { scheduleCustomDelayNotification } from '../services/NotificationService';
+import {
+    cancelNotificationsForSchedule,
+    syncScheduledPaymentNotifications,
+} from '../services/NotificationService';
 import { logActivity } from '../services/ActivityLogService';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -471,6 +474,7 @@ export default function ManageSchedulesScreen({ navigation }: any) {
                         setIsProcessing(true);
                         try {
                             await deleteScheduledPayment(id);
+                            await cancelNotificationsForSchedule(id);
                             await refreshData();
                         } catch (error: any) {
                             Alert.alert('Error', error.message || 'Failed to delete schedule.');
@@ -512,6 +516,11 @@ export default function ManageSchedulesScreen({ navigation }: any) {
                                 newActive,
                                 item.category_id ?? null,
                             );
+                            if (newActive === 0) {
+                                await cancelNotificationsForSchedule(item.id);
+                            } else {
+                                await syncScheduledPaymentNotifications();
+                            }
                             await logActivity({
                                 category: 'SCHEDULE',
                                 action: newActive === 1 ? 'SCHEDULE_RESUMED' : 'SCHEDULE_PAUSED',
@@ -553,17 +562,8 @@ export default function ManageSchedulesScreen({ navigation }: any) {
         setIsProcessing(true);
         try {
             await delayScheduledPayment(delayTarget.id, newDate.toISOString());
-            await scheduleCustomDelayNotification(
-                delayTarget.title,
-                delayTarget.amount,
-                newDate,
-                {
-                    scheduleId: delayTarget.id,
-                    accountId: delayTarget.accountId,
-                    categoryId: delayTarget.categoryId,
-                    paymentType: delayTarget.type,
-                }
-            );
+            await cancelNotificationsForSchedule(delayTarget.id);
+            await syncScheduledPaymentNotifications();
             await refreshData();
             Alert.alert(
                 'Payment Rescheduled ⏰',

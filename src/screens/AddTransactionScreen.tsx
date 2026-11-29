@@ -60,6 +60,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     const [showSingleAccountSelector, setShowSingleAccountSelector] = useState(false);
     const [showIouSourceSelector, setShowIouSourceSelector] = useState(false);
     const [imageUri, setImageUri] = useState<string | null>(editingTx?.image_uri || null);
+    const [affectsBalance, setAffectsBalance] = useState<boolean>(editingTx ? editingTx.affects_balance !== 0 : true);
     const [isImageModalVisible, setIsImageModalVisible] = useState(false);
     
     const isMounted = useRef(true);
@@ -361,11 +362,11 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             try {
                 if (editingTx) {
                     await updateTransaction(
-                        editingTx.id, numericAmount, type, selectedAccountId!, title.trim(), date.toISOString(), finalCategoryId, imageUri, finalNotes
+                        editingTx.id, numericAmount, type, selectedAccountId!, title.trim(), date.toISOString(), finalCategoryId, imageUri, finalNotes, affectsBalance
                     );
                 } else {
                     await addTransaction(
-                        numericAmount, type, selectedAccountId!, title.trim(), finalCategoryId, finalNotes, imageUri, date.toISOString()
+                        numericAmount, type, selectedAccountId!, title.trim(), finalCategoryId, finalNotes, imageUri, date.toISOString(), 0, affectsBalance
                     );
                 }
                 
@@ -967,6 +968,40 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                             </TouchableOpacity>
                         </>
                     )}
+
+                    <View style={{
+                        marginTop: 14,
+                        padding: 12,
+                        borderRadius: 12,
+                        backgroundColor: colors.card,
+                        borderWidth: 1,
+                        borderColor: affectsBalance ? (isDark ? 'rgba(99,102,241,0.35)' : '#c7d2fe') : colors.border,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 10,
+                    }}>
+                        <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 13.5, fontWeight: '700', color: colors.text }}>
+                                Affect Account Balance
+                            </Text>
+                            <Text style={{ fontSize: 11.5, color: colors.textSecondary, marginTop: 2, lineHeight: 16 }}>
+                                {affectsBalance
+                                    ? (editingTx && editingTx.affects_balance === 0
+                                        ? 'ON: Will apply this transaction to your account balance.'
+                                        : 'ON: Updates this account balance and closing history.')
+                                    : (editingTx && editingTx.affects_balance !== 0
+                                        ? 'OFF: Removes this transaction’s balance effect while keeping other balances untouched.'
+                                        : 'OFF: Recorded for tracking & analytics without changing account balance.')}
+                            </Text>
+                        </View>
+                        <Switch
+                            value={affectsBalance}
+                            onValueChange={setAffectsBalance}
+                            color={colors.primary}
+                            disabled={isSaving || isLoadingData}
+                        />
+                    </View>
                 </View>
             )}
 

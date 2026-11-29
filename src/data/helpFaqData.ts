@@ -1381,7 +1381,7 @@ export const HELP_FAQ_SECTIONS: FaqSection[] = [
             {
                 "id": "notifications-settings",
                 "question": "How to configure reminder times or silence notifications?",
-                "summary": "Customize your alert schedule, change sound/vibration, or test notifications.",
+                "summary": "Customize your payday schedule, budget warnings, and payment reminders.",
                 "badge": "Preferences",
                 "steps": [
                     {
@@ -1397,21 +1397,21 @@ export const HELP_FAQ_SECTIONS: FaqSection[] = [
                     {
                         "id": "notifications-settings-2",
                         "stepNumber": 2,
-                        "title": "Set Daily Reminder Time",
-                        "summary": "Tap \"Daily Reminder Time\" to pick your preferred hour and minute.",
+                        "title": "Customize Payday & Reminder Times",
+                        "summary": "Configure your monthly salary payday date, time, and label.",
                         "detailedWalkthrough": [
-                            "Select between 12-hour or 24-hour formats.",
-                            "The new schedule takes effect immediately without needing an app restart."
+                            "Tap \"Customize\" on the Salary Reminder card to pick your preferred date and time.",
+                            "Changes apply immediately without needing an app restart."
                         ]
                     },
                     {
                         "id": "notifications-settings-3",
                         "stepNumber": 3,
-                        "title": "Notification Preview / Test",
-                        "summary": "Send an immediate test alert to verify permissions and device sound.",
+                        "title": "Manage Scheduled & Budget Alerts",
+                        "summary": "Toggle Budget Alerts, Quick Log shortcuts, or open Scheduled Payments.",
                         "detailedWalkthrough": [
-                            "Scroll to the \"NOTIFICATION PREVIEW\" section.",
-                            "Tap \"Send Sample Notification\" to trigger an instant test alert on your device."
+                            "Use the switches in Notification Settings to turn individual alert types on or off.",
+                            "Ensure CleverCash has notification permission enabled in your Android Settings."
                         ]
                     }
                 ]

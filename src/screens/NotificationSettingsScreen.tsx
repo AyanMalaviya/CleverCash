@@ -1,10 +1,9 @@
 // src/screens/NotificationSettingsScreen.tsx
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { StyleSheet, View, ScrollView, Alert, Linking, TouchableOpacity, Platform } from 'react-native';
 import { Card, Text, Switch, Divider, Button, Portal, Modal, TextInput } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
-import * as Clipboard from 'expo-clipboard';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -15,17 +14,14 @@ import {
     DEFAULT_SALARY_REMINDER_CONFIG,
     getSalaryReminderConfig,
     saveSalaryReminderConfig,
-    triggerTestSalaryNotification,
     getDayOrdinal,
     formatReminderTime,
+    getScheduledPaymentAlertCount,
+    syncScheduledPaymentNotifications,
+    scheduleMonthlySalaryReminder,
 } from '../services/NotificationService';
-import {
-    getCachedPushTokens,
-    registerForPushNotificationsAsync,
-    syncPushTokenWithBackend,
-} from '../services/PushNotificationService';
+import { getScheduledPayments } from '../database/services';
 import { AppIcon3D } from '../components/AppIcon3D';
-import { logActivity } from '../services/ActivityLogService';
 
 const QUICK_PAYDAY_PRESETS = [1, 5, 7, 10, 15, 20, 25, 28, 30, 31];
 const QUICK_TIME_PRESETS = [
@@ -46,12 +42,9 @@ export default function NotificationSettingsScreen({ navigation }: any) {
     const [budgetAlertsActive, setBudgetAlertsActive] = useState(true);
     const [quickActionsActive, setQuickActionsActive] = useState(false);
     const [salaryConfig, setSalaryConfig] = useState<SalaryReminderConfig>(DEFAULT_SALARY_REMINDER_CONFIG);
-
-    const [isTestingSalary, setIsTestingSalary] = useState(false);
-    const [isTestingNotification, setIsTestingNotification] = useState(false);
-    const [expoPushToken, setExpoPushToken] = useState<string | null>(null);
-    const [fcmToken, setFcmToken] = useState<string | null>(null);
-    const [isSyncingPush, setIsSyncingPush] = useState(false);
+    const [permissionGranted, setPermissionGranted] = useState(true);
+    const [activeSchedulesCount, setActiveSchedulesCount] = useState(0);
+    const [armedAlertsCount, setArmedAlertsCount] = useState(0);
 
     // Customization Modal State
     const [isCustomizingSalary, setIsCustomizingSalary] = useState(false);
@@ -61,43 +54,80 @@ export default function NotificationSettingsScreen({ navigation }: any) {
     const [draftTitle, setDraftTitle] = useState('Salary');
     const [showTimePicker, setShowTimePicker] = useState(false);
 
+    const loadNotificationState = useCallback(async (isActiveCheck?: () => boolean) => {
+        const [savedBudget, savedQuick, config, perm, schedules, alertCount] = await Promise.all([
+            isBudgetAlertsEnabled(),
+            isQuickActionsEnabled(),
+            getSalaryReminderConfig(),
+            Notifications.getPermissionsAsync(),
+            getScheduledPayments(),
+            getScheduledPaymentAlertCount(),
+        ]);
+        if (isActiveCheck && !isActiveCheck()) return;
+        setBudgetAlertsActive(savedBudget);
+        setQuickActionsActive(savedQuick);
+        setSalaryConfig(config);
+        setPermissionGranted(perm.status === 'granted');
+        setActiveSchedulesCount(schedules.filter((s) => s.is_active === 1).length);
+        setArmedAlertsCount(alertCount);
+    }, []);
+
     useEffect(() => {
-        const load = async () => {
-            const [savedBudget, savedQuick, config, tokens] = await Promise.all([
+        let isActive = true;
+        const init = async () => {
+            const [savedBudget, savedQuick, config, perm, schedules, alertCount] = await Promise.all([
                 isBudgetAlertsEnabled(),
                 isQuickActionsEnabled(),
                 getSalaryReminderConfig(),
-                getCachedPushTokens(),
+                Notifications.getPermissionsAsync(),
+                getScheduledPayments(),
+                getScheduledPaymentAlertCount(),
             ]);
+            if (!isActive) return;
             setBudgetAlertsActive(savedBudget);
             setQuickActionsActive(savedQuick);
             setSalaryConfig(config);
-            setExpoPushToken(tokens.expoPushToken);
-            setFcmToken(tokens.fcmToken);
+            setPermissionGranted(perm.status === 'granted');
+            setActiveSchedulesCount(schedules.filter((s) => s.is_active === 1).length);
+            setArmedAlertsCount(alertCount);
         };
-        load();
-    }, []);
+        init();
+        const unsubFocus = navigation.addListener('focus', () => {
+            loadNotificationState(() => isActive);
+        });
+        return () => {
+            isActive = false;
+            unsubFocus();
+        };
+    }, [navigation, loadNotificationState]);
+
+    const ensurePermissionOrPrompt = async (): Promise<boolean> => {
+        const perm = await Notifications.getPermissionsAsync();
+        let status = perm.status;
+        if (status !== 'granted') {
+            const req = await Notifications.requestPermissionsAsync();
+            status = req.status;
+        }
+        const granted = status === 'granted';
+        setPermissionGranted(granted);
+        if (!granted) {
+            Alert.alert(
+                'Enable Notifications',
+                "Notification permissions are disabled in system settings. Tap 'Open Settings' to enable notifications for CleverCash.",
+                [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) },
+                ]
+            );
+            return false;
+        }
+        return true;
+    };
 
     // ─── SALARY REMINDER HANDLERS ───────────────────────────────────────────
     const handleToggleSalaryReminder = async (val: boolean) => {
-        if (val) {
-            const perm = await Notifications.getPermissionsAsync();
-            let status = perm.status;
-            if (status !== 'granted') {
-                const req = await Notifications.requestPermissionsAsync();
-                status = req.status;
-            }
-            if (status !== 'granted') {
-                Alert.alert(
-                    "Enable Notifications",
-                    "Notification permissions are disabled in system settings. Tap 'Open Settings' to enable notifications for CleverCash.",
-                    [
-                        { text: "Cancel", style: "cancel" },
-                        { text: "Open Settings", onPress: () => Linking.openSettings().catch(() => {}) }
-                    ]
-                );
-                return;
-            }
+        if (val && !(await ensurePermissionOrPrompt())) {
+            return;
         }
         const updated = await saveSalaryReminderConfig({ enabled: val });
         setSalaryConfig(updated);
@@ -112,6 +142,9 @@ export default function NotificationSettingsScreen({ navigation }: any) {
     };
 
     const handleSaveCustomSalary = async () => {
+        if (!(await ensurePermissionOrPrompt())) {
+            return;
+        }
         const finalTitle = draftTitle.trim() || 'Salary';
         const updated = await saveSalaryReminderConfig({
             enabled: true,
@@ -123,7 +156,7 @@ export default function NotificationSettingsScreen({ navigation }: any) {
         setSalaryConfig(updated);
         setIsCustomizingSalary(false);
         Alert.alert(
-            "Payday Reminder Updated! 💰",
+            'Payday Reminder Updated! 💰',
             `We will notify you every ${getDayOrdinal(updated.dayOfMonth)} of the month at ${formatReminderTime(updated.hour, updated.minute)} to log your ${updated.title.toLowerCase()}.`
         );
     };
@@ -138,154 +171,31 @@ export default function NotificationSettingsScreen({ navigation }: any) {
         });
     };
 
-    const handleTestSalaryNotification = async () => {
-        try {
-            setIsTestingSalary(true);
-            const perm = await Notifications.getPermissionsAsync();
-            let status = perm.status;
-            if (status !== 'granted') {
-                const req = await Notifications.requestPermissionsAsync();
-                status = req.status;
-                if (status !== 'granted') {
-                    Alert.alert(
-                        "Permission Required",
-                        "Notification permissions are disabled for CleverCash in system settings. Tap 'Open Settings' to enable them.",
-                        [
-                            { text: "Cancel", style: "cancel" },
-                            { text: "Open Settings", onPress: () => Linking.openSettings().catch(() => {}) }
-                        ]
-                    );
-                    return;
-                }
-            }
-            await triggerTestSalaryNotification(salaryConfig);
-            Alert.alert(
-                "Salary Alert Preview Sent! 💰",
-                "Check your notification shade! You can tap '+ Log Salary' directly on the notification to quick-add your income."
-            );
-        } catch (e: any) {
-            Alert.alert("Notification Error", e?.message || "Failed to trigger salary reminder.");
-        } finally {
-            setIsTestingSalary(false);
-        }
-    };
-
     // ─── OTHER NOTIFICATION HANDLERS ────────────────────────────────────────
     const handleToggleBudgetAlerts = async (val: boolean) => {
-        if (val) {
-            const perm = await Notifications.getPermissionsAsync();
-            let status = perm.status;
-            if (status !== 'granted') {
-                const req = await Notifications.requestPermissionsAsync();
-                status = req.status;
-            }
-            if (status !== 'granted') {
-                Alert.alert(
-                    "Enable Notifications",
-                    "Notification permissions are disabled in system settings. Tap 'Open Settings' to enable notifications for CleverCash.",
-                    [
-                        { text: "Cancel", style: "cancel" },
-                        { text: "Open Settings", onPress: () => Linking.openSettings().catch(() => {}) }
-                    ]
-                );
-                return;
-            }
+        if (val && !(await ensurePermissionOrPrompt())) {
+            return;
         }
         setBudgetAlertsActive(val);
         await setBudgetAlertsEnabled(val);
     };
 
     const handleToggleQuickActions = async (val: boolean) => {
+        if (val && !(await ensurePermissionOrPrompt())) {
+            return;
+        }
         setQuickActionsActive(val);
         await setQuickActionsEnabled(val);
     };
 
-    const handleCopyPushToken = async () => {
-        const tokenToCopy = expoPushToken || fcmToken;
-        if (!tokenToCopy) {
-            Alert.alert(
-                'No Push Token Found',
-                'Please tap "Sync Push Service" to register your device token first.'
-            );
-            return;
-        }
-        await Clipboard.setStringAsync(tokenToCopy);
-        Alert.alert(
-            'Push Token Copied! 📋',
-            'Your device push token has been copied to clipboard.'
-        );
-    };
-
-    const handleSyncPushRegistration = async () => {
-        setIsSyncingPush(true);
-        try {
-            const reg = await registerForPushNotificationsAsync();
-            if (reg.success) {
-                await syncPushTokenWithBackend();
-                setExpoPushToken(reg.expoPushToken);
-                setFcmToken(reg.fcmToken);
-                await logActivity({
-                    category: 'NOTIFICATION',
-                    action: 'PUSH_SYNCED',
-                    title: 'Cloud Push Notifications synced',
-                    details: 'Registered device push token for real-time alerts.',
-                    newValue: 'ON',
-                    source: 'Notification Settings',
-                });
-                Alert.alert(
-                    'Push Service Active! ✅',
-                    'Your device token has been successfully registered and synced with the backend cloud.'
-                );
-            } else {
-                Alert.alert(
-                    'Push Registration Incomplete',
-                    reg.error || 'Please grant notification permissions in Android settings.'
-                );
-            }
-        } catch (err: any) {
-            Alert.alert('Error', err?.message || 'Failed to sync push token.');
-        } finally {
-            setIsSyncingPush(false);
-        }
-    };
-
-    const handleTestNotification = async () => {
-        try {
-            setIsTestingNotification(true);
-            const perm = await Notifications.getPermissionsAsync();
-            let status = perm.status;
-            if (status !== 'granted') {
-                const req = await Notifications.requestPermissionsAsync();
-                status = req.status;
-                if (status !== 'granted') {
-                    Alert.alert(
-                        "Permission Required", 
-                        "Notification permissions are disabled for CleverCash in system settings. Tap 'Open Settings' to enable them.",
-                        [
-                            { text: "Cancel", style: "cancel" },
-                            { text: "Open Settings", onPress: () => Linking.openSettings().catch(() => {}) }
-                        ]
-                    );
-                    setIsTestingNotification(false);
-                    return;
-                }
-            }
-
-            await Notifications.scheduleNotificationAsync({
-                content: {
-                    title: "🔔 CleverCash Sample Alert",
-                    body: "Notifications and sound alerts are working properly on your phone!",
-                    data: { test: true },
-                    sound: true,
-                },
-                trigger: null,
-            });
-
-            Alert.alert("Sample Notification Sent", "A test notification was sent. Check your notification panel to see how it looks!");
-        } catch (e: any) {
-            Alert.alert("Notification Error", e?.message || "Failed to trigger test notification.");
-        } finally {
-            setIsTestingNotification(false);
+    const handleEnableSystemPermission = async () => {
+        const granted = await ensurePermissionOrPrompt();
+        if (granted) {
+            await Promise.all([
+                syncScheduledPaymentNotifications().catch(() => {}),
+                scheduleMonthlySalaryReminder(true).catch(() => {}),
+            ]);
+            await loadNotificationState();
         }
     };
 
@@ -313,11 +223,34 @@ export default function NotificationSettingsScreen({ navigation }: any) {
                             Smart Alerts & Reminders
                         </Text>
                         <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]}>
-                            Customize payday dates, overspending limits, and update notifications
+                            Customize scheduled payment reminders, payday dates, and budget warnings
                         </Text>
                     </View>
                 </View>
             </Card>
+
+            {!permissionGranted && (
+                <Card style={[styles.card, { marginTop: 12, borderColor: '#f59e0b', backgroundColor: isDark ? 'rgba(245, 158, 11, 0.12)' : '#fffbeb' }]}>
+                    <View style={{ padding: 14 }}>
+                        <Text style={[styles.settingTitle, { color: isDark ? '#fbbf24' : '#b45309' }]}>
+                            Device Notifications Disabled
+                        </Text>
+                        <Text style={[styles.settingSubtitle, { marginTop: 4, marginBottom: 10 }]}>
+                            Allow CleverCash notifications in Android settings to receive scheduled payment alarms and budget warnings.
+                        </Text>
+                        <Button
+                            mode="contained"
+                            icon="bell-check-outline"
+                            onPress={handleEnableSystemPermission}
+                            buttonColor="#d97706"
+                            textColor="#ffffff"
+                            style={{ borderRadius: 10 }}
+                        >
+                            Enable Notifications
+                        </Button>
+                    </View>
+                </Card>
+            )}
 
             {/* ─── 1. MONTHLY SALARY / INCOME REMINDER ─────────────────────── */}
             <View style={styles.sectionHeaderArea}>
@@ -374,35 +307,53 @@ export default function NotificationSettingsScreen({ navigation }: any) {
                         </Button>
                     </View>
 
-                    <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-                        <Button
-                            mode="contained"
-                            icon="cash-plus"
-                            onPress={handleLogSalaryNow}
-                            buttonColor="#10b981"
-                            textColor="#ffffff"
-                            style={{ flex: 1.2, borderRadius: 12 }}
-                            contentStyle={{ height: 42 }}
-                        >
-                            Log {salaryConfig.title || 'Salary'} Now
-                        </Button>
-                        <Button
-                            mode="outlined"
-                            icon="bell-ring-outline"
-                            loading={isTestingSalary}
-                            disabled={isTestingSalary}
-                            onPress={handleTestSalaryNotification}
-                            textColor="#10b981"
-                            style={{ flex: 1, borderRadius: 12, borderColor: '#10b981' }}
-                            contentStyle={{ height: 42 }}
-                        >
-                            {t('notifications.previewSalary')}
-                        </Button>
-                    </View>
+                    <Button
+                        mode="contained"
+                        icon="cash-plus"
+                        onPress={handleLogSalaryNow}
+                        buttonColor="#10b981"
+                        textColor="#ffffff"
+                        style={{ borderRadius: 12, marginTop: 12 }}
+                        contentStyle={{ height: 42 }}
+                    >
+                        Log {salaryConfig.title || 'Salary'} Now
+                    </Button>
                 </View>
             </Card>
 
-            {/* ─── 2. BUDGET OVERSPENDING ALERTS ───────────────────────────── */}
+            {/* ─── 2. SCHEDULED PAYMENT REMINDERS ──────────────────────────── */}
+            <View style={styles.sectionHeaderArea}>
+                <Text style={styles.sectionHeaderText}>{t('notifications.paymentReminders')}</Text>
+            </View>
+
+            <Card style={styles.card}>
+                <View style={styles.settingItemRow}>
+                    <AppIcon3D name="calendar" size="small" customColor={colors.primary} />
+                    <View style={{ flex: 1, marginHorizontal: 12 }}>
+                        <Text style={styles.settingTitle}>{t('notifications.paymentReminders')}</Text>
+                        <Text style={styles.settingSubtitle}>
+                            {activeSchedulesCount === 0
+                                ? 'No active recurring or upcoming payment schedules'
+                                : `${activeSchedulesCount} active schedule${activeSchedulesCount === 1 ? '' : 's'} • ${armedAlertsCount} upcoming alert${armedAlertsCount === 1 ? '' : 's'} armed`}
+                        </Text>
+                    </View>
+                </View>
+                <Divider style={styles.divider} />
+                <View style={{ padding: 14 }}>
+                    <Button
+                        mode="contained-tonal"
+                        icon="calendar-clock"
+                        onPress={() => navigation.navigate('ManageSchedules')}
+                        buttonColor={isDark ? colors.surfaceVariant : '#eef2ff'}
+                        textColor={colors.primary}
+                        style={{ borderRadius: 12 }}
+                    >
+                        Manage Scheduled Payments
+                    </Button>
+                </View>
+            </Card>
+
+            {/* ─── 3. BUDGET OVERSPENDING ALERTS ───────────────────────────── */}
             <View style={styles.sectionHeaderArea}>
                 <Text style={styles.sectionHeaderText}>{t('notifications.budgetAlerts')}</Text>
             </View>
@@ -452,97 +403,6 @@ export default function NotificationSettingsScreen({ navigation }: any) {
                         onValueChange={handleToggleQuickActions}
                         color={colors.primary}
                     />
-                </View>
-            </Card>
-
-            {/* ─── 5. REMOTE PUSH NOTIFICATIONS (FCM / BACKEND) ─────────────── */}
-            <View style={styles.sectionHeaderArea}>
-                <Text style={styles.sectionHeaderText}>REMOTE PUSH NOTIFICATIONS (FCM / BACKEND)</Text>
-            </View>
-
-            <Card style={styles.card}>
-                <View style={{ padding: 16 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-                        <View style={{ marginRight: 10 }}>
-                            <AppIcon3D name="bell" size="small" customColor="#8b5cf6" />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                            <Text style={styles.settingTitle}>Backend Cloud Notifications (FCM v1)</Text>
-                            <Text style={{ fontSize: 11, color: expoPushToken ? '#10b981' : '#f59e0b', fontWeight: '700', marginTop: 2 }}>
-                                {expoPushToken ? '● Push Service Connected & Active' : '○ Push Token Not Yet Synced'}
-                            </Text>
-                        </View>
-                    </View>
-
-                    <Text style={[styles.settingSubtitle, { marginBottom: 14, lineHeight: 18 }]}>
-                        CleverCash supports backend-driven push notifications via Firebase Cloud Messaging (FCM v1) and Expo EAS. You can receive official announcements, group split updates, and reminders even when the app is completely closed.
-                    </Text>
-
-                    {expoPushToken ? (
-                        <View style={{ backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.03)', padding: 10, borderRadius: 10, marginBottom: 14, borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}>
-                            <Text style={{ fontSize: 10, color: colors.textSecondary, marginBottom: 4, fontWeight: '700' }}>
-                                EXPO PUSH TOKEN:
-                            </Text>
-                            <Text numberOfLines={2} ellipsizeMode="middle" style={{ fontSize: 11, fontFamily: 'monospace', color: colors.text }}>
-                                {expoPushToken}
-                            </Text>
-                        </View>
-                    ) : null}
-
-                    <View style={{ flexDirection: 'row', gap: 10 }}>
-                        <Button
-                            mode="outlined"
-                            icon="content-copy"
-                            onPress={handleCopyPushToken}
-                            textColor={colors.primary}
-                            style={{ flex: 1, borderRadius: 12, borderColor: colors.primary }}
-                        >
-                            Copy Token
-                        </Button>
-                        <Button
-                            mode="contained-tonal"
-                            icon="sync"
-                            loading={isSyncingPush}
-                            disabled={isSyncingPush}
-                            onPress={handleSyncPushRegistration}
-                            buttonColor={isDark ? 'rgba(139, 92, 246, 0.2)' : 'rgba(139, 92, 246, 0.15)'}
-                            textColor="#8b5cf6"
-                            style={{ flex: 1, borderRadius: 12 }}
-                        >
-                            Sync Push
-                        </Button>
-                    </View>
-                </View>
-            </Card>
-
-            {/* ─── 6. LOCAL PREVIEW TEST ───────────────────────────────────── */}
-            <View style={styles.sectionHeaderArea}>
-                <Text style={styles.sectionHeaderText}>LOCAL PREVIEW TEST</Text>
-            </View>
-
-            <Card style={styles.card}>
-                <View style={{ padding: 16 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-                        <View style={{ marginRight: 10 }}>
-                            <AppIcon3D name="bell" size="small" customColor={colors.success} />
-                        </View>
-                        <Text style={styles.settingTitle}>Test Alerts on This Device</Text>
-                    </View>
-                    <Text style={[styles.settingSubtitle, { marginBottom: 16, lineHeight: 20 }]}>
-                        Send a sample notification to your device to preview how alerts and sounds will appear when you receive budget limit warnings and payment reminders.
-                    </Text>
-                    <Button
-                        mode="contained"
-                        icon="bell-ring"
-                        loading={isTestingNotification}
-                        disabled={isTestingNotification}
-                        onPress={handleTestNotification}
-                        buttonColor={colors.primary}
-                        textColor={colors.onPrimary}
-                        style={{ borderRadius: 12 }}
-                    >
-                        Send Sample Notification
-                    </Button>
                 </View>
             </Card>
 

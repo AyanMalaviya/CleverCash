@@ -14,6 +14,7 @@ import {
     snoozePendingApproval, parseTxDate, getTransactionsByAccount, addAccount, getBalanceAdjustments
 } from '../database/services';
 import { formatTxDate, formatTxDateTime, getTxDateSeparatorLabel, loadStoredTimezone } from '../utils/dateUtils';
+import { useLedgerRefresh } from '../events/ledgerEvents';
 import {
     computeTxBalanceMap,
     formatRowBalanceSubtext,
@@ -21,6 +22,7 @@ import {
     sortTransactionsChronoDesc,
     TxBalanceInfo,
     round2,
+    txAffectsBalance,
 } from '../utils/balanceTimeline';
 import { Account, BalanceAdjustment, Transaction, Category, PendingApproval } from "../types/database";
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -57,7 +59,12 @@ import {
 import { UpiQrScannerModal } from '../components/UpiQrScannerModal';
 import { UpiLogo } from '../components/UpiLogo';
 import { SnoozePaymentModal, SnoozeTargetPayment } from '../components/SnoozePaymentModal';
-import { scheduleCustomDelayNotification } from '../services/NotificationService';
+import {
+    scheduleCustomDelayNotification,
+    cancelNotificationsForPending,
+    syncScheduledPaymentNotifications,
+    scheduleMonthlySalaryReminder,
+} from '../services/NotificationService';
 
 type TimeFilter = "DAY" | "WEEK" | "MONTH" | "CUSTOM";
 type AccountFilter = "ALL" | "CASH" | "BANK" | string;
@@ -837,7 +844,7 @@ const TransactionRow = React.memo(function TransactionRow({
             </Text>
             {balInfo !== undefined && (
               <Text style={styles.txBalanceSubtext} numberOfLines={1}>
-                {formatRowBalanceSubtext(t, balInfo, balanceDisplayMode, accountSystemMode, formatAmount, accountFilter)}
+                {t.affects_balance === 0 ? 'Balance unchanged' : formatRowBalanceSubtext(t, balInfo, balanceDisplayMode, accountSystemMode, formatAmount, accountFilter)}
               </Text>
             )}
           </View>
@@ -1220,6 +1227,10 @@ export default function DashboardScreen({ navigation, route }: any) {
       }
       if (status === 'granted') {
         await setBudgetAlertsEnabled(true);
+        await Promise.all([
+          syncScheduledPaymentNotifications().catch(() => {}),
+          scheduleMonthlySalaryReminder(true).catch(() => {}),
+        ]);
         if (isMounted.current) setShowNotificationPrompt(false);
         Alert.alert("Notifications Turned On! 🔔", "You'll now receive timely budget limit alerts and payment reminders.");
       } else {
@@ -1344,6 +1355,12 @@ export default function DashboardScreen({ navigation, route }: any) {
       }
     }, [loadDashboardData, timeFilter])
   );
+
+  useLedgerRefresh(['accounts', 'transactions', 'categories', 'schedules'], () => {
+      if (isMounted.current && navigation.isFocused()) {
+          loadDashboardData();
+      }
+  });
 
   const handleOpenScanner = useCallback(() => {
     setIsQuickActionsVisible(false);
@@ -1721,6 +1738,8 @@ export default function DashboardScreen({ navigation, route }: any) {
   const handleApprove = async (id: number) => {
       try {
           await approvePendingPayment(id);
+          await cancelNotificationsForPending(id);
+          await syncScheduledPaymentNotifications().catch(() => {});
           if (isMounted.current) await loadDashboardData();
       } catch (error) {
           if (isMounted.current) Alert.alert("Error", "Could not approve payment.");
@@ -1733,6 +1752,8 @@ export default function DashboardScreen({ navigation, route }: any) {
           { text: "Skip", style: "destructive", onPress: async () => {
               try {
                   await rejectPendingPayment(id);
+                  await cancelNotificationsForPending(id);
+                  await syncScheduledPaymentNotifications().catch(() => {});
                   if (isMounted.current) await loadDashboardData();
               } catch (error) {
                   if (isMounted.current) Alert.alert("Error", "Could not reject payment.");
@@ -1924,6 +1945,7 @@ export default function DashboardScreen({ navigation, route }: any) {
       let periodImpact = 0;
       
       transactions.forEach(t => {
+          if (!txAffectsBalance(t)) return;
           const tDate = parseTxDate(t.date);
           const amt = Math.abs(Number(t.amount) || 0);
           const rawType = String(t.type || '').trim().toUpperCase();
@@ -2075,20 +2097,42 @@ export default function DashboardScreen({ navigation, route }: any) {
   }, []);
 
   const handleDeleteTransaction = useCallback((id: number) => {
-    Alert.alert("Move to Recycle Bin", "This transaction will be moved to the Recycle Bin and preserved for 7 days before permanent deletion.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Move to Bin", style: "destructive", onPress: async () => {
-          try {
-              await deleteTransaction(id);
+    Alert.alert(
+      "Move to Recycle Bin",
+      "Choose whether deleting this transaction should revert your account balance or keep current balances unchanged:",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Keep Current Balance",
+          onPress: async () => {
+            try {
+              await deleteTransaction(id, false, false);
               if (isMounted.current) {
-                  setIsTxDialogVisible(false);
-                  await loadDashboardData();
+                setIsTxDialogVisible(false);
+                await loadDashboardData();
               }
-          } catch (error) {
+            } catch (error) {
               if (isMounted.current) Alert.alert('Error', 'Failed to move transaction to Recycle Bin.');
+            }
           }
-      }}
-    ]);
+        },
+        {
+          text: "Revert Balance & Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await deleteTransaction(id, false, true);
+              if (isMounted.current) {
+                setIsTxDialogVisible(false);
+                await loadDashboardData();
+              }
+            } catch (error) {
+              if (isMounted.current) Alert.alert('Error', 'Failed to move transaction to Recycle Bin.');
+            }
+          }
+        }
+      ]
+    );
   }, [loadDashboardData]);
 
   const handleOpenIouModal = useCallback(async (iou: Account) => {
@@ -4571,6 +4615,19 @@ export default function DashboardScreen({ navigation, route }: any) {
                             Transfer Funds
                         </Button>
                         <Button
+                            mode="outlined"
+                            textColor={colors.primary}
+                            icon="scale-balance"
+                            style={{ borderColor: colors.border, borderRadius: 8 }}
+                            onPress={() => {
+                                const acc = selectedDetailAccount;
+                                setSelectedDetailAccount(null);
+                                navigation.navigate('BalanceFix', { accountId: acc.id });
+                            }}
+                        >
+                            Fix Balances & History
+                        </Button>
+                        <Button
                             mode="text"
                             textColor={colors.textSecondary}
                             icon="pencil-outline"
@@ -4893,11 +4950,20 @@ export default function DashboardScreen({ navigation, route }: any) {
                     {/* BALANCE IMPACT SECTION (Before & After) */}
                     {animatingTx && txBalanceMap[animatingTx.id] && (
                         <View style={{ marginTop: 6, backgroundColor: colors.surfaceVariant, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: colors.border }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-                                <MaterialCommunityIcons name="scale-balance" size={14} color={colors.primary} style={{ marginRight: 6 }} />
-                                <Text style={{ fontSize: 11, fontWeight: 'bold', color: colors.primary, letterSpacing: 0.5, textTransform: 'uppercase' }}>
-                                    Balance Before & After
-                                </Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 6 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                                    <MaterialCommunityIcons name="scale-balance" size={14} color={colors.primary} style={{ marginRight: 6 }} />
+                                    <Text style={{ fontSize: 11, fontWeight: 'bold', color: colors.primary, letterSpacing: 0.5, textTransform: 'uppercase' }}>
+                                        Balance Before & After
+                                    </Text>
+                                </View>
+                                {animatingTx.affects_balance === 0 && (
+                                    <View style={{ backgroundColor: isDark ? 'rgba(245,158,11,0.18)' : '#fef3c7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
+                                        <Text style={{ fontSize: 9.5, fontWeight: '700', color: isDark ? '#fbbf24' : '#b45309' }}>
+                                            Balance unchanged
+                                        </Text>
+                                    </View>
+                                )}
                             </View>
 
                             {accountSystemMode === 'SINGLE' ? (
@@ -4917,13 +4983,15 @@ export default function DashboardScreen({ navigation, route }: any) {
                                             <MaterialCommunityIcons 
                                                 name="arrow-right-thin" 
                                                 size={20} 
-                                                color={animatingTx.type === 'EXPENSE' ? colors.error : colors.success} 
+                                                color={animatingTx.affects_balance === 0 ? colors.textMuted : animatingTx.type === 'EXPENSE' ? colors.error : colors.success} 
                                             />
-                                            <Text style={{ fontSize: 9, fontWeight: 'bold', color: animatingTx.type === 'EXPENSE' ? colors.error : colors.success }}>
-                                                {formatAmount(
-                                                    animatingTx.type === 'EXPENSE' ? -animatingTx.amount : animatingTx.amount,
-                                                    { prefixSign: animatingTx.type !== 'EXPENSE' }
-                                                )}
+                                            <Text style={{ fontSize: 9, fontWeight: 'bold', color: animatingTx.affects_balance === 0 ? colors.textMuted : animatingTx.type === 'EXPENSE' ? colors.error : colors.success }}>
+                                                {animatingTx.affects_balance === 0
+                                                    ? formatAmount(0)
+                                                    : formatAmount(
+                                                        animatingTx.type === 'EXPENSE' ? -animatingTx.amount : animatingTx.amount,
+                                                        { prefixSign: animatingTx.type !== 'EXPENSE' }
+                                                    )}
                                             </Text>
                                         </View>
                                         <View style={{ alignItems: 'flex-end' }}>
@@ -4952,13 +5020,15 @@ export default function DashboardScreen({ navigation, route }: any) {
                                                 <MaterialCommunityIcons 
                                                     name="arrow-right-thin" 
                                                     size={20} 
-                                                    color={animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER' ? colors.error : colors.success} 
+                                                    color={animatingTx.affects_balance === 0 ? colors.textMuted : animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER' ? colors.error : colors.success} 
                                                 />
-                                                <Text style={{ fontSize: 9, fontWeight: 'bold', color: animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER' ? colors.error : colors.success }}>
-                                                    {formatAmount(
-                                                        animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER' ? -animatingTx.amount : animatingTx.amount,
-                                                        { prefixSign: !(animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER') }
-                                                    )}
+                                                <Text style={{ fontSize: 9, fontWeight: 'bold', color: animatingTx.affects_balance === 0 ? colors.textMuted : animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER' ? colors.error : colors.success }}>
+                                                    {animatingTx.affects_balance === 0
+                                                        ? formatAmount(0)
+                                                        : formatAmount(
+                                                            animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER' ? -animatingTx.amount : animatingTx.amount,
+                                                            { prefixSign: !(animatingTx.type === 'EXPENSE' || animatingTx.type === 'TRANSFER') }
+                                                        )}
                                                 </Text>
                                             </View>
                                             <View style={{ alignItems: 'flex-end' }}>
@@ -4984,9 +5054,9 @@ export default function DashboardScreen({ navigation, route }: any) {
                                                     </Text>
                                                 </View>
                                                 <View style={{ alignItems: 'center', paddingHorizontal: 6 }}>
-                                                    <MaterialCommunityIcons name="arrow-right-thin" size={20} color={colors.success} />
-                                                    <Text style={{ fontSize: 9, fontWeight: 'bold', color: colors.success }}>
-                                                        {formatAmount(animatingTx.amount, { prefixSign: true })}
+                                                    <MaterialCommunityIcons name="arrow-right-thin" size={20} color={animatingTx.affects_balance === 0 ? colors.textMuted : colors.success} />
+                                                    <Text style={{ fontSize: 9, fontWeight: 'bold', color: animatingTx.affects_balance === 0 ? colors.textMuted : colors.success }}>
+                                                        {animatingTx.affects_balance === 0 ? formatAmount(0) : formatAmount(animatingTx.amount, { prefixSign: true })}
                                                     </Text>
                                                 </View>
                                                 <View style={{ alignItems: 'flex-end' }}>

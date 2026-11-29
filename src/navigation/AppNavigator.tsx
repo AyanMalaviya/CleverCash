@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect } from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet, Modal, Pressable, Alert, ActivityIndicator, Platform, StatusBar, ScrollView, useWindowDimensions } from 'react-native';
 import { NavigationContainer, getFocusedRouteNameFromRoute, createNavigationContainerRef, DrawerActions } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -15,38 +15,61 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { checkAppUpdate, VersionInfo } from '../services/UpdateService';
 import AppIcon3D, { Icon3DName } from '../components/AppIcon3D';
 
-// Screen Imports
+// Eager initial tab; secondary screens & exporters lazy-load on navigation/open
 import DashboardScreen from '../screens/DashboardScreen';
-import AnalyticsScreen from '../screens/AnalyticsScreen';
-import GroupsScreen from '../screens/GroupsScreen';
-import ActivityScreen from '../screens/ActivityScreen';
-import AddTransactionScreen from '../screens/AddTransactionScreen';
-import SettingsScreen from '../screens/SettingsScreen';
-import SecuritySettingsScreen from '../screens/SecuritySettingsScreen';
-import BackupSettingsScreen from '../screens/BackupSettingsScreen';
-import AppearanceSettingsScreen from '../screens/AppearanceSettingsScreen';
-import CurrencySettingsScreen from '../screens/CurrencySettingsScreen';
-import NotificationSettingsScreen from '../screens/NotificationSettingsScreen';
-import AddAccountScreen from '../screens/AddAccountScreen';
-import AddCategoryScreen from '../screens/AddCategoryScreen';
-import AddScheduleScreen from '../screens/AddScheduleScreen';
-import ManageSchedulesScreen from '../screens/ManageSchedulesScreen';
-import ManageCategoriesScreen from '../screens/ManageCategoriesScreen';
-import ManageAccountsScreen from '../screens/ManageAccountsScreen';
-import AddTransferScreen from '../screens/AddTransferScreen';
-import HelpScreen from '../screens/HelpScreen';
-import PrivacyTermsScreen from '../screens/PrivacyTermsScreen';
-import ManageBudgetsScreen from '../screens/ManageBudgetsScreen';
-import IouAccountsScreen from '../screens/IouAccountsScreen';
-import PersonLedgerScreen from '../screens/PersonLedgerScreen';
-import RecycleBinScreen from '../screens/RecycleBinScreen';
-import { ExportStatementModal } from '../components/ExportStatementModal';
+
+function lazyScreen<P extends Record<string, any>>(
+    factory: () => Promise<{ default: React.ComponentType<P> }>
+): React.ComponentType<P> {
+    const LazyComponent = React.lazy(factory);
+    const Wrapped: React.FC<P> = (props) => (
+        <Suspense
+            fallback={
+                <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+                    <ActivityIndicator size="small" />
+                </View>
+            }
+        >
+            <LazyComponent {...props} />
+        </Suspense>
+    );
+    return Wrapped;
+}
+
+const AnalyticsScreenLazy = lazyScreen(() => import('../screens/AnalyticsScreen'));
+const GroupsScreenLazy = lazyScreen(() => import('../screens/GroupsScreen'));
+const ActivityScreenLazy = lazyScreen(() => import('../screens/ActivityScreen'));
+const SettingsScreenLazy = lazyScreen(() => import('../screens/SettingsScreen'));
+const ManageAccountsScreenLazy = lazyScreen(() => import('../screens/ManageAccountsScreen'));
+const ManageCategoriesScreenLazy = lazyScreen(() => import('../screens/ManageCategoriesScreen'));
+const ManageSchedulesScreenLazy = lazyScreen(() => import('../screens/ManageSchedulesScreen'));
+const ManageBudgetsScreenLazy = lazyScreen(() => import('../screens/ManageBudgetsScreen'));
+const HelpScreenLazy = lazyScreen(() => import('../screens/HelpScreen'));
+const AddTransactionScreenLazy = lazyScreen(() => import('../screens/AddTransactionScreen'));
+const AddAccountScreenLazy = lazyScreen(() => import('../screens/AddAccountScreen'));
+const AddCategoryScreenLazy = lazyScreen(() => import('../screens/AddCategoryScreen'));
+const AddScheduleScreenLazy = lazyScreen(() => import('../screens/AddScheduleScreen'));
+const AddTransferScreenLazy = lazyScreen(() => import('../screens/AddTransferScreen'));
+const IouAccountsScreenLazy = lazyScreen(() => import('../screens/IouAccountsScreen'));
+const PersonLedgerScreenLazy = lazyScreen(() => import('../screens/PersonLedgerScreen'));
+const RecycleBinScreenLazy = lazyScreen(() => import('../screens/RecycleBinScreen'));
+const BalanceFixScreenLazy = lazyScreen(() => import('../screens/BalanceFixScreen'));
+const AppearanceSettingsScreenLazy = lazyScreen(() => import('../screens/AppearanceSettingsScreen'));
+const CurrencySettingsScreenLazy = lazyScreen(() => import('../screens/CurrencySettingsScreen'));
+const SecuritySettingsScreenLazy = lazyScreen(() => import('../screens/SecuritySettingsScreen'));
+const BackupSettingsScreenLazy = lazyScreen(() => import('../screens/BackupSettingsScreen'));
+const NotificationSettingsScreenLazy = lazyScreen(() => import('../screens/NotificationSettingsScreen'));
+const PrivacyTermsScreenLazy = lazyScreen(() => import('../screens/PrivacyTermsScreen'));
+
+const LazyExportStatementModal = React.lazy(() =>
+    import('../components/ExportStatementModal').then((m) => ({ default: m.ExportStatementModal }))
+);
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 const Drawer = createDrawerNavigator();
 
-// ─── 1. BOTTOM TABS (3 main screens) ─────────────────────────────
+// ─── 1. BOTTOM TABS (4 main screens, lazy-mounted) ───────────────
 function BottomTabs() {
     const { colors } = useAppTheme();
     const { t } = useLanguage();
@@ -57,6 +80,7 @@ function BottomTabs() {
     return (
         <Tab.Navigator
             screenOptions={{
+                lazy: true,
                 headerShown: false,
                 tabBarHideOnKeyboard: true,
                 tabBarActiveTintColor: colors.tabBarActive,
@@ -80,12 +104,12 @@ function BottomTabs() {
             />
             <Tab.Screen
                 name="Analytics"
-                component={AnalyticsScreen}
+                component={AnalyticsScreenLazy}
                 options={{ tabBarLabel: t('tabs.analytics'), tabBarIcon: ({ color }) => <MaterialCommunityIcons name="chart-pie" size={24} color={color} /> }}
             />
             <Tab.Screen
                 name="Groups"
-                component={GroupsScreen}
+                component={GroupsScreenLazy}
                 options={{ 
                     tabBarLabel: t('tabs.cleverSplit'),
                     tabBarIcon: ({ color }) => <MaterialCommunityIcons name="account-group-outline" size={26} color={color} />,
@@ -93,7 +117,7 @@ function BottomTabs() {
             />
             <Tab.Screen
                 name="Activity"
-                component={ActivityScreen}
+                component={ActivityScreenLazy}
                 options={{ 
                     tabBarLabel: t('tabs.activity'),
                     tabBarIcon: ({ color }) => <MaterialCommunityIcons name="history" size={25} color={color} />,
@@ -352,6 +376,12 @@ function CustomDrawerContent(props: any) {
                         onPress={() => navigation.navigate('ManageAccounts')}
                     />
                     <DrawerItemRow
+                        icon3d="wallet"
+                        title="Fix Balances & History"
+                        subtitle="Edit adjustments & resolve gaps"
+                        onPress={() => navigation.navigate('BalanceFix')}
+                    />
+                    <DrawerItemRow
                         icon3d="categories"
                         title={t('drawer.categories')}
                         subtitle={t('drawer.categoriesSub')}
@@ -387,7 +417,7 @@ function CustomDrawerContent(props: any) {
                     <DrawerItemRow
                         icon3d="trash"
                         title="Recycle Bin"
-                        subtitle="Preserves deleted entries • 7d retention"
+                        subtitle="Restore or permanently delete items"
                         onPress={() => navigation.navigate('RecycleBin')}
                     />
                     <DrawerItemRow
@@ -561,11 +591,15 @@ function CustomDrawerContent(props: any) {
                 </View>
             </Modal>
 
-            {/* Export Statement Modal */}
-            <ExportStatementModal
-                visible={exportModalVisible}
-                onClose={() => setExportModalVisible(false)}
-            />
+            {/* Export Statement Modal (lazy-loaded on demand) */}
+            {exportModalVisible && (
+                <Suspense fallback={null}>
+                    <LazyExportStatementModal
+                        visible={exportModalVisible}
+                        onClose={() => setExportModalVisible(false)}
+                    />
+                </Suspense>
+            )}
 
             {/* ── Polished Footer ── */}
             <View style={[styles.drawerFooter, { borderTopColor: colors.divider }]}>
@@ -691,10 +725,10 @@ function DrawerNavigator() {
             {/* Main tabs screen — no separate header needed */}
             <Drawer.Screen name="MainTabs" component={BottomTabs} />
 
-            {/* Management screens accessible via drawer */}
+            {/* Management screens accessible via drawer (lazy-loaded) */}
             <Drawer.Screen
                 name="Settings"
-                component={SettingsScreen}
+                component={SettingsScreenLazy}
                 options={({ navigation }) => ({
                     headerTitle: t('settings.title'),
                     headerTitleStyle: { fontWeight: '800', fontSize: 18, color: colors.headerText },
@@ -708,7 +742,7 @@ function DrawerNavigator() {
             />
             <Drawer.Screen
                 name="ManageAccounts"
-                component={ManageAccountsScreen}
+                component={ManageAccountsScreenLazy}
                 options={({ navigation }) => ({
                     headerTitle: t('manageAccounts.title'),
                     headerTitleStyle: { fontWeight: '800', fontSize: 18, color: colors.headerText },
@@ -722,7 +756,7 @@ function DrawerNavigator() {
             />
             <Drawer.Screen
                 name="ManageCategories"
-                component={ManageCategoriesScreen}
+                component={ManageCategoriesScreenLazy}
                 options={({ navigation }) => ({
                     headerTitle: t('manageCategories.title'),
                     headerTitleStyle: { fontWeight: '800', fontSize: 18, color: colors.headerText },
@@ -736,7 +770,7 @@ function DrawerNavigator() {
             />
             <Drawer.Screen
                 name="ManageSchedules"
-                component={ManageSchedulesScreen}
+                component={ManageSchedulesScreenLazy}
                 options={({ navigation }) => ({
                     headerTitle: t('schedules.title'),
                     headerTitleStyle: { fontWeight: '800', fontSize: 18, color: colors.headerText },
@@ -750,7 +784,7 @@ function DrawerNavigator() {
             />
             <Drawer.Screen
                 name="ManageBudgets"
-                component={ManageBudgetsScreen}
+                component={ManageBudgetsScreenLazy}
                 options={({ navigation }) => ({
                     headerTitle: t('manageBudgets.title'),
                     headerTitleStyle: { fontWeight: '800', fontSize: 18, color: colors.headerText },
@@ -764,7 +798,7 @@ function DrawerNavigator() {
             />
             <Drawer.Screen
                 name="Help"
-                component={HelpScreen}
+                component={HelpScreenLazy}
                 options={({ navigation }) => ({
                     headerTitle: t('help.title'),
                     headerTitleStyle: { fontWeight: '800', fontSize: 18, color: colors.headerText },
@@ -810,24 +844,25 @@ export default function AppNavigator() {
             {/* Drawer (which contains tabs) is the root */}
             <Stack.Screen name="Root" component={DrawerNavigator} options={{ headerShown: false }} />
 
-            {/* Modal overlays */}
-            <Stack.Screen name="AddTransaction" component={AddTransactionScreen} options={{ title: t('addTransaction.title'), presentation: 'modal' }} />
-            <Stack.Screen name="AddAccount" component={AddAccountScreen} options={{ title: t('manageAccounts.addAccount'), presentation: 'modal' }} />
-            <Stack.Screen name="AddCategory" component={AddCategoryScreen} options={{ title: t('manageCategories.addCategory'), presentation: 'modal' }} />
-            <Stack.Screen name="AddSchedule" component={AddScheduleScreen} options={{ title: t('schedules.addSchedule'), presentation: 'modal' }} />
-            <Stack.Screen name="AddTransfer" component={AddTransferScreen} options={{ title: t('transfer.title') }} />
-            <Stack.Screen name="ManageBudgets" component={ManageBudgetsScreen} options={{ title: t('manageBudgets.title') }} />
-            <Stack.Screen name="IouAccounts" component={IouAccountsScreen} options={{ headerShown: false }} />
-            <Stack.Screen name="PersonLedger" component={PersonLedgerScreen} options={{ headerShown: false }} />
-            <Stack.Screen name="RecycleBin" component={RecycleBinScreen} options={{ headerShown: false }} />
+            {/* Modal overlays (lazy-loaded on navigation) */}
+            <Stack.Screen name="AddTransaction" component={AddTransactionScreenLazy} options={{ title: t('addTransaction.title'), presentation: 'modal' }} />
+            <Stack.Screen name="AddAccount" component={AddAccountScreenLazy} options={{ title: t('manageAccounts.addAccount'), presentation: 'modal' }} />
+            <Stack.Screen name="AddCategory" component={AddCategoryScreenLazy} options={{ title: t('manageCategories.addCategory'), presentation: 'modal' }} />
+            <Stack.Screen name="AddSchedule" component={AddScheduleScreenLazy} options={{ title: t('schedules.addSchedule'), presentation: 'modal' }} />
+            <Stack.Screen name="AddTransfer" component={AddTransferScreenLazy} options={{ title: t('transfer.title') }} />
+            <Stack.Screen name="ManageBudgets" component={ManageBudgetsScreenLazy} options={{ title: t('manageBudgets.title') }} />
+            <Stack.Screen name="IouAccounts" component={IouAccountsScreenLazy} options={{ headerShown: false }} />
+            <Stack.Screen name="PersonLedger" component={PersonLedgerScreenLazy} options={{ headerShown: false }} />
+            <Stack.Screen name="RecycleBin" component={RecycleBinScreenLazy} options={{ headerShown: false }} />
+            <Stack.Screen name="BalanceFix" component={BalanceFixScreenLazy} options={{ headerShown: false }} />
 
             {/* Modular Settings screens */}
-            <Stack.Screen name="AppearanceSettings" component={AppearanceSettingsScreen} options={{ title: t('appearance.title') }} />
-            <Stack.Screen name="CurrencySettings" component={CurrencySettingsScreen} options={{ title: t('currency.title') }} />
-            <Stack.Screen name="SecuritySettings" component={SecuritySettingsScreen} options={{ title: t('security.title') }} />
-            <Stack.Screen name="BackupSettings" component={BackupSettingsScreen} options={{ title: t('backup.title') }} />
-            <Stack.Screen name="NotificationSettings" component={NotificationSettingsScreen} options={{ title: t('notifications.title') }} />
-            <Stack.Screen name="PrivacyTerms" component={PrivacyTermsScreen} options={{ title: t('settings.privacyTerms') }} />
+            <Stack.Screen name="AppearanceSettings" component={AppearanceSettingsScreenLazy} options={{ title: t('appearance.title') }} />
+            <Stack.Screen name="CurrencySettings" component={CurrencySettingsScreenLazy} options={{ title: t('currency.title') }} />
+            <Stack.Screen name="SecuritySettings" component={SecuritySettingsScreenLazy} options={{ title: t('security.title') }} />
+            <Stack.Screen name="BackupSettings" component={BackupSettingsScreenLazy} options={{ title: t('backup.title') }} />
+            <Stack.Screen name="NotificationSettings" component={NotificationSettingsScreenLazy} options={{ title: t('notifications.title') }} />
+            <Stack.Screen name="PrivacyTerms" component={PrivacyTermsScreenLazy} options={{ title: t('settings.privacyTerms') }} />
         </Stack.Navigator>
     );
 

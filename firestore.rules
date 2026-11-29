@@ -1,44 +1,102 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // Helper functions
     function isAuthenticated() {
       return request.auth != null;
     }
 
-    // Split Groups Collection
-    // Allows members to view, create, manage groups, and calculate split balances
-    match /groups/{groupId} {
-      allow read: if true;
-      allow create: if true;
-      allow update: if true;
-      allow delete: if true;
+    function isEmailInvitedMember(groupData) {
+      return groupData != null &&
+        request.auth.token.email != null &&
+        request.auth.token.email_verified == true &&
+        'memberEmails' in groupData &&
+        request.auth.token.email.lower() in groupData.memberEmails;
+    }
 
-      // Group Expenses and Two-way Handshake Settlements subcollection
+    function isGroupMember(groupData) {
+      return groupData != null && (
+        ('memberUids' in groupData && request.auth.uid in groupData.memberUids) ||
+        ('createdBy' in groupData && groupData.createdBy == request.auth.uid) ||
+        isEmailInvitedMember(groupData)
+      );
+    }
+
+    function isNotBanned(groupData) {
+      return !('bannedUids' in groupData) || !(request.auth.uid in groupData.bannedUids);
+    }
+
+    // Group metadata (invite lookup requires authenticated read; writes restricted to members or invite-code joiners)
+    match /groups/{groupId} {
+      allow read: if isAuthenticated();
+
+      allow create: if isAuthenticated() &&
+        request.resource.data.createdBy == request.auth.uid &&
+        'memberUids' in request.resource.data &&
+        request.auth.uid in request.resource.data.memberUids;
+
+      allow update: if isAuthenticated() && (
+        isGroupMember(resource.data) ||
+        (
+          isNotBanned(resource.data) &&
+          'memberUids' in request.resource.data &&
+          request.auth.uid in request.resource.data.memberUids &&
+          request.resource.data.createdBy == resource.data.createdBy &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids', 'memberEmails', 'members', 'updatedAt'])
+        )
+      );
+
+      allow delete: if isAuthenticated() && (
+        resource.data.createdBy == request.auth.uid ||
+        (isGroupMember(resource.data) && resource.data.memberUids.size() <= 1)
+      );
+
+      // Group expenses strictly scoped to verified members of the parent group
       match /expenses/{expenseId} {
-        allow read: if true;
-        allow create, update, delete: if true;
+        allow read, create, update: if isAuthenticated() &&
+          isGroupMember(get(/databases/$(database)/documents/groups/$(groupId)).data);
+
+        allow delete: if isAuthenticated() &&
+          isGroupMember(get(/databases/$(database)/documents/groups/$(groupId)).data) && (
+            resource.data.createdBy == request.auth.uid ||
+            resource.data.paidBy == request.auth.uid ||
+            get(/databases/$(database)/documents/groups/$(groupId)).data.createdBy == request.auth.uid
+          );
       }
     }
 
-    // Real-time Settlement and Reminder Notifications
+    // Payment reminders & inactivity alerts scoped to participants and group members
     match /group_notifications/{notificationId} {
-      allow read: if true;
-      allow create, update, delete: if true;
+      allow read: if isAuthenticated() && (
+        resource.data.toUid == request.auth.uid ||
+        resource.data.fromUid == request.auth.uid ||
+        ('groupId' in resource.data &&
+          isGroupMember(get(/databases/$(database)/documents/groups/$(resource.data.groupId)).data))
+      );
+
+      allow create: if isAuthenticated() && (
+        request.resource.data.fromUid == request.auth.uid ||
+        (
+          request.resource.data.fromUid == 'system' &&
+          'groupId' in request.resource.data &&
+          isGroupMember(get(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data)
+        )
+      );
+
+      allow update: if isAuthenticated() &&
+        resource.data.toUid == request.auth.uid;
+
+      allow delete: if isAuthenticated() && (
+        resource.data.toUid == request.auth.uid ||
+        resource.data.fromUid == request.auth.uid ||
+        ('groupId' in resource.data &&
+          get(/databases/$(database)/documents/groups/$(resource.data.groupId)).data.createdBy == request.auth.uid)
+      );
     }
 
-    // User Profile & UPI ID directory
+    // User profile docs strictly owned by the authenticated user
     match /users/{userId} {
-      allow read: if true;
-      allow write: if true;
-    }
-
-    // Push Notification Token Subscriptions (Broadcast & Targeting)
-    match /push_subscriptions/{tokenId} {
-      allow read: if true;
-      allow write: if true;
+      allow read, write: if isAuthenticated() && request.auth.uid == userId;
     }
   }
 }
-

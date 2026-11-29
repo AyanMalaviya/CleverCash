@@ -1,6 +1,6 @@
 // src/screens/BackupSettingsScreen.tsx
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { StyleSheet, View, ScrollView, TouchableOpacity, Alert, Linking, ActivityIndicator, Platform, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, TouchableOpacity, Alert, ActivityIndicator, Platform, useWindowDimensions } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { Card, Text, Switch, Dialog, Portal, Button, TextInput as PaperInput, Divider, Checkbox, RadioButton, IconButton } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -15,19 +15,25 @@ import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { encryptBackup, decryptBackup } from '../database/security';
-import { factoryResetDatabase, setupDefaultCategories, hasExistingAppData } from '../database/services';
+import { factoryResetDatabase, setupDefaultCategories } from '../database/services';
 import { initializeDatabase } from '../database/db';
 import { DeleteAccountDataDialog } from '../components/DeleteAccountDataDialog';
 import { createBackupPayload, restoreBackupPayload } from '../services/BackupPayloadService';
 import { 
-    uploadBackupToDriveDetailed, downloadBackupFromDrive, findExistingBackup, 
-    deleteBackupFromDrive, listDriveBackups, cleanupOldBackups, DriveBackupFile,
+    downloadBackupFromDrive, findExistingBackup, 
+    deleteBackupFromDrive, listDriveBackups, DriveBackupFile,
+    getDriveBackupEffectiveTimestamp,
     ensureGoogleConfigured, getValidGoogleAccessToken 
 } from '../services/GoogleDriveService';
 import { 
     getAutoBackupConfig, saveAutoBackupConfig, performAutoBackup, setBackupAfterTransaction,
-    getAutoBackupPassword, AutoBackupConfig, DEFAULT_FREQUENCY_DAYS, DEFAULT_RETENTION_DAYS 
+    getAutoBackupPassword, syncLastBackupTimestampFromDrive, STORAGE_KEY_LAST_TIMESTAMP,
+    AutoBackupConfig, DEFAULT_FREQUENCY_DAYS, DEFAULT_RETENTION_DAYS 
 } from '../services/AutoBackupService';
+import {
+    syncScheduledPaymentNotifications,
+    scheduleMonthlySalaryReminder,
+} from '../services/NotificationService';
 import { showProperErrorModal } from '../services/ErrorReporterService';
 
 const ensureAbsoluteUri = (path: string) => {
@@ -40,11 +46,14 @@ const ensureAbsoluteUri = (path: string) => {
 const formatLastBackup = (timestamp: number | null): string => {
     if (!timestamp) return 'Never';
     const date = new Date(timestamp);
+    if (isNaN(date.getTime())) return 'Never';
     const now = new Date();
     const isToday = date.toDateString() === now.toDateString();
     const timeStr = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     if (isToday) return `Today at ${timeStr}`;
-    return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })} at ${timeStr}`;
+    const sameYear = date.getFullYear() === now.getFullYear();
+    const dateStr = date.toLocaleDateString([], sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+    return `${dateStr} at ${timeStr}`;
 };
 
 const formatBytes = (bytesStr?: string): string => {
@@ -121,39 +130,6 @@ export default function BackupSettingsScreen({ navigation }: any) {
     const [selectedBackupIds, setSelectedBackupIds] = useState<Set<string>>(new Set());
     const [isDeletingBackups, setIsDeletingBackups] = useState(false);
 
-    useEffect(() => {
-        isMounted.current = true;
-        ensureGoogleConfigured();
-
-        const loadCredentials = async () => {
-            try {
-                const token = await getValidGoogleAccessToken();
-                if (token && isMounted.current) {
-                    setAccessToken(token);
-                    const userInfo = await GoogleSignin.getCurrentUser();
-                    const email = userInfo?.user?.email || (await AsyncStorage.getItem('@google_drive_email')) || 'Google Drive';
-                    setUserEmail(email);
-                    await AsyncStorage.setItem('@google_drive_email', email);
-                }
-            } catch (e) {}
-        };
-        loadCredentials();
-
-        const fetchConfig = async () => {
-            try {
-                const config = await getAutoBackupConfig();
-                if (isMounted.current) {
-                    setAutoBackupConfig(config);
-                    setCustomFrequencyInput(String(config.frequencyDays || DEFAULT_FREQUENCY_DAYS));
-                    setCustomRetentionInput(String(config.retentionDays || DEFAULT_RETENTION_DAYS));
-                }
-            } catch (e) {}
-        };
-        fetchConfig();
-
-        return () => { isMounted.current = false; };
-    }, []);
-
     const reloadAutoBackupSettings = async () => {
         try {
             const config = await getAutoBackupConfig();
@@ -162,8 +138,38 @@ export default function BackupSettingsScreen({ navigation }: any) {
                 setCustomFrequencyInput(String(config.frequencyDays || DEFAULT_FREQUENCY_DAYS));
                 setCustomRetentionInput(String(config.retentionDays || DEFAULT_RETENTION_DAYS));
             }
-        } catch (e) {}
+        } catch {}
     };
+
+    useEffect(() => {
+        isMounted.current = true;
+        ensureGoogleConfigured();
+
+        const syncAllBackupState = async () => {
+            try {
+                const token = await getValidGoogleAccessToken();
+                if (token && isMounted.current) {
+                    setAccessToken(token);
+                    const userInfo = await GoogleSignin.getCurrentUser();
+                    const email = userInfo?.user?.email || (await AsyncStorage.getItem('@google_drive_email')) || 'Google Drive';
+                    if (isMounted.current) setUserEmail(email);
+                    await AsyncStorage.setItem('@google_drive_email', email);
+                    await syncLastBackupTimestampFromDrive(token);
+                }
+            } catch {}
+            await reloadAutoBackupSettings();
+        };
+
+        syncAllBackupState();
+        const unsubFocus = navigation.addListener('focus', () => {
+            syncAllBackupState();
+        });
+
+        return () => {
+            isMounted.current = false;
+            unsubFocus();
+        };
+    }, [navigation]);
 
     // Google Drive Connect / Disconnect
     const connectGoogleDrive = async () => {
@@ -180,26 +186,18 @@ export default function BackupSettingsScreen({ navigation }: any) {
                 
                 await AsyncStorage.setItem('@google_drive_token', tokens.accessToken);
                 await AsyncStorage.setItem('@google_drive_email', email);
+                await syncLastBackupTimestampFromDrive(tokens.accessToken);
+                await reloadAutoBackupSettings();
                 
                 showFeedback("Connected", "Successfully linked to Google Drive!", "SUCCESS");
             }
         } catch (error: any) {
             console.error("Google Auth Error:", error);
             if (error.code === statusCodes.SIGN_IN_CANCELLED) return;
-            showFeedback(
-                "Access Denied", 
-                <Text>
-                    Currently Google Drive sync is restricted to approved test accounts.{'\n\n'}Please email{' '}
-                    <Text 
-                        style={{ color: '#4285F4', fontWeight: 'bold', textDecorationLine: 'underline' }} 
-                        onPress={() => Linking.openURL('mailto:ayanmalaviya111@gmail.com?subject=CleverCash%20Tester%20Request')}
-                    >
-                        ayanmalaviya111@gmail.com
-                    </Text>
-                    {' '}with your Gmail address to be added as a tester.
-                </Text>, 
-                "ERROR"
-            );
+            const errorMsg = error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE
+                ? "Google Play Services is unavailable or outdated on this device. Please update it to connect Google Drive."
+                : "Could not sign in to Google Drive. Please check your internet connection and grant Drive permission to continue.";
+            showFeedback("Connection Failed", errorMsg, "ERROR");
         }
     };
 
@@ -380,7 +378,15 @@ export default function BackupSettingsScreen({ navigation }: any) {
             const backups = await listDriveBackups(validToken);
             if (!isMounted.current) return;
             setLoadingMessage(null);
-            if (backups.length === 0) {
+            if (backups.length > 0) {
+                const newestTs = getDriveBackupEffectiveTimestamp(backups[0]);
+                if (newestTs > 0) {
+                    await AsyncStorage.setItem(STORAGE_KEY_LAST_TIMESTAMP, String(newestTs));
+                    await reloadAutoBackupSettings();
+                }
+            } else {
+                await AsyncStorage.removeItem(STORAGE_KEY_LAST_TIMESTAMP);
+                await reloadAutoBackupSettings();
                 showFeedback("No Backups Found", "No CleverCash backups were found in your Google Drive.", "INFO");
                 return;
             }
@@ -395,6 +401,18 @@ export default function BackupSettingsScreen({ navigation }: any) {
                 customTitle: "Error Loading Backups",
             });
         }
+    };
+
+    const updateTimestampFromRemainingDriveBackups = async (remaining: DriveBackupFile[]) => {
+        if (remaining.length > 0) {
+            const newestTs = getDriveBackupEffectiveTimestamp(remaining[0]);
+            if (newestTs > 0) {
+                await AsyncStorage.setItem(STORAGE_KEY_LAST_TIMESTAMP, String(newestTs));
+            }
+        } else {
+            await AsyncStorage.removeItem(STORAGE_KEY_LAST_TIMESTAMP);
+        }
+        await reloadAutoBackupSettings();
     };
 
     const handleDeleteCloudBackup = (fileId: string, fileName: string) => {
@@ -419,6 +437,7 @@ export default function BackupSettingsScreen({ navigation }: any) {
                             if (success) {
                                 const remaining = availableCloudBackups.filter(b => b.id !== fileId);
                                 setAvailableCloudBackups(remaining);
+                                await updateTimestampFromRemainingDriveBackups(remaining);
                                 if (remaining.length === 0) {
                                     setShowSelectCloudBackupDialog(false);
                                 }
@@ -472,6 +491,7 @@ export default function BackupSettingsScreen({ navigation }: any) {
                             setAvailableCloudBackups(remaining);
                             setSelectedBackupIds(new Set());
                             setIsBackupSelectionMode(false);
+                            await updateTimestampFromRemainingDriveBackups(remaining);
                             if (remaining.length === 0) {
                                 setShowSelectCloudBackupDialog(false);
                             }
@@ -516,6 +536,12 @@ export default function BackupSettingsScreen({ navigation }: any) {
             
             const decryptedContent = await decryptBackup(encryptedData, restorePassword);
             const { settingsCount, assetsCount } = await restoreBackupPayload(decryptedContent);
+            await Promise.all([
+                syncScheduledPaymentNotifications().catch(() => {}),
+                scheduleMonthlySalaryReminder(true).catch(() => {}),
+                syncLastBackupTimestampFromDrive(validToken).catch(() => {}),
+            ]);
+            await reloadAutoBackupSettings();
             const extra = settingsCount > 0 || assetsCount > 0
                 ? ` (${settingsCount} settings & ${assetsCount} custom icons synced)`
                 : '';
@@ -595,6 +621,11 @@ export default function BackupSettingsScreen({ navigation }: any) {
             const encryptedData = await readAsStringAsync(absoluteBackupUri, { encoding: EncodingType.UTF8 });
             const decryptedContent = await decryptBackup(encryptedData, restorePassword);
             const { settingsCount, assetsCount } = await restoreBackupPayload(decryptedContent);
+            await Promise.all([
+                syncScheduledPaymentNotifications().catch(() => {}),
+                scheduleMonthlySalaryReminder(true).catch(() => {}),
+            ]);
+            await reloadAutoBackupSettings();
             const extra = settingsCount > 0 || assetsCount > 0
                 ? ` (${settingsCount} settings & ${assetsCount} custom icons synced)`
                 : '';
@@ -1105,7 +1136,7 @@ export default function BackupSettingsScreen({ navigation }: any) {
                                             <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
                                                 <Text style={[styles.backupPickName, { color: colors.text }]} numberOfLines={1}>{b.name}</Text>
                                                 <Text style={[styles.backupPickMeta, { color: colors.textSecondary }]}>
-                                                    {formatLastBackup(new Date(b.createdTime).getTime())} {b.size ? `• ${formatBytes(b.size)}` : ''}
+                                                    {formatLastBackup(getDriveBackupEffectiveTimestamp(b) || null)} {b.size ? `• ${formatBytes(b.size)}` : ''}
                                                 </Text>
                                             </View>
                                         </TouchableOpacity>

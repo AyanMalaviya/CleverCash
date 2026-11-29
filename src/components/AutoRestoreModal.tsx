@@ -18,9 +18,15 @@ import { useAppTheme } from '../context/ThemeContext';
 import { decryptBackup } from '../database/security';
 import { restoreBackupPayload, ensureAbsoluteUri } from '../services/BackupPayloadService';
 import {
+    syncScheduledPaymentNotifications,
+    scheduleMonthlySalaryReminder,
+} from '../services/NotificationService';
+import { syncLastBackupTimestampFromDrive } from '../services/AutoBackupService';
+import {
     getValidGoogleAccessToken,
     listDriveBackups,
     downloadBackupFromDrive,
+    getDriveBackupEffectiveTimestamp,
     DriveBackupFile,
 } from '../services/GoogleDriveService';
 import { navigate } from '../navigation/AppNavigator';
@@ -144,6 +150,11 @@ export function AutoRestoreModal() {
             }
 
             const { settingsCount } = await restoreBackupPayload(decryptedContent);
+            await Promise.all([
+                syncScheduledPaymentNotifications().catch(() => {}),
+                scheduleMonthlySalaryReminder(true).catch(() => {}),
+                syncLastBackupTimestampFromDrive(token).catch(() => {}),
+            ]);
 
             if (isMounted.current) {
                 setIsRestoring(false);
@@ -187,8 +198,8 @@ export function AutoRestoreModal() {
         }
     };
 
-    const formattedDate = availableBackup?.createdTime
-        ? new Date(availableBackup.createdTime).toLocaleDateString(undefined, {
+    const formattedDate = availableBackup
+        ? new Date(getDriveBackupEffectiveTimestamp(availableBackup) || availableBackup.createdTime).toLocaleDateString(undefined, {
               year: 'numeric',
               month: 'short',
               day: 'numeric',

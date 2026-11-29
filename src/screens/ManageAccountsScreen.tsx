@@ -21,16 +21,17 @@ import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { ExportStatementModal } from '../components/ExportStatementModal';
-import { AuditReconcileModal } from '../components/AuditReconcileModal';
+import DateTimePicker from '@react-native-community/datetimepicker';
 
 const EditAccountDialog = React.memo(function EditAccountDialog({ 
-    visible, account, onDismiss, onSave, onDeleteRequest 
+    visible, account, onDismiss, onSave, onDeleteRequest, onOpenPointBalance 
 }: { 
     visible: boolean, 
     account: Account | null, 
     onDismiss: () => void, 
-    onSave: (name: string, type: AccountType, balance: number, balanceUpdateMode: BalanceUpdateMode) => Promise<void>,
-    onDeleteRequest?: (account: Account) => void
+    onSave: (name: string, type: AccountType, balance: number, balanceUpdateMode: BalanceUpdateMode, adjustmentDate?: string, adjustmentNote?: string) => Promise<void>,
+    onDeleteRequest?: (account: Account) => void,
+    onOpenPointBalance?: (account: Account, tab: 'CALIBRATE' | 'ADJUSTMENTS') => void
 }) {
     const { colors, isDark } = useAppTheme();
     const { currencySymbol } = useCurrency();
@@ -39,8 +40,12 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
     const [name, setName] = useState(account?.name ?? '');
     const [type, setType] = useState<AccountType>(account?.type ?? 'CASH');
     const [balance, setBalance] = useState(account ? account.balance.toString() : '');
-    const [balanceUpdateMode, setBalanceUpdateMode] = useState<BalanceUpdateMode>('ADJUSTMENT');
     const [hasTxHistory, setHasTxHistory] = useState(false);
+    const [adjustmentCount, setAdjustmentCount] = useState(0);
+    const [adjustmentDate, setAdjustmentDate] = useState<Date>(() => new Date());
+    const [adjustmentNote, setAdjustmentNote] = useState('');
+    const [showAdjDatePicker, setShowAdjDatePicker] = useState(false);
+    const [showAdjTimePicker, setShowAdjTimePicker] = useState(false);
     const [isProcessing, setIsProcessing] = useState(false);
 
     useEffect(() => {
@@ -52,6 +57,7 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
         ]).then(([info, adjs]) => {
             if (!isActive) return;
             setHasTxHistory(((info?.totalTransactions ?? 0) > 0) || adjs.length > 0);
+            setAdjustmentCount(adjs.length);
         });
         return () => {
             isActive = false;
@@ -70,7 +76,14 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
         }
         setIsProcessing(true);
         const safeBalance = isNaN(parseFloat(balance)) ? 0 : parseFloat(balance);
-        await onSave(name.trim(), type, safeBalance, balanceUpdateMode);
+        await onSave(
+            name.trim(),
+            type,
+            safeBalance,
+            'ADJUSTMENT',
+            adjustmentDate.toISOString(),
+            adjustmentNote
+        );
         setIsProcessing(false);
     };
 
@@ -78,7 +91,7 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
         <Portal>
             <Dialog visible={visible} onDismiss={() => !isProcessing && onDismiss()} style={styles.dialogCard}>
                 <Dialog.Title style={styles.dialogTitle}>{t('manageAccounts.editAccount')}</Dialog.Title>
-                <Dialog.ScrollArea style={{ maxHeight: 420, paddingHorizontal: 0 }}>
+                <Dialog.ScrollArea style={{ maxHeight: 440, paddingHorizontal: 0 }}>
                     <KeyboardAwareScrollView
                         showsVerticalScrollIndicator={false}
                         keyboardShouldPersistTaps="handled"
@@ -126,48 +139,81 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
                         />
                         {hasTxHistory && balanceChanged && (
                             <View style={styles.balanceModeBox}>
-                                <Text style={styles.balanceModeTitle}>How should this balance change apply?</Text>
-                                <TouchableOpacity
-                                    style={[
-                                        styles.balanceModeOption,
-                                        balanceUpdateMode === 'ADJUSTMENT' && styles.balanceModeOptionActive,
-                                    ]}
-                                    onPress={() => setBalanceUpdateMode('ADJUSTMENT')}
-                                    activeOpacity={0.75}
-                                >
-                                    <MaterialCommunityIcons
-                                        name={balanceUpdateMode === 'ADJUSTMENT' ? 'radiobox-marked' : 'radiobox-blank'}
-                                        size={18}
-                                        color={balanceUpdateMode === 'ADJUSTMENT' ? colors.primary : colors.textMuted}
-                                    />
-                                    <View style={{ flex: 1 }}>
-                                        <Text style={styles.balanceModeOptTitle}>From Now On (Recommended)</Text>
-                                        <Text style={styles.balanceModeOptDesc}>
-                                            Keeps older transactions&apos; closing balances unchanged.
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                                    <MaterialCommunityIcons name="lock-clock" size={16} color={colors.primary} />
+                                    <Text style={styles.balanceModeTitle}>Locked at Selected Time (Default)</Text>
+                                </View>
+                                <Text style={[styles.balanceModeOptDesc, { marginBottom: 6 }]}>
+                                    Older transaction closing balances stay locked at what they were before this change. You can pick when this change happened below:
+                                </Text>
+                                <View style={{ flexDirection: 'row', gap: 6, marginBottom: 6 }}>
+                                    <TouchableOpacity
+                                        onPress={() => setShowAdjDatePicker(true)}
+                                        style={{
+                                            flex: 1,
+                                            flexDirection: 'row',
+                                            alignItems: 'center',
+                                            gap: 5,
+                                            paddingHorizontal: 8,
+                                            paddingVertical: 6,
+                                            borderRadius: 8,
+                                            borderWidth: 1,
+                                            borderColor: colors.border,
+                                            backgroundColor: colors.card,
+                                        }}
+                                    >
+                                        <MaterialCommunityIcons name="calendar" size={14} color={colors.primary} />
+                                        <Text style={{ fontSize: 11, fontWeight: '700', color: colors.text }}>
+                                            {adjustmentDate.toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' })}
                                         </Text>
-                                    </View>
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                    style={[
-                                        styles.balanceModeOption,
-                                        balanceUpdateMode === 'INITIAL_BALANCE' && styles.balanceModeOptionActive,
-                                    ]}
-                                    onPress={() => setBalanceUpdateMode('INITIAL_BALANCE')}
-                                    activeOpacity={0.75}
-                                >
-                                    <MaterialCommunityIcons
-                                        name={balanceUpdateMode === 'INITIAL_BALANCE' ? 'radiobox-marked' : 'radiobox-blank'}
-                                        size={18}
-                                        color={balanceUpdateMode === 'INITIAL_BALANCE' ? colors.primary : colors.textMuted}
-                                    />
-                                    <View style={{ flex: 1 }}>
-                                        <Text style={styles.balanceModeOptTitle}>Update Opening Balance</Text>
-                                        <Text style={styles.balanceModeOptDesc}>
-                                            Adjusts starting balance before your first transaction.
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        onPress={() => setShowAdjTimePicker(true)}
+                                        style={{
+                                            flex: 1,
+                                            flexDirection: 'row',
+                                            alignItems: 'center',
+                                            gap: 5,
+                                            paddingHorizontal: 8,
+                                            paddingVertical: 6,
+                                            borderRadius: 8,
+                                            borderWidth: 1,
+                                            borderColor: colors.border,
+                                            backgroundColor: colors.card,
+                                        }}
+                                    >
+                                        <MaterialCommunityIcons name="clock-outline" size={14} color={colors.primary} />
+                                        <Text style={{ fontSize: 11, fontWeight: '700', color: colors.text }}>
+                                            {adjustmentDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                         </Text>
-                                    </View>
-                                </TouchableOpacity>
+                                    </TouchableOpacity>
+                                </View>
+                                <PaperInput
+                                    label="Adjustment Note (Optional)"
+                                    defaultValue={adjustmentNote}
+                                    onChangeText={setAdjustmentNote}
+                                    mode="outlined"
+                                    dense
+                                    textColor={colors.text}
+                                    outlineColor={colors.border}
+                                    activeOutlineColor={colors.primary}
+                                    style={{ backgroundColor: colors.card, fontSize: 12 }}
+                                />
                             </View>
+                        )}
+                        {account && (hasTxHistory || adjustmentCount > 0) && onOpenPointBalance && (
+                            <Button
+                                mode="outlined"
+                                icon="scale-balance"
+                                textColor={colors.primary}
+                                onPress={() => {
+                                    onDismiss();
+                                    onOpenPointBalance(account, adjustmentCount > 0 ? 'ADJUSTMENTS' : 'CALIBRATE');
+                                }}
+                                style={{ marginTop: 10, borderColor: colors.primary + '66', borderRadius: 10 }}
+                            >
+                                {`Fix Balance History / Adjustments${adjustmentCount > 0 ? ` (${adjustmentCount})` : ''}`}
+                            </Button>
                         )}
                         {account && onDeleteRequest && (
                             <Button 
@@ -190,6 +236,36 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
                     <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSave} loading={isProcessing} disabled={isProcessing} style={{ borderRadius: 8 }}>{t('common.save')}</Button>
                 </Dialog.Actions>
             </Dialog>
+            {showAdjDatePicker && (
+                <DateTimePicker
+                    value={adjustmentDate}
+                    mode="date"
+                    display="default"
+                    onValueChange={(_, selected) => {
+                        setShowAdjDatePicker(false);
+                        if (selected) {
+                            const updated = new Date(selected);
+                            updated.setHours(adjustmentDate.getHours(), adjustmentDate.getMinutes(), 0, 0);
+                            setAdjustmentDate(updated);
+                        }
+                    }}
+                />
+            )}
+            {showAdjTimePicker && (
+                <DateTimePicker
+                    value={adjustmentDate}
+                    mode="time"
+                    display="default"
+                    onValueChange={(_, selected) => {
+                        setShowAdjTimePicker(false);
+                        if (selected) {
+                            const updated = new Date(adjustmentDate);
+                            updated.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
+                            setAdjustmentDate(updated);
+                        }
+                    }}
+                />
+            )}
         </Portal>
     );
 });
@@ -382,7 +458,6 @@ export default function ManageAccountsScreen({ navigation }: any) {
     const [accountToDelete, setAccountToDelete] = useState<Account | null>(null);
 
     const [isDeleteAccountDataVisible, setIsDeleteAccountDataVisible] = useState(false);
-    const [isAuditModalVisible, setIsAuditModalVisible] = useState(false);
     const [isExportModalVisible, setIsExportModalVisible] = useState(false);
     const [exportAccount, setExportAccount] = useState<Account | null>(null);
     const [isProcessing, setIsProcessing] = useState(false);
@@ -454,11 +529,18 @@ export default function ManageAccountsScreen({ navigation }: any) {
         setIsDialogVisible(true);
     }, []);
 
-    const handleSaveEdit = useCallback(async (name: string, type: AccountType, balance: number, balanceUpdateMode: BalanceUpdateMode = 'ADJUSTMENT') => {
+    const handleSaveEdit = useCallback(async (
+        name: string,
+        type: AccountType,
+        balance: number,
+        balanceUpdateMode: BalanceUpdateMode = 'ADJUSTMENT',
+        adjustmentDate?: string,
+        adjustmentNote?: string
+    ) => {
         if (!editingAccount) return;
         setIsProcessing(true);
         try {
-            await updateAccount(editingAccount.id, name, type, balance, undefined, balanceUpdateMode);
+            await updateAccount(editingAccount.id, name, type, balance, undefined, balanceUpdateMode, adjustmentDate, adjustmentNote);
             if (isMounted.current) {
                 setIsDialogVisible(false);
                 await loadData();
@@ -521,12 +603,12 @@ export default function ManageAccountsScreen({ navigation }: any) {
                 <View style={styles.subHeaderActions}>
                     {accounts.length > 0 && (
                         <TouchableOpacity 
-                            style={styles.verifyBalancesHeaderBtn} 
-                            onPress={() => setIsAuditModalVisible(true)}
+                            style={styles.fixBalancesHeaderBtn} 
+                            onPress={() => navigation.navigate('BalanceFix')}
                             activeOpacity={0.7}
                         >
                             <MaterialCommunityIcons name="scale-balance" size={14} color={colors.primary} />
-                            <Text style={styles.verifyBalancesHeaderText}>Verify Balances</Text>
+                            <Text style={styles.fixBalancesHeaderText}>Fix Balances</Text>
                         </TouchableOpacity>
                     )}
                     {accounts.length > 0 && (
@@ -630,6 +712,12 @@ export default function ManageAccountsScreen({ navigation }: any) {
                     account={editingAccount}
                     onDismiss={() => setIsDialogVisible(false)}
                     onSave={handleSaveEdit}
+                    onOpenPointBalance={(acc, tab) => {
+                        navigation.navigate('BalanceFix', {
+                            accountId: acc.id,
+                            initialTab: tab === 'ADJUSTMENTS' ? 'ADJUSTMENTS' : 'TIMELINE',
+                        });
+                    }}
                     onDeleteRequest={(acc) => {
                         setAccountToDelete(acc);
                         setIsDeleteDialogOpen(true);
@@ -668,12 +756,6 @@ export default function ManageAccountsScreen({ navigation }: any) {
                 initialType="ACCOUNT_STATEMENT"
                 initialAccount={exportAccount}
             />
-
-            <AuditReconcileModal
-                visible={isAuditModalVisible}
-                onDismiss={() => setIsAuditModalVisible(false)}
-                onReconciled={loadData}
-            />
         </GestureHandlerRootView>
     );
 }
@@ -683,8 +765,8 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     subHeaderArea: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 8, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
     subHeaderText: { color: colors.textMuted, fontWeight: 'bold', fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, flexShrink: 1 },
     subHeaderActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-    verifyBalancesHeaderBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? 'rgba(99, 102, 241, 0.15)' : '#eef2ff', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(99, 102, 241, 0.3)' : '#c7d2fe' },
-    verifyBalancesHeaderText: { fontSize: 11, fontWeight: '700', color: colors.primary, marginLeft: 4 },
+    fixBalancesHeaderBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? 'rgba(99, 102, 241, 0.15)' : '#eef2ff', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(99, 102, 241, 0.3)' : '#c7d2fe' },
+    fixBalancesHeaderText: { fontSize: 11, fontWeight: '700', color: colors.primary, marginLeft: 4 },
     deleteAccountDataHeaderBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : '#fee2e2', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(239, 68, 68, 0.3)' : '#fecaca' },
     deleteAccountDataHeaderText: { fontSize: 11, fontWeight: '700', color: colors.error, marginLeft: 4 },
     

@@ -48,3 +48,6 @@ yarn-error.*
 modules/*/android/build/
 .env
 .wrangler/
+
+# Testing artifacts
+coverage/

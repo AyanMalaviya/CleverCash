@@ -4,17 +4,24 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { formatCurrencyAmount } from './CurrencyService';
 import {
+    getScheduledPayments,
     processScheduledPayments,
     getPendingApprovals,
     approvePendingPayment,
     snoozePendingApproval,
     delayScheduledPayment,
     addTransaction,
+    parseTxDate,
 } from '../database/services';
 import { openDatabase } from '../database/db';
 import { triggerAutoBackupAfterTransaction } from './AutoBackupService';
 import { ScheduledPayment } from '../types/database';
 import { logActivity } from './ActivityLogService';
+import {
+    advanceScheduleDate,
+    buildUpcomingScheduleDates,
+    getDaysInMonth,
+} from '../utils/scheduleDate';
 
 export interface PaymentNotificationMetadata {
     [key: string]: unknown;
@@ -28,147 +35,188 @@ export interface PaymentNotificationMetadata {
     paymentType?: 'INCOME' | 'EXPENSE';
 }
 
-// 1. REGISTER CHANNELS AND BUTTONS
-export const setupNotificationCategories = async () => {
-    if (Platform.OS === 'android') {
-        try {
-            await Notifications.setNotificationChannelAsync('payment-alarms', {
-                name: 'Payment Schedules',
-                description: 'Notifications and alarms for scheduled bills & recurring payments',
-                importance: Notifications.AndroidImportance.MAX,
-                vibrationPattern: [0, 250, 250, 250],
-                lightColor: '#6200ee',
-                lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-            });
-            await Notifications.setNotificationChannelAsync('budget-alerts', {
-                name: 'Budget Alerts',
-                description: 'Alerts when category budget thresholds are crossed',
-                importance: Notifications.AndroidImportance.HIGH,
-                vibrationPattern: [0, 250, 250, 250],
-                lightColor: '#ef4444',
-            });
-            await Notifications.setNotificationChannelAsync('salary-reminders', {
-                name: 'Salary & Monthly Reminders',
-                description: 'Monthly reminders on the 1st of every month to log your salary and plan your budget',
-                importance: Notifications.AndroidImportance.HIGH,
-                vibrationPattern: [0, 250, 250, 250],
-                lightColor: '#10b981',
-                lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-            });
-            await Notifications.setNotificationChannelAsync('announcements', {
-                name: 'Announcements & News',
-                description: 'Important updates, news, and official announcements from CleverCash',
-                importance: Notifications.AndroidImportance.HIGH,
-                vibrationPattern: [0, 300, 200, 300],
-                lightColor: '#8b5cf6',
-            });
-            await Notifications.setNotificationChannelAsync('group-activity', {
-                name: 'Group & Split Activity',
-                description: 'Notifications for shared group expenses, settlements, and member activity',
-                importance: Notifications.AndroidImportance.HIGH,
-                vibrationPattern: [0, 250, 250, 250],
-                lightColor: '#10b981',
-            });
-            await Notifications.setNotificationChannelAsync('default', {
-                name: 'General Notifications',
-                importance: Notifications.AndroidImportance.DEFAULT,
-                vibrationPattern: [0, 250, 250, 250],
-                lightColor: '#6366f1',
-            });
-        } catch (e) {
-            console.warn('[NotificationService] Error setting up notification channels:', e);
-        }
-    }
+export interface ScheduledSyncResult {
+    permissionGranted: boolean;
+    activeSchedules: number;
+    scheduledAlarms: number;
+}
 
-    try {
-        await Notifications.setNotificationCategoryAsync('PAYMENT_ACTION', [
-            {
-                identifier: 'ACCEPT',
-                buttonTitle: 'Pay Now ✅',
-                options: { opensAppToForeground: true },
-            },
-            {
-                identifier: 'DELAY_1H',
-                buttonTitle: 'Remind in 1 Hour ⏰',
-                options: { opensAppToForeground: true },
-            },
-        ]);
+const SCHEDULED_PAYMENT_PREFIX = 'scheduled_payment_';
+const DELAYED_PENDING_PREFIX = 'delayed_pending_';
 
-        await Notifications.setNotificationCategoryAsync('SALARY_REMINDER_CATEGORY', [
-            {
-                identifier: 'ADD_SALARY',
-                buttonTitle: '💰 Log Salary',
-                options: { opensAppToForeground: true },
-            },
-            {
-                identifier: 'DISMISS_SALARY',
-                buttonTitle: 'Later',
-                options: { opensAppToForeground: false },
-            },
-        ]);
-    } catch (e) {
-        console.warn('[NotificationService] Error setting up notification categories:', e);
-    }
-};
+let categoriesInitPromise: Promise<void> | null = null;
+let scheduledSyncInFlight: Promise<ScheduledSyncResult> | null = null;
 
-// Helper for exact date scheduling with safety checks
-const getTrigger = (
-    date: Date,
-    frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'ONCE'
-): Notifications.NotificationTriggerInput => {
-    const now = new Date();
-    let safeDate = date;
-    if (frequency === 'ONCE' && date.getTime() <= now.getTime()) {
-        safeDate = new Date(now.getTime() + 5000); // Trigger within 5s if in past/now
+const buildCleanPaymentPayload = (
+    title: string,
+    amount: number,
+    extraData?: {
+        scheduleId?: number;
+        pendingId?: number;
+        accountId?: number;
+        categoryId?: number | null;
+        paymentType?: 'INCOME' | 'EXPENSE';
     }
-
-    if (frequency === 'DAILY') {
-        return {
-            type: Notifications.SchedulableTriggerInputTypes.DAILY,
-            hour: safeDate.getHours(),
-            minute: safeDate.getMinutes(),
-            channelId: 'payment-alarms',
-        };
-    }
-    if (frequency === 'WEEKLY') {
-        // In Expo Notifications, Sunday is 1, Monday is 2, ..., Saturday is 7.
-        // In JS Date, Sunday is 0, Monday is 1, ..., Saturday is 6.
-        return {
-            type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
-            weekday: safeDate.getDay() + 1,
-            hour: safeDate.getHours(),
-            minute: safeDate.getMinutes(),
-            channelId: 'payment-alarms',
-        };
-    }
-    if (frequency === 'MONTHLY') {
-        return {
-            type: Notifications.SchedulableTriggerInputTypes.MONTHLY,
-            day: safeDate.getDate(),
-            hour: safeDate.getHours(),
-            minute: safeDate.getMinutes(),
-            channelId: 'payment-alarms',
-        };
-    }
-    if (frequency === 'YEARLY') {
-        return {
-            type: Notifications.SchedulableTriggerInputTypes.YEARLY,
-            day: safeDate.getDate(),
-            month: safeDate.getMonth(),
-            hour: safeDate.getHours(),
-            minute: safeDate.getMinutes(),
-            channelId: 'payment-alarms',
-        };
-    }
-
-    return {
-        type: Notifications.SchedulableTriggerInputTypes.DATE,
-        date: safeDate,
-        channelId: 'payment-alarms',
+): PaymentNotificationMetadata => {
+    const payload: PaymentNotificationMetadata = {
+        type: 'SCHEDULED_PAYMENT',
+        title,
+        amount,
+        paymentType: extraData?.paymentType || 'EXPENSE',
     };
+    if (extraData?.scheduleId !== undefined) payload.scheduleId = extraData.scheduleId;
+    if (extraData?.pendingId !== undefined) payload.pendingId = extraData.pendingId;
+    if (extraData?.accountId !== undefined) payload.accountId = extraData.accountId;
+    if (extraData?.categoryId !== undefined && extraData.categoryId !== null) {
+        payload.categoryId = extraData.categoryId;
+    }
+    return payload;
 };
 
-// 2. SCHEDULE THE INITIAL PAYMENT ALARM
+const getDefaultOccurrenceCount = (frequency: string): number => {
+    switch ((frequency || 'ONCE').toUpperCase()) {
+        case 'DAILY':
+            return 14;
+        case 'WEEKLY':
+            return 12;
+        case 'MONTHLY':
+            return 12;
+        case 'YEARLY':
+            return 3;
+        default:
+            return 1;
+    }
+};
+
+// 1. REGISTER CHANNELS AND BUTTONS
+export const setupNotificationCategories = async (): Promise<void> => {
+    if (categoriesInitPromise) {
+        return categoriesInitPromise;
+    }
+
+    categoriesInitPromise = (async () => {
+        if (Platform.OS === 'android') {
+            try {
+                await Notifications.setNotificationChannelAsync('payment-alarms', {
+                    name: 'Payment Schedules',
+                    description: 'Notifications and alarms for scheduled bills & recurring payments',
+                    importance: Notifications.AndroidImportance.MAX,
+                    vibrationPattern: [0, 250, 250, 250],
+                    lightColor: '#6200ee',
+                    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+                });
+                await Notifications.setNotificationChannelAsync('budget-alerts', {
+                    name: 'Budget Alerts',
+                    description: 'Alerts when category budget thresholds are crossed',
+                    importance: Notifications.AndroidImportance.HIGH,
+                    vibrationPattern: [0, 250, 250, 250],
+                    lightColor: '#ef4444',
+                });
+                await Notifications.setNotificationChannelAsync('salary-reminders', {
+                    name: 'Salary & Monthly Reminders',
+                    description: 'Monthly reminders on your payday to log income and plan your budget',
+                    importance: Notifications.AndroidImportance.HIGH,
+                    vibrationPattern: [0, 250, 250, 250],
+                    lightColor: '#10b981',
+                    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+                });
+                await Notifications.setNotificationChannelAsync('group-activity', {
+                    name: 'Group & Split Activity',
+                    description: 'Notifications for shared group expenses, settlements, and member activity',
+                    importance: Notifications.AndroidImportance.HIGH,
+                    vibrationPattern: [0, 250, 250, 250],
+                    lightColor: '#10b981',
+                });
+                await Notifications.setNotificationChannelAsync('default', {
+                    name: 'General Notifications',
+                    importance: Notifications.AndroidImportance.DEFAULT,
+                    vibrationPattern: [0, 250, 250, 250],
+                    lightColor: '#6366f1',
+                });
+            } catch (e) {
+                console.warn('[NotificationService] Error setting up notification channels:', e);
+            }
+        }
+
+        try {
+            await Notifications.setNotificationCategoryAsync('PAYMENT_ACTION', [
+                {
+                    identifier: 'ACCEPT',
+                    buttonTitle: 'Pay Now ✅',
+                    options: { opensAppToForeground: true },
+                },
+                {
+                    identifier: 'DELAY_1H',
+                    buttonTitle: 'Remind in 1 Hour ⏰',
+                    options: { opensAppToForeground: true },
+                },
+            ]);
+
+            await Notifications.setNotificationCategoryAsync('SALARY_REMINDER_CATEGORY', [
+                {
+                    identifier: 'ADD_SALARY',
+                    buttonTitle: '💰 Log Salary',
+                    options: { opensAppToForeground: true },
+                },
+                {
+                    identifier: 'DISMISS_SALARY',
+                    buttonTitle: 'Later',
+                    options: { opensAppToForeground: false },
+                },
+            ]);
+        } catch (e) {
+            console.warn('[NotificationService] Error setting up notification categories:', e);
+        }
+    })();
+
+    return categoriesInitPromise;
+};
+
+/**
+ * Cancels all OS-scheduled notifications belonging to a specific schedule ID.
+ */
+export const cancelNotificationsForSchedule = async (scheduleId: number): Promise<void> => {
+    try {
+        const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+        const schedulePrefix = `${SCHEDULED_PAYMENT_PREFIX}${scheduleId}_`;
+        const delayPrefix = `${DELAYED_PENDING_PREFIX}sched_${scheduleId}_`;
+        for (const notif of scheduled) {
+            const data = notif.content.data as Record<string, unknown> | undefined;
+            if (
+                notif.identifier.startsWith(schedulePrefix) ||
+                notif.identifier.startsWith(delayPrefix) ||
+                data?.scheduleId === scheduleId
+            ) {
+                await Notifications.cancelScheduledNotificationAsync(notif.identifier).catch(() => {});
+            }
+        }
+    } catch (e) {
+        console.warn('[NotificationService] Failed to cancel notifications for schedule:', scheduleId, e);
+    }
+};
+
+/**
+ * Cancels all OS-scheduled snooze notifications belonging to a specific pending approval ID.
+ */
+export const cancelNotificationsForPending = async (pendingId: number): Promise<void> => {
+    try {
+        const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+        const pendingPrefix = `${DELAYED_PENDING_PREFIX}id_${pendingId}`;
+        for (const notif of scheduled) {
+            const data = notif.content.data as Record<string, unknown> | undefined;
+            if (
+                notif.identifier.startsWith(pendingPrefix) ||
+                data?.pendingId === pendingId
+            ) {
+                await Notifications.cancelScheduledNotificationAsync(notif.identifier).catch(() => {});
+            }
+        }
+    } catch (e) {
+        console.warn('[NotificationService] Failed to cancel notifications for pending approval:', pendingId, e);
+    }
+};
+
+// 2. SCHEDULE PAYMENT NOTIFICATIONS (DETERMINISTIC EXACT DATE TRIGGERS)
 export const schedulePaymentNotification = async (
     title: string,
     amount: number,
@@ -180,40 +228,66 @@ export const schedulePaymentNotification = async (
         accountId?: number;
         categoryId?: number | null;
         paymentType?: 'INCOME' | 'EXPENSE';
+    },
+    options?: {
+        occurrenceLimit?: number;
+        allowImmediatePastGrace?: boolean;
+        skipCancelExisting?: boolean;
     }
 ): Promise<string> => {
-    let triggerDate = date;
-    const now = new Date();
+    await setupNotificationCategories();
 
-    if (triggerDate.getTime() <= now.getTime()) {
-        triggerDate = new Date(now.getTime() + 60000);
+    const perm = await Notifications.getPermissionsAsync();
+    if (perm.status !== 'granted') {
+        return '';
     }
 
-    const payload: PaymentNotificationMetadata = {
-        type: 'SCHEDULED_PAYMENT',
-        title,
-        amount,
-        scheduleId: extraData?.scheduleId,
-        pendingId: extraData?.pendingId,
-        accountId: extraData?.accountId,
-        categoryId: extraData?.categoryId,
-        paymentType: extraData?.paymentType || 'EXPENSE',
-    };
+    if (extraData?.scheduleId !== undefined && !options?.skipCancelExisting) {
+        await cancelNotificationsForSchedule(extraData.scheduleId);
+    }
 
-    const trigger = getTrigger(triggerDate, frequency);
+    const payload = buildCleanPaymentPayload(title, amount, extraData);
+    const now = new Date();
+    const limit = options?.occurrenceLimit ?? getDefaultOccurrenceCount(frequency);
 
-    const identifier = await Notifications.scheduleNotificationAsync({
-        content: {
-            title: 'Payment Due! 💸',
-            body: `Do you want to process ${title} for ${formatCurrencyAmount(amount)}?`,
-            sound: true,
-            categoryIdentifier: 'PAYMENT_ACTION',
-            data: payload,
-        },
-        trigger,
-    });
+    let triggerDates = buildUpcomingScheduleDates(date, frequency, limit, now.getTime());
 
-    return identifier;
+    // If user just created/saved a one-time reminder whose time slipped slightly into the past,
+    // trigger it in 5 seconds; for recurring, keep exact chosen time-of-day on next cycle.
+    if (triggerDates.length === 0 && options?.allowImmediatePastGrace && frequency === 'ONCE') {
+        triggerDates = [new Date(now.getTime() + 5000)];
+    }
+
+    let firstIdentifier = '';
+    for (let i = 0; i < triggerDates.length; i++) {
+        const triggerDate = triggerDates[i];
+        const deterministicId = extraData?.scheduleId !== undefined
+            ? `${SCHEDULED_PAYMENT_PREFIX}${extraData.scheduleId}_${i}`
+            : undefined;
+
+        try {
+            const identifier = await Notifications.scheduleNotificationAsync({
+                ...(deterministicId ? { identifier: deterministicId } : {}),
+                content: {
+                    title: 'Payment Due! 💸',
+                    body: `Do you want to process ${title} for ${formatCurrencyAmount(amount)}?`,
+                    sound: true,
+                    categoryIdentifier: 'PAYMENT_ACTION',
+                    data: payload,
+                },
+                trigger: {
+                    type: Notifications.SchedulableTriggerInputTypes.DATE,
+                    date: triggerDate,
+                    channelId: 'payment-alarms',
+                },
+            });
+            if (!firstIdentifier) firstIdentifier = identifier;
+        } catch (err) {
+            console.warn('[NotificationService] Failed to schedule payment occurrence:', triggerDate.toISOString(), err);
+        }
+    }
+
+    return firstIdentifier;
 };
 
 // 3. SCHEDULE A DELAY (1-HOUR DEFAULT OR CUSTOM DURATION)
@@ -229,20 +303,28 @@ export const scheduleDelayNotification = async (
         paymentType?: 'INCOME' | 'EXPENSE';
     }
 ): Promise<string> => {
-    const targetDate = new Date(Date.now() + Math.max(5000, delayMs));
+    await setupNotificationCategories();
 
-    const payload: PaymentNotificationMetadata = {
-        type: 'SCHEDULED_PAYMENT',
-        title,
-        amount,
-        scheduleId: extraData?.scheduleId,
-        pendingId: extraData?.pendingId,
-        accountId: extraData?.accountId,
-        categoryId: extraData?.categoryId,
-        paymentType: extraData?.paymentType || 'EXPENSE',
-    };
+    const perm = await Notifications.getPermissionsAsync();
+    if (perm.status !== 'granted') {
+        return '';
+    }
+
+    const targetDate = new Date(Date.now() + Math.max(5000, delayMs));
+    const payload = buildCleanPaymentPayload(title, amount, extraData);
+
+    if (extraData?.pendingId !== undefined) {
+        await cancelNotificationsForPending(extraData.pendingId);
+    }
+
+    const deterministicId = extraData?.pendingId !== undefined
+        ? `${DELAYED_PENDING_PREFIX}id_${extraData.pendingId}`
+        : extraData?.scheduleId !== undefined
+            ? `${DELAYED_PENDING_PREFIX}sched_${extraData.scheduleId}`
+            : undefined;
 
     const identifier = await Notifications.scheduleNotificationAsync({
+        ...(deterministicId ? { identifier: deterministicId } : {}),
         content: {
             title: 'Payment Due! 💸',
             body: `Don't forget to process ${title} for ${formatCurrencyAmount(amount)}!`,
@@ -290,6 +372,172 @@ export const scheduleCustomDelayNotification = async (
 ): Promise<string> => {
     const delayMs = targetDate.getTime() - Date.now();
     return scheduleDelayNotification(title, amount, Math.max(5000, delayMs), extraData);
+};
+
+/**
+ * Reconciles all active SQLite scheduled payments and snoozed pending approvals
+ * against OS scheduled notifications. Fixes missing alarms after updates, restarts,
+ * permission grants, pauses/resumes, and cloud/local backup restores.
+ */
+export const syncScheduledPaymentNotifications = async (): Promise<ScheduledSyncResult> => {
+    if (scheduledSyncInFlight) {
+        return scheduledSyncInFlight;
+    }
+
+    scheduledSyncInFlight = (async () => {
+        try {
+            await setupNotificationCategories();
+            const perm = await Notifications.getPermissionsAsync();
+            if (perm.status !== 'granted') {
+                return { permissionGranted: false, activeSchedules: 0, scheduledAlarms: 0 };
+            }
+
+            const [schedules, allPending, existingScheduled] = await Promise.all([
+                getScheduledPayments(),
+                getPendingApprovals(false),
+                Notifications.getAllScheduledNotificationsAsync(),
+            ]);
+
+            const activeSchedules = schedules.filter((s) => s.is_active === 1);
+            const futurePendingMap = new Map(
+                allPending
+                    .filter((p) => parseTxDate(p.due_date).getTime() > Date.now() + 2000)
+                    .map((p) => [p.id, p])
+            );
+
+            // Cancel all existing SCHEDULED_PAYMENT notifications cleanly before re-arming exact occurrences
+            for (const notif of existingScheduled) {
+                const data = notif.content.data as Record<string, unknown> | undefined;
+                const isPaymentNotif =
+                    notif.identifier.startsWith(SCHEDULED_PAYMENT_PREFIX) ||
+                    notif.identifier.startsWith(DELAYED_PENDING_PREFIX) ||
+                    data?.type === 'SCHEDULED_PAYMENT';
+
+                if (isPaymentNotif) {
+                    await Notifications.cancelScheduledNotificationAsync(notif.identifier).catch(() => {});
+                }
+            }
+
+            // Budget cap to stay well beneath Android's concurrent AlarmManager limit
+            const perScheduleCap = activeSchedules.length > 0
+                ? Math.max(1, Math.floor(200 / activeSchedules.length))
+                : 1;
+
+            let totalAlarms = 0;
+            const nowMs = Date.now();
+
+            for (const sched of activeSchedules) {
+                const freq = (sched.frequency || 'ONCE').toUpperCase() as
+                    | 'DAILY'
+                    | 'WEEKLY'
+                    | 'MONTHLY'
+                    | 'YEARLY'
+                    | 'ONCE';
+                const desiredCount = Math.min(getDefaultOccurrenceCount(freq), perScheduleCap);
+                const nextDate = parseTxDate(sched.next_due_date);
+
+                // Check if nextDate is valid and in the future
+                if (!isNaN(nextDate.getTime())) {
+                    const dates = buildUpcomingScheduleDates(nextDate, freq, desiredCount, nowMs);
+                    const payload = buildCleanPaymentPayload(sched.title, sched.amount, {
+                        scheduleId: sched.id,
+                        accountId: sched.account_id,
+                        categoryId: sched.category_id,
+                        paymentType: sched.type,
+                    });
+
+                    for (let i = 0; i < dates.length; i++) {
+                        try {
+                            await Notifications.scheduleNotificationAsync({
+                                identifier: `${SCHEDULED_PAYMENT_PREFIX}${sched.id}_${i}`,
+                                content: {
+                                    title: 'Payment Due! 💸',
+                                    body: `Do you want to process ${sched.title} for ${formatCurrencyAmount(sched.amount)}?`,
+                                    sound: true,
+                                    categoryIdentifier: 'PAYMENT_ACTION',
+                                    data: payload,
+                                },
+                                trigger: {
+                                    type: Notifications.SchedulableTriggerInputTypes.DATE,
+                                    date: dates[i],
+                                    channelId: 'payment-alarms',
+                                },
+                            });
+                            totalAlarms += 1;
+                        } catch (err) {
+                            console.warn('[NotificationService] Sync schedule occurrence error:', sched.id, err);
+                        }
+                    }
+                }
+            }
+
+            // Schedule any future snoozed pending approvals whose due_date > now
+            for (const pending of futurePendingMap.values()) {
+                const dueDate = parseTxDate(pending.due_date);
+                if (!isNaN(dueDate.getTime()) && dueDate.getTime() > nowMs + 2000) {
+                    const payload = buildCleanPaymentPayload(pending.title, pending.amount, {
+                        pendingId: pending.id,
+                        scheduleId: pending.schedule_id,
+                        accountId: pending.account_id,
+                        categoryId: pending.category_id,
+                        paymentType: pending.type,
+                    });
+                    try {
+                        await Notifications.scheduleNotificationAsync({
+                            identifier: `${DELAYED_PENDING_PREFIX}id_${pending.id}`,
+                            content: {
+                                title: 'Payment Due! 💸',
+                                body: `Don't forget to process ${pending.title} for ${formatCurrencyAmount(pending.amount)}!`,
+                                sound: true,
+                                categoryIdentifier: 'PAYMENT_ACTION',
+                                data: payload,
+                            },
+                            trigger: {
+                                type: Notifications.SchedulableTriggerInputTypes.DATE,
+                                date: dueDate,
+                                channelId: 'payment-alarms',
+                            },
+                        });
+                        totalAlarms += 1;
+                    } catch (err) {
+                        console.warn('[NotificationService] Sync snoozed pending error:', pending.id, err);
+                    }
+                }
+            }
+
+            return {
+                permissionGranted: true,
+                activeSchedules: activeSchedules.length,
+                scheduledAlarms: totalAlarms,
+            };
+        } catch (err) {
+            console.warn('[NotificationService] syncScheduledPaymentNotifications error:', err);
+            return { permissionGranted: false, activeSchedules: 0, scheduledAlarms: 0 };
+        } finally {
+            scheduledSyncInFlight = null;
+        }
+    })();
+
+    return scheduledSyncInFlight;
+};
+
+/**
+ * Returns the count of currently armed OS payment schedule alarms.
+ */
+export const getScheduledPaymentAlertCount = async (): Promise<number> => {
+    try {
+        const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+        return scheduled.filter((n) => {
+            const data = n.content.data as Record<string, unknown> | undefined;
+            return (
+                n.identifier.startsWith(SCHEDULED_PAYMENT_PREFIX) ||
+                n.identifier.startsWith(DELAYED_PENDING_PREFIX) ||
+                data?.type === 'SCHEDULED_PAYMENT'
+            );
+        }).length;
+    } catch {
+        return 0;
+    }
 };
 
 // 5. UNIFIED ACTION HANDLER FOR NOTIFICATION QUICK ACTIONS
@@ -344,11 +592,8 @@ export const handlePaymentNotificationAction = async (
                         if (sched.frequency === 'ONCE') {
                             await db.runAsync('UPDATE scheduled_payments SET is_active = 0 WHERE id = ?', [sched.id]);
                         } else {
-                            const nextDate = new Date(sched.next_due_date);
-                            if (sched.frequency === 'DAILY') nextDate.setDate(nextDate.getDate() + 1);
-                            else if (sched.frequency === 'WEEKLY') nextDate.setDate(nextDate.getDate() + 7);
-                            else if (sched.frequency === 'MONTHLY') nextDate.setMonth(nextDate.getMonth() + 1);
-                            else if (sched.frequency === 'YEARLY') nextDate.setFullYear(nextDate.getFullYear() + 1);
+                            const start = parseTxDate(sched.next_due_date);
+                            const nextDate = advanceScheduleDate(start, sched.frequency, start.getDate());
                             await db.runAsync('UPDATE scheduled_payments SET next_due_date = ? WHERE id = ?', [nextDate.toISOString(), sched.id]);
                         }
 
@@ -384,6 +629,9 @@ export const handlePaymentNotificationAction = async (
                     new Date().toISOString()
                 );
             }
+
+            // Re-sync OS alarms cleanly
+            await syncScheduledPaymentNotifications().catch(() => {});
 
             // Post confirmation notification
             await Notifications.scheduleNotificationAsync({
@@ -478,7 +726,7 @@ export const getDayOrdinal = (n: number): string => {
 };
 
 /**
- * Formats hour and minute into 12-hour AM/PM string (e.g. "09:00 AM")
+ * Formats hour and minute into 12-hour AM/PM string (e.g. "9:00 AM")
  */
 export const formatReminderTime = (hour: number, minute: number): string => {
     const period = hour >= 12 ? 'PM' : 'AM';
@@ -596,14 +844,20 @@ export const cancelSalaryReminder = async (): Promise<void> => {
 };
 
 /**
- * Schedules a recurring monthly notification for the user's customized payday date and time.
- * Does not create duplicates if one is already scheduled.
+ * Schedules the next 6 monthly occurrences of the user's customized payday date and time
+ * using exact DATE triggers (safe for day 29/30/31 in shorter months).
  */
 export const scheduleMonthlySalaryReminder = async (
     forceRefresh: boolean = false,
     customConfig?: SalaryReminderConfig
 ): Promise<string | null> => {
     try {
+        await setupNotificationCategories();
+        const perm = await Notifications.getPermissionsAsync();
+        if (perm.status !== 'granted') {
+            return null;
+        }
+
         const config = customConfig || await getSalaryReminderConfig();
         if (!config.enabled) {
             await cancelSalaryReminder();
@@ -611,45 +865,70 @@ export const scheduleMonthlySalaryReminder = async (
         }
 
         const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-        const existing = scheduled.find((n) => {
+        const existingSalary = scheduled.filter((n) => {
             const data = n.content.data as any;
             return data?.type === 'SALARY_REMINDER' || n.identifier.includes(SALARY_REMINDER_TAG);
         });
 
-        if (existing && !forceRefresh) {
-            return existing.identifier;
+        if (existingSalary.length >= 2 && !forceRefresh) {
+            return existingSalary[0].identifier;
         }
 
-        if (existing) {
-            await Notifications.cancelScheduledNotificationAsync(existing.identifier).catch(() => {});
-        }
+        await cancelSalaryReminder();
 
         const titleText = config.title || 'Salary';
         const dayOrdinal = getDayOrdinal(config.dayOfMonth);
+        const now = new Date();
 
-        const identifier = await Notifications.scheduleNotificationAsync({
-            content: {
-                title: `Received the ${titleText}? 💰🎉`,
-                body: `It's the ${dayOrdinal}! Tap to record your ${titleText.toLowerCase()} and set your monthly budget.`,
-                sound: true,
-                categoryIdentifier: 'SALARY_REMINDER_CATEGORY',
-                data: {
-                    type: 'SALARY_REMINDER',
-                    screen: 'AddTransaction',
-                    prefilledType: 'INCOME',
-                    prefilledTitle: titleText,
+        let year = now.getFullYear();
+        let month = now.getMonth();
+
+        const makePaydayDate = (y: number, m: number) => {
+            const maxDay = getDaysInMonth(y, m);
+            return new Date(y, m, Math.min(config.dayOfMonth, maxDay), config.hour, config.minute, 0, 0);
+        };
+
+        let firstCandidate = makePaydayDate(year, month);
+        if (firstCandidate.getTime() <= now.getTime()) {
+            month += 1;
+            if (month > 11) {
+                month = 0;
+                year += 1;
+            }
+            firstCandidate = makePaydayDate(year, month);
+        }
+
+        let firstIdentifier: string | null = null;
+        for (let i = 0; i < 6; i++) {
+            const mRaw = month + i;
+            const y = year + Math.floor(mRaw / 12);
+            const m = mRaw % 12;
+            const triggerDate = i === 0 ? firstCandidate : makePaydayDate(y, m);
+
+            const identifier = await Notifications.scheduleNotificationAsync({
+                identifier: `${SALARY_REMINDER_TAG}_${i}`,
+                content: {
+                    title: `Received the ${titleText}? 💰🎉`,
+                    body: `It's the ${dayOrdinal}! Tap to record your ${titleText.toLowerCase()} and set your monthly budget.`,
+                    sound: true,
+                    categoryIdentifier: 'SALARY_REMINDER_CATEGORY',
+                    data: {
+                        type: 'SALARY_REMINDER',
+                        screen: 'AddTransaction',
+                        prefilledType: 'INCOME',
+                        prefilledTitle: titleText,
+                    },
                 },
-            },
-            trigger: {
-                type: Notifications.SchedulableTriggerInputTypes.MONTHLY,
-                day: config.dayOfMonth,
-                hour: config.hour,
-                minute: config.minute,
-                channelId: 'salary-reminders',
-            },
-        });
+                trigger: {
+                    type: Notifications.SchedulableTriggerInputTypes.DATE,
+                    date: triggerDate,
+                    channelId: 'salary-reminders',
+                },
+            });
+            if (!firstIdentifier) firstIdentifier = identifier;
+        }
 
-        return identifier;
+        return firstIdentifier;
     } catch (e) {
         console.warn('[NotificationService] Failed to schedule monthly salary reminder:', e);
         return null;
@@ -661,31 +940,4 @@ export const scheduleMonthlySalaryReminder = async (
  */
 export const setSalaryReminderEnabled = async (enabled: boolean): Promise<void> => {
     await saveSalaryReminderConfig({ enabled });
-};
-
-/**
- * Triggers an immediate test/preview salary notification using the current customization settings.
- */
-export const triggerTestSalaryNotification = async (customConfig?: SalaryReminderConfig): Promise<void> => {
-    const config = customConfig || await getSalaryReminderConfig();
-    const titleText = config.title || 'Salary';
-    const dayOrdinal = getDayOrdinal(config.dayOfMonth);
-
-    await Notifications.scheduleNotificationAsync({
-        content: {
-            title: `Received the ${titleText}? 💰🎉 (Preview)`,
-            body: `It's the ${dayOrdinal}! Tap "+ Log ${titleText}" below to record your income and budget.`,
-            sound: true,
-            categoryIdentifier: 'SALARY_REMINDER_CATEGORY',
-            data: {
-                type: 'SALARY_REMINDER',
-                screen: 'AddTransaction',
-                prefilledType: 'INCOME',
-                prefilledTitle: titleText,
-            },
-        },
-        trigger: {
-            channelId: 'salary-reminders',
-        },
-    });
 };

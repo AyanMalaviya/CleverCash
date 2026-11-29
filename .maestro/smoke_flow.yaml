@@ -1,0 +1,21 @@
+appId: com.ayan.clevercash
+---
+# End-to-End Smoke Flow for CleverCash Release APK
+# Run locally with Maestro CLI: maestro test .maestro/smoke_flow.yaml
+- launchApp:
+    clearState: true
+- assertVisible:
+    text: "CleverCash"
+    optional: true
+- tapOn:
+    text: "Analytics"
+    optional: true
+- tapOn:
+    text: "CleverSplit"
+    optional: true
+- tapOn:
+    text: "Activity"
+    optional: true
+- tapOn:
+    text: "Dashboard"
+    optional: true

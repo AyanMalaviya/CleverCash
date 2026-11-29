@@ -62,6 +62,7 @@ export interface Transaction {
     image_uri?: string | null;
     date: string;
     is_ai_generated?: number;
+    affects_balance?: number;
 }
 
 export interface MerchantRule {

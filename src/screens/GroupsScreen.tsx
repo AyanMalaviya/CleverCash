@@ -2158,17 +2158,6 @@ export default function GroupsScreen() {
     };
 
     const handlePermanentDeleteFromRecycleBin = (group: Group) => {
-        const groupDeletedAt = group.deletedAt || Date.now();
-        const daysElapsed = Math.floor((Date.now() - groupDeletedAt) / 86400000);
-        if (daysElapsed < 15) {
-            const daysLeft = 15 - daysElapsed;
-            Alert.alert(
-                'Protected in Recycle Bin',
-                `Group data is protected in the Recycle Bin for at least 15 days for all members. It can be permanently deleted in ${daysLeft} day${daysLeft > 1 ? 's' : ''}.`
-            );
-            return;
-        }
-
         Alert.alert(
             'Delete Permanently',
             `Are you sure you want to permanently delete "${group.name}" from Firestore? All expenses, splits, and notifications will be deleted forever. This cannot be undone.`,
@@ -2378,7 +2367,7 @@ export default function GroupsScreen() {
             setShowGroupInfo(false);
             setSelectedGroup(null);
             setDeleteConfirmText('');
-            toast('Group moved to 15-day Recycle Bin. You can restore it anytime!');
+            toast('Group moved to Recycle Bin. You can restore or delete it permanently anytime!');
             await refreshGroups();
         } catch (e: any) {
             Alert.alert('Error', e.message || 'Failed to move group to Recycle Bin.');
@@ -6266,15 +6255,15 @@ export default function GroupsScreen() {
                                         Move to Recycle Bin
                                     </Text>
                                     <Text style={{ fontSize: 12, color: colors.textSecondary }}>
-                                        Retained for 15 Days Before Deletion
+                                        Restore anytime or delete permanently
                                     </Text>
                                 </View>
                             </View>
 
                             <View style={[styles.adminDangerBanner, { backgroundColor: isDark ? '#451a03' : '#fff7ed', borderColor: '#d97706' }]}>
-                                <Text style={[styles.adminDangerTitle, { color: '#d97706' }]}>Safe Soft-Delete (15 Days)</Text>
+                                <Text style={[styles.adminDangerTitle, { color: '#d97706' }]}>Safe Soft-Delete (No Expiry)</Text>
                                 <Text style={styles.adminDangerDesc}>
-                                    {`"${selectedGroup?.name || 'This group'}" will be moved to the Recycle Bin. All expense histories, split calculations, and settlement states stay safely intact. You can restore it anytime within 15 days.`}
+                                    {`"${selectedGroup?.name || 'This group'}" will be moved to the Recycle Bin. All expense histories, split calculations, and settlement states stay safely intact until you restore or permanently delete it.`}
                                 </Text>
                             </View>
 
@@ -6571,7 +6560,7 @@ export default function GroupsScreen() {
                                         Group Recycle Bin
                                     </Text>
                                     <Text style={{ fontSize: 12, color: colors.textSecondary }}>
-                                        Auto-deleted after 15 days
+                                        Kept until restored or deleted
                                     </Text>
                                 </View>
                             </View>
@@ -6581,7 +6570,7 @@ export default function GroupsScreen() {
                         </View>
 
                         <Text style={{ fontSize: 12, color: colors.textSecondary, marginBottom: 14, lineHeight: 16 }}>
-                            Soft-deleted groups remain stored here for 15 days so settlements and split records are never lost. You can restore them anytime.
+                            Soft-deleted groups remain stored here with no expiry limit so settlements and split records are never lost. Restore anytime or delete forever.
                         </Text>
 
                         {isLoadingRecycleBin ? (
@@ -6596,7 +6585,7 @@ export default function GroupsScreen() {
                                         Recycle Bin is Empty
                                     </Text>
                                     <Text style={{ fontSize: 12, color: colors.textSecondary, textAlign: 'center' }}>
-                                        No deleted groups in the last 15 days.
+                                        No deleted groups in Recycle Bin.
                                     </Text>
                                 </View>
                             </Card>
@@ -6605,7 +6594,9 @@ export default function GroupsScreen() {
                                 <View style={{ gap: 10 }}>
                                     {recycleBinGroups.map((grp) => {
                                         const groupDeletedAt = grp.deletedAt || recycleBinTimestamp;
-                                        const daysLeft = Math.max(0, 15 - Math.floor((recycleBinTimestamp - groupDeletedAt) / 86400000));
+                                        const deletedLabel = groupDeletedAt
+                                            ? new Date(groupDeletedAt).toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' })
+                                            : '';
                                         const isRestoring = restoringGroupId === grp.id;
 
                                         return (
@@ -6625,11 +6616,13 @@ export default function GroupsScreen() {
                                                         </View>
                                                     </View>
 
-                                                    <View style={{ backgroundColor: isDark ? '#451a03' : '#fff7ed', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
-                                                        <Text style={{ fontSize: 10, fontWeight: '800', color: '#d97706' }}>
-                                                            ⏰ {daysLeft}d left
-                                                        </Text>
-                                                    </View>
+                                                    {deletedLabel ? (
+                                                        <View style={{ backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
+                                                            <Text style={{ fontSize: 10, fontWeight: '700', color: colors.textSecondary }}>
+                                                                Deleted {deletedLabel}
+                                                            </Text>
+                                                        </View>
+                                                    ) : null}
                                                 </View>
 
                                                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 4, alignItems: 'center' }}>
@@ -6646,25 +6639,17 @@ export default function GroupsScreen() {
                                                     >
                                                         Restore Group
                                                     </Button>
-                                                    {daysLeft === 0 ? (
-                                                        <Button
-                                                            mode="outlined"
-                                                            textColor={colors.error}
-                                                            compact
-                                                            icon="trash-can-outline"
-                                                            disabled={isRestoring}
-                                                            onPress={() => handlePermanentDeleteFromRecycleBin(grp)}
-                                                            style={{ borderRadius: 10, borderColor: colors.error }}
-                                                        >
-                                                            Delete Forever
-                                                        </Button>
-                                                    ) : (
-                                                        <View style={{ backgroundColor: isDark ? colors.surfaceVariant : '#f3f4f6', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, alignItems: 'center', justifyContent: 'center' }}>
-                                                            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary }}>
-                                                                Protected ({daysLeft}d left)
-                                                            </Text>
-                                                        </View>
-                                                    )}
+                                                    <Button
+                                                        mode="outlined"
+                                                        textColor={colors.error}
+                                                        compact
+                                                        icon="trash-can-outline"
+                                                        disabled={isRestoring}
+                                                        onPress={() => handlePermanentDeleteFromRecycleBin(grp)}
+                                                        style={{ borderRadius: 10, borderColor: colors.error }}
+                                                    >
+                                                        Delete Forever
+                                                    </Button>
                                                 </View>
                                             </Card>
                                         );

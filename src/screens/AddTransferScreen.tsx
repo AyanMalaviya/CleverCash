@@ -48,6 +48,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
     const [isLoading, setIsLoading] = useState(true);
     const [showDatePicker, setShowDatePicker] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
+    const [affectsBalance, setAffectsBalance] = useState<boolean>(editingTransfer ? editingTransfer.affects_balance !== 0 : true);
 
     // --- OPTIMIZATION: Track mounted state to prevent memory leaks ---
     const isMounted = useRef(true);
@@ -276,9 +277,9 @@ export default function AddTransferScreen({ route, navigation }: any) {
         const finalNotes = notes.trim() || null;
         try {
             if (editingTransfer) {
-                await updateTransfer(editingTransfer.id, numericAmount, fromAccountId!, toAccountId!, title.trim(), date.toISOString(), finalNotes);
+                await updateTransfer(editingTransfer.id, numericAmount, fromAccountId!, toAccountId!, title.trim(), date.toISOString(), finalNotes, affectsBalance);
             } else {
-                await addTransfer(numericAmount, fromAccountId!, toAccountId!, title.trim(), finalNotes, date.toISOString());
+                await addTransfer(numericAmount, fromAccountId!, toAccountId!, title.trim(), finalNotes, date.toISOString(), affectsBalance);
             }
             
             if (!isMounted.current) return;
@@ -638,6 +639,40 @@ export default function AddTransferScreen({ route, navigation }: any) {
                     />
                 </Card.Content>
             </Card>
+
+            <View style={{
+                marginBottom: 16,
+                padding: 12,
+                borderRadius: 14,
+                backgroundColor: colors.card,
+                borderWidth: 1,
+                borderColor: affectsBalance ? (isDark ? 'rgba(99,102,241,0.35)' : '#c7d2fe') : colors.border,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+            }}>
+                <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13.5, fontWeight: '700', color: colors.text }}>
+                        Affect Account Balances
+                    </Text>
+                    <Text style={{ fontSize: 11.5, color: colors.textSecondary, marginTop: 2, lineHeight: 16 }}>
+                        {affectsBalance
+                            ? (editingTransfer && editingTransfer.affects_balance === 0
+                                ? 'ON: Will update From & To account balances on save.'
+                                : 'ON: Deducts From account and credits To account balances.')
+                            : (editingTransfer && editingTransfer.affects_balance !== 0
+                                ? 'OFF: Reverses previous balance effect & keeps account balances unchanged.'
+                                : 'OFF: Logs transfer record only without moving account balances.')}
+                    </Text>
+                </View>
+                <Switch
+                    value={affectsBalance}
+                    onValueChange={setAffectsBalance}
+                    color={colors.primary}
+                    disabled={isSaving}
+                />
+            </View>
 
             <Button 
                 mode="contained" 

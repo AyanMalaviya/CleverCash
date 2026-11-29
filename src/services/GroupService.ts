@@ -1,4 +1,5 @@
 import { isCustomIcon, compressCategoryIconForFirestore } from '../utils/categoryIcon';
+import { fromMinorUnits, splitEqually, toMinorUnits } from '../utils/moneyMath';
 // src/services/GroupService.ts
 import {
     collection,
@@ -326,7 +327,7 @@ export const updateGroup = async (groupId: string, updates: { name?: string; emo
 };
 
 /**
- * Soft deletes group into 15-day Recycle Bin so settlements remain intact and accidental deletion can be restored.
+ * Soft deletes group into Recycle Bin so settlements remain intact and accidental deletion can be restored.
  */
 export const deleteGroup = async (
     groupId: string,
@@ -339,7 +340,7 @@ export const deleteGroup = async (
     if (!groupSnap.exists()) throw new Error('Group not found.');
     if (groupSnap.data()?.createdBy !== user.uid) throw new Error('Only the group creator can delete this group.');
 
-    // Soft delete to 15-day Recycle Bin
+    // Soft delete to Recycle Bin
     await updateDoc(groupRef, {
         isDeleted: true,
         deletedAt: Date.now(),
@@ -372,7 +373,6 @@ export const restoreGroup = async (
 
 /**
  * Permanently deletes group document, expenses, and notifications from Firestore.
- * Strictly enforces 15-day Recycle Bin retention before permanent deletion is permitted.
  */
 export const permanentlyDeleteGroup = async (
     groupId: string,
@@ -389,15 +389,11 @@ export const permanentlyDeleteGroup = async (
         throw new Error('Only the group creator can permanently delete this group.');
     }
 
-    // 15-day Recycle Bin retention enforcement:
-    const FIFTEEN_DAYS_MS = 15 * 86400000;
-    const deletedAt = data?.deletedAt?.toMillis?.() ?? (typeof data?.deletedAt === 'number' ? data.deletedAt : 0);
-    if (!data?.isDeleted || !deletedAt || (Date.now() - deletedAt) < FIFTEEN_DAYS_MS) {
-        const remainingDays = Math.max(1, Math.ceil((FIFTEEN_DAYS_MS - (Date.now() - deletedAt)) / 86400000));
-        throw new Error(`Group data is protected in the Recycle Bin for 15 days. It can be permanently deleted in ${remainingDays} day(s).`);
+    if (!data?.isDeleted) {
+        throw new Error('Move the group to the Recycle Bin before deleting it permanently.');
     }
 
-    // After 15 days, permanently purge all subcollection expenses and notifications from Firestore
+    // Permanently purge all subcollection expenses and notifications from Firestore
     try {
         const expensesSnap = await getDocs(collection(db, 'groups', groupId, 'expenses'));
         let batch = writeBatch(db);
@@ -980,8 +976,6 @@ export const getRecycleBinGroupsOnce = async (overrideUid?: string, overrideEmai
 
         const snapshots = await Promise.all(queries);
         const groupMap = new Map<string, Group>();
-        const now = Date.now();
-        const FIFTEEN_DAYS_MS = 15 * 86400000;
 
         for (const snapshot of snapshots) {
             if (!snapshot || snapshot.empty) continue;
@@ -990,11 +984,6 @@ export const getRecycleBinGroupsOnce = async (overrideUid?: string, overrideEmai
                 if (!data.isDeleted) continue;
 
                 const deletedAt = data.deletedAt?.toMillis?.() ?? (typeof data.deletedAt === 'number' ? data.deletedAt : 0);
-                // If past 15 days, auto-prune permanently in background
-                if (deletedAt && (now - deletedAt) > FIFTEEN_DAYS_MS) {
-                    permanentlyDeleteGroup(docSnap.id, uid ? { uid, displayName: '', email: '' } : undefined).catch(() => {});
-                    continue;
-                }
 
                 if (!groupMap.has(docSnap.id)) {
                     groupMap.set(docSnap.id, {
@@ -1124,7 +1113,7 @@ export const checkAndMoveInactiveGroupsToRecycleBin = async (groups: Group[]): P
                             toName: member.displayName || 'Member',
                             amount: 0,
                             type: 'GROUP_MOVED_TO_RECYCLE_BIN',
-                            note: `Group "${grp.name}" was moved to the Recycle Bin due to 30 days of inactivity. You can restore it from the Recycle Bin within 15 days.`,
+                            note: `Group "${grp.name}" was moved to the Recycle Bin due to 30 days of inactivity. You can restore it anytime from the Recycle Bin.`,
                             read: false,
                             createdAt: serverTimestamp(),
                         });
@@ -1291,13 +1280,12 @@ export const addGroupExpense = async (
     const db = getRequiredDb();
     const user = getCurrentUser(paidByUser);
     const creator = createdByUser || (paidByUser ? getCurrentUser() : user);
-    const perPersonAmount = parseFloat((amount / splitAmong.length).toFixed(2));
-    const remainder = parseFloat((amount - perPersonAmount * splitAmong.length).toFixed(2));
+    const shares = splitEqually(amount, splitAmong.length);
 
     const splits: ExpenseSplit[] = splitAmong.map((member, index) => ({
         uid: member.uid,
         displayName: member.displayName,
-        amount: index === 0 ? perPersonAmount + remainder : perPersonAmount,
+        amount: shares[index] ?? 0,
         isPaid: member.uid === user.uid,
     }));
 
@@ -1373,8 +1361,7 @@ export const updateGroupExpense = async (
     }
 
     const payer = updates.paidByUser || { uid: oldData.paidBy, displayName: oldData.paidByName };
-    const perPersonAmount = parseFloat((updates.amount / updates.splitAmong.length).toFixed(2));
-    const remainder = parseFloat((updates.amount - perPersonAmount * updates.splitAmong.length).toFixed(2));
+    const shares = splitEqually(updates.amount, updates.splitAmong.length);
 
     // Preserve existing split paid status where possible
     const oldSplitsMap = new Map<string, boolean>();
@@ -1385,7 +1372,7 @@ export const updateGroupExpense = async (
     const newSplits: ExpenseSplit[] = updates.splitAmong.map((member, index) => ({
         uid: member.uid,
         displayName: member.displayName,
-        amount: index === 0 ? perPersonAmount + remainder : perPersonAmount,
+        amount: shares[index] ?? 0,
         isPaid: member.uid === payer.uid ? true : (oldSplitsMap.get(member.uid) ?? false),
     }));
 
@@ -1722,7 +1709,7 @@ export const declineGroupSettlement = async (
 // ─── Balance Calculation ─────────────────────────────────────────
 
 export const calculateGroupBalances = (expenses: GroupExpense[]): MemberBalance[] => {
-    const net: Record<string, Record<string, number>> = {};
+    const netMinor: Record<string, Record<string, number>> = {};
     const names: Record<string, string> = {};
 
     for (const expense of expenses) {
@@ -1739,30 +1726,31 @@ export const calculateGroupBalances = (expenses: GroupExpense[]): MemberBalance[
             if (split.isPaid) continue; // Skip already settled splits
             names[split.uid] = split.displayName;
 
-            if (!net[payer]) net[payer] = {};
-            if (!net[split.uid]) net[split.uid] = {};
+            if (!netMinor[payer]) netMinor[payer] = {};
+            if (!netMinor[split.uid]) netMinor[split.uid] = {};
 
-            net[payer][split.uid] = (net[payer][split.uid] || 0) + split.amount;
-            net[split.uid][payer] = (net[split.uid][payer] || 0) - split.amount;
+            const splitMinor = toMinorUnits(split.amount);
+            netMinor[payer][split.uid] = (netMinor[payer][split.uid] || 0) + splitMinor;
+            netMinor[split.uid][payer] = (netMinor[split.uid][payer] || 0) - splitMinor;
         }
     }
 
     const balances: MemberBalance[] = [];
     const processed = new Set<string>();
 
-    for (const a of Object.keys(net)) {
-        for (const b of Object.keys(net[a] || {})) {
+    for (const a of Object.keys(netMinor)) {
+        for (const b of Object.keys(netMinor[a] || {})) {
             const pairKey = [a, b].sort().join('|');
             if (processed.has(pairKey)) continue;
             processed.add(pairKey);
 
-            const netAmount = (net[a]?.[b] || 0);
-            if (Math.abs(netAmount) < 0.01) continue;
+            const diffMinor = netMinor[a]?.[b] || 0;
+            if (Math.abs(diffMinor) < 1) continue;
 
-            if (netAmount > 0) {
-                balances.push({ from: b, fromName: names[b], to: a, toName: names[a], amount: parseFloat(netAmount.toFixed(2)) });
+            if (diffMinor > 0) {
+                balances.push({ from: b, fromName: names[b], to: a, toName: names[a], amount: fromMinorUnits(diffMinor) });
             } else {
-                balances.push({ from: a, fromName: names[a], to: b, toName: names[b], amount: parseFloat(Math.abs(netAmount).toFixed(2)) });
+                balances.push({ from: a, fromName: names[a], to: b, toName: names[b], amount: fromMinorUnits(Math.abs(diffMinor)) });
             }
         }
     }
@@ -1777,8 +1765,8 @@ export const getMyNetBalance = (
     const myUid = getCurrentUserId(overrideUid);
     if (!myUid) return { youOwe: 0, youAreOwed: 0 };
 
-    let youOwe = 0;
-    let youAreOwed = 0;
+    let youOweMinor = 0;
+    let youAreOwedMinor = 0;
 
     for (const expense of expenses) {
         // Exclude pending, declined, or cancelled settlements from debt deductions
@@ -1789,20 +1777,20 @@ export const getMyNetBalance = (
         if (expense.paidBy === myUid) {
             for (const split of expense.splits) {
                 if (split.uid !== myUid && !split.isPaid) {
-                    youAreOwed += split.amount;
+                    youAreOwedMinor += toMinorUnits(split.amount);
                 }
             }
         } else {
             const mySplit = expense.splits.find(s => s.uid === myUid);
             if (mySplit && !mySplit.isPaid) {
-                youOwe += mySplit.amount;
+                youOweMinor += toMinorUnits(mySplit.amount);
             }
         }
     }
 
     return {
-        youOwe: parseFloat(youOwe.toFixed(2)),
-        youAreOwed: parseFloat(youAreOwed.toFixed(2)),
+        youOwe: fromMinorUnits(youOweMinor),
+        youAreOwed: fromMinorUnits(youAreOwedMinor),
     };
 };
 
@@ -1828,22 +1816,27 @@ export const calculateMemberSpendingSummary = (
     expenses: GroupExpense[]
 ): MemberSpendingSummary[] => {
     const cleanMembers = deduplicateMembers(members);
-    const summaryMap: Record<string, MemberSpendingSummary> = {};
+    const summaryMap: Record<string, {
+        uid: string;
+        displayName: string;
+        email?: string;
+        totalPaidMinor: number;
+        totalShareMinor: number;
+        actualExpenseMinor: number;
+    }> = {};
 
     for (const m of cleanMembers) {
         summaryMap[m.uid] = {
             uid: m.uid,
             displayName: m.displayName,
             email: m.email,
-            totalPaid: 0,
-            totalShare: 0,
-            actualExpense: 0,
-            netBalance: 0,
-            categories: [],
+            totalPaidMinor: 0,
+            totalShareMinor: 0,
+            actualExpenseMinor: 0,
         };
     }
 
-    const memberCatMap: Record<string, Record<string, { amount: number; count: number }>> = {};
+    const memberCatMap: Record<string, Record<string, { amountMinor: number; count: number }>> = {};
 
     for (const exp of expenses) {
         // Exclude pending, declined, or cancelled settlements from spending summary
@@ -1855,21 +1848,20 @@ export const calculateMemberSpendingSummary = (
             summaryMap[exp.paidBy] = {
                 uid: exp.paidBy,
                 displayName: exp.paidByName,
-                totalPaid: 0,
-                totalShare: 0,
-                actualExpense: 0,
-                netBalance: 0,
-                categories: [],
+                totalPaidMinor: 0,
+                totalShareMinor: 0,
+                actualExpenseMinor: 0,
             };
         }
-        summaryMap[exp.paidBy].totalPaid += exp.amount;
+        const expMinor = toMinorUnits(exp.amount);
+        summaryMap[exp.paidBy].totalPaidMinor += expMinor;
 
         if (!memberCatMap[exp.paidBy]) memberCatMap[exp.paidBy] = {};
         const catKey = exp.category || 'Miscellaneous';
         if (!memberCatMap[exp.paidBy][catKey]) {
-            memberCatMap[exp.paidBy][catKey] = { amount: 0, count: 0 };
+            memberCatMap[exp.paidBy][catKey] = { amountMinor: 0, count: 0 };
         }
-        memberCatMap[exp.paidBy][catKey].amount += exp.amount;
+        memberCatMap[exp.paidBy][catKey].amountMinor += expMinor;
         memberCatMap[exp.paidBy][catKey].count += 1;
 
         for (const split of exp.splits) {
@@ -1877,16 +1869,15 @@ export const calculateMemberSpendingSummary = (
                 summaryMap[split.uid] = {
                     uid: split.uid,
                     displayName: split.displayName,
-                    totalPaid: 0,
-                    totalShare: 0,
-                    actualExpense: 0,
-                    netBalance: 0,
-                    categories: [],
+                    totalPaidMinor: 0,
+                    totalShareMinor: 0,
+                    actualExpenseMinor: 0,
                 };
             }
-            summaryMap[split.uid].totalShare += split.amount;
+            const splitMinor = toMinorUnits(split.amount);
+            summaryMap[split.uid].totalShareMinor += splitMinor;
             if (!exp.isSettlement) {
-                summaryMap[split.uid].actualExpense += split.amount;
+                summaryMap[split.uid].actualExpenseMinor += splitMinor;
             }
         }
     }
@@ -1896,22 +1887,19 @@ export const calculateMemberSpendingSummary = (
         const categories: MemberSpendingCategory[] = Object.entries(catObj)
             .map(([category, val]) => ({
                 category,
-                amount: parseFloat(val.amount.toFixed(2)),
+                amount: fromMinorUnits(val.amountMinor),
                 count: val.count,
             }))
             .sort((a, b) => b.amount - a.amount);
 
-        const totalPaid = parseFloat(m.totalPaid.toFixed(2));
-        const totalShare = parseFloat(m.totalShare.toFixed(2));
-        const actualExpense = parseFloat(m.actualExpense.toFixed(2));
-        const netBalance = parseFloat((totalPaid - totalShare).toFixed(2));
-
         return {
-            ...m,
-            totalPaid,
-            totalShare,
-            actualExpense,
-            netBalance,
+            uid: m.uid,
+            displayName: m.displayName,
+            email: m.email,
+            totalPaid: fromMinorUnits(m.totalPaidMinor),
+            totalShare: fromMinorUnits(m.totalShareMinor),
+            actualExpense: fromMinorUnits(m.actualExpenseMinor),
+            netBalance: fromMinorUnits(m.totalPaidMinor - m.totalShareMinor),
             categories,
         };
     });

@@ -1,10 +1,40 @@
 // src/utils/balanceTimeline.ts
 import { Account, AccountType, BalanceAdjustment, Transaction } from '../types/database';
+import { roundMoney } from './moneyMath';
 
 export type AccountSystemMode = 'SINGLE' | 'MULTIPLE';
 export type BalanceDisplayMode = 'ACCOUNT' | 'TOTAL' | 'TYPE_TOTAL';
 
-export const round2 = (n: number): number => Math.round((Number(n) || 0) * 100) / 100;
+export const round2 = (n: number): number => roundMoney(n);
+
+export const txAffectsBalance = (tx: Pick<Transaction, 'affects_balance'>): boolean =>
+    tx.affects_balance === undefined || tx.affects_balance === null || Number(tx.affects_balance) !== 0;
+
+export const getTxDeltaForAccount = (
+    tx: Transaction,
+    accountId: number,
+    accountType?: AccountType
+): number => {
+    if (!txAffectsBalance(tx)) return 0;
+    const rawType = String(tx.type || '').trim().toUpperCase();
+    const amt = Math.abs(Number(tx.amount) || 0);
+    if (rawType === 'INCOME' || rawType === 'CREDIT') {
+        return tx.account_id === accountId ? amt : 0;
+    }
+    if (rawType === 'EXPENSE' || rawType === 'DEBIT') {
+        return tx.account_id === accountId ? -amt : 0;
+    }
+    if (rawType === 'TRANSFER') {
+        if (tx.account_id === accountId && tx.to_account_id === accountId) {
+            return accountType === 'IOU' ? amt : 0;
+        }
+        let delta = 0;
+        if (tx.account_id === accountId) delta -= amt;
+        if (tx.to_account_id === accountId) delta += amt;
+        return delta;
+    }
+    return 0;
+};
 
 /**
  * Parses SQLite timestamps, ISO strings, DD/MM/YYYY strings, and epoch numbers
@@ -102,6 +132,7 @@ export interface TxBalanceInfo {
     toTypeTotalBalance?: number;
     typeLabel: string;
     toTypeLabel?: string;
+    affectsBalance?: boolean;
 }
 
 type TimelineEvent =
@@ -216,13 +247,21 @@ export const computeTxBalanceMap = (
             : undefined;
         const isSelfTransfer = rawType === 'TRANSFER' && t.to_account_id === accId;
 
+        const affectsBalance = txAffectsBalance(t);
         let accBalBefore = currentAccBal;
         let totBalBefore = currentTotalBal;
         let toAccBalBefore: number | undefined;
         let toAccBalAfter: number | undefined;
         let toTypeSnap: { total: number; label: string } | undefined;
 
-        if (rawType === 'EXPENSE' || rawType === 'DEBIT') {
+        if (!affectsBalance) {
+            if (rawType === 'TRANSFER' && t.to_account_id) {
+                const toBal = runningAcc[t.to_account_id] ?? 0;
+                toAccBalAfter = toBal;
+                toAccBalBefore = toBal;
+                toTypeSnap = getTypeSnapshot(toAcc, toShortName || 'Account', toBal);
+            }
+        } else if (rawType === 'EXPENSE' || rawType === 'DEBIT') {
             accBalBefore = round2(currentAccBal + amt);
             if (isLiquidAcc) totBalBefore = round2(currentTotalBal + amt);
         } else if (rawType === 'INCOME' || rawType === 'CREDIT') {
@@ -265,7 +304,12 @@ export const computeTxBalanceMap = (
             toTypeTotalBalance: toTypeSnap?.total,
             typeLabel: fromTypeSnap.label,
             toTypeLabel: toTypeSnap?.label,
+            affectsBalance,
         };
+
+        if (!affectsBalance) {
+            continue;
+        }
 
         // Reverse transaction for earlier entries
         if (rawType === 'EXPENSE' || rawType === 'DEBIT') {

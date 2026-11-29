@@ -287,7 +287,7 @@ export default function SettingsScreen({ navigation }: any) {
                     iconBg: isDark ? colors.surfaceVariant : '#fef2f2',
                     iconColor: colors.error,
                     title: "Recycle Bin",
-                    subtitle: "Restore or permanently delete binned items (7-day safety net)",
+                    subtitle: "Restore or permanently delete binned items",
                     showDivider: false,
                     onPress: () => navigation.navigate('RecycleBin'),
                 })}

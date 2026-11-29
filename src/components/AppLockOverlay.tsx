@@ -9,8 +9,8 @@ import { Text, Surface } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-    triggerBiometricAuth, verifyPin, hasBiometricsEnrolled,
-    getSupportedBiometricTypes,
+    triggerBiometricAuth, verifyPinDetailed, getPinLockoutStatus,
+    hasBiometricsEnrolled, getSupportedBiometricTypes,
 } from '../services/SecurityLockService';
 import { useAppTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -26,6 +26,7 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
 
     const [pin, setPin] = useState('');
     const [error, setError] = useState(false);
+    const [lockoutSeconds, setLockoutSeconds] = useState(0);
     const [hasBiometrics, setHasBiometrics] = useState<boolean | null>(null);
     const [isFaceSupported, setIsFaceSupported] = useState(false);
 
@@ -130,7 +131,36 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
         };
     }, [handleBiometric]);
 
+    useEffect(() => {
+        let active = true;
+        getPinLockoutStatus().then((status) => {
+            if (active && status.locked) {
+                setLockoutSeconds(status.remainingSeconds);
+                setError(true);
+            }
+        });
+        return () => {
+            active = false;
+        };
+    }, []);
+
+    useEffect(() => {
+        if (lockoutSeconds <= 0) return;
+        const timer = setInterval(() => {
+            setLockoutSeconds((prev) => {
+                if (prev <= 1) {
+                    setError(false);
+                    return 0;
+                }
+                return prev - 1;
+            });
+        }, 1000);
+        return () => clearInterval(timer);
+    }, [lockoutSeconds]);
+
     const handlePinEntry = async (text: string) => {
+        if (lockoutSeconds > 0) return;
+
         // Only allow numbers, max 6 digits
         const numericValue = text.replace(/[^0-9]/g, '').slice(0, 6);
         setPin(numericValue);
@@ -138,10 +168,13 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
 
         // Auto-submit when 6 digits are reached
         if (numericValue.length === 6) {
-            const isValid = await verifyPin(numericValue);
-            if (isValid) {
+            const result = await verifyPinDetailed(numericValue);
+            if (result.valid) {
                 onUnlock();
             } else {
+                if (result.locked) {
+                    setLockoutSeconds(result.remainingSeconds);
+                }
                 setError(true);
                 setPin('');
                 triggerShake();
@@ -264,14 +297,18 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
                         </TouchableOpacity>
                     </Animated.View>
 
-                    {error && (
+                    {(lockoutSeconds > 0 || error) && (
                         <Text style={[styles.errorText, { color: colors.error }]}>
-                            {t('security.incorrectPin')}
+                            {lockoutSeconds > 0
+                                ? `Too many attempts. Try again in ${lockoutSeconds}s.`
+                                : t('security.incorrectPin')}
                         </Text>
                     )}
 
                     {/* Hidden Numeric Input (Keeps native keyboard accessible without visual layout jumps) */}
                     <RNTextInput
+                        testID="pin-input"
+                        accessibilityLabel="Enter 6-digit PIN"
                         ref={pinInputRef}
                         value={pin}
                         onChangeText={handlePinEntry}
@@ -285,6 +322,8 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
                     {/* Biometrics Action Button */}
                     {hasBiometrics !== false && (
                         <TouchableOpacity
+                            testID="biometric-button"
+                            accessibilityLabel="Use Biometrics"
                             activeOpacity={0.7}
                             onPress={handleBiometric}
                             style={[

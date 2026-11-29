@@ -1,6 +1,7 @@
 // src/services/LocalSplitService.ts
 import { openDatabase } from '../database/db';
 import { addTransaction, deleteTransaction, syncGroupBalanceToLocalIou } from '../database/services';
+import { fromMinorUnits, roundMoney, toMinorUnits } from '../utils/moneyMath';
 
 // ─── Interfaces ───────────────────────────────────────────────────
 
@@ -374,32 +375,37 @@ export const addLocalExpense = async (input: AddExpenseInput): Promise<number> =
     }
 
     const txDate = date || new Date().toISOString();
+    const cleanAmount = roundMoney(amount);
+    let expenseId = 0;
 
-    // 1. Insert into local_split_expenses (Isolated group expense - does not pollute personal finances)
-    const result = await db.runAsync(
-        `INSERT INTO local_split_expenses (
-            group_id, title, amount, category, date, paid_by_member_id, split_type, notes, receipt_uri, linked_transaction_id, category_icon, category_color
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-            groupId, title.trim(), amount, category || 'Miscellaneous', txDate,
-            paidByMemberId, splitType, notes?.trim() || null, receiptUri || null, null,
-            categoryIcon || null, categoryColor || null,
-        ]
-    );
-    const expenseId = result.lastInsertRowId;
+    await db.withTransactionAsync(async () => {
+        // 1. Insert into local_split_expenses (Isolated group expense - does not pollute personal finances)
+        const result = await db.runAsync(
+            `INSERT INTO local_split_expenses (
+                group_id, title, amount, category, date, paid_by_member_id, split_type, notes, receipt_uri, linked_transaction_id, category_icon, category_color
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+                groupId, title.trim(), cleanAmount, category || 'Miscellaneous', txDate,
+                paidByMemberId, splitType, notes?.trim() || null, receiptUri || null, null,
+                categoryIcon || null, categoryColor || null,
+            ]
+        );
+        expenseId = result.lastInsertRowId;
 
-    // 2. Insert splits
-    for (const s of splits) {
-        if (s.amount > 0) {
-            await db.runAsync(
-                `INSERT INTO local_split_expense_splits (expense_id, member_id, owed_amount) VALUES (?, ?, ?)`,
-                [expenseId, s.memberId, s.amount]
-            );
+        // 2. Insert splits inside the same transaction
+        for (const s of splits) {
+            const cleanShare = roundMoney(s.amount);
+            if (cleanShare > 0) {
+                await db.runAsync(
+                    `INSERT INTO local_split_expense_splits (expense_id, member_id, owed_amount) VALUES (?, ?, ?)`,
+                    [expenseId, s.memberId, cleanShare]
+                );
+            }
         }
-    }
 
-    // Update group timestamp
-    await db.runAsync(`UPDATE local_split_groups SET updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [groupId]);
+        // Update group timestamp
+        await db.runAsync(`UPDATE local_split_groups SET updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [groupId]);
+    });
 
     return expenseId;
 };
@@ -415,22 +421,39 @@ export const getLocalGroupExpenses = async (groupId: number): Promise<LocalSplit
         [groupId]
     );
 
-    const expenses: LocalSplitExpense[] = [];
-    for (const r of rows) {
-        const splits = await db.getAllAsync<any>(
+    if (rows.length === 0) {
+        return [];
+    }
+
+    // Fetch splits in batched queries instead of N+1 per-row queries
+    const splitsByExpenseId = new Map<number, any[]>();
+    const expenseIds: number[] = rows.map((r) => r.id);
+    const CHUNK_SIZE = 400;
+
+    for (let i = 0; i < expenseIds.length; i += CHUNK_SIZE) {
+        const chunk = expenseIds.slice(i, i + CHUNK_SIZE);
+        const placeholders = chunk.map(() => '?').join(',');
+        const splitRows = await db.getAllAsync<any>(
             `SELECT s.*, m.name as member_name
              FROM local_split_expense_splits s
              LEFT JOIN local_split_members m ON s.member_id = m.id
-             WHERE s.expense_id = ?`,
-            [r.id]
+             WHERE s.expense_id IN (${placeholders})`,
+            chunk
         );
-        expenses.push({
-            ...r,
-            splits,
-        });
+        for (const split of splitRows) {
+            const list = splitsByExpenseId.get(split.expense_id);
+            if (list) {
+                list.push(split);
+            } else {
+                splitsByExpenseId.set(split.expense_id, [split]);
+            }
+        }
     }
 
-    return expenses;
+    return rows.map((r) => ({
+        ...r,
+        splits: splitsByExpenseId.get(r.id) ?? [],
+    }));
 };
 
 export const deleteLocalExpense = async (expenseId: number): Promise<void> => {
@@ -623,55 +646,54 @@ export const calculateLocalGroupBalances = async (
     );
     const isClosed = groupMeta?.is_closed === 1;
 
-    // Initialize balance tracking map
+    // Initialize minor-unit balance tracking map to avoid float precision drift
     const balanceMap = new Map<number, {
         member: LocalSplitMember;
-        paidExpenses: number;
-        owedExpenses: number;
-        paidSettlements: number;
-        receivedSettlements: number;
+        paidExpensesMinor: number;
+        owedExpensesMinor: number;
+        paidSettlementsMinor: number;
+        receivedSettlementsMinor: number;
     }>();
 
     for (const m of members) {
         balanceMap.set(m.id, {
             member: m,
-            paidExpenses: 0,
-            owedExpenses: 0,
-            paidSettlements: 0,
-            receivedSettlements: 0,
+            paidExpensesMinor: 0,
+            owedExpensesMinor: 0,
+            paidSettlementsMinor: 0,
+            receivedSettlementsMinor: 0,
         });
     }
 
-    // 1. Calculate expense payments
-    const expenseTotals = await db.getAllAsync<{ paid_by_member_id: number; sum_amount: number }>(
-        `SELECT paid_by_member_id, SUM(amount) as sum_amount
+    // 1. Calculate expense payments (individual rows summed in minor units for exactness)
+    const expenseRows = await db.getAllAsync<{ paid_by_member_id: number; amount: number }>(
+        `SELECT paid_by_member_id, amount
          FROM local_split_expenses
-         WHERE group_id = ?
-         GROUP BY paid_by_member_id`,
+         WHERE group_id = ?`,
         [groupId]
     );
-    let totalGroupSpent = 0;
-    for (const r of expenseTotals) {
+    let totalGroupSpentMinor = 0;
+    for (const r of expenseRows) {
+        const amtMinor = toMinorUnits(r.amount);
         const item = balanceMap.get(r.paid_by_member_id);
         if (item) {
-            item.paidExpenses += (r.sum_amount || 0);
+            item.paidExpensesMinor += amtMinor;
         }
-        totalGroupSpent += (r.sum_amount || 0);
+        totalGroupSpentMinor += amtMinor;
     }
 
     // 2. Calculate expense splits owed
-    const splitTotals = await db.getAllAsync<{ member_id: number; sum_owed: number }>(
-        `SELECT s.member_id, SUM(s.owed_amount) as sum_owed
+    const splitRows = await db.getAllAsync<{ member_id: number; owed_amount: number }>(
+        `SELECT s.member_id, s.owed_amount
          FROM local_split_expense_splits s
          INNER JOIN local_split_expenses e ON s.expense_id = e.id
-         WHERE e.group_id = ?
-         GROUP BY s.member_id`,
+         WHERE e.group_id = ?`,
         [groupId]
     );
-    for (const r of splitTotals) {
+    for (const r of splitRows) {
         const item = balanceMap.get(r.member_id);
         if (item) {
-            item.owedExpenses += (r.sum_owed || 0);
+            item.owedExpensesMinor += toMinorUnits(r.owed_amount);
         }
     }
 
@@ -683,33 +705,38 @@ export const calculateLocalGroupBalances = async (
         [groupId]
     );
     for (const s of settlements) {
+        const settlementMinor = toMinorUnits(s.amount);
         const payer = balanceMap.get(s.payer_member_id);
-        if (payer) payer.paidSettlements += (s.amount || 0);
+        if (payer) payer.paidSettlementsMinor += settlementMinor;
 
         const payee = balanceMap.get(s.payee_member_id);
-        if (payee) payee.receivedSettlements += (s.amount || 0);
+        if (payee) payee.receivedSettlementsMinor += settlementMinor;
     }
 
-    // 4. Compute Net Balance for each member
+    // 4. Compute Net Balance for each member in integer minor units
     // netBalance = (paidExpenses + paidSettlements) - (owedExpenses + receivedSettlements)
     const memberBalances: LocalMemberBalance[] = [];
-    let yourBalance = 0;
+    const memberNetMinorMap = new Map<number, number>();
+    let yourBalanceMinor = 0;
 
     for (const [id, data] of balanceMap.entries()) {
-        const net = Math.round(((data.paidExpenses + data.paidSettlements) - (data.owedExpenses + data.receivedSettlements)) * 100) / 100;
+        const totalPaidMinor = data.paidExpensesMinor + data.paidSettlementsMinor;
+        const totalOwedMinor = data.owedExpensesMinor + data.receivedSettlementsMinor;
+        const netMinor = totalPaidMinor - totalOwedMinor;
         const isYou = data.member.is_you === 1;
 
         if (isYou) {
-            yourBalance = net;
+            yourBalanceMinor = netMinor;
         }
 
+        memberNetMinorMap.set(id, netMinor);
         memberBalances.push({
             memberId: id,
             name: data.member.name,
             isYou,
-            totalPaid: Math.round((data.paidExpenses + data.paidSettlements) * 100) / 100,
-            totalOwed: Math.round((data.owedExpenses + data.receivedSettlements) * 100) / 100,
-            netBalance: net,
+            totalPaid: fromMinorUnits(totalPaidMinor),
+            totalOwed: fromMinorUnits(totalOwedMinor),
+            netBalance: fromMinorUnits(netMinor),
             upiId: data.member.upi_id,
             avatarColor: data.member.avatar_color,
         });
@@ -719,7 +746,7 @@ export const calculateLocalGroupBalances = async (
     // active balance and debts are 0 because everything was exported to CleverCash.
     if (isClosed && !ignoreClosed) {
         return {
-            totalGroupSpent: Math.round(totalGroupSpent * 100) / 100,
+            totalGroupSpent: fromMinorUnits(totalGroupSpentMinor),
             yourBalance: 0,
             memberBalances,
             simplifiedDebts: [],
@@ -729,23 +756,22 @@ export const calculateLocalGroupBalances = async (
         };
     }
 
-    // 5. Debt Simplification Algorithm
-    // Separates positive balances (creditors) and negative balances (debtors) to find optimal direct transfers
-    const debtors: { member: LocalSplitMember; amount: number }[] = [];
-    const creditors: { member: LocalSplitMember; amount: number }[] = [];
+    // 5. Debt Simplification Algorithm in exact integer minor units
+    const debtors: { member: LocalSplitMember; minor: number }[] = [];
+    const creditors: { member: LocalSplitMember; minor: number }[] = [];
 
-    for (const mb of memberBalances) {
-        const memberObj = balanceMap.get(mb.memberId)!.member;
-        if (mb.netBalance < -0.01) {
-            debtors.push({ member: memberObj, amount: Math.abs(mb.netBalance) });
-        } else if (mb.netBalance > 0.01) {
-            creditors.push({ member: memberObj, amount: mb.netBalance });
+    for (const [memberId, netMinor] of memberNetMinorMap.entries()) {
+        const memberObj = balanceMap.get(memberId)!.member;
+        if (netMinor <= -1) {
+            debtors.push({ member: memberObj, minor: Math.abs(netMinor) });
+        } else if (netMinor >= 1) {
+            creditors.push({ member: memberObj, minor: netMinor });
         }
     }
 
     // Sort descending by amount for greedy resolution
-    debtors.sort((a, b) => b.amount - a.amount);
-    creditors.sort((a, b) => b.amount - a.amount);
+    debtors.sort((a, b) => b.minor - a.minor);
+    creditors.sort((a, b) => b.minor - a.minor);
 
     const simplifiedDebts: LocalSimplifiedDebt[] = [];
     let dIdx = 0;
@@ -754,9 +780,9 @@ export const calculateLocalGroupBalances = async (
     while (dIdx < debtors.length && cIdx < creditors.length) {
         const debtor = debtors[dIdx];
         const creditor = creditors[cIdx];
-        const transferAmount = Math.min(debtor.amount, creditor.amount);
+        const transferMinor = Math.min(debtor.minor, creditor.minor);
 
-        if (transferAmount > 0.01) {
+        if (transferMinor >= 1) {
             simplifiedDebts.push({
                 fromMemberId: debtor.member.id,
                 fromMemberName: debtor.member.name,
@@ -765,20 +791,20 @@ export const calculateLocalGroupBalances = async (
                 toMemberName: creditor.member.name,
                 toIsYou: creditor.member.is_you === 1,
                 toUpiId: creditor.member.upi_id,
-                amount: Math.round(transferAmount * 100) / 100,
+                amount: fromMinorUnits(transferMinor),
             });
         }
 
-        debtor.amount -= transferAmount;
-        creditor.amount -= transferAmount;
+        debtor.minor -= transferMinor;
+        creditor.minor -= transferMinor;
 
-        if (debtor.amount < 0.01) dIdx++;
-        if (creditor.amount < 0.01) cIdx++;
+        if (debtor.minor < 1) dIdx++;
+        if (creditor.minor < 1) cIdx++;
     }
 
     return {
-        totalGroupSpent: Math.round(totalGroupSpent * 100) / 100,
-        yourBalance: Math.round(yourBalance * 100) / 100,
+        totalGroupSpent: fromMinorUnits(totalGroupSpentMinor),
+        yourBalance: fromMinorUnits(yourBalanceMinor),
         memberBalances,
         simplifiedDebts,
         isClosed: false,
