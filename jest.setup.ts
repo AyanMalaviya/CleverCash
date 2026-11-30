@@ -91,8 +91,8 @@ jest.mock('expo-local-authentication', () => ({
 }));
 
 jest.mock('expo-application', () => ({
-    nativeApplicationVersion: '1.1.8',
-    nativeBuildVersion: '10',
+    nativeApplicationVersion: '1.1.9',
+    nativeBuildVersion: '14',
 }));
 
 jest.mock('expo-notifications', () => ({
