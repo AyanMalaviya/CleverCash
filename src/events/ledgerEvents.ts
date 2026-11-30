@@ -34,12 +34,12 @@ export const emitLedgerChange = (domain: LedgerDomain | readonly LedgerDomain[])
  */
 export const subscribeLedgerChange = (
     domains: LedgerDomain | readonly LedgerDomain[],
-    callback: () => void
+    callback: (emitted: readonly LedgerDomain[]) => void
 ): (() => void) => {
     const interested = new Set(Array.isArray(domains) ? domains : [domains]);
     const listener: LedgerListener = (emitted) => {
         if (interested.has('all') || emitted.some((d) => d === 'all' || interested.has(d))) {
-            callback();
+            callback(emitted);
         }
     };
     listeners.add(listener);
@@ -53,7 +53,7 @@ export const subscribeLedgerChange = (
  */
 export const useLedgerRefresh = (
     domains: LedgerDomain | readonly LedgerDomain[],
-    onRefresh: () => void
+    onRefresh: (emitted: readonly LedgerDomain[]) => void
 ): void => {
     const callbackRef = useRef(onRefresh);
     useEffect(() => {
@@ -64,6 +64,6 @@ export const useLedgerRefresh = (
 
     useEffect(() => {
         const list = domainKey.split('|').filter(Boolean) as LedgerDomain[];
-        return subscribeLedgerChange(list, () => callbackRef.current());
+        return subscribeLedgerChange(list, (emitted) => callbackRef.current(emitted));
     }, [domainKey]);
 };

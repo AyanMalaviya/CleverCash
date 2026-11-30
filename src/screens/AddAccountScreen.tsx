@@ -1,7 +1,8 @@
 // src/screens/AddAccountScreen.tsx
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { StyleSheet, Alert, Keyboard, Platform } from 'react-native';
-import { TextInput, Button, SegmentedButtons } from 'react-native-paper';
+import { StyleSheet, Alert, Keyboard, Platform, View, TouchableOpacity } from 'react-native';
+import { TextInput, Button, SegmentedButtons, Text } from 'react-native-paper';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { addAccount } from '../database/services';
 import { AccountType } from '../types/database';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
@@ -20,6 +21,7 @@ export default function AddAccountScreen({ navigation, route }: any) {
     const [name, setName] = useState('');
     const [balance, setBalance] = useState('');
     const [type, setType] = useState<AccountType>(route?.params?.initialType || 'CASH');
+    const [iouDirection, setIouDirection] = useState<'THEY_OWE' | 'YOU_OWE'>('THEY_OWE');
     const [isSaving, setIsSaving] = useState(false);
 
     // --- TS FIX: Safely types the timeout regardless of environment ---
@@ -44,7 +46,12 @@ export default function AddAccountScreen({ navigation, route }: any) {
         }
 
         const parsedBalance = parseFloat(balance);
-        const safeBalance = isNaN(parsedBalance) ? 0 : parsedBalance;
+        const numericBalance = isNaN(parsedBalance) ? 0 : parsedBalance;
+        const absBalance = Math.abs(numericBalance);
+        const safeBalance =
+            type === 'IOU' && absBalance > 0
+                ? (iouDirection === 'YOU_OWE' ? -absBalance : absBalance)
+                : numericBalance;
 
         setIsSaving(true);
 
@@ -99,6 +106,8 @@ export default function AddAccountScreen({ navigation, route }: any) {
             />
 
             <TextInput
+                testID="account-name-input"
+                accessibilityLabel={t('manageAccounts.accountNamePlaceholder')}
                 label={t('manageAccounts.accountNamePlaceholder')}
                 defaultValue=""
                 onChangeText={setName}
@@ -113,9 +122,16 @@ export default function AddAccountScreen({ navigation, route }: any) {
             />
 
             <TextInput
+                testID="opening-balance-input"
+                accessibilityLabel={t('manageAccounts.openingBalance')}
                 label={t('manageAccounts.openingBalance')}
                 defaultValue=""
-                onChangeText={setBalance}
+                onChangeText={(txt) => {
+                    setBalance(txt);
+                    if (type === 'IOU' && txt.trim().startsWith('-')) {
+                        setIouDirection('YOU_OWE');
+                    }
+                }}
                 keyboardType="numeric"
                 mode="outlined"
                 left={<TextInput.Affix text={currencySymbol} />}
@@ -127,6 +143,77 @@ export default function AddAccountScreen({ navigation, route }: any) {
                 outlineColor={colors.border}
                 activeOutlineColor={colors.primary}
             />
+
+            {type === 'IOU' && (
+                <View style={styles.iouDirectionContainer}>
+                    <Text style={[styles.iouDirectionLabel, { color: colors.textSecondary }]}>
+                        Who owes whom for this opening balance?
+                    </Text>
+                    <View style={styles.iouDirectionRow}>
+                        <TouchableOpacity
+                            testID="iou-direction-they-owe"
+                            activeOpacity={0.75}
+                            disabled={isSaving}
+                            onPress={() => setIouDirection('THEY_OWE')}
+                            style={[
+                                styles.iouDirectionBtn,
+                                {
+                                    borderColor: iouDirection === 'THEY_OWE' ? '#10b981' : colors.border,
+                                    backgroundColor:
+                                        iouDirection === 'THEY_OWE'
+                                            ? (isDark ? 'rgba(16,185,129,0.16)' : '#ecfdf5')
+                                            : colors.surfaceVariant,
+                                },
+                            ]}
+                        >
+                            <MaterialCommunityIcons
+                                name="arrow-bottom-left"
+                                size={16}
+                                color={iouDirection === 'THEY_OWE' ? '#10b981' : colors.textSecondary}
+                            />
+                            <Text
+                                style={[
+                                    styles.iouDirectionBtnText,
+                                    { color: iouDirection === 'THEY_OWE' ? '#10b981' : colors.text },
+                                ]}
+                            >
+                                They owe you
+                            </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            testID="iou-direction-you-owe"
+                            activeOpacity={0.75}
+                            disabled={isSaving}
+                            onPress={() => setIouDirection('YOU_OWE')}
+                            style={[
+                                styles.iouDirectionBtn,
+                                {
+                                    borderColor: iouDirection === 'YOU_OWE' ? colors.error : colors.border,
+                                    backgroundColor:
+                                        iouDirection === 'YOU_OWE'
+                                            ? (isDark ? 'rgba(239,68,68,0.16)' : '#fef2f2')
+                                            : colors.surfaceVariant,
+                                },
+                            ]}
+                        >
+                            <MaterialCommunityIcons
+                                name="arrow-top-right"
+                                size={16}
+                                color={iouDirection === 'YOU_OWE' ? colors.error : colors.textSecondary}
+                            />
+                            <Text
+                                style={[
+                                    styles.iouDirectionBtnText,
+                                    { color: iouDirection === 'YOU_OWE' ? colors.error : colors.text },
+                                ]}
+                            >
+                                You owe them
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            )}
 
             <Button 
                 mode="contained" 
@@ -147,5 +234,20 @@ const createStyles = (colors: AppColors, _isDark: boolean) => StyleSheet.create(
     container: { flex: 1, padding: 16, backgroundColor: colors.background },
     segmented: { marginBottom: 16 },
     input: { marginBottom: 16, backgroundColor: colors.surfaceVariant },
+    iouDirectionContainer: { marginTop: -4, marginBottom: 16 },
+    iouDirectionLabel: { fontSize: 12, fontWeight: '600', marginBottom: 8 },
+    iouDirectionRow: { flexDirection: 'row', gap: 10 },
+    iouDirectionBtn: {
+        flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        paddingVertical: 10,
+        paddingHorizontal: 10,
+        borderRadius: 10,
+        borderWidth: 1.5,
+    },
+    iouDirectionBtnText: { fontSize: 13, fontWeight: '700' },
     button: { marginTop: 8, paddingVertical: 6, borderRadius: 8 }
 });

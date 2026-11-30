@@ -1,5 +1,6 @@
 // src/database/services.ts
-import { openDatabase } from './db';
+import { initializeDatabase, openDatabase, resetDatabaseConnection } from './db';
+import { setupDefaultCategories } from './defaultCategories';
 import { 
     Account, BalanceAdjustment, Transaction, AccountType, TransactionType, Category, CategorySortMode,
     ScheduledPayment, PendingApproval, BudgetPeriod, CategoryBudget, 
@@ -1710,47 +1711,51 @@ export const deleteScheduledPayment = async (id: number): Promise<void> => {
 };
 
 export const processScheduledPayments = async (): Promise<void> => {
-    const db = await openDatabase();
-    const now = new Date();
-    const dueSchedules = await db.getAllAsync<ScheduledPayment>(
-        'SELECT * FROM scheduled_payments WHERE is_active = 1 AND next_due_date <= ?', [now.toISOString()]
-    );
-
-    for (const schedule of dueSchedules) {
-        // Prevent duplicate pending entries for the same schedule
-        const existing = await db.getFirstAsync<PendingApproval>(
-            'SELECT id FROM pending_approvals WHERE schedule_id = ?',
-            [schedule.id]
+    try {
+        const db = await openDatabase();
+        const now = new Date();
+        const dueSchedules = await db.getAllAsync<ScheduledPayment>(
+            'SELECT * FROM scheduled_payments WHERE is_active = 1 AND next_due_date <= ?', [now.toISOString()]
         );
-        if (existing) {
-            continue;
-        }
 
-        await db.execAsync('BEGIN TRANSACTION;');
-        try {
-            await db.runAsync(
-                `INSERT INTO pending_approvals (schedule_id, title, amount, type, due_date, account_id, category_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-                [schedule.id, schedule.title, schedule.amount, schedule.type, schedule.next_due_date, schedule.account_id, schedule.category_id ?? null]
+        for (const schedule of dueSchedules) {
+            // Prevent duplicate pending entries for the same schedule
+            const existing = await db.getFirstAsync<PendingApproval>(
+                'SELECT id FROM pending_approvals WHERE schedule_id = ?',
+                [schedule.id]
             );
-
-            // Do NOT mark ONCE schedules as inactive (completed) before the user accepts them.
-            // A one-time schedule is only marked completed once approved or skipped.
-            if (schedule.frequency !== 'ONCE') {
-                const start = parseTxDate(schedule.next_due_date);
-                const anchorDay = start.getDate();
-                let nextDate = advanceScheduleDate(start, schedule.frequency, anchorDay);
-                let guard = 0;
-                while (nextDate.getTime() <= now.getTime() && guard < 600) {
-                    nextDate = advanceScheduleDate(nextDate, schedule.frequency, anchorDay);
-                    guard += 1;
-                }
-                await db.runAsync('UPDATE scheduled_payments SET next_due_date = ? WHERE id = ?', [nextDate.toISOString(), schedule.id]);
+            if (existing) {
+                continue;
             }
-            await db.execAsync('COMMIT;');
-        } catch (error) {
-            await db.execAsync('ROLLBACK;');
-            console.error("Failed to push schedule to inbox:", schedule.id, error);
+
+            await db.execAsync('BEGIN TRANSACTION;');
+            try {
+                await db.runAsync(
+                    `INSERT INTO pending_approvals (schedule_id, title, amount, type, due_date, account_id, category_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                    [schedule.id, schedule.title, schedule.amount, schedule.type, schedule.next_due_date, schedule.account_id, schedule.category_id ?? null]
+                );
+
+                // Do NOT mark ONCE schedules as inactive (completed) before the user accepts them.
+                // A one-time schedule is only marked completed once approved or skipped.
+                if (schedule.frequency !== 'ONCE') {
+                    const start = parseTxDate(schedule.next_due_date);
+                    const anchorDay = start.getDate();
+                    let nextDate = advanceScheduleDate(start, schedule.frequency, anchorDay);
+                    let guard = 0;
+                    while (nextDate.getTime() <= now.getTime() && guard < 600) {
+                        nextDate = advanceScheduleDate(nextDate, schedule.frequency, anchorDay);
+                        guard += 1;
+                    }
+                    await db.runAsync('UPDATE scheduled_payments SET next_due_date = ? WHERE id = ?', [nextDate.toISOString(), schedule.id]);
+                }
+                await db.execAsync('COMMIT;');
+            } catch (error) {
+                await db.execAsync('ROLLBACK;');
+                console.error("Failed to push schedule to inbox:", schedule.id, error);
+            }
         }
+    } catch (error) {
+        console.warn('processScheduledPayments skipped safely:', error);
     }
 };
 
@@ -1841,30 +1846,60 @@ export const delayScheduledPayment = async (scheduleId: number, newDueDate: stri
 // ==========================================
 
 export const factoryResetDatabase = async (): Promise<void> => {
+    const db = await openDatabase();
+    await db.execAsync('PRAGMA foreign_keys = OFF;');
+
     try {
-        const db = await openDatabase();
-        await db.execAsync('PRAGMA foreign_keys = OFF;');
-        
-        // --- STORAGE LEAK FIX: Wipe all local images before dropping tables ---
-        const allTxs = await db.getAllAsync<Transaction>('SELECT image_uri FROM transactions WHERE image_uri IS NOT NULL');
-        for (const tx of allTxs) {
+        // Wipe local receipt images referenced by transactions & offline split expenses
+        const txRows = await db.getAllAsync<{ image_uri: string | null }>(
+            'SELECT image_uri FROM transactions WHERE image_uri IS NOT NULL'
+        ).catch(() => []);
+        for (const tx of txRows) {
             if (tx.image_uri) await deleteOldImageSafely(tx.image_uri);
         }
 
-        await db.runAsync('DROP TABLE IF EXISTS transactions;');
-        await db.runAsync('DROP TABLE IF EXISTS balance_adjustments;');
-        await db.runAsync('DROP TABLE IF EXISTS activity_logs;');
-        await db.runAsync('DROP TABLE IF EXISTS recycle_bin;');
-        await db.runAsync('DROP TABLE IF EXISTS pending_approvals;'); 
-        await db.runAsync('DROP TABLE IF EXISTS scheduled_payments;'); 
-        await db.runAsync('DROP TABLE IF EXISTS category_budgets;');
-        await db.runAsync('DROP TABLE IF EXISTS accounts;');
-        await db.runAsync('DROP TABLE IF EXISTS categories;');
-        await db.runAsync('DROP TABLE IF EXISTS merchant_rules;');
-        await db.execAsync('PRAGMA foreign_keys = ON;');
-    } catch (error: any) {
-        console.error("Factory Reset failed gracefully:", error);
+        const splitRows = await db.getAllAsync<{ receipt_uri: string | null }>(
+            'SELECT receipt_uri FROM local_split_expenses WHERE receipt_uri IS NOT NULL'
+        ).catch(() => []);
+        for (const split of splitRows) {
+            if (split.receipt_uri) await deleteOldImageSafely(split.receipt_uri);
+        }
+
+        // Drop all ledger, schedule, recycle bin, and offline split tables + reset schema version
+        await db.execAsync(`
+            DROP TABLE IF EXISTS pending_approvals;
+            DROP TABLE IF EXISTS scheduled_payments;
+            DROP TABLE IF EXISTS transactions;
+            DROP TABLE IF EXISTS balance_adjustments;
+            DROP TABLE IF EXISTS activity_logs;
+            DROP TABLE IF EXISTS recycle_bin;
+            DROP TABLE IF EXISTS category_budgets;
+            DROP TABLE IF EXISTS merchant_rules;
+            DROP TABLE IF EXISTS local_split_settlements;
+            DROP TABLE IF EXISTS local_split_expense_splits;
+            DROP TABLE IF EXISTS local_split_expenses;
+            DROP TABLE IF EXISTS local_split_members;
+            DROP TABLE IF EXISTS local_split_groups;
+            DROP TABLE IF EXISTS accounts;
+            DROP TABLE IF EXISTS categories;
+            PRAGMA user_version = 0;
+        `);
+    } finally {
+        await db.execAsync('PRAGMA foreign_keys = ON;').catch(() => {});
     }
+
+    // Reset cached DB connection/init state so initializeDatabase() recreates fresh schema immediately
+    await resetDatabaseConnection();
+    await initializeDatabase();
+
+    await AsyncStorage.multiRemove([
+        '@account_order',
+        CATEGORY_CUSTOM_ORDER_KEY,
+        '@predefined_categories_v2_initialized',
+    ]).catch(() => {});
+    await setupDefaultCategories();
+
+    emitLedgerChange('all');
 };
 
 export { setupDefaultCategories } from './defaultCategories';

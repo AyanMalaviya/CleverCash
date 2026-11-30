@@ -1,7 +1,7 @@
 module.exports = ({ config }) => {
   return {
     ...config,
-    version: config.version || '1.1.5',
+    version: config.version || '1.1.9',
     android: {
       ...config.android,
       package: config.android?.package || 'com.ayanmalaviya.CleverCash.prod',

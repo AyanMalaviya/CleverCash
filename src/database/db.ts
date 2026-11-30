@@ -110,9 +110,38 @@ export const openDatabase = async (): Promise<SQLite.SQLiteDatabase> => {
     return openDbPromise;
 };
 
+const DB_NAME_CORE_TABLES = [
+    'accounts',
+    'categories',
+    'transactions',
+    'merchant_rules',
+    'scheduled_payments',
+    'pending_approvals',
+    'recycle_bin',
+    'balance_adjustments',
+    'activity_logs',
+    'category_budgets',
+    'local_split_groups',
+    'local_split_members',
+    'local_split_expenses',
+    'local_split_expense_splits',
+    'local_split_settlements',
+];
+
 const runInitializeDatabase = async (): Promise<void> => {
     const db = await openDatabase();
     let currentVersion = await getUserVersion(db);
+
+    // Self-heal if any core table was dropped without resetting PRAGMA user_version (e.g. legacy partial reset)
+    if (currentVersion >= 1) {
+        const existingTables = await db.getAllAsync<{ name: string }>(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        );
+        const tableSet = new Set(existingTables.map((t) => t.name));
+        if (DB_NAME_CORE_TABLES.some((name) => !tableSet.has(name))) {
+            currentVersion = 0;
+        }
+    }
 
     if (currentVersion < 1) {
         await db.execAsync(`

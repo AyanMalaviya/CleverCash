@@ -1,8 +1,8 @@
 {
-  "latestVersion": "1.1.8",
+  "latestVersion": "1.1.9",
   "downloadUrl": "https://clevercash.online/download",
-  "directApkUrl": "https://pub-72ff1b6610f24a41a71bbfd5c594f872.r2.dev/CleverCash.v1.1.8.apk",
-  "releaseNotes": "• 📋 Activity Tab & Audit Log: Track account add/edit/delete, balance adjustments, deleted transactions, and notification/schedule switches in one place\n• ⚖️ Accurate Historical Balances: Updating current balance in Manage Accounts now keeps older transaction closing balances untouched by default\n• 🔄 Complete Transfer & Timeline Accuracy: Incoming Bank/Cash transfers and mixed date formats always stay in exact chronological balance order\n• 🧹 Clear Activity Controls: Filter by category or account and clear older or filtered activity logs anytime",
-  "publishedAt": "2026-11-26",
+  "directApkUrl": "https://pub-72ff1b6610f24a41a71bbfd5c594f872.r2.dev/CleverCash.v1.1.9.apk",
+  "releaseNotes": "• 🔐 Security & Stability: Upgraded encrypted backup integrity (v3), hashed App Lock PIN with brute-force protection, and automatic SQLite schema self-heal\n• ⚖️ Balance Fix & Recycle Bin: Mid-history point calibration, affects-balance toggle on transactions, and permanent Recycle Bin with search & filters\n• 🤝 Better IOUs & Clear Reset: Choose 'They owe you' or 'You owe them' directly when creating IOU accounts, plus clean Erase All App Data reset\n• ⚡ Faster Launch & Reliable Alerts: Fixed scheduled payment reminders, accurate Drive last-backup dates, and faster startup with lazy screen loading",
+  "publishedAt": "2026-11-30",
   "minAppVersion": "1.0.0"
 }

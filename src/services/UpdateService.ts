@@ -206,7 +206,7 @@ export const checkOTAUpdate = async (manual: boolean = false): Promise<OtaCheckD
  * Automatic startup prompts are disabled in local __DEV__ mode.
  */
 export const checkAppUpdate = async (manual: boolean = false): Promise<UpdateCheckResult> => {
-    const currentVersion = Application.nativeApplicationVersion || '1.1.8';
+    const currentVersion = Application.nativeApplicationVersion || '1.1.9';
     const buildNumber = Application.nativeBuildVersion || '1';
 
     // Disable automatic startup update prompts only in active Metro dev (__DEV__) mode

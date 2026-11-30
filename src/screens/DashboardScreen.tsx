@@ -1356,8 +1356,8 @@ export default function DashboardScreen({ navigation, route }: any) {
     }, [loadDashboardData, timeFilter])
   );
 
-  useLedgerRefresh(['accounts', 'transactions', 'categories', 'schedules'], () => {
-      if (isMounted.current && navigation.isFocused()) {
+  useLedgerRefresh(['accounts', 'transactions', 'categories', 'schedules'], (emitted) => {
+      if (isMounted.current && (navigation.isFocused() || emitted.includes('all'))) {
           loadDashboardData();
       }
   });
