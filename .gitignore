@@ -40,7 +40,12 @@ yarn-error.*
 *.pem
 
 # local env files
-.env*.local
+.env
+.env.*
+!.env.example
+google-services.json.*
+*firebase-adminsdk*.json
+service-account*.json
 
 # typescript
 *.tsbuildinfo
@@ -50,7 +55,6 @@ yarn-error.*
 /android
 modules/*/android/build/
 modules/*/android/.gradle/
-.env
 .wrangler/
 
 # Testing artifacts
