@@ -1,20 +1,19 @@
 // src/services/ReceiptImageService.ts
 import * as ImagePicker from 'expo-image-picker';
 import { Alert } from 'react-native';
-// Safely load expo-image-manipulator with graceful fallback if running on an older native binary
-let ImageManipulator: typeof import('expo-image-manipulator') | null = null;
-try {
-    ImageManipulator = require('expo-image-manipulator');
-} catch {
-    console.warn('[ReceiptImageService] expo-image-manipulator native module not linked.');
-}
-
 /**
  * Compresses an image down to a compact base64 footprint (< 150 KB)
  * suitable for embedding directly inside Firestore documents.
  * Firestore limit is 1 MB; keeping images under 150 KB uses < 15% of the limit.
  */
 export async function compressImageForFirestore(uri: string): Promise<string> {
+    let ImageManipulator: typeof import('expo-image-manipulator') | null = null;
+    try {
+        ImageManipulator = await import('expo-image-manipulator');
+    } catch {
+        console.warn('[ReceiptImageService] expo-image-manipulator native module not linked.');
+    }
+
     if (!ImageManipulator || !ImageManipulator.manipulateAsync) {
         Alert.alert(
             'App Update Required',

@@ -5,15 +5,16 @@ import {
     Modal, Pressable, TextInput, Share, ToastAndroid, Platform, Image,
     KeyboardAvoidingView, StatusBar, useWindowDimensions,
 } from 'react-native';
-import { Text, Card, FAB, Button, Divider, ActivityIndicator, IconButton, ProgressBar, Switch } from 'react-native-paper';
+import { Text, Card, FAB, Button, Divider, ActivityIndicator, IconButton, ProgressBar } from 'react-native-paper';
+import { NativeSwitch } from '../components/ui';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useFocusEffect, useRoute, useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { collection, getDocs } from '@react-native-firebase/firestore';
 import { getDb } from '../config/firebase';
 import * as ImagePicker from 'expo-image-picker';
-import CategoryIcon from '../components/CategoryIcon';
+import { CategoryIcon } from '../components/CategoryIcon';
 import { isCustomIcon, compressCategoryIconForFirestore } from '../utils/categoryIcon';
 import { LocalSplitGroupsList } from '../components/LocalSplitGroupsList';
 import { AppIcon3D } from '../components/AppIcon3D';
@@ -1497,7 +1498,8 @@ export default function GroupsScreen() {
     const { height: windowHeight } = useWindowDimensions();
     const { user, isSigningIn, signIn, refreshAuth } = useAuth();
     const styles = useMemo(() => createGroupsStyles(colors, isDark), [colors, isDark]);
-    const route = useRoute<any>();
+    const router = useRouter();
+    const localParams = useLocalSearchParams<{ openGroupId?: string; openTab?: string }>();
     const navigation = useNavigation<any>();
     const currentUserId = user?.uid || getCurrentUserId();
 
@@ -2956,19 +2958,19 @@ export default function GroupsScreen() {
 
     // ─── Deep Linking & Notification Parameter Handling ─────────
     useEffect(() => {
-        const openGroupId = route.params?.openGroupId;
-        const openTab = route.params?.openTab;
+        const openGroupId = localParams.openGroupId;
+        const openTab = localParams.openTab;
         if (openGroupId && groups.length > 0) {
             const target = groups.find(g => g.id === openGroupId);
             if (target) {
                 const timer = setTimeout(() => {
                     openGroupDetail(target, openTab === 'balances' ? 'balances' : 'expenses');
-                    navigation.setParams({ openGroupId: undefined, openTab: undefined });
+                    router.setParams({ openGroupId: '', openTab: '' });
                 }, 0);
                 return () => clearTimeout(timer);
             }
         }
-    }, [route.params?.openGroupId, route.params?.openTab, groups, navigation, openGroupDetail]);
+    }, [localParams.openGroupId, localParams.openTab, groups, router, openGroupDetail]);
 
     const openAddExpense = useCallback(() => {
         if (!selectedGroup) return;
@@ -5738,7 +5740,7 @@ export default function GroupsScreen() {
                                             When off, only group admins can record new shared expenses.
                                         </Text>
                                     </View>
-                                    <Switch
+                                    <NativeSwitch
                                         value={selectedGroup?.settings?.allowMemberAddExpense !== false}
                                         onValueChange={v => handleToggleSetting('allowMemberAddExpense', v)}
                                         color={colors.primary}
@@ -5753,7 +5755,7 @@ export default function GroupsScreen() {
                                             When off, only group admins can record settlement payments.
                                         </Text>
                                     </View>
-                                    <Switch
+                                    <NativeSwitch
                                         value={selectedGroup?.settings?.allowMemberSettle !== false}
                                         onValueChange={v => handleToggleSetting('allowMemberSettle', v)}
                                         color={colors.primary}
@@ -5768,7 +5770,7 @@ export default function GroupsScreen() {
                                             When off, the invite code and share link are only visible to admins.
                                         </Text>
                                     </View>
-                                    <Switch
+                                    <NativeSwitch
                                         value={selectedGroup?.settings?.allowMemberInvite !== false}
                                         onValueChange={v => handleToggleSetting('allowMemberInvite', v)}
                                         color={colors.primary}
@@ -5783,7 +5785,7 @@ export default function GroupsScreen() {
                                             Prevent regular members from deleting expenses they created.
                                         </Text>
                                     </View>
-                                    <Switch
+                                    <NativeSwitch
                                         value={!!selectedGroup?.settings?.onlyAdminCanDeleteExpense}
                                         onValueChange={v => handleToggleSetting('onlyAdminCanDeleteExpense', v)}
                                         color={colors.primary}
@@ -5798,7 +5800,7 @@ export default function GroupsScreen() {
                                             Prevent regular members from editing expenses.
                                         </Text>
                                     </View>
-                                    <Switch
+                                    <NativeSwitch
                                         value={!!selectedGroup?.settings?.onlyAdminCanEditExpense}
                                         onValueChange={v => handleToggleSetting('onlyAdminCanEditExpense', v)}
                                         color={colors.primary}

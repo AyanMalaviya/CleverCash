@@ -85,10 +85,6 @@ export function adjustHex(hex: string, amount: number): string {
   return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
 }
 
-interface IconConfigBase {
-  icon: string;
-}
-
 const BASE_ICONS: Record<Icon3DName, string> = {
   bank: 'bank',
   cash: 'cash-multiple',

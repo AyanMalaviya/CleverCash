@@ -3,7 +3,7 @@ import React, { createContext, useContext, useState, useEffect, useMemo, ReactNo
 import { useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MD3LightTheme, MD3DarkTheme, MD3Theme } from 'react-native-paper';
-import { DefaultTheme as NavDefaultTheme, DarkTheme as NavDarkTheme, Theme as NavTheme } from '@react-navigation/native';
+import { DefaultTheme as NavDefaultTheme, DarkTheme as NavDarkTheme, Theme as NavTheme } from 'expo-router';
 import * as SystemUI from 'expo-system-ui';
 
 export type ThemeMode = 'LIGHT' | 'DARK' | 'MIDNIGHT' | 'SYSTEM';
@@ -309,10 +309,9 @@ export const paperMidnightTheme: MD3Theme = {
     },
 };
 
-export const navLightTheme: NavTheme = {
-    ...NavDefaultTheme,
+export const navLightTheme = {
+    dark: false,
     colors: {
-        ...NavDefaultTheme.colors,
         primary: lightColors.primary,
         background: lightColors.background,
         card: lightColors.surface,
@@ -320,12 +319,12 @@ export const navLightTheme: NavTheme = {
         border: lightColors.border,
         notification: lightColors.error,
     },
+    fonts: NavDefaultTheme.fonts,
 };
 
-export const navDarkTheme: NavTheme = {
-    ...NavDarkTheme,
+export const navDarkTheme = {
+    dark: true,
     colors: {
-        ...NavDarkTheme.colors,
         primary: darkColors.primary,
         background: darkColors.background,
         card: darkColors.surface,
@@ -333,12 +332,12 @@ export const navDarkTheme: NavTheme = {
         border: darkColors.border,
         notification: darkColors.error,
     },
+    fonts: NavDarkTheme.fonts,
 };
 
-export const navMidnightTheme: NavTheme = {
-    ...NavDarkTheme,
+export const navMidnightTheme = {
+    dark: true,
     colors: {
-        ...NavDarkTheme.colors,
         primary: midnightColors.primary,
         background: midnightColors.background,
         card: midnightColors.surface,
@@ -346,6 +345,7 @@ export const navMidnightTheme: NavTheme = {
         border: midnightColors.border,
         notification: midnightColors.error,
     },
+    fonts: NavDarkTheme.fonts,
 };
 
 interface ThemeContextType {

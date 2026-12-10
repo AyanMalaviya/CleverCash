@@ -1,9 +1,9 @@
 // src/screens/ManageAccountsScreen.tsx
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { View, StyleSheet, Alert, Keyboard, TouchableOpacity, Platform } from 'react-native';
-import { Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, SegmentedButtons, ActivityIndicator, Switch } from 'react-native-paper';
+import { Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, ActivityIndicator } from 'react-native-paper';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DraggableFlatList, { ScaleDecorator } from 'react-native-draggable-flatlist';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -21,7 +21,8 @@ import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { ExportStatementModal } from '../components/ExportStatementModal';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { NativeDateTimePicker, NativeSegmentedControl, NativeSwitch } from '../components/ui';
+import { APP_ROUTES } from '../navigation/routes';
 
 const EditAccountDialog = React.memo(function EditAccountDialog({ 
     visible, account, onDismiss, onSave, onDeleteRequest, onOpenPointBalance 
@@ -99,17 +100,16 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
                         extraScrollHeight={Platform.OS === 'ios' ? 40 : 25}
                         contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
                     >
-                        <SegmentedButtons
+                        <NativeSegmentedControl
                             value={type}
-                            onValueChange={(val) => setType(val as AccountType)}
-                            buttons={[
+                            onValueChange={setType}
+                            options={[
                                 { value: 'CASH', label: t('dashboard.cash') },
                                 { value: 'BANK', label: t('dashboard.bank') },
                                 { value: 'CREDIT', label: t('dashboard.credit') },
-                                { value: 'IOU', label: 'IOU' }
+                                { value: 'IOU', label: 'IOU' },
                             ]}
                             style={styles.dialogInput}
-                            density="small"
                         />
                         <PaperInput 
                             label={t('manageAccounts.accountName')} 
@@ -237,7 +237,7 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
                 </Dialog.Actions>
             </Dialog>
             {showAdjDatePicker && (
-                <DateTimePicker
+                <NativeDateTimePicker
                     value={adjustmentDate}
                     mode="date"
                     display="default"
@@ -249,10 +249,11 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
                             setAdjustmentDate(updated);
                         }
                     }}
+                    onDismiss={() => setShowAdjDatePicker(false)}
                 />
             )}
             {showAdjTimePicker && (
-                <DateTimePicker
+                <NativeDateTimePicker
                     value={adjustmentDate}
                     mode="time"
                     display="default"
@@ -264,6 +265,7 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
                             setAdjustmentDate(updated);
                         }
                     }}
+                    onDismiss={() => setShowAdjTimePicker(false)}
                 />
             )}
         </Portal>
@@ -371,7 +373,7 @@ const DeleteAccountDialog = React.memo(function DeleteAccountDialog({
                                                     : 'Leaves other accounts unchanged (does not restore transferred funds).'}
                                             </Text>
                                         </View>
-                                        <Switch
+                                        <NativeSwitch
                                             value={rollbackOtherAccounts}
                                             onValueChange={setRollbackOtherAccounts}
                                             color={colors.primary}
@@ -443,7 +445,8 @@ const DeleteAccountDialog = React.memo(function DeleteAccountDialog({
 
 
 
-export default function ManageAccountsScreen({ navigation }: any) {
+export default function ManageAccountsScreen() {
+    const router = useRouter();
     const { colors, isDark } = useAppTheme();
     const { formatAmount } = useCurrency();
     const insets = useSafeAreaInsets();
@@ -604,7 +607,7 @@ export default function ManageAccountsScreen({ navigation }: any) {
                     {accounts.length > 0 && (
                         <TouchableOpacity 
                             style={styles.fixBalancesHeaderBtn} 
-                            onPress={() => navigation.navigate('BalanceFix')}
+                            onPress={() => router.push(APP_ROUTES.BALANCE_FIX)}
                             activeOpacity={0.7}
                         >
                             <MaterialCommunityIcons name="scale-balance" size={14} color={colors.primary} />
@@ -703,7 +706,7 @@ export default function ManageAccountsScreen({ navigation }: any) {
                 )}
             </View>
 
-            <FAB icon="plus" style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} onPress={() => navigation.navigate('AddAccount')} label="Add Account" color={colors.fabIcon} />
+            <FAB icon="plus" style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} onPress={() => router.push(APP_ROUTES.ADD_ACCOUNT)} label="Add Account" color={colors.fabIcon} />
 
             {isDialogVisible && editingAccount && (
                 <EditAccountDialog 
@@ -713,9 +716,12 @@ export default function ManageAccountsScreen({ navigation }: any) {
                     onDismiss={() => setIsDialogVisible(false)}
                     onSave={handleSaveEdit}
                     onOpenPointBalance={(acc, tab) => {
-                        navigation.navigate('BalanceFix', {
-                            accountId: acc.id,
-                            initialTab: tab === 'ADJUSTMENTS' ? 'ADJUSTMENTS' : 'TIMELINE',
+                        router.push({
+                            pathname: APP_ROUTES.BALANCE_FIX,
+                            params: {
+                                accountId: String(acc.id),
+                                initialTab: tab === 'ADJUSTMENTS' ? 'ADJUSTMENTS' : 'TIMELINE',
+                            },
                         });
                     }}
                     onDeleteRequest={(acc) => {

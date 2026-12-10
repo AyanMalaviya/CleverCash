@@ -1,11 +1,12 @@
 // src/screens/AddTransferScreen.tsx
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { View, StyleSheet, Alert, Keyboard, TouchableOpacity, Platform } from 'react-native';
-import { TextInput, Button, Text, Chip, HelperText, Card, Switch, ActivityIndicator } from 'react-native-paper';
-import DateTimePicker from '@react-native-community/datetimepicker';
-import { useFocusEffect } from '@react-navigation/native';
-import { getAccounts, addTransfer, updateTransfer, parseTxDate } from '../database/services';
-import { Account } from '../types/database';
+import { TextInput, Button, Text, Chip, HelperText, Card, ActivityIndicator } from 'react-native-paper';
+import { NativeDateTimePicker, NativeSwitch } from '../components/ui';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { getAccounts, addTransfer, updateTransfer, parseTxDate, getTransactionById } from '../database/services';
+import { Account, Transaction } from '../types/database';
+import { navigateToScreen } from '../navigation/routes';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,33 +14,45 @@ import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 
-export default function AddTransferScreen({ route, navigation }: any) {
+export default function AddTransferScreen() {
+    const router = useRouter();
+    const localParams = useLocalSearchParams<{
+        transferId?: string;
+        fromAccountId?: string;
+        toAccountId?: string;
+        isFromIouMode?: string;
+        isToIouMode?: string;
+        amount?: string;
+        title?: string;
+        notes?: string;
+        settleFull?: string;
+    }>();
     const { colors, isDark } = useAppTheme();
     const { currencySymbol } = useCurrency();
     const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
-    const editingTransfer = route.params?.transferToEdit;
+    const transferIdParam = localParams.transferId ? Number(localParams.transferId) : null;
+    const [editingTransfer, setEditingTransfer] = useState<Transaction | null>(null);
 
-    // Incoming route params for pre-selecting accounts and settlement
-    const paramFromAccountId = route.params?.fromAccountId;
-    const paramToAccountId = route.params?.toAccountId;
-    const paramIsFromIou = route.params?.isFromIouMode;
-    const paramIsToIou = route.params?.isToIouMode;
-    const paramAmount = route.params?.amount;
-    const paramTitle = route.params?.title;
-    const paramNotes = route.params?.notes;
-    const paramSettleFull = route.params?.settleFull;
+    const paramFromAccountId = localParams.fromAccountId ? Number(localParams.fromAccountId) : undefined;
+    const paramToAccountId = localParams.toAccountId ? Number(localParams.toAccountId) : undefined;
+    const paramIsFromIou = localParams.isFromIouMode !== undefined ? localParams.isFromIouMode === '1' || localParams.isFromIouMode === 'true' : undefined;
+    const paramIsToIou = localParams.isToIouMode !== undefined ? localParams.isToIouMode === '1' || localParams.isToIouMode === 'true' : undefined;
+    const paramAmount = localParams.amount;
+    const paramTitle = localParams.title;
+    const paramNotes = localParams.notes;
+    const paramSettleFull = localParams.settleFull === '1' || localParams.settleFull === 'true';
 
-    const [title, setTitle] = useState(paramTitle || (editingTransfer ? editingTransfer.title : 'Account Transfer'));
-    const [amount, setAmount] = useState(paramAmount !== undefined && paramAmount !== null ? String(paramAmount) : (editingTransfer ? editingTransfer.amount.toString() : ''));
+    const [title, setTitle] = useState(paramTitle || 'Account Transfer');
+    const [amount, setAmount] = useState(paramAmount !== undefined && paramAmount !== null ? String(paramAmount) : '');
     const [amountKey, setAmountKey] = useState(0);
-    const [date, setDate] = useState(editingTransfer && editingTransfer.date ? parseTxDate(editingTransfer.date) : new Date());
-    const [notes, setNotes] = useState(paramNotes || (editingTransfer ? (editingTransfer.notes || '') : ''));
+    const [date, setDate] = useState(() => new Date());
+    const [notes, setNotes] = useState(paramNotes || '');
     
-    const [fromAccountId, setFromAccountId] = useState<number | null>(paramFromAccountId ?? (editingTransfer ? editingTransfer.account_id : null));
-    const [toAccountId, setToAccountId] = useState<number | null>(paramToAccountId ?? (editingTransfer ? editingTransfer.to_account_id : null));
+    const [fromAccountId, setFromAccountId] = useState<number | null>(paramFromAccountId ?? null);
+    const [toAccountId, setToAccountId] = useState<number | null>(paramToAccountId ?? null);
     
     const [isFromIouMode, setIsFromIouMode] = useState<boolean>(paramIsFromIou ?? false);
     const [isToIouMode, setIsToIouMode] = useState<boolean>(paramIsToIou ?? false);
@@ -48,7 +61,8 @@ export default function AddTransferScreen({ route, navigation }: any) {
     const [isLoading, setIsLoading] = useState(true);
     const [showDatePicker, setShowDatePicker] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
-    const [affectsBalance, setAffectsBalance] = useState<boolean>(editingTransfer ? editingTransfer.affects_balance !== 0 : true);
+    const [affectsBalance, setAffectsBalance] = useState<boolean>(true);
+    const hydratedTransferIdRef = useRef<number | null>(null);
 
     // --- OPTIMIZATION: Track mounted state to prevent memory leaks ---
     const isMounted = useRef(true);
@@ -68,9 +82,28 @@ export default function AddTransferScreen({ route, navigation }: any) {
             let isActive = true;
             const loadData = async () => {
                 try {
-                    const fetchedAccounts = await getAccounts();
+                    const [fetchedAccounts, loadedTransfer] = await Promise.all([
+                        getAccounts(),
+                        transferIdParam && hydratedTransferIdRef.current !== transferIdParam
+                            ? getTransactionById(transferIdParam)
+                            : Promise.resolve(null),
+                    ]);
                     if (isActive && isMounted.current) {
                         setAccounts(fetchedAccounts);
+
+                        const activeEditingTransfer = loadedTransfer || editingTransfer;
+                        if (loadedTransfer) {
+                            hydratedTransferIdRef.current = loadedTransfer.id;
+                            setEditingTransfer(loadedTransfer);
+                            setTitle(loadedTransfer.title || 'Account Transfer');
+                            setAmount(loadedTransfer.amount.toString());
+                            setAmountKey(k => k + 1);
+                            if (loadedTransfer.date) setDate(parseTxDate(loadedTransfer.date));
+                            setNotes(loadedTransfer.notes || '');
+                            setFromAccountId(loadedTransfer.account_id);
+                            setToAccountId(loadedTransfer.to_account_id ?? null);
+                            setAffectsBalance(loadedTransfer.affects_balance !== 0);
+                        }
                         
                         if (paramFromAccountId || paramToAccountId) {
                             if (paramFromAccountId) {
@@ -99,9 +132,9 @@ export default function AddTransferScreen({ route, navigation }: any) {
                                     setAmountKey(k => k + 1);
                                 }
                             }
-                        } else if (editingTransfer) {
-                            const fromAcc = fetchedAccounts.find(a => a.id === editingTransfer.account_id);
-                            const toAcc = fetchedAccounts.find(a => a.id === editingTransfer.to_account_id);
+                        } else if (activeEditingTransfer) {
+                            const fromAcc = fetchedAccounts.find(a => a.id === activeEditingTransfer.account_id);
+                            const toAcc = fetchedAccounts.find(a => a.id === activeEditingTransfer.to_account_id);
                             if (fromAcc?.type === 'IOU') setIsFromIouMode(true);
                             if (toAcc?.type === 'IOU') setIsToIouMode(true);
                         } else if (fetchedAccounts.length >= 2) {
@@ -120,7 +153,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
             };
             loadData();
             return () => { isActive = false; };
-        }, [paramFromAccountId, paramToAccountId, paramIsFromIou, paramIsToIou, paramAmount, paramTitle, paramNotes, paramSettleFull])
+        }, [transferIdParam, paramFromAccountId, paramToAccountId, paramIsFromIou, paramIsToIou, paramAmount, paramTitle, paramNotes, paramSettleFull])
     );
 
     const fromVisibleAccounts = useMemo(() => accounts.filter(a => isFromIouMode ? a.type === 'IOU' : a.type !== 'IOU'), [accounts, isFromIouMode]);
@@ -285,7 +318,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
             if (!isMounted.current) return;
             
             const navDelay = setTimeout(() => { 
-                if (isMounted.current) navigation.goBack(); 
+                if (isMounted.current) router.back(); 
             }, 100);
             timeoutRefs.current.push(navDelay);
             
@@ -301,7 +334,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
     const navigateSafely = (screenName: string) => {
         Keyboard.dismiss();
         const navDelay = setTimeout(() => { 
-            if (isMounted.current) navigation.navigate(screenName); 
+            if (isMounted.current) navigateToScreen(screenName); 
         }, 50);
         timeoutRefs.current.push(navDelay);
     };
@@ -419,7 +452,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
             </Card>
 
             {showDatePicker && (
-                <DateTimePicker 
+                <NativeDateTimePicker 
                     value={date} mode="date" display="default" 
                     onValueChange={(event, selectedDate) => { 
                         setShowDatePicker(false); 
@@ -428,7 +461,8 @@ export default function AddTransferScreen({ route, navigation }: any) {
                             newDate.setHours(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
                             setDate(newDate);
                         }
-                    }} 
+                    }}
+                    onDismiss={() => setShowDatePicker(false)}
                 />
             )}
 
@@ -455,7 +489,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
                         </View>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                             <Text style={{ fontSize: 10, color: colors.textMuted, marginRight: 6, fontWeight: 'bold' }}>IOU MODE</Text>
-                            <Switch value={isFromIouMode} onValueChange={handleFromIouToggle} color={colors.error} style={{ transform: [{ scale: 0.7 }] }} disabled={isSaving} />
+                            <NativeSwitch value={isFromIouMode} onValueChange={handleFromIouToggle} color={colors.error} disabled={isSaving} />
                         </View>
                     </View>
                     
@@ -551,7 +585,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
                         </View>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                             <Text style={{ fontSize: 10, color: colors.textMuted, marginRight: 6, fontWeight: 'bold' }}>IOU MODE</Text>
-                            <Switch value={isToIouMode} onValueChange={handleToIouToggle} color={colors.success} style={{ transform: [{ scale: 0.7 }] }} disabled={isSaving} />
+                            <NativeSwitch value={isToIouMode} onValueChange={handleToIouToggle} color={colors.success} disabled={isSaving} />
                         </View>
                     </View>
                     
@@ -666,7 +700,7 @@ export default function AddTransferScreen({ route, navigation }: any) {
                                 : 'OFF: Logs transfer record only without moving account balances.')}
                     </Text>
                 </View>
-                <Switch
+                <NativeSwitch
                     value={affectsBalance}
                     onValueChange={setAffectsBalance}
                     color={colors.primary}

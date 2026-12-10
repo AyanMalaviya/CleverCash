@@ -3,6 +3,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { View, StyleSheet, Alert, TouchableOpacity, Keyboard, Platform } from 'react-native';
 import { TextInput, Button, Text, IconButton } from 'react-native-paper';
 import * as ImagePicker from 'expo-image-picker';
+import { useRouter } from 'expo-router';
 import { addCategory } from '../database/services';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -41,7 +42,8 @@ const COLORS = [
     '#d32f2f', '#009688', '#795548', '#607d8b'
 ];
 
-export default function AddCategoryScreen({ navigation }: any) {
+export default function AddCategoryScreen() {
+    const router = useRouter();
     const { colors, isDark } = useAppTheme();
     const { t } = useLanguage();
     const insets = useSafeAreaInsets();
@@ -104,7 +106,7 @@ export default function AddCategoryScreen({ navigation }: any) {
             if (!isMounted.current) return;
 
             const navDelay = setTimeout(() => {
-                if (isMounted.current) navigation.goBack();
+                if (isMounted.current) router.back();
             }, 100);
             timeoutRefs.current.push(navDelay);
             

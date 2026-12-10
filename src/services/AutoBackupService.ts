@@ -183,7 +183,7 @@ export const setBackupAfterTransaction = async (enabled: boolean): Promise<void>
 export const getAutoBackupPassword = async (): Promise<string | null> => {
     try {
         return await SecureStore.getItemAsync(SECURE_STORE_PASSWORD_KEY);
-    } catch (e) {
+    } catch {
         return null;
     }
 };
@@ -286,7 +286,7 @@ export const performAutoBackup = async (
     } finally {
         try {
             await deleteAsync(tempLocalPath, { idempotent: true });
-        } catch (e) {
+        } catch {
             // ignore
         }
     }

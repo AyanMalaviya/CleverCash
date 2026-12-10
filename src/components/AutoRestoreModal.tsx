@@ -29,7 +29,8 @@ import {
     getDriveBackupEffectiveTimestamp,
     DriveBackupFile,
 } from '../services/GoogleDriveService';
-import { navigate } from '../navigation/AppNavigator';
+import { router } from 'expo-router';
+import { APP_ROUTES } from '../navigation/routes';
 
 export function AutoRestoreModal() {
     const { user, lastSignInTime, clearLastSignIn } = useAuth();
@@ -170,9 +171,9 @@ export function AutoRestoreModal() {
                     {
                         text: 'OK',
                         onPress: () => {
-                            navigate('Root', {
-                                screen: 'MainTabs',
-                                params: { screen: 'Dashboard', params: { _refresh: Date.now() } }
+                            router.replace({
+                                pathname: APP_ROUTES.DASHBOARD,
+                                params: { _refresh: String(Date.now()) },
                             });
                         }
                     }

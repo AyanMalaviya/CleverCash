@@ -1,7 +1,9 @@
 // src/screens/AddAccountScreen.tsx
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { StyleSheet, Alert, Keyboard, Platform, View, TouchableOpacity } from 'react-native';
-import { TextInput, Button, SegmentedButtons, Text } from 'react-native-paper';
+import { TextInput, Button, Text } from 'react-native-paper';
+import { NativeSegmentedControl } from '../components/ui';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { addAccount } from '../database/services';
 import { AccountType } from '../types/database';
@@ -11,16 +13,20 @@ import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 
-export default function AddAccountScreen({ navigation, route }: any) {
+export default function AddAccountScreen({ navigation, route }: any = {}) {
+    const router = useRouter();
+    const localParams = useLocalSearchParams<{ initialType?: string }>();
     const { colors, isDark } = useAppTheme();
     const { currencySymbol } = useCurrency();
     const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
+    const resolvedInitialType = (localParams.initialType || route?.params?.initialType || 'CASH') as AccountType;
+
     const [name, setName] = useState('');
     const [balance, setBalance] = useState('');
-    const [type, setType] = useState<AccountType>(route?.params?.initialType || 'CASH');
+    const [type, setType] = useState<AccountType>(resolvedInitialType);
     const [iouDirection, setIouDirection] = useState<'THEY_OWE' | 'YOU_OWE'>('THEY_OWE');
     const [isSaving, setIsSaving] = useState(false);
 
@@ -66,7 +72,10 @@ export default function AddAccountScreen({ navigation, route }: any) {
 
                 // Track navigation timeout
                 const navDelay = setTimeout(() => {
-                    if (isMounted.current) navigation.goBack();
+                    if (isMounted.current) {
+                        if (navigation?.goBack) navigation.goBack();
+                        else router.back();
+                    }
                 }, 100);
                 timeoutRefs.current.push(navDelay);
                 
@@ -92,17 +101,16 @@ export default function AddAccountScreen({ navigation, route }: any) {
             enableOnAndroid={true}
             extraScrollHeight={Platform.OS === 'ios' ? 20 : 60}
         >
-            <SegmentedButtons
+            <NativeSegmentedControl
                 value={type}
-                onValueChange={(val) => setType(val as AccountType)}
-                buttons={[
+                onValueChange={setType}
+                options={[
                     { value: 'CASH', label: t('manageAccounts.cashAccount'), disabled: isSaving },
                     { value: 'BANK', label: t('manageAccounts.bankAccount'), disabled: isSaving },
                     { value: 'CREDIT', label: t('manageAccounts.creditCard'), disabled: isSaving },
-                    { value: 'IOU', label: t('manageAccounts.iouAccount'), disabled: isSaving } 
+                    { value: 'IOU', label: t('manageAccounts.iouAccount'), disabled: isSaving },
                 ]}
                 style={styles.segmented}
-                density="small"
             />
 
             <TextInput

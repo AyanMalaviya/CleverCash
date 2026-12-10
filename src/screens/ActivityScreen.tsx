@@ -13,7 +13,7 @@ import {
     useWindowDimensions,
 } from 'react-native';
 import { Text, Card, Divider, ActivityIndicator, Button, IconButton } from 'react-native-paper';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 

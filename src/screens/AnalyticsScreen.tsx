@@ -1,10 +1,11 @@
 // src/screens/AnalyticsScreen.tsx
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Modal, Pressable, TextInput, useWindowDimensions } from 'react-native';
-import { Text, Card, Divider, List, Button, Chip, Switch, ActivityIndicator, ProgressBar } from 'react-native-paper';
-import { useFocusEffect } from '@react-navigation/native';
+import { Text, Card, Divider, List, Button, Chip, ActivityIndicator, ProgressBar } from 'react-native-paper';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { APP_ROUTES, toRouteParams } from '../navigation/routes';
 import { PieChart, LineChart } from 'react-native-gifted-charts';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { NativeDateTimePicker, NativeSwitch } from '../components/ui';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DraggableFlatList, { ScaleDecorator } from 'react-native-draggable-flatlist';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -27,7 +28,7 @@ import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { OverlapAvatar } from '../components/OverlapAvatar';
-import CategoryIcon from '../components/CategoryIcon';
+import { CategoryIcon } from '../components/CategoryIcon';
 import { AppIcon3D } from '../components/AppIcon3D';
 
 type TimeFilter = "ALL" | "MONTH" | "WEEK" | "DAY" | "CUSTOM";
@@ -992,7 +993,8 @@ export type CategorySortCriterion = 'AMOUNT' | 'MODIFIED' | 'DATE' | 'NAME';
 export type CategorySortDirection = 'ASC' | 'DESC';
 export type CategoryTimeFilter = 'ALL' | 'THIS_MONTH' | 'PAST_30_DAYS' | 'THIS_YEAR';
 
-export default function AnalyticsScreen({ navigation }: any) {
+export default function AnalyticsScreen() {
+    const router = useRouter();
     const { colors, isDark } = useAppTheme();
     const { formatAmount, formatCompact } = useCurrency();
     const { t } = useLanguage();
@@ -2543,7 +2545,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                         </Text>
                         <Button
                             mode="contained"
-                            onPress={() => navigation.navigate('ManageBudgets')}
+                            onPress={() => router.push(APP_ROUTES.MANAGE_BUDGETS)}
                             buttonColor={colors.primary}
                             textColor={colors.onPrimary}
                             style={{ borderRadius: 12 }}
@@ -2570,7 +2572,7 @@ export default function AnalyticsScreen({ navigation }: any) {
 
                             <TouchableOpacity
                                 activeOpacity={0.7}
-                                onPress={() => navigation.navigate('ManageBudgets')}
+                                onPress={() => router.push(APP_ROUTES.MANAGE_BUDGETS)}
                                 style={styles.budgetManageBtn}
                             >
                                 <Text style={styles.budgetManageText}>Manage</Text>
@@ -3158,9 +3160,12 @@ export default function AnalyticsScreen({ navigation }: any) {
                                     activeOpacity={0.7}
                                     style={styles.catActionBtn}
                                     onPress={() => {
-                                        navigation.navigate('AddTransaction', {
-                                            categoryId: item.catId > 0 ? item.catId : undefined,
-                                            type: categoryType,
+                                        router.push({
+                                            pathname: APP_ROUTES.ADD_TRANSACTION,
+                                            params: toRouteParams({
+                                                categoryId: item.catId > 0 ? item.catId : undefined,
+                                                type: categoryType,
+                                            }),
                                         });
                                     }}
                                 >
@@ -3200,7 +3205,12 @@ export default function AnalyticsScreen({ navigation }: any) {
                                             key={t.id}
                                             activeOpacity={0.7}
                                             style={[styles.categoryTxItem, tIdx === item.txs.length - 1 && { borderBottomWidth: 0 }]}
-                                            onPress={() => navigation.navigate('AddTransaction', { transactionToEdit: t })}
+                                            onPress={() =>
+                                                router.push({
+                                                    pathname: APP_ROUTES.ADD_TRANSACTION,
+                                                    params: { transactionId: String(t.id) },
+                                                })
+                                            }
                                         >
                                             <View style={{ flex: 1, marginRight: 8 }}>
                                                 <Text style={styles.categoryTxTitle} numberOfLines={1}>
@@ -3441,8 +3451,8 @@ export default function AnalyticsScreen({ navigation }: any) {
                 
                 <View style={{ height: Math.max(insets.bottom, 16) + 60 }} />
                 
-                {showStartPicker && ( <DateTimePicker value={customStart} mode="date" display="default" onValueChange={(e: any, date?: Date) => { setShowStartPicker(false); if (date) setCustomStart(date); }} onDismiss={() => setShowStartPicker(false)} /> )}
-                {showEndPicker && ( <DateTimePicker value={customEnd} mode="date" display="default" onValueChange={(e: any, date?: Date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} onDismiss={() => setShowEndPicker(false)} /> )}
+                {showStartPicker && ( <NativeDateTimePicker value={customStart} mode="date" display="default" onValueChange={(_e, date) => { setShowStartPicker(false); if (date) setCustomStart(date); }} onDismiss={() => setShowStartPicker(false)} /> )}
+                {showEndPicker && ( <NativeDateTimePicker value={customEnd} mode="date" display="default" onValueChange={(_e, date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} onDismiss={() => setShowEndPicker(false)} /> )}
             </ScrollView>
 
             {/* EDIT LAYOUT MODAL */}
@@ -3539,7 +3549,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                             <Text style={{ flex: 1, fontSize: 14, color: colors.text, fontWeight: '700', marginRight: 8 }} numberOfLines={1}>
                                                 {item.title}
                                             </Text>
-                                            <Switch
+                                            <NativeSwitch
                                                 value={item.visible}
                                                 color={isDark ? '#6366f1' : colors.primary}
                                                 onValueChange={(val) => {
@@ -3580,7 +3590,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                     <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Show Card Metrics</Text>
                                     <Text style={{ fontSize: 11, color: colors.textSecondary }}>Display Avg, Largest, and Latest date inside cards</Text>
                                 </View>
-                                <Switch
+                                <NativeSwitch
                                     value={showCardMetrics}
                                     color={isDark ? '#6366f1' : colors.primary}
                                     onValueChange={handleToggleCardMetrics}
@@ -3592,7 +3602,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                     <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>Show Quick Action Buttons</Text>
                                     <Text style={{ fontSize: 11, color: colors.textSecondary }}>{"Quick 'Add in...' and transaction list toggle buttons"}</Text>
                                 </View>
-                                <Switch
+                                <NativeSwitch
                                     value={showCardActions}
                                     color={isDark ? '#6366f1' : colors.primary}
                                     onValueChange={handleToggleCardActions}
@@ -3623,7 +3633,7 @@ export default function AnalyticsScreen({ navigation }: any) {
                                             <Text style={{ flex: 1, fontSize: 14, color: colors.text, fontWeight: '700', marginRight: 8 }} numberOfLines={1}>
                                                 {item.title}
                                             </Text>
-                                            <Switch
+                                            <NativeSwitch
                                                 value={item.visible}
                                                 color={isDark ? '#6366f1' : colors.primary}
                                                 onValueChange={(val) => {

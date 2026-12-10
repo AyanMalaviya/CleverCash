@@ -8,11 +8,6 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#000000",
-    "androidStatusBar": {
-      "barStyle": "light-content",
-      "backgroundColor": "#000000",
-      "translucent": false
-    },
     "android": {
       "versionCode": 14,
       "backgroundColor": "#000000",
@@ -22,6 +17,7 @@
         "monochromeImage": "./assets/adaptive-icon.png"
       },
       "predictiveBackGestureEnabled": false,
+      "softwareKeyboardLayoutMode": "resize",
       "package": "com.ayanmalaviya.CleverCash.prod",
       "googleServicesFile": "./google-services.json",
       "permissions": [
@@ -56,6 +52,13 @@
       "lang": "en"
     },
     "plugins": [
+      "expo-router",
+      [
+        "expo-status-bar",
+        {
+          "style": "light"
+        }
+      ],
       [
         "expo-splash-screen",
         {
@@ -118,7 +121,6 @@
       "expo-sqlite",
       "expo-secure-store",
       "expo-sharing",
-      "@react-native-community/datetimepicker",
       "expo-web-browser",
       "@react-native-google-signin/google-signin",
       "expo-font",
@@ -144,6 +146,9 @@
         }
       ]
     ],
+    "experiments": {
+      "typedRoutes": true
+    },
     "extra": {
       "eas": {
         "projectId": "96aa53ac-d278-4634-ba2b-cca329afd709"

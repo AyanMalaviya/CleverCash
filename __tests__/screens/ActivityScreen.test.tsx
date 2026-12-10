@@ -16,12 +16,17 @@ jest.mock('../../src/database/services', () => ({
     getAccounts: jest.fn(),
 }));
 
-jest.mock('@react-navigation/native', () => {
+jest.mock('expo-router', () => {
     const React = require('react');
     return {
         useFocusEffect: (cb: () => void | (() => void)) => {
             React.useEffect(() => cb(), [cb]);
         },
+        useRouter: () => ({
+            push: jest.fn(),
+            replace: jest.fn(),
+            back: jest.fn(),
+        }),
     };
 });
 

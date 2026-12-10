@@ -1,9 +1,10 @@
 // src/screens/DashboardScreen.tsx
 import React, { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import { View, StyleSheet, ScrollView, Alert, RefreshControl, Image, TouchableOpacity, Modal, Pressable, BackHandler, ToastAndroid, Platform, TextInput, Linking, AppState, AppStateStatus, useWindowDimensions } from "react-native";
-import { Text, Card, FAB, Button, List, Divider, IconButton, Switch, Chip, ActivityIndicator, TextInput as PaperInput } from "react-native-paper";
-import { useFocusEffect } from "@react-navigation/native";
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { Text, Card, FAB, Button, List, Divider, IconButton, Chip, ActivityIndicator, TextInput as PaperInput } from "react-native-paper";
+import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
+import { NativeDateTimePicker, NativeSwitch } from '../components/ui';
+import { APP_ROUTES, toRouteParams } from '../navigation/routes';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DraggableFlatList, { ScaleDecorator } from 'react-native-draggable-flatlist';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -31,7 +32,7 @@ import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { OverlapAvatar } from '../components/OverlapAvatar';
-import CategoryIcon from '../components/CategoryIcon';
+import { CategoryIcon } from '../components/CategoryIcon';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -891,7 +892,10 @@ const IouPillItem = React.memo(function IouPillItem({
   );
 });
 
-export default function DashboardScreen({ navigation, route }: any) {
+export default function DashboardScreen() {
+  const router = useRouter();
+  const isFocused = useIsFocused();
+  const localParams = useLocalSearchParams<{ _refresh?: string; openScanner?: string }>();
   const { colors, isDark } = useAppTheme();
   const { formatAmount, formatCompact, currencySymbol } = useCurrency();
   const { t } = useLanguage();
@@ -1357,7 +1361,7 @@ export default function DashboardScreen({ navigation, route }: any) {
   );
 
   useLedgerRefresh(['accounts', 'transactions', 'categories', 'schedules'], (emitted) => {
-      if (isMounted.current && (navigation.isFocused() || emitted.includes('all'))) {
+      if (isMounted.current && (isFocused || emitted.includes('all'))) {
           loadDashboardData();
       }
   });
@@ -1370,21 +1374,21 @@ export default function DashboardScreen({ navigation, route }: any) {
 
   // Handle direct openScanner request from navbar header or homescreen shortcuts
   useEffect(() => {
-    if (route?.params?._refresh) {
+    if (localParams._refresh) {
       loadDashboardData();
-      navigation.setParams({ _refresh: undefined });
+      router.setParams({ _refresh: '' });
     }
-  }, [route?.params?._refresh, loadDashboardData, navigation]);
+  }, [localParams._refresh, loadDashboardData, router]);
 
   useEffect(() => {
-    if (route?.params?.openScanner) {
+    if (localParams.openScanner) {
       const timer = setTimeout(() => {
         handleOpenScanner();
-        navigation.setParams({ openScanner: undefined });
+        router.setParams({ openScanner: '' });
       }, 0);
       return () => clearTimeout(timer);
     }
-  }, [route?.params?.openScanner, handleOpenScanner, navigation]);
+  }, [localParams.openScanner, handleOpenScanner, router]);
 
   const handleQrScanSuccess = useCallback((data: ParsedUpiData) => {
     setQuickUpiHandleKey(k => k + 1);
@@ -2213,21 +2217,24 @@ export default function DashboardScreen({ navigation, route }: any) {
 
       const navDelay = setTimeout(() => {
           if (isMounted.current) {
-              navigation.navigate('AddTransfer', {
-                  fromAccountId,
-                  toAccountId,
-                  isFromIouMode,
-                  isToIouMode,
-                  amount,
-                  title,
-                  notes,
-                  settleFull: mode === 'settleFull',
-                  iouAccountId: iou.id,
+              router.push({
+                  pathname: APP_ROUTES.ADD_TRANSFER,
+                  params: toRouteParams({
+                      fromAccountId,
+                      toAccountId,
+                      isFromIouMode,
+                      isToIouMode,
+                      amount,
+                      title,
+                      notes,
+                      settleFull: mode === 'settleFull',
+                      iouAccountId: iou.id,
+                  }),
               });
           }
       }, 100);
       timeoutRefs.current.push(navDelay);
-  }, [realAccounts, isMounted, navigation, t]);
+  }, [realAccounts, isMounted, router, t]);
 
   const modalData = useMemo(() => {
       if (!animatingTx) return null;
@@ -2437,7 +2444,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                           <TouchableOpacity 
                               activeOpacity={0.8}
                               style={[styles.emptyAccountPrimaryBtn, { backgroundColor: colors.primary }]}
-                              onPress={() => navigation.navigate('AddAccount')}
+                              onPress={() => router.push(APP_ROUTES.ADD_ACCOUNT)}
                           >
                               <MaterialCommunityIcons name="plus-circle-outline" size={16} color={colors.onPrimary} />
                               <Text style={styles.emptyAccountPrimaryBtnText}>{t('dashboard.addFirstAccount')}</Text>
@@ -2506,7 +2513,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                   {accountSystemMode === 'MULTIPLE' && realAccounts.length >= 2 && (
                       <TouchableOpacity
                           activeOpacity={0.75}
-                          onPress={() => navigation.navigate('AddTransfer')}
+                          onPress={() => router.push(APP_ROUTES.ADD_TRANSFER)}
                           style={[
                               styles.toolbarActionPill,
                               {
@@ -2522,7 +2529,7 @@ export default function DashboardScreen({ navigation, route }: any) {
 
                   <TouchableOpacity
                       activeOpacity={0.75}
-                      onPress={() => navigation.navigate('AddAccount')}
+                      onPress={() => router.push(APP_ROUTES.ADD_ACCOUNT)}
                       style={[
                           styles.toolbarIconBtn,
                           {
@@ -2745,7 +2752,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                           </LinearGradient>
                       </TouchableOpacity>
 
-                      <TouchableOpacity activeOpacity={0.8} style={styles.balanceCardWrapper} onPress={() => navigation.navigate('AddAccount')}>
+                      <TouchableOpacity activeOpacity={0.8} style={styles.balanceCardWrapper} onPress={() => router.push(APP_ROUTES.ADD_ACCOUNT)}>
                           <View
                               style={[styles.balanceCardInner, { backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc', borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed', justifyContent: 'center', alignItems: 'center' }]}
                           >
@@ -2837,7 +2844,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                           </TouchableOpacity>
                       );
                   })}
-                  <TouchableOpacity activeOpacity={0.8} style={styles.scrollAccountCard} onPress={() => navigation.navigate('AddAccount')}>
+                  <TouchableOpacity activeOpacity={0.8} style={styles.scrollAccountCard} onPress={() => router.push(APP_ROUTES.ADD_ACCOUNT)}>
                       <View
                           style={[styles.scrollAccountCardInner, { backgroundColor: isDark ? colors.surfaceVariant : '#f8fafc', borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed', justifyContent: 'center', alignItems: 'center' }]}
                       >
@@ -2866,7 +2873,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                     </Text>
                 </View>
                 <TouchableOpacity 
-                    onPress={() => navigation.navigate('IouAccounts')} 
+                    onPress={() => router.push(APP_ROUTES.IOU_ACCOUNTS)} 
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
                 >
@@ -2897,7 +2904,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                             }
                         ]}
                         activeOpacity={0.7}
-                        onPress={() => navigation.navigate('IouAccounts')}
+                        onPress={() => router.push(APP_ROUTES.IOU_ACCOUNTS)}
                     >
                         <MaterialCommunityIcons name="format-list-bulleted" size={13} color={colors.primary} />
                         <Text style={[styles.iouPillText, { color: colors.primary, fontWeight: '800', maxWidth: undefined, flexShrink: 0 }]}>
@@ -3142,7 +3149,7 @@ export default function DashboardScreen({ navigation, route }: any) {
           }
         ]} 
         onPress={() => setIsQuickActionsVisible(true)} 
-        onLongPress={() => navigation.navigate("AddTransaction")}
+        onLongPress={() => router.push(APP_ROUTES.ADD_TRANSACTION)}
         accessibilityLabel="Add Transaction or Pay via UPI"
       />
 
@@ -3242,7 +3249,7 @@ export default function DashboardScreen({ navigation, route }: any) {
             style={styles.quickActionCard}
             onPress={() => {
               setIsQuickActionsVisible(false);
-              navigation.navigate('AddTransaction');
+              router.push(APP_ROUTES.ADD_TRANSACTION);
             }}
           >
             <View style={[styles.quickActionIconBox, { backgroundColor: isDark ? '#6366f1' : colors.primary }]}>
@@ -3265,7 +3272,7 @@ export default function DashboardScreen({ navigation, route }: any) {
             style={styles.quickActionCard}
             onPress={() => {
               setIsQuickActionsVisible(false);
-              navigation.navigate('AddTransfer');
+              router.push(APP_ROUTES.ADD_TRANSFER);
             }}
           >
             <View style={[styles.quickActionIconBox, { backgroundColor: '#8b5cf6' }]}>
@@ -4017,7 +4024,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                         style={{ marginTop: 8, alignSelf: 'center', flexDirection: 'row', alignItems: 'center' }}
                         onPress={() => {
                             setIsEditingLayout(false);
-                            navigation.navigate('ManageAccounts');
+                            router.push(APP_ROUTES.MANAGE_ACCOUNTS);
                         }}
                     >
                         <MaterialCommunityIcons name="cog-outline" size={14} color={isDark ? colors.text : colors.primary} />
@@ -4107,7 +4114,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                                     <Text style={{ flex: 1, fontSize: 14, color: colors.text, fontWeight: '700', marginRight: 8 }} numberOfLines={1}>
                                         {item.title}
                                     </Text>
-                                    <Switch
+                                    <NativeSwitch
                                         value={item.visible}
                                         color={isDark ? '#6366f1' : colors.primary}
                                         onValueChange={(val) => {
@@ -4464,7 +4471,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                     style={{ flex: 1, borderColor: colors.primary, borderRadius: 10 }}
                     onPress={() => {
                         setIsAccountsViewMenuVisible(false);
-                        navigation.navigate('ManageAccounts');
+                        router.push(APP_ROUTES.MANAGE_ACCOUNTS);
                     }}
                 >
                     Manage Accounts
@@ -4476,7 +4483,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                     style={{ flex: 1, borderRadius: 10 }}
                     onPress={() => {
                         setIsAccountsViewMenuVisible(false);
-                        navigation.navigate('AddAccount');
+                        router.push(APP_ROUTES.ADD_ACCOUNT);
                     }}
                 >
                     + Add Account
@@ -4538,7 +4545,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                     icon="cog-outline"
                     onPress={() => {
                         setIsSingleAccountModalVisible(false);
-                        navigation.navigate('ManageAccounts');
+                        router.push(APP_ROUTES.MANAGE_ACCOUNTS);
                     }}
                 >
                     Manage Accounts
@@ -4609,7 +4616,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                             style={{ borderColor: colors.border, borderRadius: 8 }}
                             onPress={() => {
                                 setSelectedDetailAccount(null);
-                                navigation.navigate('AddTransfer');
+                                router.push(APP_ROUTES.ADD_TRANSFER);
                             }}
                         >
                             Transfer Funds
@@ -4622,7 +4629,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                             onPress={() => {
                                 const acc = selectedDetailAccount;
                                 setSelectedDetailAccount(null);
-                                navigation.navigate('BalanceFix', { accountId: acc.id });
+                                router.push({ pathname: APP_ROUTES.BALANCE_FIX, params: { accountId: String(acc.id) } });
                             }}
                         >
                             Fix Balances & History
@@ -4633,7 +4640,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                             icon="pencil-outline"
                             onPress={() => {
                                 setSelectedDetailAccount(null);
-                                navigation.navigate('ManageAccounts');
+                                router.push(APP_ROUTES.MANAGE_ACCOUNTS);
                             }}
                         >
                             Edit / Manage Accounts
@@ -4715,7 +4722,7 @@ export default function DashboardScreen({ navigation, route }: any) {
                     style={{ flex: 1, borderColor: colors.border, borderRadius: 8 }}
                     onPress={() => {
                         setBalanceBreakdownType(null);
-                        navigation.navigate('AddAccount');
+                        router.push(APP_ROUTES.ADD_ACCOUNT);
                     }}
                 >
                     Add Account
@@ -5113,11 +5120,17 @@ export default function DashboardScreen({ navigation, route }: any) {
                                 const isIouAddTxLoan = isIouTransfer && modalData?.isIouPaidForThem && (Boolean(animatingTx?.category_id) || Boolean(animatingTx?.image_uri));
 
                                 if (animatingTx?.type === 'TRANSFER' && !isIouAddTxLoan) {
-                                    navigation.navigate('AddTransfer', { transferToEdit: animatingTx });
+                                    router.push({
+                                        pathname: APP_ROUTES.ADD_TRANSFER,
+                                        params: { transferId: String(animatingTx.id) },
+                                    });
                                 } else {
-                                    navigation.navigate('AddTransaction', { 
-                                        transactionToEdit: animatingTx,
-                                        isIou: !!modalData?.isIou,
+                                    router.push({
+                                        pathname: APP_ROUTES.ADD_TRANSACTION,
+                                        params: toRouteParams({
+                                            transactionId: animatingTx?.id,
+                                            isIou: !!modalData?.isIou,
+                                        }),
                                     });
                                 }
                             }
@@ -5131,16 +5144,16 @@ export default function DashboardScreen({ navigation, route }: any) {
       </Modal>
 
       {showStartPicker && ( 
-          <DateTimePicker 
+          <NativeDateTimePicker 
               value={customStart} mode="date" display="default" 
-              onValueChange={(event: any, date?: Date) => { setShowStartPicker(false); if (date) setCustomStart(date); }} 
+              onValueChange={(_event, date) => { setShowStartPicker(false); if (date) setCustomStart(date); }} 
               onDismiss={() => setShowStartPicker(false)} 
           /> 
       )}
       {showEndPicker && ( 
-          <DateTimePicker 
+          <NativeDateTimePicker 
               value={customEnd} mode="date" display="default" 
-              onValueChange={(event: any, date?: Date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} 
+              onValueChange={(_event, date) => { setShowEndPicker(false); if (date) setCustomEnd(date); }} 
               onDismiss={() => setShowEndPicker(false)} 
           /> 
       )}
@@ -5233,7 +5246,10 @@ export default function DashboardScreen({ navigation, route }: any) {
                       setIsIouModalVisible(false);
                       const navDelay = setTimeout(() => {
                         if (isMounted.current) {
-                          navigation.navigate('AddTransaction', { iouAccountId: selectedIouAccount.id });
+                          router.push({
+                            pathname: APP_ROUTES.ADD_TRANSACTION,
+                            params: { iouAccountId: String(selectedIouAccount.id) },
+                          });
                         }
                       }, 100);
                       timeoutRefs.current.push(navDelay);
@@ -5254,7 +5270,10 @@ export default function DashboardScreen({ navigation, route }: any) {
                       setIsIouModalVisible(false);
                       const navDelay = setTimeout(() => {
                         if (isMounted.current) {
-                          navigation.navigate('AddTransaction', { iouAccountId: selectedIouAccount.id });
+                          router.push({
+                            pathname: APP_ROUTES.ADD_TRANSACTION,
+                            params: { iouAccountId: String(selectedIouAccount.id) },
+                          });
                         }
                       }, 100);
                       timeoutRefs.current.push(navDelay);
@@ -5375,7 +5394,10 @@ export default function DashboardScreen({ navigation, route }: any) {
                   setIsIouModalVisible(false);
                   const navTimer = setTimeout(() => {
                     if (isMounted.current) {
-                      navigation.navigate('PersonLedger', { accountId: targetId });
+                      router.push({
+                        pathname: APP_ROUTES.PERSON_LEDGER,
+                        params: { accountId: String(targetId) },
+                      });
                     }
                   }, 120);
                   timeoutRefs.current.push(navTimer);

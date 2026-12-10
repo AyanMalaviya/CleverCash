@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import {
     View, StyleSheet, Modal, TouchableOpacity, Share,
     ToastAndroid, Platform, StatusBar, TextInput, Linking,
-    KeyboardAvoidingView, ScrollView, Alert, useWindowDimensions,
+    KeyboardAvoidingView, Alert, useWindowDimensions,
 } from 'react-native';
 import { Text, IconButton, Button } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';

@@ -21,8 +21,8 @@ import {
     Badge,
     Checkbox,
 } from 'react-native-paper';
-import DateTimePicker from '@react-native-community/datetimepicker';
-import { useFocusEffect } from '@react-navigation/native';
+import { NativeDateTimePicker } from '../components/ui/NativeDateTimePicker';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
@@ -90,7 +90,8 @@ const endOfDay = (d: Date): Date => {
     return copy;
 };
 
-export default function RecycleBinScreen({ navigation }: any) {
+export default function RecycleBinScreen() {
+    const router = useRouter();
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useAppTheme();
     const { formatAmount } = useCurrency();
@@ -475,7 +476,7 @@ export default function RecycleBinScreen({ navigation }: any) {
                             setIsSelectionMode(false);
                             setSelectedIds(new Set());
                         } else {
-                            navigation.goBack();
+                            router.back();
                         }
                     }}
                 />
@@ -995,7 +996,7 @@ export default function RecycleBinScreen({ navigation }: any) {
             )}
 
             {showStartPicker && (
-                <DateTimePicker
+                <NativeDateTimePicker
                     value={customStart}
                     mode="date"
                     display="default"
@@ -1003,10 +1004,11 @@ export default function RecycleBinScreen({ navigation }: any) {
                         setShowStartPicker(false);
                         if (selected) setCustomStart(startOfDay(selected));
                     }}
+                    onDismiss={() => setShowStartPicker(false)}
                 />
             )}
             {showEndPicker && (
-                <DateTimePicker
+                <NativeDateTimePicker
                     value={customEnd}
                     mode="date"
                     display="default"
@@ -1014,6 +1016,7 @@ export default function RecycleBinScreen({ navigation }: any) {
                         setShowEndPicker(false);
                         if (selected) setCustomEnd(endOfDay(selected));
                     }}
+                    onDismiss={() => setShowEndPicker(false)}
                 />
             )}
         </View>

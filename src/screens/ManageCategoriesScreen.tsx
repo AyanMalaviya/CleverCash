@@ -3,7 +3,7 @@ import React, { useState, useCallback, useMemo } from 'react';
 import { View, StyleSheet, Alert, Keyboard, Platform, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, ActivityIndicator } from 'react-native-paper';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -26,8 +26,10 @@ import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { isCustomIcon, saveCustomCategoryIcon } from '../utils/categoryIcon';
 import { CategoryIcon } from '../components/CategoryIcon';
+import { APP_ROUTES } from '../navigation/routes';
 
-export default function ManageCategoriesScreen({ navigation }: any) {
+export default function ManageCategoriesScreen() {
+    const router = useRouter();
     const { colors, isDark } = useAppTheme();
     const { formatAmount } = useCurrency();
     const { t } = useLanguage();
@@ -440,7 +442,7 @@ export default function ManageCategoriesScreen({ navigation }: any) {
             <FAB 
                 icon="plus" 
                 style={[styles.fab, { bottom: Math.max(insets.bottom, 16) }]} 
-                onPress={() => navigation.navigate('AddCategory')} 
+                onPress={() => router.push(APP_ROUTES.ADD_CATEGORY)} 
                 label={t('manageCategories.addCategory')} 
                 color={colors.fabIcon}
             />

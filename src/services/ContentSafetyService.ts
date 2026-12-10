@@ -134,14 +134,14 @@ export const reportRestrictedImage = async (report: Omit<ImageReport, 'id' | 'ti
 
     // 3. Best-effort cloud logging to Firebase Firestore if online
     try {
-        // Dynamically import firestore to avoid native dependency issues if not configured
-        const firestoreModule = require('@react-native-firebase/firestore');
-        const db = firestoreModule.default ? firestoreModule.default() : firestoreModule();
-        if (db && db.collection) {
-            await db.collection('content_reports').doc(reportId).set({
+        const { getDb } = await import('../config/firebase');
+        const { doc, setDoc, serverTimestamp } = await import('@react-native-firebase/firestore');
+        const db = getDb();
+        if (db) {
+            await setDoc(doc(db, 'content_reports', reportId), {
                 ...fullReport,
                 status: 'PENDING_REVIEW',
-                createdAt: firestoreModule.FieldValue ? firestoreModule.FieldValue.serverTimestamp() : new Date().toISOString(),
+                createdAt: serverTimestamp(),
             });
         }
     } catch {

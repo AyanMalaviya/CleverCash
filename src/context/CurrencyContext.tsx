@@ -60,12 +60,10 @@ const CurrencyContext = createContext<CurrencyContextType>({
 
 export const CurrencyProvider = ({ children }: { children: ReactNode }) => {
     const [config, setConfig] = useState<CurrencyConfig>(DEFAULT_CURRENCY_CONFIG);
-    const [isLoaded, setIsLoaded] = useState(false);
 
     useEffect(() => {
         loadStoredCurrencyConfig().then((loaded) => {
             setConfig(loaded);
-            setIsLoaded(true);
         });
     }, []);
 

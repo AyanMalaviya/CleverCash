@@ -129,8 +129,8 @@ export const saveUserCustomDisplayName = async (customName: string): Promise<str
     const currentUid = inMemoryProfile?.uid || getFirebaseAuth()?.currentUser?.uid;
     if (currentUid) {
         try {
-            const { getDb } = require('../config/firebase');
-            const { doc, setDoc, serverTimestamp } = require('@react-native-firebase/firestore');
+            const { getDb } = await import('../config/firebase');
+            const { doc, setDoc, serverTimestamp } = await import('@react-native-firebase/firestore');
             const db = getDb();
             if (db) {
                 await setDoc(doc(db, 'users', currentUid), {
@@ -165,8 +165,8 @@ export const saveUserUpiId = async (upiId: string): Promise<string | null> => {
         const currentUid = inMemoryProfile?.uid || getFirebaseAuth()?.currentUser?.uid;
         if (currentUid) {
             try {
-                const { getDb } = require('../config/firebase');
-                const { doc, setDoc, serverTimestamp } = require('@react-native-firebase/firestore');
+                const { getDb } = await import('../config/firebase');
+                const { doc, setDoc, serverTimestamp } = await import('@react-native-firebase/firestore');
                 const db = getDb();
                 if (db) {
                     await setDoc(doc(db, 'users', currentUid), {

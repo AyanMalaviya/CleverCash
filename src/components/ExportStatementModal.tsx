@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Button } from 'react-native-paper';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { NativeDateTimePicker } from './ui/NativeDateTimePicker';
 
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -586,7 +586,7 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
 
                 {/* Date Picker Modals */}
                 {showStartPicker && (
-                    <DateTimePicker
+                    <NativeDateTimePicker
                         value={customStart}
                         mode="date"
                         display="default"
@@ -594,10 +594,11 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                             setShowStartPicker(false);
                             if (date) setCustomStart(date);
                         }}
+                        onDismiss={() => setShowStartPicker(false)}
                     />
                 )}
                 {showEndPicker && (
-                    <DateTimePicker
+                    <NativeDateTimePicker
                         value={customEnd}
                         mode="date"
                         display="default"
@@ -605,6 +606,7 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                             setShowEndPicker(false);
                             if (date) setCustomEnd(date);
                         }}
+                        onDismiss={() => setShowEndPicker(false)}
                     />
                 )}
             </View>

@@ -1,9 +1,9 @@
 // src/screens/AddScheduleScreen.tsx
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
-import { View, StyleSheet, Alert, ScrollView, Keyboard, Linking, Platform } from 'react-native';
-import { TextInput as PaperInput, Button, SegmentedButtons, Text, Chip, ActivityIndicator } from 'react-native-paper';
-import DateTimePicker from '@react-native-community/datetimepicker';
-import { useFocusEffect } from '@react-navigation/native';
+import { View, StyleSheet, Alert, Keyboard, Linking, Platform } from 'react-native';
+import { TextInput as PaperInput, Button, Text, Chip, ActivityIndicator } from 'react-native-paper';
+import { NativeDateTimePicker, NativeSegmentedControl } from '../components/ui';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import {
@@ -12,40 +12,43 @@ import {
     syncScheduledPaymentNotifications,
 } from '../services/NotificationService';
 
-import { addScheduledPayment, updateScheduledPayment, getAccounts, getCategoriesOrdered } from '../database/services';
-import { Account, Category } from '../types/database';
+import { addScheduledPayment, updateScheduledPayment, getAccounts, getCategoriesOrdered, getScheduledPaymentById } from '../database/services';
+import { Account, Category, ScheduledPayment } from '../types/database';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
-import CategoryIcon from '../components/CategoryIcon';
+import { CategoryIcon } from '../components/CategoryIcon';
 
 type FrequencyType = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'ONCE';
 
-export default function AddScheduleScreen({ route, navigation }: any) {
+export default function AddScheduleScreen() {
+    const router = useRouter();
+    const localParams = useLocalSearchParams<{ scheduleId?: string }>();
     const { colors, isDark } = useAppTheme();
     const { currencySymbol } = useCurrency();
     const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
-    const editingItem = route.params?.scheduleToEdit;
+    const scheduleIdParam = localParams.scheduleId ? Number(localParams.scheduleId) : null;
+    const [editingItem, setEditingItem] = useState<ScheduledPayment | null>(null);
 
-    const [title, setTitle] = useState(editingItem ? editingItem.title : '');
-    const [amount, setAmount] = useState(editingItem ? editingItem.amount.toString() : '');
-    const [type, setType] = useState<'INCOME' | 'EXPENSE'>(editingItem ? editingItem.type : 'EXPENSE');
-    const [frequency, setFrequency] = useState<FrequencyType>(editingItem ? editingItem.frequency : 'MONTHLY');
+    const [title, setTitle] = useState('');
+    const [amount, setAmount] = useState('');
+    const [type, setType] = useState<'INCOME' | 'EXPENSE'>('EXPENSE');
+    const [frequency, setFrequency] = useState<FrequencyType>('MONTHLY');
     
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [isLoading, setIsLoading] = useState(true);
-    const [selectedAccountId, setSelectedAccountId] = useState<number | null>(editingItem ? editingItem.account_id : null);
+    const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
     
     const [categories, setCategories] = useState<Category[]>([]);
-    const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(editingItem ? editingItem.category_id : null);
+    const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
     
     const [isSaving, setIsSaving] = useState(false);
-    const [startDate, setStartDate] = useState(editingItem ? new Date(editingItem.next_due_date) : new Date());
+    const [startDate, setStartDate] = useState(() => new Date());
     const [showDatePicker, setShowDatePicker] = useState(false);
     const [showTimePicker, setShowTimePicker] = useState(false);
 
@@ -62,18 +65,38 @@ export default function AddScheduleScreen({ route, navigation }: any) {
         };
     }, []);
 
+    const hydratedScheduleIdRef = useRef<number | null>(null);
+
     useFocusEffect(
         useCallback(() => {
             let isActive = true;
             const loadFormData = async () => {
                 try {
-                    const fetchedAccounts = (await getAccounts()).filter(a => a.type !== 'IOU');
-                    const fetchedCategories = await getCategoriesOrdered();
+                    const [rawAccounts, fetchedCategories, loadedSchedule] = await Promise.all([
+                        getAccounts(),
+                        getCategoriesOrdered(),
+                        scheduleIdParam && hydratedScheduleIdRef.current !== scheduleIdParam
+                            ? getScheduledPaymentById(scheduleIdParam)
+                            : Promise.resolve(null),
+                    ]);
+                    const fetchedAccounts = rawAccounts.filter(a => a.type !== 'IOU');
                     
                     if (isActive) {
                         setAccounts(fetchedAccounts);
                         setCategories(fetchedCategories);
-                        if (fetchedAccounts.length > 0 && !selectedAccountId) setSelectedAccountId(fetchedAccounts[0].id);
+                        if (loadedSchedule) {
+                            hydratedScheduleIdRef.current = loadedSchedule.id;
+                            setEditingItem(loadedSchedule);
+                            setTitle(loadedSchedule.title);
+                            setAmount(loadedSchedule.amount.toString());
+                            setType(loadedSchedule.type);
+                            setFrequency(loadedSchedule.frequency as FrequencyType);
+                            setSelectedAccountId(loadedSchedule.account_id);
+                            setSelectedCategoryId(loadedSchedule.category_id ?? null);
+                            setStartDate(new Date(loadedSchedule.next_due_date));
+                        } else if (fetchedAccounts.length > 0 && !selectedAccountId && !scheduleIdParam) {
+                            setSelectedAccountId(fetchedAccounts[0].id);
+                        }
                     }
                 } finally {
                     if (isActive) setIsLoading(false);
@@ -81,7 +104,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
             };
             loadFormData();
             return () => { isActive = false; };
-        }, [])
+        }, [scheduleIdParam])
     );
 
     const handleSave = async () => {
@@ -130,10 +153,10 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                     "Schedule Saved!",
                     "Your notifications are disabled. You will NOT receive an alarm for this payment unless you enable them.",
                     [
-                        { text: "Skip", onPress: () => { if (isMounted.current) navigation.goBack(); } },
+                        { text: "Skip", onPress: () => { if (isMounted.current) router.back(); } },
                         { text: "Fix in Settings", onPress: () => {
                             Linking.openSettings();
-                            if (isMounted.current) navigation.goBack();
+                            if (isMounted.current) router.back();
                         }}
                     ]
                 );
@@ -161,7 +184,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
                 if (!isMounted.current) return;
                 
                 const navDelay = setTimeout(() => { 
-                    if (isMounted.current) navigation.goBack(); 
+                    if (isMounted.current) router.back(); 
                 }, 100);
                 
                 timeoutRefs.current.push(navDelay);
@@ -194,15 +217,15 @@ export default function AddScheduleScreen({ route, navigation }: any) {
             enableOnAndroid={true}
             extraScrollHeight={Platform.OS === 'ios' ? 20 : 60}
         >
-            <SegmentedButtons
+            <NativeSegmentedControl
                 value={type}
                 onValueChange={(val) => {
-                    setType(val as 'INCOME' | 'EXPENSE');
+                    setType(val);
                     setSelectedCategoryId(null);
                 }}
-                buttons={[
-                    { value: 'INCOME', label: t('common.income'), disabled: isSaving }, 
-                    { value: 'EXPENSE', label: t('common.expense'), disabled: isSaving }
+                options={[
+                    { value: 'INCOME', label: t('common.income'), disabled: isSaving },
+                    { value: 'EXPENSE', label: t('common.expense'), disabled: isSaving },
                 ]}
                 style={styles.segmented}
             />
@@ -238,13 +261,13 @@ export default function AddScheduleScreen({ route, navigation }: any) {
             />
 
             <Text variant="titleMedium" style={styles.label}>{t('schedules.frequency')}:</Text>
-            <SegmentedButtons
+            <NativeSegmentedControl
                 value={frequency}
-                onValueChange={(val) => setFrequency(val as FrequencyType)}
-                buttons={[
-                    { value: 'ONCE', label: t('schedules.once'), disabled: isSaving }, 
-                    { value: 'WEEKLY', label: t('schedules.weekly'), disabled: isSaving }, 
-                    { value: 'MONTHLY', label: t('schedules.monthly'), disabled: isSaving }
+                onValueChange={setFrequency}
+                options={[
+                    { value: 'ONCE', label: t('schedules.once'), disabled: isSaving },
+                    { value: 'WEEKLY', label: t('schedules.weekly'), disabled: isSaving },
+                    { value: 'MONTHLY', label: t('schedules.monthly'), disabled: isSaving },
                 ]}
                 style={styles.segmented}
             />
@@ -274,7 +297,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
             </View>
 
             {showDatePicker && (
-                <DateTimePicker
+                <NativeDateTimePicker
                     value={startDate}
                     mode="date"
                     display="default"
@@ -291,7 +314,7 @@ export default function AddScheduleScreen({ route, navigation }: any) {
             )}
 
             {showTimePicker && (
-                <DateTimePicker
+                <NativeDateTimePicker
                     value={startDate}
                     mode="time"
                     display="default"

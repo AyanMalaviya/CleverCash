@@ -60,7 +60,7 @@ export const getValidGoogleAccessToken = async (forceRefresh: boolean = false): 
         if (forceRefresh && currentCached) {
             try {
                 await GoogleSignin.clearCachedAccessToken(currentCached);
-            } catch (err) {
+            } catch {
                 // Ignore clearing errors
             }
         }
@@ -68,7 +68,7 @@ export const getValidGoogleAccessToken = async (forceRefresh: boolean = false): 
         // Silent sign-in to refresh identity if needed
         try {
             await GoogleSignin.signInSilently();
-        } catch (silentErr) {
+        } catch {
             // Handled gracefully
         }
 

@@ -1,10 +1,13 @@
 // src/screens/NotificationSettingsScreen.tsx
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { StyleSheet, View, ScrollView, Alert, Linking, TouchableOpacity, Platform } from 'react-native';
-import { Card, Text, Switch, Divider, Button, Portal, Modal, TextInput } from 'react-native-paper';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { APP_ROUTES } from '../navigation/routes';
+import { Card, Text, Divider, Button, Portal, Modal, TextInput } from 'react-native-paper';
+import { NativeSwitch } from '../components/ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { NativeDateTimePicker } from '../components/ui/NativeDateTimePicker';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { isBudgetAlertsEnabled, setBudgetAlertsEnabled } from '../services/BudgetAlertService';
@@ -33,7 +36,8 @@ const QUICK_TIME_PRESETS = [
 ];
 const QUICK_LABEL_PRESETS = ['Salary', 'Stipend', 'Pension', 'Allowance', 'Freelance'];
 
-export default function NotificationSettingsScreen({ navigation }: any) {
+export default function NotificationSettingsScreen() {
+    const router = useRouter();
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useAppTheme();
     const { t } = useLanguage();
@@ -72,34 +76,15 @@ export default function NotificationSettingsScreen({ navigation }: any) {
         setArmedAlertsCount(alertCount);
     }, []);
 
-    useEffect(() => {
-        let isActive = true;
-        const init = async () => {
-            const [savedBudget, savedQuick, config, perm, schedules, alertCount] = await Promise.all([
-                isBudgetAlertsEnabled(),
-                isQuickActionsEnabled(),
-                getSalaryReminderConfig(),
-                Notifications.getPermissionsAsync(),
-                getScheduledPayments(),
-                getScheduledPaymentAlertCount(),
-            ]);
-            if (!isActive) return;
-            setBudgetAlertsActive(savedBudget);
-            setQuickActionsActive(savedQuick);
-            setSalaryConfig(config);
-            setPermissionGranted(perm.status === 'granted');
-            setActiveSchedulesCount(schedules.filter((s) => s.is_active === 1).length);
-            setArmedAlertsCount(alertCount);
-        };
-        init();
-        const unsubFocus = navigation.addListener('focus', () => {
+    useFocusEffect(
+        useCallback(() => {
+            let isActive = true;
             loadNotificationState(() => isActive);
-        });
-        return () => {
-            isActive = false;
-            unsubFocus();
-        };
-    }, [navigation, loadNotificationState]);
+            return () => {
+                isActive = false;
+            };
+        }, [loadNotificationState])
+    );
 
     const ensurePermissionOrPrompt = async (): Promise<boolean> => {
         const perm = await Notifications.getPermissionsAsync();
@@ -163,11 +148,14 @@ export default function NotificationSettingsScreen({ navigation }: any) {
 
     const handleLogSalaryNow = () => {
         const title = salaryConfig.title || 'Salary';
-        navigation.navigate('AddTransaction', {
-            prefilledType: 'INCOME',
-            prefilledTitle: title,
-            title,
-            type: 'INCOME',
+        router.push({
+            pathname: APP_ROUTES.ADD_TRANSACTION,
+            params: {
+                prefilledType: 'INCOME',
+                prefilledTitle: title,
+                title,
+                type: 'INCOME',
+            },
         });
     };
 
@@ -270,7 +258,7 @@ export default function NotificationSettingsScreen({ navigation }: any) {
                                 : '○ Reminders disabled (Turn on to schedule)'}
                         </Text>
                     </View>
-                    <Switch
+                    <NativeSwitch
                         value={salaryConfig.enabled}
                         onValueChange={handleToggleSalaryReminder}
                         color="#10b981"
@@ -343,7 +331,7 @@ export default function NotificationSettingsScreen({ navigation }: any) {
                     <Button
                         mode="contained-tonal"
                         icon="calendar-clock"
-                        onPress={() => navigation.navigate('ManageSchedules')}
+                        onPress={() => router.push(APP_ROUTES.MANAGE_SCHEDULES)}
                         buttonColor={isDark ? colors.surfaceVariant : '#eef2ff'}
                         textColor={colors.primary}
                         style={{ borderRadius: 12 }}
@@ -365,7 +353,7 @@ export default function NotificationSettingsScreen({ navigation }: any) {
                         <Text style={styles.settingTitle}>{t('notifications.budgetAlerts')}</Text>
                         <Text style={styles.settingSubtitle}>{t('notifications.budgetAlertsDesc')}</Text>
                     </View>
-                    <Switch
+                    <NativeSwitch
                         value={budgetAlertsActive}
                         onValueChange={handleToggleBudgetAlerts}
                         color={colors.primary}
@@ -398,7 +386,7 @@ export default function NotificationSettingsScreen({ navigation }: any) {
                         <Text style={styles.settingTitle}>{t('notifications.quickActions')}</Text>
                         <Text style={styles.settingSubtitle}>{t('notifications.quickActionsDesc')}</Text>
                     </View>
-                    <Switch
+                    <NativeSwitch
                         value={quickActionsActive}
                         onValueChange={handleToggleQuickActions}
                         color={colors.primary}
@@ -529,7 +517,7 @@ export default function NotificationSettingsScreen({ navigation }: any) {
                         </Button>
 
                         {showTimePicker && (
-                            <DateTimePicker
+                            <NativeDateTimePicker
                                 value={timePickerDate}
                                 mode="time"
                                 is24Hour={false}
@@ -541,6 +529,7 @@ export default function NotificationSettingsScreen({ navigation }: any) {
                                         setDraftMinute(date.getMinutes());
                                     }
                                 }}
+                                onDismiss={() => setShowTimePicker(false)}
                             />
                         )}
 

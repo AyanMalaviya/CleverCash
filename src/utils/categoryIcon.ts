@@ -95,7 +95,7 @@ export const compressCategoryIconForFirestore = async (uri: string): Promise<str
 
     let ImageManipulator: typeof import('expo-image-manipulator') | null = null;
     try {
-        ImageManipulator = require('expo-image-manipulator');
+        ImageManipulator = await import('expo-image-manipulator');
     } catch {
         console.warn('[categoryIcon] expo-image-manipulator not linked.');
     }

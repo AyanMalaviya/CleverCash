@@ -1,5 +1,6 @@
 // src/screens/PrivacyTermsScreen.tsx
 import React, { useState, useMemo } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import {
     View,
     StyleSheet,
@@ -17,13 +18,14 @@ import { AppIcon3D } from '../components/AppIcon3D';
 
 type ActiveTab = 'PRIVACY' | 'TERMS';
 
-export default function PrivacyTermsScreen({ navigation, route }: any) {
+export default function PrivacyTermsScreen() {
+    const localParams = useLocalSearchParams<{ initialTab?: string }>();
     const { t } = useLanguage();
     const { colors, isDark } = useAppTheme();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
-    const initialTab: ActiveTab = route?.params?.initialTab === 'TERMS' ? 'TERMS' : 'PRIVACY';
+    const initialTab: ActiveTab = localParams.initialTab === 'TERMS' ? 'TERMS' : 'PRIVACY';
     const [activeTab, setActiveTab] = useState<ActiveTab>(initialTab);
 
     const handleContactSupport = () => {

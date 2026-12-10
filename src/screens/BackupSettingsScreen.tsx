@@ -1,8 +1,10 @@
 // src/screens/BackupSettingsScreen.tsx
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { StyleSheet, View, TouchableOpacity, Alert, ActivityIndicator, Platform, useWindowDimensions } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
-import { Card, Text, Switch, Dialog, Portal, Button, TextInput as PaperInput, Divider, Checkbox, RadioButton, IconButton } from 'react-native-paper';
+import { Card, Text, Dialog, Portal, Button, TextInput as PaperInput, Divider, Checkbox, IconButton } from 'react-native-paper';
+import { NativeRadio, NativeSwitch } from '../components/ui';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -65,7 +67,7 @@ const formatBytes = (bytesStr?: string): string => {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
-export default function BackupSettingsScreen({ navigation }: any) {
+export default function BackupSettingsScreen() {
     const isMounted = useRef(true);
     const insets = useSafeAreaInsets();
     const { height: windowHeight } = useWindowDimensions();
@@ -101,7 +103,6 @@ export default function BackupSettingsScreen({ navigation }: any) {
     const [isPerformingManualAutoBackup, setIsPerformingManualAutoBackup] = useState(false);
 
     // Modals & Dialogs
-    const [showCloudExportDialog, setShowCloudExportDialog] = useState(false);
     const [showCloudRestoreDialog, setShowCloudRestoreDialog] = useState(false);
     const [showManualExportDialog, setShowManualExportDialog] = useState(false);
     const [showManualRestoreDialog, setShowManualRestoreDialog] = useState(false);
@@ -144,32 +145,36 @@ export default function BackupSettingsScreen({ navigation }: any) {
     useEffect(() => {
         isMounted.current = true;
         ensureGoogleConfigured();
-
-        const syncAllBackupState = async () => {
-            try {
-                const token = await getValidGoogleAccessToken();
-                if (token && isMounted.current) {
-                    setAccessToken(token);
-                    const userInfo = await GoogleSignin.getCurrentUser();
-                    const email = userInfo?.user?.email || (await AsyncStorage.getItem('@google_drive_email')) || 'Google Drive';
-                    if (isMounted.current) setUserEmail(email);
-                    await AsyncStorage.setItem('@google_drive_email', email);
-                    await syncLastBackupTimestampFromDrive(token);
-                }
-            } catch {}
-            await reloadAutoBackupSettings();
-        };
-
-        syncAllBackupState();
-        const unsubFocus = navigation.addListener('focus', () => {
-            syncAllBackupState();
-        });
-
         return () => {
             isMounted.current = false;
-            unsubFocus();
         };
-    }, [navigation]);
+    }, []);
+
+    useFocusEffect(
+        useCallback(() => {
+            let isActive = true;
+            const syncAllBackupState = async () => {
+                try {
+                    const token = await getValidGoogleAccessToken();
+                    if (token && isActive && isMounted.current) {
+                        setAccessToken(token);
+                        const userInfo = await GoogleSignin.getCurrentUser();
+                        const email = userInfo?.user?.email || (await AsyncStorage.getItem('@google_drive_email')) || 'Google Drive';
+                        if (isActive && isMounted.current) setUserEmail(email);
+                        await AsyncStorage.setItem('@google_drive_email', email);
+                        await syncLastBackupTimestampFromDrive(token);
+                    }
+                } catch {}
+                if (isActive) {
+                    await reloadAutoBackupSettings();
+                }
+            };
+            syncAllBackupState();
+            return () => {
+                isActive = false;
+            };
+        }, [])
+    );
 
     // Google Drive Connect / Disconnect
     const connectGoogleDrive = async () => {
@@ -751,7 +756,7 @@ export default function BackupSettingsScreen({ navigation }: any) {
                             Last backup: {formatLastBackup(autoBackupConfig.lastBackupTimestamp)}
                         </Text>
                     </View>
-                    <Switch
+                    <NativeSwitch
                         value={autoBackupConfig.enabled}
                         onValueChange={handleToggleAutoBackup}
                         color={colors.primary}
@@ -770,7 +775,7 @@ export default function BackupSettingsScreen({ navigation }: any) {
                                     Silently sync after adding transactions
                                 </Text>
                             </View>
-                            <Switch
+                            <NativeSwitch
                                 value={autoBackupConfig.backupAfterTransaction}
                                 onValueChange={handleToggleBackupAfterTransaction}
                                 color={colors.primary}
@@ -1206,15 +1211,13 @@ export default function BackupSettingsScreen({ navigation }: any) {
                                 saveAutoBackupConfig(autoBackupConfig.enabled, 1, autoBackupConfig.retentionDays, undefined, autoBackupConfig.backupAfterTransaction).then(reloadAutoBackupSettings); 
                             }}
                         >
-                            <RadioButton 
-                                value="1" 
-                                status={autoBackupConfig.frequencyDays === 1 ? 'checked' : 'unchecked'} 
+                            <NativeRadio
+                                selected={autoBackupConfig.frequencyDays === 1}
                                 onPress={() => { 
                                     setCustomFrequencyInput('1');
                                     setShowAutoBackupFreqDialog(false); 
                                     saveAutoBackupConfig(autoBackupConfig.enabled, 1, autoBackupConfig.retentionDays, undefined, autoBackupConfig.backupAfterTransaction).then(reloadAutoBackupSettings); 
                                 }} 
-                                color={colors.primary} 
                             />
                             <Text style={[styles.radioLabel, { color: colors.text }]}>Every Day</Text>
                         </TouchableOpacity>
@@ -1226,15 +1229,13 @@ export default function BackupSettingsScreen({ navigation }: any) {
                                 saveAutoBackupConfig(autoBackupConfig.enabled, 7, autoBackupConfig.retentionDays, undefined, autoBackupConfig.backupAfterTransaction).then(reloadAutoBackupSettings); 
                             }}
                         >
-                            <RadioButton 
-                                value="7" 
-                                status={autoBackupConfig.frequencyDays === 7 ? 'checked' : 'unchecked'} 
+                            <NativeRadio
+                                selected={autoBackupConfig.frequencyDays === 7}
                                 onPress={() => { 
                                     setCustomFrequencyInput('7');
                                     setShowAutoBackupFreqDialog(false); 
                                     saveAutoBackupConfig(autoBackupConfig.enabled, 7, autoBackupConfig.retentionDays, undefined, autoBackupConfig.backupAfterTransaction).then(reloadAutoBackupSettings); 
                                 }} 
-                                color={colors.primary} 
                             />
                             <Text style={[styles.radioLabel, { color: colors.text }]}>Every Week (Recommended)</Text>
                         </TouchableOpacity>
@@ -1246,15 +1247,13 @@ export default function BackupSettingsScreen({ navigation }: any) {
                                 saveAutoBackupConfig(autoBackupConfig.enabled, 30, autoBackupConfig.retentionDays, undefined, autoBackupConfig.backupAfterTransaction).then(reloadAutoBackupSettings); 
                             }}
                         >
-                            <RadioButton 
-                                value="30" 
-                                status={autoBackupConfig.frequencyDays === 30 ? 'checked' : 'unchecked'} 
+                            <NativeRadio
+                                selected={autoBackupConfig.frequencyDays === 30}
                                 onPress={() => { 
                                     setCustomFrequencyInput('30');
                                     setShowAutoBackupFreqDialog(false); 
                                     saveAutoBackupConfig(autoBackupConfig.enabled, 30, autoBackupConfig.retentionDays, undefined, autoBackupConfig.backupAfterTransaction).then(reloadAutoBackupSettings); 
                                 }} 
-                                color={colors.primary} 
                             />
                             <Text style={[styles.radioLabel, { color: colors.text }]}>Every Month (30 Days)</Text>
                         </TouchableOpacity>

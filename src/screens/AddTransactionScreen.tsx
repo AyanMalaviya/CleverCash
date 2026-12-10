@@ -2,48 +2,63 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { View, StyleSheet, Alert, Keyboard, Image, TouchableOpacity, Modal, Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { TextInput, Button, SegmentedButtons, Text, Chip, HelperText, IconButton, Card, Divider, Switch, ActivityIndicator } from 'react-native-paper';
-import DateTimePicker from '@react-native-community/datetimepicker';
-import { useFocusEffect } from '@react-navigation/native';
+import { TextInput, Button, Text, Chip, HelperText, IconButton, Card, Divider, ActivityIndicator } from 'react-native-paper';
+import { NativeDateTimePicker, NativeSegmentedControl, NativeSwitch } from '../components/ui';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { addTransaction, updateTransaction, getAccounts, getCategoriesOrdered, getCategorySortMode, addIouTransaction, updateIouTransaction, parseTxDate } from '../database/services';
-import { Account, TransactionType, Category, CategorySortMode } from '../types/database';
+import { addTransaction, updateTransaction, getAccounts, getCategoriesOrdered, getCategorySortMode, addIouTransaction, updateIouTransaction, parseTxDate, getTransactionById } from '../database/services';
+import { Account, TransactionType, Category, CategorySortMode, Transaction } from '../types/database';
+import { APP_ROUTES, navigateToScreen } from '../navigation/routes';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
-import CategoryIcon from '../components/CategoryIcon';
-import AppIcon3D from '../components/AppIcon3D';
+import { CategoryIcon } from '../components/CategoryIcon';
+import { AppIcon3D } from '../components/AppIcon3D';
 import { predictCategoryForTitle } from '../utils/categoryPredictor';
 
-export default function AddTransactionScreen({ route, navigation }: any) {
+export default function AddTransactionScreen() {
+    const router = useRouter();
+    const localParams = useLocalSearchParams<{
+        transactionId?: string;
+        iouAccountId?: string;
+        isIou?: string;
+        title?: string;
+        prefilledTitle?: string;
+        amount?: string;
+        type?: string;
+        prefilledType?: string;
+        categoryId?: string;
+    }>();
     const { colors, isDark, themeMode } = useAppTheme();
     const { formatAmount, currencySymbol } = useCurrency();
     const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
-    const editingTx = route.params?.transactionToEdit;
-    const preselectedIouAccountId = route.params?.iouAccountId;
-    const isParamIou = !!route.params?.isIou;
+    const transactionIdParam = localParams.transactionId ? Number(localParams.transactionId) : null;
+    const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+    const preselectedIouAccountId = localParams.iouAccountId ? Number(localParams.iouAccountId) : undefined;
+    const isParamIou = localParams.isIou === '1' || localParams.isIou === 'true';
 
-    const initialTitle = editingTx ? editingTx.title : (route.params?.title || route.params?.prefilledTitle || '');
-    const initialAmount = editingTx ? editingTx.amount.toString() : (route.params?.amount ? String(route.params.amount) : '');
-    const initialType: TransactionType = editingTx 
-        ? (editingTx.type === 'TRANSFER' ? 'EXPENSE' : editingTx.type) 
-        : (route.params?.type?.toUpperCase() === 'INCOME' || route.params?.prefilledType?.toUpperCase() === 'INCOME' ? 'INCOME' : 'EXPENSE');
+    const [initialTitle, setInitialTitle] = useState(localParams.title || localParams.prefilledTitle || '');
+    const [initialAmount, setInitialAmount] = useState(localParams.amount ? String(localParams.amount) : '');
+    const initialType: TransactionType =
+        localParams.type?.toUpperCase() === 'INCOME' || localParams.prefilledType?.toUpperCase() === 'INCOME'
+            ? 'INCOME'
+            : 'EXPENSE';
 
     const [title, setTitle] = useState(initialTitle);
     const [amount, setAmount] = useState(initialAmount);
     const [type, setType] = useState<TransactionType>(initialType);
-    const [date, setDate] = useState(editingTx ? parseTxDate(editingTx.date) : new Date());
-    const [notes, setNotes] = useState(editingTx ? (editingTx.notes || '') : ''); 
+    const [date, setDate] = useState(() => new Date());
+    const [notes, setNotes] = useState(''); 
     
-    const [selectedAccountId, setSelectedAccountId] = useState<number | null>(editingTx ? editingTx.account_id : null);
-    const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(editingTx ? (editingTx.category_id || null) : (route.params?.categoryId ?? null));
+    const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
+    const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(localParams.categoryId ? Number(localParams.categoryId) : null);
     
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
@@ -54,13 +69,14 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     const [accountSystemMode, setAccountSystemMode] = useState<'SINGLE' | 'MULTIPLE'>('MULTIPLE');
 
     const [isIouMode, setIsIouMode] = useState(!!preselectedIouAccountId || isParamIou);
-    const [hasManuallySelectedCategory, setHasManuallySelectedCategory] = useState(!!editingTx?.category_id || !!route.params?.categoryId);
+    const [hasManuallySelectedCategory, setHasManuallySelectedCategory] = useState(!!localParams.categoryId);
     const [autoCategorizedName, setAutoCategorizedName] = useState<string | null>(null);
     const [iouSourceAccountId, setIouSourceAccountId] = useState<number | null>(null);
     const [showSingleAccountSelector, setShowSingleAccountSelector] = useState(false);
     const [showIouSourceSelector, setShowIouSourceSelector] = useState(false);
-    const [imageUri, setImageUri] = useState<string | null>(editingTx?.image_uri || null);
-    const [affectsBalance, setAffectsBalance] = useState<boolean>(editingTx ? editingTx.affects_balance !== 0 : true);
+    const [imageUri, setImageUri] = useState<string | null>(null);
+    const [affectsBalance, setAffectsBalance] = useState<boolean>(true);
+    const hydratedTxIdRef = useRef<number | null>(null);
     const [isImageModalVisible, setIsImageModalVisible] = useState(false);
     
     const isMounted = useRef(true);
@@ -141,11 +157,14 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             const loadDataOnce = async () => {
                 setIsLoadingData(true);
                 try {
-                    const [fetchedAccounts, fetchedCategories, savedAccMode, savedSortMode] = await Promise.all([
+                    const [fetchedAccounts, fetchedCategories, savedAccMode, savedSortMode, loadedTx] = await Promise.all([
                         getAccounts(),
                         getCategoriesOrdered(),
                         AsyncStorage.getItem('@account_system_mode'),
-                        getCategorySortMode()
+                        getCategorySortMode(),
+                        transactionIdParam && hydratedTxIdRef.current !== transactionIdParam
+                            ? getTransactionById(transactionIdParam)
+                            : Promise.resolve(null),
                     ]);
                     if (savedAccMode === 'SINGLE' || savedAccMode === 'MULTIPLE') {
                         setAccountSystemMode(savedAccMode);
@@ -159,7 +178,21 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                     if (isActive && isMounted.current) {
                         setAccounts(sortedAccounts); 
                         setCategories(fetchedCategories);
-                        if (initialTitle && !editingTx && !selectedCategoryId) {
+                        const activeEditingTx = loadedTx || editingTx;
+                        if (loadedTx) {
+                            hydratedTxIdRef.current = loadedTx.id;
+                            setEditingTx(loadedTx);
+                            setInitialTitle(loadedTx.title);
+                            setInitialAmount(loadedTx.amount.toString());
+                            setTitle(loadedTx.title);
+                            setAmount(loadedTx.amount.toString());
+                            setDate(parseTxDate(loadedTx.date));
+                            setNotes(loadedTx.notes || '');
+                            setImageUri(loadedTx.image_uri || null);
+                            setAffectsBalance(loadedTx.affects_balance !== 0);
+                            setHasManuallySelectedCategory(!!loadedTx.category_id);
+                        }
+                        if (initialTitle && !activeEditingTx && !selectedCategoryId) {
                             const predicted = predictCategoryForTitle(initialTitle, fetchedCategories);
                             if (predicted) {
                                 setSelectedCategoryId(predicted.id);
@@ -167,14 +200,17 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                             }
                         }
                         
-                        if (editingTx) {
-                            const toAcc = editingTx.to_account_id ? sortedAccounts.find(a => a.id === editingTx.to_account_id) : null;
-                            const fromAcc = sortedAccounts.find(a => a.id === editingTx.account_id);
+                        if (activeEditingTx) {
+                            const toAcc = activeEditingTx.to_account_id ? sortedAccounts.find(a => a.id === activeEditingTx.to_account_id) : null;
+                            const fromAcc = sortedAccounts.find(a => a.id === activeEditingTx.account_id);
 
                             // Guard: If editingTx is a TRANSFER that is NOT an IOU loan with category/image (e.g. an account transfer or settlement),
                             // redirect immediately to AddTransferScreen so it never gets misclassified or saved as an expense.
-                            if (editingTx.type === 'TRANSFER' && (fromAcc?.type === 'IOU' || (!editingTx.category_id && !editingTx.image_uri))) {
-                                navigation.replace('AddTransfer', { transferToEdit: editingTx });
+                            if (activeEditingTx.type === 'TRANSFER' && (fromAcc?.type === 'IOU' || (!activeEditingTx.category_id && !activeEditingTx.image_uri))) {
+                                router.replace({
+                                    pathname: APP_ROUTES.ADD_TRANSFER,
+                                    params: { transferId: String(activeEditingTx.id) },
+                                });
                                 return;
                             }
 
@@ -182,25 +218,25 @@ export default function AddTransactionScreen({ route, navigation }: any) {
 
                             if (isIou) {
                                 setIsIouMode(true);
-                                if (toAcc?.type === 'IOU' && editingTx.type === 'TRANSFER') {
+                                if (toAcc?.type === 'IOU' && activeEditingTx.type === 'TRANSFER') {
                                     setType('EXPENSE');
                                     setSelectedAccountId(toAcc.id);
-                                    setIouSourceAccountId(editingTx.account_id);
-                                } else if (fromAcc?.type === 'IOU' && (editingTx.type === 'EXPENSE' || editingTx.type === 'INCOME')) {
+                                    setIouSourceAccountId(activeEditingTx.account_id);
+                                } else if (fromAcc?.type === 'IOU' && (activeEditingTx.type === 'EXPENSE' || activeEditingTx.type === 'INCOME')) {
                                     setType('INCOME');
                                     setSelectedAccountId(fromAcc.id);
                                     const realAccounts = sortedAccounts.filter(a => a.type !== 'IOU');
                                     if (realAccounts.length > 0) setIouSourceAccountId(realAccounts[0].id);
                                 }
-                                if (editingTx.category_id) {
-                                    setSelectedCategoryId(editingTx.category_id);
+                                if (activeEditingTx.category_id) {
+                                    setSelectedCategoryId(activeEditingTx.category_id);
                                 }
                             } else {
                                 setIsIouMode(false);
-                                setSelectedAccountId(editingTx.account_id);
-                                setType(editingTx.type);
-                                if (editingTx.category_id) {
-                                    setSelectedCategoryId(editingTx.category_id);
+                                setSelectedAccountId(activeEditingTx.account_id);
+                                setType(activeEditingTx.type === 'TRANSFER' ? 'EXPENSE' : activeEditingTx.type);
+                                if (activeEditingTx.category_id) {
+                                    setSelectedCategoryId(activeEditingTx.category_id);
                                 }
                             }
                         } else if (preselectedIouAccountId) {
@@ -370,7 +406,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                     );
                 }
                 
-                if (isMounted.current) navigation.goBack();
+                if (isMounted.current) router.back();
                 
             } catch (error: any) {
                 if (isMounted.current) {
@@ -418,7 +454,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                     catToSave
                 );
             }
-            if (isMounted.current) navigation.goBack();
+            if (isMounted.current) router.back();
         } catch (error: any) {
             if (isMounted.current) {
                 console.error("IOU Save Error:", error);
@@ -435,7 +471,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
     const navigateSafely = (screenName: string) => {
         Keyboard.dismiss();
         const navDelay = setTimeout(() => { 
-            if (isMounted.current) navigation.navigate(screenName); 
+            if (isMounted.current) navigateToScreen(screenName); 
         }, 50);
         timeoutRefs.current.push(navDelay);
     };
@@ -459,24 +495,24 @@ export default function AddTransactionScreen({ route, navigation }: any) {
         >
             
             <View style={{ marginBottom: 24, marginTop: 8 }}>
-                <SegmentedButtons
+                <NativeSegmentedControl
                     value={type}
-                    onValueChange={(val) => setType(val as TransactionType)}
-                    buttons={[
-                        { 
-                            value: 'EXPENSE', 
-                            label: isIouMode ? 'I Paid for Them' : t('addTransaction.expense'), 
-                            checkedColor: '#fff', 
-                            style: type === 'EXPENSE' ? { backgroundColor: isIouMode ? '#6366f1' : colors.error } : {},
+                    onValueChange={setType}
+                    options={[
+                        {
+                            value: 'EXPENSE',
+                            label: isIouMode ? 'I Paid for Them' : t('addTransaction.expense'),
+                            activeContainerColor: isIouMode ? '#6366f1' : colors.error,
+                            activeContentColor: '#ffffff',
                             disabled: isSaving || isLoadingData,
                         },
-                        { 
-                            value: 'INCOME', 
-                            label: isIouMode ? 'They Paid for Me' : t('addTransaction.income'), 
-                            checkedColor: '#fff', 
-                            style: type === 'INCOME' ? { backgroundColor: isIouMode ? '#f59e0b' : colors.success } : {},
+                        {
+                            value: 'INCOME',
+                            label: isIouMode ? 'They Paid for Me' : t('addTransaction.income'),
+                            activeContainerColor: isIouMode ? '#f59e0b' : colors.success,
+                            activeContentColor: '#ffffff',
                             disabled: isSaving || isLoadingData,
-                        }
+                        },
                     ]}
                 />
             </View>
@@ -544,7 +580,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
             </Card>
             
             {showDatePicker && (
-                <DateTimePicker 
+                <NativeDateTimePicker 
                     value={date} mode="date" display="default" 
                     onValueChange={(event, selectedDate) => { 
                         setShowDatePicker(false); 
@@ -553,7 +589,8 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                             newDate.setHours(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
                             setDate(newDate);
                         }
-                    }} 
+                    }}
+                    onDismiss={() => setShowDatePicker(false)}
                 />
             )}
 
@@ -570,7 +607,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                 <MaterialCommunityIcons name="handshake-outline" size={12} color="#6366f1" />
                                 <Text style={styles.iouBadgeText}>IOU MODE</Text>
                             </View>
-                            <Switch value={isIouMode} onValueChange={handleIouToggle} color="#6366f1" style={{ transform: [{ scale: 0.8 }] }} disabled={isSaving || isLoadingData} />
+                            <NativeSwitch value={isIouMode} onValueChange={handleIouToggle} color="#6366f1" disabled={isSaving || isLoadingData} />
                         </View>
                     </View>
                     
@@ -797,7 +834,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                         </View>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                             <Text style={{ fontSize: 12, color: colors.textMuted, marginRight: 8, fontWeight: 'bold' }}>IOU MODE</Text>
-                            <Switch value={isIouMode} onValueChange={handleIouToggle} color={colors.primary} style={{ transform: [{ scale: 0.8 }] }} disabled={isSaving || isLoadingData} />
+                            <NativeSwitch value={isIouMode} onValueChange={handleIouToggle} color={colors.primary} disabled={isSaving || isLoadingData} />
                         </View>
                     </View>
                     
@@ -995,7 +1032,7 @@ export default function AddTransactionScreen({ route, navigation }: any) {
                                         : 'OFF: Recorded for tracking & analytics without changing account balance.')}
                             </Text>
                         </View>
-                        <Switch
+                        <NativeSwitch
                             value={affectsBalance}
                             onValueChange={setAffectsBalance}
                             color={colors.primary}

@@ -17,7 +17,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { getLocalizedFaqSections, FaqSection, FaqQuestion, DetailedStep } from '../data/helpFaqData';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { AppIcon3D } from '../components/AppIcon3D';
+import { APP_ROUTES } from '../navigation/routes';
 
 // ─── Sub-component: Step Item with Collapsible Details ─────────────
 interface StepItemProps {
@@ -247,7 +249,10 @@ const getSectionShortTitle = (sectionId: string, fullTitle: string, lang: string
 };
 
 // ─── Main HelpScreen Component ─────────────────────────────────────
-export default function HelpScreen({ navigation, route }: any) {
+export default function HelpScreen() {
+    const router = useRouter();
+    const localParams = useLocalSearchParams<{ initialSection?: string }>();
+    const navigation = useNavigation();
     const { t, currentLanguage, setLanguage, languageOptions } = useLanguage();
     const { colors, isDark } = useAppTheme();
     const insets = useSafeAreaInsets();
@@ -293,7 +298,7 @@ export default function HelpScreen({ navigation, route }: any) {
         });
     }, [navigation, t, activeLang, colors, isDark]);
 
-    const initialSection = route?.params?.initialSection || 'ALL';
+    const initialSection = localParams.initialSection || 'ALL';
 
     // Search and filter states
     const [searchQuery, setSearchQuery] = useState('');
@@ -612,7 +617,7 @@ export default function HelpScreen({ navigation, route }: any) {
                                         {section.id === 'privacy-terms' && (
                                             <TouchableOpacity
                                                 activeOpacity={0.8}
-                                                onPress={() => navigation?.navigate('PrivacyTerms')}
+                                                onPress={() => router.push(APP_ROUTES.PRIVACY_TERMS)}
                                                 style={[styles.fullDocumentBanner, { backgroundColor: isDark ? 'rgba(20, 184, 166, 0.15)' : '#ccfbf1', borderColor: isDark ? '#14b8a6' : '#99f6e4' }]}
                                             >
                                                 <MaterialCommunityIcons name="shield-check" size={20} color="#0d9488" style={{ marginRight: 10 }} />
@@ -692,7 +697,7 @@ export default function HelpScreen({ navigation, route }: any) {
                     </View>
                     <TouchableOpacity
                         activeOpacity={0.8}
-                        onPress={() => navigation?.navigate('PrivacyTerms')}
+                        onPress={() => router.push(APP_ROUTES.PRIVACY_TERMS)}
                         style={[styles.privacyTermsLinkBtn, { borderColor: colors.border, backgroundColor: isDark ? colors.surface : '#ffffff' }]}
                     >
                         <MaterialCommunityIcons name="file-document-outline" size={16} color={colors.primary} style={{ marginRight: 6 }} />

@@ -4,14 +4,15 @@ import {
     View, StyleSheet, ScrollView, TouchableOpacity, Alert,
     Modal, TextInput, Share, Platform, ToastAndroid, KeyboardAvoidingView,
 } from 'react-native';
-import { Text, FAB, Button, IconButton, Switch, ActivityIndicator } from 'react-native-paper';
+import { Text, FAB, Button, IconButton, ActivityIndicator } from 'react-native-paper';
+import { NativeSwitch } from './ui';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { formatTxDateTime } from '../utils/dateUtils';
 import * as ImagePicker from 'expo-image-picker';
-import CategoryIcon from './CategoryIcon';
+import { CategoryIcon } from './CategoryIcon';
 import { isCustomIcon, compressCategoryIconForFirestore } from '../utils/categoryIcon';
 import { getCategoryMeta } from '../utils/groupCategories';
 import { UpiQrDisplayModal } from './UpiQrDisplayModal';
@@ -1214,7 +1215,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                                     : 'Record money received into your bank/cash account'}
                                             </Text>
                                         </View>
-                                        <Switch
+                                        <NativeSwitch
                                             value={settleLinkAccount}
                                             onValueChange={setSettleLinkAccount}
                                             color={colors.primary}
@@ -1337,7 +1338,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                                     : `Fair share (${formatAmount(unimportedShareAmount)}) is fully captured via IOU debts you owe`}
                                             </Text>
                                         </View>
-                                        <Switch
+                                        <NativeSwitch
                                             value={closeRecordExpense}
                                             onValueChange={setCloseRecordExpense}
                                             color={colors.primary}
@@ -1421,7 +1422,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                                 Track remaining balances with friends in CleverCash IOU Accounts
                                             </Text>
                                         </View>
-                                        <Switch
+                                        <NativeSwitch
                                             value={closeImportIous}
                                             onValueChange={setCloseImportIous}
                                             color={colors.primary}

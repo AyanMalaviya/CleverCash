@@ -9,6 +9,9 @@ dist/
 web-build/
 expo-env.d.ts
 
+# IDE
+.idea/
+
 # Native
 .kotlin/
 *.orig.*
@@ -46,6 +49,7 @@ yarn-error.*
 /ios
 /android
 modules/*/android/build/
+modules/*/android/.gradle/
 .env
 .wrangler/
 

@@ -1,6 +1,8 @@
 // src/screens/SettingsScreen.tsx
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { StyleSheet, View, ScrollView, TouchableOpacity, Alert, Linking, Image, Platform } from 'react-native';
+import { StyleSheet, View, ScrollView, TouchableOpacity, Alert, Linking, Image, Platform, useWindowDimensions } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { APP_ROUTES } from '../navigation/routes';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { Card, Text, Dialog, Portal, Button, TextInput as PaperInput } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -12,15 +14,18 @@ import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { AppIcon3D, Icon3DName } from '../components/AppIcon3D';
+import { NativeBottomSheet } from '../components/ui';
 import { isAppLockEnabled } from '../services/SecurityLockService';
 import { isBudgetAlertsEnabled } from '../services/BudgetAlertService';
 import { checkAppUpdate } from '../services/UpdateService';
 import { getUserUpiId, saveUserUpiId, getSavedUserProfile, UserProfile } from '../services/AuthService';
 import { updateUserUpiInAllGroups } from '../services/GroupService';
 
-export default function SettingsScreen({ navigation }: any) {
+export default function SettingsScreen() {
+    const router = useRouter();
     const isMounted = useRef(true);
     const insets = useSafeAreaInsets();
+    const { height: windowHeight } = useWindowDimensions();
     const { colors, isDark, themeMode } = useAppTheme();
     const { currencySymbol, numberFormat } = useCurrency();
     const { t, currentLanguage, setLanguage, languageOptions } = useLanguage();
@@ -47,36 +52,39 @@ export default function SettingsScreen({ navigation }: any) {
 
     useEffect(() => {
         isMounted.current = true;
-        const loadOverviewData = async () => {
-            const [profile, savedUpi, locked, budgetAlerts, driveEmail] = await Promise.all([
-                getSavedUserProfile(),
-                getUserUpiId(),
-                isAppLockEnabled(),
-                isBudgetAlertsEnabled(),
-                AsyncStorage.getItem('@google_drive_email'),
-            ]);
-            if (isMounted.current) {
-                if (profile) setUserProfile(profile);
-                if (savedUpi) {
-                    setUpiId(savedUpi);
-                    setTempUpiId(savedUpi);
-                }
-                setIsLockActive(locked);
-                setIsBudgetAlertActive(budgetAlerts);
-                if (driveEmail) setGoogleDriveEmail(driveEmail);
-            }
-        };
-
-        const unsubscribe = navigation.addListener('focus', () => {
-            loadOverviewData();
-        });
-        loadOverviewData();
-
         return () => {
             isMounted.current = false;
-            unsubscribe();
         };
-    }, [navigation]);
+    }, []);
+
+    useFocusEffect(
+        React.useCallback(() => {
+            let active = true;
+            const loadOverviewData = async () => {
+                const [profile, savedUpi, locked, budgetAlerts, driveEmail] = await Promise.all([
+                    getSavedUserProfile(),
+                    getUserUpiId(),
+                    isAppLockEnabled(),
+                    isBudgetAlertsEnabled(),
+                    AsyncStorage.getItem('@google_drive_email'),
+                ]);
+                if (active && isMounted.current) {
+                    if (profile) setUserProfile(profile);
+                    if (savedUpi) {
+                        setUpiId(savedUpi);
+                        setTempUpiId(savedUpi);
+                    }
+                    setIsLockActive(locked);
+                    setIsBudgetAlertActive(budgetAlerts);
+                    if (driveEmail) setGoogleDriveEmail(driveEmail);
+                }
+            };
+            loadOverviewData();
+            return () => {
+                active = false;
+            };
+        }, [])
+    );
 
     const handleSaveUpi = async () => {
         const clean = tempUpiId.trim();
@@ -280,7 +288,7 @@ export default function SettingsScreen({ navigation }: any) {
                     statusBadgeBg: isDark ? colors.surfaceVariant : '#e0f2fe',
                     statusBadgeColor: '#0284c7',
                     showDivider: true,
-                    onPress: () => navigation.navigate('BackupSettings'),
+                    onPress: () => router.push(APP_ROUTES.BACKUP_SETTINGS),
                 })}
                 {renderSettingRow({
                     icon: "delete-restore",
@@ -289,7 +297,7 @@ export default function SettingsScreen({ navigation }: any) {
                     title: "Recycle Bin",
                     subtitle: "Restore or permanently delete binned items",
                     showDivider: false,
-                    onPress: () => navigation.navigate('RecycleBin'),
+                    onPress: () => router.push(APP_ROUTES.RECYCLE_BIN),
                 })}
             </View>
 
@@ -304,10 +312,10 @@ export default function SettingsScreen({ navigation }: any) {
                     title: t('settings.securityPrivacy'),
                     subtitle: t('settings.securityPrivacySub'),
                     statusBadge: isLockActive ? t('settings.protected') : t('settings.off'),
-                    statusBadgeBg: isLockActive ? (isDark ? colors.surfaceVariant : '#d1fae5') : (isDark ? colors.surfaceVariant : '#f1f5f9'),
+                    statusBadgeBg: isDark ? colors.surfaceVariant : '#d1fae5',
                     statusBadgeColor: isLockActive ? colors.success : colors.textMuted,
                     showDivider: true,
-                    onPress: () => navigation.navigate('SecuritySettings'),
+                    onPress: () => router.push(APP_ROUTES.SECURITY_SETTINGS),
                 })}
                 {renderSettingRow({
                     icon: "shield-check-outline",
@@ -316,7 +324,7 @@ export default function SettingsScreen({ navigation }: any) {
                     title: t('settings.privacyTerms'),
                     subtitle: t('settings.privacyTermsSub'),
                     showDivider: false,
-                    onPress: () => navigation.navigate('PrivacyTerms'),
+                    onPress: () => router.push(APP_ROUTES.PRIVACY_TERMS),
                 })}
             </View>
 
@@ -346,7 +354,7 @@ export default function SettingsScreen({ navigation }: any) {
                     statusBadgeBg: isDark ? colors.surfaceVariant : '#f1f5f9',
                     statusBadgeColor: colors.primary,
                     showDivider: true,
-                    onPress: () => navigation.navigate('AppearanceSettings'),
+                    onPress: () => router.push(APP_ROUTES.APPEARANCE_SETTINGS),
                 })}
                 {renderSettingRow({
                     icon3d: "coins",
@@ -356,7 +364,7 @@ export default function SettingsScreen({ navigation }: any) {
                     statusBadgeBg: isDark ? colors.surfaceVariant : '#e8f5e9',
                     statusBadgeColor: colors.success,
                     showDivider: false,
-                    onPress: () => navigation.navigate('CurrencySettings'),
+                    onPress: () => router.push(APP_ROUTES.CURRENCY_SETTINGS),
                 })}
             </View>
 
@@ -374,7 +382,7 @@ export default function SettingsScreen({ navigation }: any) {
                     statusBadgeBg: isDark ? colors.surfaceVariant : '#fef3c7',
                     statusBadgeColor: '#d97706',
                     showDivider: false,
-                    onPress: () => navigation.navigate('NotificationSettings'),
+                    onPress: () => router.push(APP_ROUTES.NOTIFICATION_SETTINGS),
                 })}
             </View>
 
@@ -389,7 +397,7 @@ export default function SettingsScreen({ navigation }: any) {
                     title: t('settings.helpCenterGuides'),
                     subtitle: t('settings.helpCenterGuidesSub'),
                     showDivider: true,
-                    onPress: () => navigation.navigate('Help'),
+                    onPress: () => router.push(APP_ROUTES.HELP),
                 })}
                 {renderSettingRow({
                     icon: "cellphone-arrow-down",
@@ -422,18 +430,19 @@ export default function SettingsScreen({ navigation }: any) {
                 </Text>
             </View>
 
-            {/* Language Selection Dialog */}
-            <Portal>
-                <Dialog visible={showLanguageDialog} onDismiss={() => setShowLanguageDialog(false)} style={styles.dialog}>
-                    <Dialog.Title style={styles.dialogTitle}>{t('settings.selectLanguage')}</Dialog.Title>
-                    <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
-                        <KeyboardAwareScrollView
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
-                            keyboardShouldPersistTaps="handled"
-                            showsVerticalScrollIndicator={false}
-                            contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
-                        >
+            {/* Language Selection Sheet */}
+            <NativeBottomSheet
+                isPresented={showLanguageDialog}
+                onDismiss={() => setShowLanguageDialog(false)}
+                snapPoints={['half', 'full']}
+            >
+                <View style={{ width: '100%' }}>
+                    <Text style={[styles.dialogTitle, { marginBottom: 14 }]}>{t('settings.selectLanguage')}</Text>
+                    <ScrollView
+                        style={{ maxHeight: Math.min(460, windowHeight * 0.6) }}
+                        keyboardShouldPersistTaps="handled"
+                        showsVerticalScrollIndicator={false}
+                    >
                         <View style={{ gap: 10 }}>
                             {languageOptions.map((opt) => {
                                 const isSelected = currentLanguage === opt.code;
@@ -489,13 +498,12 @@ export default function SettingsScreen({ navigation }: any) {
                                 {t('settings.suggestLanguageBtn')}
                             </Button>
                         </View>
-                        </KeyboardAwareScrollView>
-                    </Dialog.ScrollArea>
-                    <Dialog.Actions>
-                        <Button onPress={() => setShowLanguageDialog(false)}>{t('common.cancel')}</Button>
-                    </Dialog.Actions>
-                </Dialog>
-            </Portal>
+                    </ScrollView>
+                    <Button onPress={() => setShowLanguageDialog(false)} style={{ marginTop: 8 }}>
+                        {t('common.cancel')}
+                    </Button>
+                </View>
+            </NativeBottomSheet>
 
             {/* Edit UPI Dialog */}
             <Portal>

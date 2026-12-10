@@ -1,7 +1,8 @@
 // src/screens/CurrencySettingsScreen.tsx
 import React, { useState, useMemo } from 'react';
 import { StyleSheet, View, ScrollView, TouchableOpacity, FlatList, TextInput as RNTextInput, useWindowDimensions } from 'react-native';
-import { Card, Text, Dialog, Portal, Button, Divider, RadioButton } from 'react-native-paper';
+import { Card, Text, Button, Divider } from 'react-native-paper';
+import { NativeBottomSheet, NativeRadio } from '../components/ui';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
@@ -9,7 +10,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { AppIcon3D } from '../components/AppIcon3D';
 
-export default function CurrencySettingsScreen({ navigation }: any) {
+export default function CurrencySettingsScreen() {
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useAppTheme();
     const { t } = useLanguage();
@@ -127,11 +128,9 @@ export default function CurrencySettingsScreen({ navigation }: any) {
                         <Text style={styles.settingTitle}>{t('currency.indianFormat')}</Text>
                         <Text style={styles.settingSubtitle}>e.g. 1,00,000 • 12,50,000 • 1,00,00,000</Text>
                     </View>
-                    <RadioButton
-                        value="INDIAN"
-                        status={numberFormat === 'INDIAN' ? 'checked' : 'unchecked'}
+                    <NativeRadio
+                        selected={numberFormat === 'INDIAN'}
                         onPress={() => setNumberFormat('INDIAN')}
-                        color={colors.primary}
                     />
                 </TouchableOpacity>
 
@@ -147,11 +146,9 @@ export default function CurrencySettingsScreen({ navigation }: any) {
                         <Text style={styles.settingTitle}>{t('currency.internationalFormat')}</Text>
                         <Text style={styles.settingSubtitle}>e.g. 100,000 • 1,250,000 • 10,000,000</Text>
                     </View>
-                    <RadioButton
-                        value="INTERNATIONAL"
-                        status={numberFormat === 'INTERNATIONAL' ? 'checked' : 'unchecked'}
+                    <NativeRadio
+                        selected={numberFormat === 'INTERNATIONAL'}
                         onPress={() => setNumberFormat('INTERNATIONAL')}
-                        color={colors.primary}
                     />
                 </TouchableOpacity>
             </Card>
@@ -171,11 +168,9 @@ export default function CurrencySettingsScreen({ navigation }: any) {
                         <Text style={styles.settingTitle}>Auto-Trim Decimals (Recommended)</Text>
                         <Text style={styles.settingSubtitle}>Shows decimals only when non-zero (₹500 or ₹500.50)</Text>
                     </View>
-                    <RadioButton
-                        value="AUTO"
-                        status={decimalFormat === 'AUTO' ? 'checked' : 'unchecked'}
+                    <NativeRadio
+                        selected={decimalFormat === 'AUTO'}
                         onPress={() => setDecimalFormat('AUTO')}
-                        color={colors.primary}
                     />
                 </TouchableOpacity>
 
@@ -190,11 +185,9 @@ export default function CurrencySettingsScreen({ navigation }: any) {
                         <Text style={styles.settingTitle}>Always 2 Decimal Places</Text>
                         <Text style={styles.settingSubtitle}>Standard accounting format (₹500.00)</Text>
                     </View>
-                    <RadioButton
-                        value="TWO_DECIMALS"
-                        status={decimalFormat === 'TWO_DECIMALS' ? 'checked' : 'unchecked'}
+                    <NativeRadio
+                        selected={decimalFormat === 'TWO_DECIMALS'}
                         onPress={() => setDecimalFormat('TWO_DECIMALS')}
-                        color={colors.primary}
                     />
                 </TouchableOpacity>
 
@@ -209,11 +202,9 @@ export default function CurrencySettingsScreen({ navigation }: any) {
                         <Text style={styles.settingTitle}>No Decimals (Rounded Integers)</Text>
                         <Text style={styles.settingSubtitle}>Clean whole numbers (₹500)</Text>
                     </View>
-                    <RadioButton
-                        value="NO_DECIMALS"
-                        status={decimalFormat === 'NO_DECIMALS' ? 'checked' : 'unchecked'}
+                    <NativeRadio
+                        selected={decimalFormat === 'NO_DECIMALS'}
                         onPress={() => setDecimalFormat('NO_DECIMALS')}
-                        color={colors.primary}
                     />
                 </TouchableOpacity>
             </Card>
@@ -233,11 +224,9 @@ export default function CurrencySettingsScreen({ navigation }: any) {
                         <Text style={styles.settingTitle}>Prefix Symbol (Before amount)</Text>
                         <Text style={styles.settingSubtitle}>e.g. {currencySymbol}1,500</Text>
                     </View>
-                    <RadioButton
-                        value="PREFIX"
-                        status={symbolPlacement === 'PREFIX' ? 'checked' : 'unchecked'}
+                    <NativeRadio
+                        selected={symbolPlacement === 'PREFIX'}
                         onPress={() => setSymbolPlacement('PREFIX')}
-                        color={colors.primary}
                     />
                 </TouchableOpacity>
 
@@ -252,86 +241,80 @@ export default function CurrencySettingsScreen({ navigation }: any) {
                         <Text style={styles.settingTitle}>Suffix Symbol (After amount)</Text>
                         <Text style={styles.settingSubtitle}>e.g. 1,500 {currencySymbol}</Text>
                     </View>
-                    <RadioButton
-                        value="SUFFIX"
-                        status={symbolPlacement === 'SUFFIX' ? 'checked' : 'unchecked'}
+                    <NativeRadio
+                        selected={symbolPlacement === 'SUFFIX'}
                         onPress={() => setSymbolPlacement('SUFFIX')}
-                        color={colors.primary}
                     />
                 </TouchableOpacity>
             </Card>
 
-            {/* Searchable Currency Picker Dialog */}
-            <Portal>
-                <Dialog 
-                    visible={showCurrencyModal} 
-                    onDismiss={() => setShowCurrencyModal(false)}
-                    style={[styles.currencyDialog, { maxHeight: '80%' }]}
-                >
-                    <Dialog.Title style={styles.dialogTitle}>Select Currency</Dialog.Title>
-                    <Dialog.Content style={{ paddingHorizontal: 16 }}>
-                        <View style={[styles.searchBox, { backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
-                            <MaterialCommunityIcons name="magnify" size={20} color={colors.textSecondary} />
-                            <RNTextInput
-                                placeholder="Search currency or country..."
-                                placeholderTextColor={colors.textMuted}
-                                value={searchQuery}
-                                onChangeText={setSearchQuery}
-                                style={[styles.searchInput, { color: colors.text }]}
-                                autoCorrect={false}
-                            />
-                            {searchQuery.length > 0 && (
-                                <TouchableOpacity onPress={() => setSearchQuery('')}>
-                                    <MaterialCommunityIcons name="close-circle" size={18} color={colors.textMuted} />
-                                </TouchableOpacity>
-                            )}
-                        </View>
-
-                        <FlatList
-                            data={filteredCurrencies}
-                            keyExtractor={item => item.code}
-                            style={{ maxHeight: Math.min(340, windowHeight * 0.45), marginTop: 10 }}
-                            keyboardShouldPersistTaps="handled"
-                            renderItem={({ item }) => {
-                                const isSelected = item.code === currencyCode;
-                                return (
-                                    <TouchableOpacity
-                                        activeOpacity={0.7}
-                                        style={[
-                                            styles.currencyListItem,
-                                            isSelected && { backgroundColor: isDark ? colors.surfaceVariant : '#eef2ff' }
-                                        ]}
-                                        onPress={() => {
-                                            setCurrencyCode(item.code);
-                                            setShowCurrencyModal(false);
-                                        }}
-                                    >
-                                        <View style={[styles.currencySymbolBadge, { backgroundColor: isSelected ? colors.primary : (isDark ? colors.surface : '#ffffff') }]}>
-                                            <Text style={{ fontSize: 15, fontWeight: '900', color: isSelected ? '#ffffff' : colors.text }}>
-                                                {item.symbol}
-                                            </Text>
-                                        </View>
-                                        <View style={{ flex: 1, marginLeft: 12 }}>
-                                            <Text style={[styles.currencyItemName, isSelected && { color: colors.primary }]}>
-                                                {item.name}
-                                            </Text>
-                                            <Text style={styles.currencyItemSub}>
-                                                {item.code} {item.nativeName ? `• ${item.nativeName}` : ''}
-                                            </Text>
-                                        </View>
-                                        {isSelected && (
-                                            <MaterialCommunityIcons name="check-circle" size={20} color={colors.primary} />
-                                        )}
-                                    </TouchableOpacity>
-                                );
-                            }}
+            {/* Searchable Currency Picker Sheet (Material 3 BottomSheet via @expo/ui) */}
+            <NativeBottomSheet
+                isPresented={showCurrencyModal}
+                onDismiss={() => setShowCurrencyModal(false)}
+                snapPoints={['half', 'full']}
+            >
+                <View style={{ maxHeight: Math.min(540, windowHeight * 0.78), width: '100%' }}>
+                    <Text style={[styles.dialogTitle, { marginBottom: 12 }]}>Select Currency</Text>
+                    <View style={[styles.searchBox, { backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
+                        <MaterialCommunityIcons name="magnify" size={20} color={colors.textSecondary} />
+                        <RNTextInput
+                            placeholder="Search currency or country..."
+                            placeholderTextColor={colors.textMuted}
+                            value={searchQuery}
+                            onChangeText={setSearchQuery}
+                            style={[styles.searchInput, { color: colors.text }]}
+                            autoCorrect={false}
                         />
-                    </Dialog.Content>
-                    <Dialog.Actions>
-                        <Button onPress={() => setShowCurrencyModal(false)}>Close</Button>
-                    </Dialog.Actions>
-                </Dialog>
-            </Portal>
+                        {searchQuery.length > 0 && (
+                            <TouchableOpacity onPress={() => setSearchQuery('')}>
+                                <MaterialCommunityIcons name="close-circle" size={18} color={colors.textMuted} />
+                            </TouchableOpacity>
+                        )}
+                    </View>
+
+                    <FlatList
+                        data={filteredCurrencies}
+                        keyExtractor={item => item.code}
+                        style={{ maxHeight: Math.min(360, windowHeight * 0.5), marginTop: 10 }}
+                        keyboardShouldPersistTaps="handled"
+                        renderItem={({ item }) => {
+                            const isSelected = item.code === currencyCode;
+                            return (
+                                <TouchableOpacity
+                                    activeOpacity={0.7}
+                                    style={[
+                                        styles.currencyListItem,
+                                        isSelected && { backgroundColor: isDark ? colors.surfaceVariant : '#eef2ff' }
+                                    ]}
+                                    onPress={() => {
+                                        setCurrencyCode(item.code);
+                                        setShowCurrencyModal(false);
+                                    }}
+                                >
+                                    <View style={[styles.currencySymbolBadge, { backgroundColor: isSelected ? colors.primary : (isDark ? colors.surface : '#ffffff') }]}>
+                                        <Text style={{ fontSize: 15, fontWeight: '900', color: isSelected ? '#ffffff' : colors.text }}>
+                                            {item.symbol}
+                                        </Text>
+                                    </View>
+                                    <View style={{ flex: 1, marginLeft: 12 }}>
+                                        <Text style={[styles.currencyItemName, isSelected && { color: colors.primary }]}>
+                                            {item.name}
+                                        </Text>
+                                        <Text style={styles.currencyItemSub}>
+                                            {item.code} {item.nativeName ? `• ${item.nativeName}` : ''}
+                                        </Text>
+                                    </View>
+                                    {isSelected && (
+                                        <MaterialCommunityIcons name="check-circle" size={20} color={colors.primary} />
+                                    )}
+                                </TouchableOpacity>
+                            );
+                        }}
+                    />
+                    <Button onPress={() => setShowCurrencyModal(false)} style={{ marginTop: 8 }}>Close</Button>
+                </View>
+            </NativeBottomSheet>
         </ScrollView>
     );
 }

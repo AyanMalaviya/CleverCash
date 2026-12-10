@@ -19,7 +19,8 @@ import {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Button, Card, Divider } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { APP_ROUTES, toRouteParams } from '../navigation/routes';
 
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -37,19 +38,21 @@ import {
 } from '../database/services';
 import { getUserUpiId } from '../services/AuthService';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
-import AppIcon3D from '../components/AppIcon3D';
+import { AppIcon3D } from '../components/AppIcon3D';
 import { UpiQrDisplayModal } from '../components/UpiQrDisplayModal';
 import { ExportStatementModal } from '../components/ExportStatementModal';
 
 type LedgerFilter = 'ALL' | 'LENT' | 'BORROWED' | 'POCKET_MONEY' | 'SETTLED';
 
-export default function PersonLedgerScreen({ navigation, route }: any) {
+export default function PersonLedgerScreen() {
+    const router = useRouter();
+    const localParams = useLocalSearchParams<{ accountId?: string }>();
     const { colors, isDark } = useAppTheme();
     const { formatAmount } = useCurrency();
     const insets = useSafeAreaInsets();
     const { isDbReady } = useDatabase();
 
-    const accountId = Number(route?.params?.accountId);
+    const accountId = Number(localParams.accountId);
 
     const [account, setAccount] = useState<Account | null>(null);
     const [realAccounts, setRealAccounts] = useState<Account[]>([]);
@@ -232,27 +235,33 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
             {
                 text: `Settle Full (${formatAmount(absBalance)})`,
                 onPress: () => {
-                    navigation.navigate('AddTransfer', {
-                        fromAccountId: theyOweYou ? account.id : primaryAccount.id,
-                        toAccountId: theyOweYou ? primaryAccount.id : account.id,
-                        isFromIouMode: theyOweYou,
-                        isToIouMode: youOweThem,
-                        amount: absBalance.toString(),
-                        title: `Settlement: ${account.name}`,
-                        notes: `Full settlement of ${account.name}'s balance`,
-                        settleFull: true,
+                    router.push({
+                        pathname: APP_ROUTES.ADD_TRANSFER,
+                        params: toRouteParams({
+                            fromAccountId: theyOweYou ? account.id : primaryAccount.id,
+                            toAccountId: theyOweYou ? primaryAccount.id : account.id,
+                            isFromIouMode: theyOweYou,
+                            isToIouMode: youOweThem,
+                            amount: absBalance.toString(),
+                            title: `Settlement: ${account.name}`,
+                            notes: `Full settlement of ${account.name}'s balance`,
+                            settleFull: true,
+                        }),
                     });
                 },
             },
             {
                 text: 'Settle Partial...',
                 onPress: () => {
-                    navigation.navigate('AddTransfer', {
-                        fromAccountId: theyOweYou ? account.id : primaryAccount.id,
-                        toAccountId: theyOweYou ? primaryAccount.id : account.id,
-                        isFromIouMode: theyOweYou,
-                        isToIouMode: youOweThem,
-                        title: `Partial Settlement: ${account.name}`,
+                    router.push({
+                        pathname: APP_ROUTES.ADD_TRANSFER,
+                        params: toRouteParams({
+                            fromAccountId: theyOweYou ? account.id : primaryAccount.id,
+                            toAccountId: theyOweYou ? primaryAccount.id : account.id,
+                            isFromIouMode: theyOweYou,
+                            isToIouMode: youOweThem,
+                            title: `Partial Settlement: ${account.name}`,
+                        }),
                     });
                 },
             },
@@ -278,18 +287,21 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                 : `You owe ${account.name} ${formatAmount(absBalance)}. Choose settlement option:`,
             options
         );
-    }, [account, realAccounts, formatAmount, userUpiId, navigation]);
+    }, [account, realAccounts, formatAmount, userUpiId, router]);
 
     const handleLendMore = useCallback(() => {
         if (!account) return;
         const primaryAccount = realAccounts.find(a => a.type === 'BANK') || realAccounts.find(a => a.type === 'CASH') || realAccounts[0];
-        navigation.navigate('AddTransfer', {
-            fromAccountId: primaryAccount?.id,
-            toAccountId: account.id,
-            isToIouMode: true,
-            title: `Lent to ${account.name}`,
+        router.push({
+            pathname: APP_ROUTES.ADD_TRANSFER,
+            params: toRouteParams({
+                fromAccountId: primaryAccount?.id,
+                toAccountId: account.id,
+                isToIouMode: true,
+                title: `Lent to ${account.name}`,
+            }),
         });
-    }, [account, realAccounts, navigation]);
+    }, [account, realAccounts, router]);
 
     const handleBorrowMore = useCallback(() => {
         if (!account) return;
@@ -303,27 +315,33 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                 {
                     text: 'They Paid For My Expense',
                     onPress: () => {
-                        navigation.navigate('AddTransaction', {
-                            iouAccountId: account.id,
-                            prefilledType: 'INCOME',
-                            title: `${account.name} paid for me`,
+                        router.push({
+                            pathname: APP_ROUTES.ADD_TRANSACTION,
+                            params: toRouteParams({
+                                iouAccountId: account.id,
+                                prefilledType: 'INCOME',
+                                title: `${account.name} paid for me`,
+                            }),
                         });
                     },
                 },
                 {
                     text: 'Received Cash / Transfer',
                     onPress: () => {
-                        navigation.navigate('AddTransfer', {
-                            fromAccountId: account.id,
-                            toAccountId: primaryAccount?.id,
-                            isFromIouMode: true,
-                            title: `Borrowed from ${account.name}`,
+                        router.push({
+                            pathname: APP_ROUTES.ADD_TRANSFER,
+                            params: toRouteParams({
+                                fromAccountId: account.id,
+                                toAccountId: primaryAccount?.id,
+                                isFromIouMode: true,
+                                title: `Borrowed from ${account.name}`,
+                            }),
                         });
                     },
                 },
             ]
         );
-    }, [account, realAccounts, navigation]);
+    }, [account, realAccounts, router]);
 
     const handleShareReminder = useCallback(async () => {
         if (!account) return;
@@ -545,7 +563,7 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
             <View style={[styles.headerBar, { paddingTop: insets.top + 8 }]}>
                 <TouchableOpacity
                     style={styles.backBtn}
-                    onPress={() => navigation.goBack()}
+                    onPress={() => router.back()}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 >
                     <MaterialCommunityIcons name="arrow-left" size={24} color={colors.text} />
@@ -1084,12 +1102,18 @@ export default function PersonLedgerScreen({ navigation, route }: any) {
                                                         const tx = selectedTxForAction;
                                                         setSelectedTxForAction(null);
                                                         if (tx.type === 'TRANSFER' && !tx.category_id && !tx.image_uri) {
-                                                            navigation.navigate('AddTransfer', { transferToEdit: tx });
+                                                            router.push({
+                                                                pathname: APP_ROUTES.ADD_TRANSFER,
+                                                                params: { transferId: String(tx.id) },
+                                                            });
                                                         } else {
-                                                            navigation.navigate('AddTransaction', { 
-                                                                transactionToEdit: tx,
-                                                                isIou: true,
-                                                                iouAccountId: account?.id,
+                                                            router.push({
+                                                                pathname: APP_ROUTES.ADD_TRANSACTION,
+                                                                params: toRouteParams({
+                                                                    transactionId: tx.id,
+                                                                    isIou: true,
+                                                                    iouAccountId: account?.id,
+                                                                }),
                                                             });
                                                         }
                                                     }}

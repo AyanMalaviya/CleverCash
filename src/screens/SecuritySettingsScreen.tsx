@@ -1,8 +1,9 @@
 // src/screens/SecuritySettingsScreen.tsx
 import React, { useState, useEffect, useRef } from 'react';
-import { StyleSheet, View, ScrollView, TouchableOpacity, Alert, Platform } from 'react-native';
+import { StyleSheet, View, TouchableOpacity, Alert, Platform } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
-import { Card, Text, Switch, Dialog, Portal, Button, TextInput as PaperInput, Divider } from 'react-native-paper';
+import { Card, Text, Dialog, Portal, Button, TextInput as PaperInput, Divider } from 'react-native-paper';
+import { NativeSwitch } from '../components/ui';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
@@ -13,7 +14,7 @@ import {
     hasBiometricsEnrolled, triggerBiometricAuth 
 } from '../services/SecurityLockService';
 
-export default function SecuritySettingsScreen({ navigation }: any) {
+export default function SecuritySettingsScreen() {
     const isMounted = useRef(true);
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useAppTheme();
@@ -176,7 +177,7 @@ export default function SecuritySettingsScreen({ navigation }: any) {
                         <Text style={styles.settingTitle}>{t('security.appLock')}</Text>
                         <Text style={styles.settingSubtitle}>{t('security.appLockDesc')}</Text>
                     </View>
-                    <Switch
+                    <NativeSwitch
                         value={appLockEnabled}
                         onValueChange={handleAppLockToggle}
                         color={colors.primary}

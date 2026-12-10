@@ -23,8 +23,8 @@ import {
     Divider,
     Surface,
 } from 'react-native-paper';
-import DateTimePicker from '@react-native-community/datetimepicker';
-import { useFocusEffect } from '@react-navigation/native';
+import { NativeDateTimePicker } from '../components/ui/NativeDateTimePicker';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
@@ -81,15 +81,17 @@ const MODE_OPTIONS: {
     },
 ];
 
-export default function BalanceFixScreen({ route, navigation }: any) {
+export default function BalanceFixScreen() {
+    const router = useRouter();
+    const localParams = useLocalSearchParams<{ accountId?: string; initialTab?: string }>();
     const { colors, isDark } = useAppTheme();
     const { formatAmount, currencySymbol } = useCurrency();
     const insets = useSafeAreaInsets();
     const { height: windowHeight } = useWindowDimensions();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
-    const paramAccountId: number | undefined = route?.params?.accountId;
-    const paramInitialTab: ScreenTab = route?.params?.initialTab === 'ADJUSTMENTS' ? 'ADJUSTMENTS' : 'TIMELINE';
+    const paramAccountId: number | undefined = localParams.accountId ? Number(localParams.accountId) : undefined;
+    const paramInitialTab: ScreenTab = localParams.initialTab === 'ADJUSTMENTS' ? 'ADJUSTMENTS' : 'TIMELINE';
 
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [selectedAccountId, setSelectedAccountId] = useState<number | null>(paramAccountId ?? null);
@@ -440,7 +442,7 @@ export default function BalanceFixScreen({ route, navigation }: any) {
         <View style={[styles.container, { backgroundColor: colors.background }]}>
             {/* Header */}
             <View style={[styles.header, { paddingTop: Math.max(topInset, 12), backgroundColor: colors.card, borderBottomColor: colors.border }]}>
-                <IconButton icon="arrow-left" size={22} iconColor={colors.text} onPress={() => navigation.goBack()} />
+                <IconButton icon="arrow-left" size={22} iconColor={colors.text} onPress={() => router.back()} />
                 <View style={{ flex: 1 }}>
                     <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
                         Fix Balances & History
@@ -1045,7 +1047,7 @@ export default function BalanceFixScreen({ route, navigation }: any) {
             </Modal>
 
             {showDatePicker && (
-                <DateTimePicker
+                <NativeDateTimePicker
                     value={customDate}
                     mode="date"
                     display="default"
@@ -1057,10 +1059,11 @@ export default function BalanceFixScreen({ route, navigation }: any) {
                             setCustomDate(updated);
                         }
                     }}
+                    onDismiss={() => setShowDatePicker(false)}
                 />
             )}
             {showTimePicker && (
-                <DateTimePicker
+                <NativeDateTimePicker
                     value={customDate}
                     mode="time"
                     display="default"
@@ -1072,10 +1075,11 @@ export default function BalanceFixScreen({ route, navigation }: any) {
                             setCustomDate(updated);
                         }
                     }}
+                    onDismiss={() => setShowTimePicker(false)}
                 />
             )}
             {showEditAdjDatePicker && (
-                <DateTimePicker
+                <NativeDateTimePicker
                     value={editAdjDate}
                     mode="date"
                     display="default"
@@ -1087,10 +1091,11 @@ export default function BalanceFixScreen({ route, navigation }: any) {
                             setEditAdjDate(updated);
                         }
                     }}
+                    onDismiss={() => setShowEditAdjDatePicker(false)}
                 />
             )}
             {showEditAdjTimePicker && (
-                <DateTimePicker
+                <NativeDateTimePicker
                     value={editAdjDate}
                     mode="time"
                     display="default"
@@ -1102,6 +1107,7 @@ export default function BalanceFixScreen({ route, navigation }: any) {
                             setEditAdjDate(updated);
                         }
                     }}
+                    onDismiss={() => setShowEditAdjTimePicker(false)}
                 />
             )}
         </View>

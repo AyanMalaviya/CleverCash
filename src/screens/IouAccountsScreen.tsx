@@ -14,7 +14,8 @@ import {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Button, Card } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { APP_ROUTES, toRouteParams } from '../navigation/routes';
 
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -23,14 +24,16 @@ import { useDatabase } from '../context/DatabaseContext';
 import { Account } from '../types/database';
 import { getAccounts } from '../database/services';
 import { getUserUpiId } from '../services/AuthService';
-import AppIcon3D from '../components/AppIcon3D';
+import { AppIcon3D } from '../components/AppIcon3D';
 import { UpiQrDisplayModal } from '../components/UpiQrDisplayModal';
 import { ExportStatementModal } from '../components/ExportStatementModal';
 
 type IouFilter = 'ALL' | 'LENT' | 'BORROWED' | 'SETTLED';
 type SortOption = 'AMOUNT_DESC' | 'NAME_ASC' | 'RECENT';
 
-export default function IouAccountsScreen({ navigation, route }: any) {
+export default function IouAccountsScreen() {
+    const router = useRouter();
+    const localParams = useLocalSearchParams<{ selectedAccountId?: string }>();
     const { colors, isDark } = useAppTheme();
     const { formatAmount } = useCurrency();
     const insets = useSafeAreaInsets();
@@ -96,7 +99,7 @@ export default function IouAccountsScreen({ navigation, route }: any) {
         }
     }, [isDbReady]);
 
-    const selectedAccountId = route?.params?.selectedAccountId;
+    const selectedAccountId = localParams.selectedAccountId;
 
     useFocusEffect(
         useCallback(() => {
@@ -108,10 +111,13 @@ export default function IouAccountsScreen({ navigation, route }: any) {
                 const targetId = Number(selectedAccountId);
                 if (handledSelectedAccountIdRef.current !== targetId) {
                     handledSelectedAccountIdRef.current = targetId;
-                    navigation.navigate('PersonLedger', { accountId: targetId });
+                    router.push({
+                        pathname: APP_ROUTES.PERSON_LEDGER,
+                        params: { accountId: String(targetId) },
+                    });
                 }
             }
-        }, [loadData, selectedAccountId, navigation])
+        }, [loadData, selectedAccountId, router])
     );
 
     // ── Metrics & Calculations ──────────────────────────────────────────
@@ -192,15 +198,18 @@ export default function IouAccountsScreen({ navigation, route }: any) {
         options.push({
             text: `Settle Full (${formatAmount(absBalance)})`,
             onPress: () => {
-                navigation.navigate('AddTransfer', {
-                    fromAccountId: theyOweYou ? account.id : primaryAccount.id,
-                    toAccountId: theyOweYou ? primaryAccount.id : account.id,
-                    isFromIouMode: theyOweYou,
-                    isToIouMode: youOweThem,
-                    amount: absBalance.toString(),
-                    title: `Settlement: ${account.name}`,
-                    notes: `Full settlement of ${account.name}'s balance`,
-                    settleFull: true,
+                router.push({
+                    pathname: APP_ROUTES.ADD_TRANSFER,
+                    params: toRouteParams({
+                        fromAccountId: theyOweYou ? account.id : primaryAccount.id,
+                        toAccountId: theyOweYou ? primaryAccount.id : account.id,
+                        isFromIouMode: theyOweYou,
+                        isToIouMode: youOweThem,
+                        amount: absBalance.toString(),
+                        title: `Settlement: ${account.name}`,
+                        notes: `Full settlement of ${account.name}'s balance`,
+                        settleFull: true,
+                    }),
                 });
             },
         });
@@ -209,12 +218,15 @@ export default function IouAccountsScreen({ navigation, route }: any) {
         options.push({
             text: 'Settle Partial...',
             onPress: () => {
-                navigation.navigate('AddTransfer', {
-                    fromAccountId: theyOweYou ? account.id : primaryAccount.id,
-                    toAccountId: theyOweYou ? primaryAccount.id : account.id,
-                    isFromIouMode: theyOweYou,
-                    isToIouMode: youOweThem,
-                    title: `Partial Settlement: ${account.name}`,
+                router.push({
+                    pathname: APP_ROUTES.ADD_TRANSFER,
+                    params: toRouteParams({
+                        fromAccountId: theyOweYou ? account.id : primaryAccount.id,
+                        toAccountId: theyOweYou ? primaryAccount.id : account.id,
+                        isFromIouMode: theyOweYou,
+                        isToIouMode: youOweThem,
+                        title: `Partial Settlement: ${account.name}`,
+                    }),
                 });
             },
         });
@@ -246,18 +258,21 @@ export default function IouAccountsScreen({ navigation, route }: any) {
                 : `You owe ${account.name} ${formatAmount(absBalance)}. Choose settlement method:`,
             options
         );
-    }, [realAccounts, formatAmount, navigation]);
+    }, [realAccounts, formatAmount, router]);
 
     // ── Quick Lend More (+ Transfer) ─────────────────────────────────────
     const handleLendMore = useCallback((account: Account) => {
         const primaryAccount = realAccounts.find(a => a.type === 'BANK') || realAccounts.find(a => a.type === 'CASH') || realAccounts[0];
-        navigation.navigate('AddTransfer', {
-            fromAccountId: primaryAccount?.id,
-            toAccountId: account.id,
-            isToIouMode: true,
-            title: `Lent to ${account.name}`,
+        router.push({
+            pathname: APP_ROUTES.ADD_TRANSFER,
+            params: toRouteParams({
+                fromAccountId: primaryAccount?.id,
+                toAccountId: account.id,
+                isToIouMode: true,
+                title: `Lent to ${account.name}`,
+            }),
         });
-    }, [realAccounts, navigation]);
+    }, [realAccounts, router]);
 
     // ── Quick Borrow More (Record borrowing from person) ──────────────────
     const handleBorrowMore = useCallback((account: Account) => {
@@ -271,27 +286,33 @@ export default function IouAccountsScreen({ navigation, route }: any) {
                 {
                     text: 'They Paid For My Expense',
                     onPress: () => {
-                        navigation.navigate('AddTransaction', {
-                            iouAccountId: account.id,
-                            prefilledType: 'INCOME',
-                            title: `${account.name} paid for me`,
+                        router.push({
+                            pathname: APP_ROUTES.ADD_TRANSACTION,
+                            params: toRouteParams({
+                                iouAccountId: account.id,
+                                prefilledType: 'INCOME',
+                                title: `${account.name} paid for me`,
+                            }),
                         });
                     },
                 },
                 {
                     text: 'Received Cash / Transfer',
                     onPress: () => {
-                        navigation.navigate('AddTransfer', {
-                            fromAccountId: account.id,
-                            toAccountId: primaryAccount?.id,
-                            isFromIouMode: true,
-                            title: `Borrowed from ${account.name}`,
+                        router.push({
+                            pathname: APP_ROUTES.ADD_TRANSFER,
+                            params: toRouteParams({
+                                fromAccountId: account.id,
+                                toAccountId: primaryAccount?.id,
+                                isFromIouMode: true,
+                                title: `Borrowed from ${account.name}`,
+                            }),
                         });
                     },
                 },
             ]
         );
-    }, [realAccounts, navigation]);
+    }, [realAccounts, router]);
 
     // ── Friendly WhatsApp / Share Reminder ───────────────────────────────
     const handleShareReminder = useCallback(async (account: Account) => {
@@ -336,7 +357,7 @@ export default function IouAccountsScreen({ navigation, route }: any) {
             <View style={[styles.headerBar, { paddingTop: insets.top + 8 }]}>
                 <TouchableOpacity
                     style={styles.backBtn}
-                    onPress={() => navigation.goBack()}
+                    onPress={() => router.back()}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 >
                     <MaterialCommunityIcons name="arrow-left" size={24} color={colors.text} />
@@ -368,7 +389,7 @@ export default function IouAccountsScreen({ navigation, route }: any) {
                         compact
                         icon="plus"
                         style={{ borderRadius: 12 }}
-                        onPress={() => navigation.navigate('AddAccount', { initialType: 'IOU' })}
+                        onPress={() => router.push({ pathname: APP_ROUTES.ADD_ACCOUNT, params: { initialType: 'IOU' } })}
                     >
                         Add Person
                     </Button>
@@ -553,7 +574,7 @@ export default function IouAccountsScreen({ navigation, route }: any) {
                                 textColor={colors.onPrimary}
                                 icon="plus"
                                 style={{ marginTop: 16, borderRadius: 12 }}
-                                onPress={() => navigation.navigate('AddAccount', { initialType: 'IOU' })}
+                                onPress={() => router.push({ pathname: APP_ROUTES.ADD_ACCOUNT, params: { initialType: 'IOU' } })}
                             >
                                 Add Your First Person
                             </Button>
@@ -572,7 +593,7 @@ export default function IouAccountsScreen({ navigation, route }: any) {
                                     <TouchableOpacity
                                         style={styles.cardHeaderArea}
                                         activeOpacity={0.7}
-                                        onPress={() => navigation.navigate('PersonLedger', { accountId: account.id, accountName: account.name })}
+                                        onPress={() => router.push({ pathname: APP_ROUTES.PERSON_LEDGER, params: { accountId: String(account.id), accountName: account.name } })}
                                     >
                                         <View style={styles.avatarRow}>
                                             <View style={[styles.avatarCircle, { backgroundColor: isDark ? colors.surfaceVariant : '#f0f4ff' }]}>
@@ -669,7 +690,7 @@ export default function IouAccountsScreen({ navigation, route }: any) {
                                     {/* ── View Full Ledger Link ── */}
                                     <TouchableOpacity
                                         style={styles.viewFullLedgerRow}
-                                        onPress={() => navigation.navigate('PersonLedger', { accountId: account.id, accountName: account.name })}
+                                        onPress={() => router.push({ pathname: APP_ROUTES.PERSON_LEDGER, params: { accountId: String(account.id), accountName: account.name } })}
                                         activeOpacity={0.7}
                                     >
                                         <MaterialCommunityIcons name="book-open-page-variant-outline" size={13} color={colors.primary} />

@@ -12,14 +12,6 @@ import { triggerAutoBackupAfterTransaction } from '../services/AutoBackupService
 import { checkAndNotifyBudgetCrossing } from '../services/BudgetAlertService';
 import { insertActivityLogWithDb } from '../services/ActivityLogService';
 import { emitLedgerChange } from '../events/ledgerEvents';
-export {
-    TransactionQueryFilter,
-    PaginatedTransactionsResult,
-    LedgerSummaryStats,
-    buildTransactionWhereClause,
-    getTransactionsPaginated,
-    getLedgerSummary,
-} from './repositories/transactionRepository';
 import {
     parseTxDate,
     sortTransactionsChronoDesc,
@@ -30,6 +22,14 @@ import {
 } from '../utils/balanceTimeline';
 import { advanceScheduleDate } from '../utils/scheduleDate';
 
+export {
+    TransactionQueryFilter,
+    PaginatedTransactionsResult,
+    LedgerSummaryStats,
+    buildTransactionWhereClause,
+    getTransactionsPaginated,
+    getLedgerSummary,
+} from './repositories/transactionRepository';
 export { parseTxDate };
 
 // --- HELPER: AUTO-DELETE OLD IMAGES ---
@@ -1392,6 +1392,16 @@ export const getAllTransactions = async (): Promise<Transaction[]> => {
     } catch (error) { return []; }
 };
 
+export const getTransactionById = async (id: number): Promise<Transaction | null> => {
+    if (!id || isNaN(id)) return null;
+    try {
+        const db = await openDatabase();
+        return (await db.getFirstAsync<Transaction>('SELECT * FROM transactions WHERE id = ?', [id])) ?? null;
+    } catch {
+        return null;
+    }
+};
+
 export const getAiGeneratedTransactions = async (limit: number = 20): Promise<Transaction[]> => {
     try {
         const db = await openDatabase();
@@ -1661,6 +1671,24 @@ export const getScheduledPayments = async (): Promise<ScheduledPayment[]> => {
             ORDER BY s.next_due_date ASC
         `);
     } catch (error) { return []; }
+};
+
+export const getScheduledPaymentById = async (id: number): Promise<ScheduledPayment | null> => {
+    if (!id || isNaN(id)) return null;
+    try {
+        const db = await openDatabase();
+        return (
+            (await db.getFirstAsync<ScheduledPayment>(
+                `SELECT s.*,
+                        (SELECT p.due_date FROM pending_approvals p WHERE p.schedule_id = s.id ORDER BY p.due_date DESC LIMIT 1) as pending_due_date
+                 FROM scheduled_payments s
+                 WHERE s.id = ?`,
+                [id]
+            )) ?? null
+        );
+    } catch {
+        return null;
+    }
 };
 
 export const updateScheduledPayment = async (
@@ -2237,11 +2265,11 @@ export const syncGroupBalanceToLocalIou = async (
 };
 
 export const syncMultipleGroupBalancesToLocalIou = async (
-    items: Array<{
+    items: {
         personName: string;
         amount: number;
         direction: 'THEY_OWE_YOU' | 'YOU_OWE_THEM';
-    }>,
+    }[],
     groupName: string
 ): Promise<GroupIouSyncResult[]> => {
     const results: GroupIouSyncResult[] = [];

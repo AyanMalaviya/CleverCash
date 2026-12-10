@@ -10,7 +10,7 @@ import {
     Platform,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { NativeDateTimePicker } from './ui/NativeDateTimePicker';
 import { useAppTheme } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 
@@ -343,7 +343,7 @@ export const SnoozePaymentModal: React.FC<SnoozePaymentModalProps> = ({
 
                     {/* Date Picker Modal */}
                     {showDatePicker && (
-                        <DateTimePicker
+                        <NativeDateTimePicker
                             value={selectedDate}
                             mode="date"
                             display={Platform.OS === 'ios' ? 'spinner' : 'default'}
@@ -364,7 +364,7 @@ export const SnoozePaymentModal: React.FC<SnoozePaymentModalProps> = ({
 
                     {/* Time Picker Modal */}
                     {showTimePicker && (
-                        <DateTimePicker
+                        <NativeDateTimePicker
                             value={selectedDate}
                             mode="time"
                             display={Platform.OS === 'ios' ? 'spinner' : 'default'}

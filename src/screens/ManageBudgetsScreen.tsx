@@ -8,7 +8,7 @@ import {
     Card, Text, FAB, IconButton, 
     TextInput as PaperInput, Button, ActivityIndicator, ProgressBar 
 } from 'react-native-paper';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
@@ -44,7 +44,7 @@ const getStatusColor = (percentage: number, colors: AppColors): { color: string;
     return { color: colors.success, label: 'On Track', bg: colors.successLight };
 };
 
-export default function ManageBudgetsScreen({ navigation }: any) {
+export default function ManageBudgetsScreen() {
     const { colors, isDark } = useAppTheme();
     const { formatAmount, formatCompact, currencySymbol } = useCurrency();
     const { t } = useLanguage();

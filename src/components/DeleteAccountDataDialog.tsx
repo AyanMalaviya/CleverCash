@@ -1,7 +1,8 @@
 // src/components/DeleteAccountDataDialog.tsx
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Alert, Keyboard, useWindowDimensions } from 'react-native';
-import { Dialog, Portal, Text, Button, TextInput as PaperInput, Switch, ActivityIndicator, Divider } from 'react-native-paper';
+import { Dialog, Portal, Text, Button, TextInput as PaperInput, ActivityIndicator, Divider } from 'react-native-paper';
+import { NativeSwitch } from './ui';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -299,7 +300,7 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                                                         : t('manageAccounts.rollbackDescOff')}
                                                 </Text>
                                             </View>
-                                            <Switch 
+                                            <NativeSwitch 
                                                 value={rollbackOtherAccounts} 
                                                 onValueChange={setRollbackOtherAccounts} 
                                                 color={colors.primary} 
@@ -321,7 +322,7 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                                                         : t('manageAccounts.deleteAccountsDescOff')}
                                                 </Text>
                                             </View>
-                                            <Switch 
+                                            <NativeSwitch 
                                                 value={deleteAccounts} 
                                                 onValueChange={setDeleteAccounts} 
                                                 color={colors.error} 

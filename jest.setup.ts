@@ -134,11 +134,108 @@ jest.mock('expo-sqlite', () => {
 jest.mock('@expo/vector-icons', () => {
     const React = require('react');
     const { Text } = require('react-native');
-    const MockIcon = ({ name, testID }: { name?: string; testID?: string }) =>
-        React.createElement(Text, { testID: testID || `icon-${name}` }, name || 'icon');
+    const MockIcon = Object.assign(
+        ({ name, testID }: { name?: string; testID?: string }) =>
+            React.createElement(Text, { testID: testID || `icon-${name}` }, name || 'icon'),
+        {
+            getImageSource: jest.fn(async () => ({ uri: 'mock-icon' })),
+        }
+    );
     return {
         MaterialCommunityIcons: MockIcon,
         Ionicons: MockIcon,
+    };
+});
+
+jest.mock('expo-router', () => {
+    const React = require('react');
+    const router = {
+        push: jest.fn(),
+        replace: jest.fn(),
+        back: jest.fn(),
+        dismissTo: jest.fn(),
+        navigate: jest.fn(),
+        canGoBack: jest.fn(() => true),
+    };
+    return {
+        __esModule: true,
+        router,
+        useRouter: () => router,
+        useLocalSearchParams: () => ({}),
+        usePathname: () => '/',
+        useSegments: () => [],
+        useFocusEffect: (cb: () => void | (() => void)) => {
+            React.useEffect(() => cb(), [cb]);
+        },
+        useIsFocused: () => true,
+        useNavigation: () => ({
+            dispatch: jest.fn(),
+            navigate: jest.fn(),
+            goBack: jest.fn(),
+            addListener: jest.fn(() => jest.fn()),
+        }),
+        Stack: Object.assign(({ children }: { children?: React.ReactNode }) => children ?? null, {
+            Screen: () => null,
+        }),
+        Link: ({ children }: { children?: React.ReactNode }) => children ?? null,
+        DefaultTheme: { dark: false, colors: {} },
+        DarkTheme: { dark: true, colors: {} },
+    };
+});
+
+jest.mock('@expo/ui', () => {
+    const React = require('react');
+    const { Switch, View } = require('react-native');
+    return {
+        Host: ({ children, style }: any) => React.createElement(View, { style }, children),
+        Switch: ({ value, onValueChange, disabled, testID }: any) =>
+            React.createElement(Switch, { value, onValueChange, disabled, testID }),
+        BottomSheet: ({ isPresented, children }: any) =>
+            isPresented ? React.createElement(View, null, children) : null,
+        RNHostView: ({ children }: any) => React.createElement(View, null, children),
+    };
+});
+
+jest.mock('@expo/ui/jetpack-compose', () => {
+    const React = require('react');
+    const { View, Text, TouchableOpacity } = require('react-native');
+    const SegmentedButton = Object.assign(
+        ({ children, onClick, enabled }: any) =>
+            React.createElement(
+                TouchableOpacity,
+                { onPress: enabled === false ? undefined : onClick, disabled: enabled === false },
+                children
+            ),
+        {
+            Label: ({ children }: any) => React.createElement(React.Fragment, null, children),
+        }
+    );
+    return {
+        Host: ({ children, style }: any) => React.createElement(View, { style }, children),
+        RadioButton: ({ selected, onClick, enabled }: any) =>
+            React.createElement(TouchableOpacity, {
+                onPress: enabled === false ? undefined : onClick,
+                disabled: enabled === false,
+                accessibilityState: { selected: !!selected },
+            }),
+        SingleChoiceSegmentedButtonRow: ({ children }: any) =>
+            React.createElement(View, { style: { flexDirection: 'row' } }, children),
+        SegmentedButton,
+        Text: ({ children, style }: any) => React.createElement(Text, { style }, children),
+    };
+});
+
+jest.mock('@expo/ui/jetpack-compose/modifiers', () => ({
+    fillMaxWidth: () => ({}),
+    testID: (id: string) => ({ testID: id }),
+}));
+
+jest.mock('@expo/ui/community/datetime-picker', () => {
+    const React = require('react');
+    const { View } = require('react-native');
+    return {
+        __esModule: true,
+        default: ({ testID }: any) => React.createElement(View, { testID: testID || 'native-datetime-picker' }),
     };
 });
 

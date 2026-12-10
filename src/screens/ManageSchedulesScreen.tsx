@@ -21,8 +21,9 @@ import {
     IconButton,
     Badge,
 } from 'react-native-paper';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { APP_ROUTES } from '../navigation/routes';
 import {
     getScheduledPayments,
     deleteScheduledPayment,
@@ -415,7 +416,8 @@ function EmptyState({ tab, colors }: { tab: TabType; colors: AppColors }) {
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 
-export default function ManageSchedulesScreen({ navigation }: any) {
+export default function ManageSchedulesScreen() {
+    const router = useRouter();
     const { colors, isDark } = useAppTheme();
     const { formatAmount } = useCurrency();
     const insets = useSafeAreaInsets();
@@ -488,8 +490,11 @@ export default function ManageSchedulesScreen({ navigation }: any) {
     }, [refreshData]);
 
     const handleEdit = useCallback((item: ScheduledPayment) => {
-        navigation.navigate('AddSchedule', { scheduleToEdit: item });
-    }, [navigation]);
+        router.push({
+            pathname: APP_ROUTES.ADD_SCHEDULE,
+            params: { scheduleId: String(item.id) },
+        });
+    }, [router]);
 
     const handleTogglePause = useCallback((item: ScheduledPayment) => {
         const newActive = item.is_active === 1 ? 0 : 1;
@@ -669,7 +674,7 @@ export default function ManageSchedulesScreen({ navigation }: any) {
                 icon="plus"
                 color={colors.fabIcon}
                 style={[styles.fab, { bottom: Math.max(insets.bottom, 16) + 8, backgroundColor: colors.fabBg }]}
-                onPress={() => navigation.navigate('AddSchedule')}
+                onPress={() => router.push(APP_ROUTES.ADD_SCHEDULE)}
                 label="New Schedule"
             />
 
