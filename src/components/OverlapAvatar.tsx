@@ -1,9 +1,9 @@
 import React from 'react';
-import { View, StyleSheet, StyleProp, ViewStyle, Image } from 'react-native';
+import { View, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAppTheme } from '../context/ThemeContext';
 import { Category } from '../types/database';
-import { isCustomIcon, getCategoryIconUri } from '../utils/categoryIcon';
+import { CategoryIcon } from './CategoryIcon';
 
 interface OverlapAvatarProps {
   category?: Category | null;
@@ -106,19 +106,12 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
               },
             ]}
           >
-            {isCustomIcon(category.icon) ? (
-              <Image
-                source={{ uri: getCategoryIconUri(category.icon)! }}
-                style={{ width: 22, height: 22, borderRadius: 6 }}
-                resizeMode="cover"
-              />
-            ) : (
-              <MaterialCommunityIcons
-                name={(category.icon || 'receipt') as any}
-                size={20}
-                color={badgeStyle.iconColor}
-              />
-            )}
+            <CategoryIcon
+              icon={category.icon || 'receipt-text-outline'}
+              size={20}
+              color={badgeStyle.iconColor}
+              fallback="receipt-text-outline"
+            />
           </View>
         </View>
       );
@@ -154,19 +147,12 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
             },
           ]}
         >
-          {isCustomIcon(category.icon) ? (
-            <Image
-              source={{ uri: getCategoryIconUri(category.icon)! }}
-              style={{ width: 13, height: 13, borderRadius: 4 }}
-              resizeMode="cover"
-            />
-          ) : (
-            <MaterialCommunityIcons
-              name={(category.icon || 'receipt') as any}
-              size={13}
-              color={badgeStyle.iconColor}
-            />
-          )}
+          <CategoryIcon
+            icon={category.icon || 'receipt-text-outline'}
+            size={13}
+            color={badgeStyle.iconColor}
+            fallback="receipt-text-outline"
+          />
         </View>
       </View>
     );
@@ -203,23 +189,12 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
         style,
       ]}
     >
-      {isCustomIcon(iconName) ? (
-        <Image
-          source={{ uri: getCategoryIconUri(iconName)! }}
-          style={{
-            width: isLarge ? 24 : 18,
-            height: isLarge ? 24 : 18,
-            borderRadius: isLarge ? 6 : 4,
-          }}
-          resizeMode="cover"
-        />
-      ) : (
-        <MaterialCommunityIcons
-          name={iconName as any}
-          size={isLarge ? 22 : 18}
-          color={iconColor}
-        />
-      )}
+      <CategoryIcon
+        icon={iconName}
+        size={isLarge ? 22 : 18}
+        color={iconColor}
+        fallback={isIou ? 'handshake-outline' : 'help-circle-outline'}
+      />
     </View>
   );
 };

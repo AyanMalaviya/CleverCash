@@ -365,7 +365,7 @@ const en = {
 
     // Settings menu items
     appearanceTheme: 'Appearance & Theme',
-    appearanceThemeSub: 'Light, Dark, OLED & 3D icon themes',
+    appearanceThemeSub: 'Light, Dark, OLED, Frosted Glass & Icon themes',
     currencyFormats: 'Currency & Formats',
     currencyFormatsSub: '160+ currencies, Lakhs/Millions & decimals',
     notificationsAlerts: 'Notifications & Alerts',
@@ -402,6 +402,7 @@ const en = {
     offline: 'Offline',
     lakhs: 'Lakhs',
     millions: 'Millions',
+    glassOn: 'Glass On',
 
     // UPI
     upiActive: 'UPI Active',
@@ -409,7 +410,9 @@ const en = {
     primaryUpiId: 'Primary UPI ID',
     upiIdLabel: 'UPI ID',
     upiPlaceholder: 'e.g. yourname@upi',
-    upiDescription: 'Enter your UPI ID (e.g. username@okhdfcbank). When you split bills in CleverSplit, friends can pay you directly with 1 tap.',
+    upiDescription: 'Enter your UPI ID (e.g. username@okhdfcbank). Linked permanently with your Google account so it restores automatically even after clearing app data.',
+    upiCloudSyncedHint: 'Permanently synced with your Google account',
+    upiGuestHint: 'Saved locally. Sign in with Google to permanently sync across device resets.',
     saveUpi: 'Save UPI',
     upiSavedTitle: 'UPI ID Saved',
     upiSavedMessage: 'Your primary settlement UPI ID has been updated.',
@@ -455,6 +458,14 @@ const en = {
     receipt: 'Receipt',
     viewReceipt: 'View Receipt',
     removeReceipt: 'Remove Receipt',
+    affectBalance: 'Affect account balance',
+    affectBalanceOffConfirmTitle: 'Exclude from Account Balance?',
+    affectBalanceOffConfirmBody: 'This transaction will still be recorded in your history and analytics without changing your account balance.',
+    affectBalanceOffConfirmEditBody: 'Turning this off will reverse this transaction’s effect on your account balance while keeping other closing balances untouched.',
+    affectBalanceOffNote: 'Note: Your account balance will stay unchanged. You can edit this transaction later to turn it back on anytime.',
+    affectBalanceOffEditNote: 'Note: Reverses this transaction’s previous balance impact on save while keeping other entries intact.',
+    affectBalanceKeepOn: 'Keep On',
+    affectBalanceTurnOff: 'Turn Off',
   },
 
   // ─── Transfer ─────────────────────────────────────────────
@@ -483,6 +494,12 @@ const en = {
     outstandingDebt: 'Outstanding Balance',
     swap: 'Swap',
     tapToSwap: 'Tap to swap',
+    affectBalances: 'Affect account balances',
+    affectBalancesOffConfirmTitle: 'Exclude from Account Balances?',
+    affectBalancesOffConfirmBody: 'This transfer will be logged in your ledger without changing the source or destination account balances.',
+    affectBalancesOffConfirmEditBody: 'Turning this off will reverse this transfer’s previous balance effect on both accounts while keeping other closing balances untouched.',
+    affectBalancesOffNote: 'Note: Neither account balance will move. You can edit this transfer later to turn this option back on anytime.',
+    affectBalancesOffEditNote: 'Note: Reverses this transfer’s previous balance changes on save while leaving other history intact.',
   },
 
   // ─── Manage Accounts ─────────────────────────────────────
@@ -495,10 +512,10 @@ const en = {
     accountType: 'Account Type',
     openingBalance: 'Opening Balance',
     currentBalance: 'Current Balance',
-    bankAccount: 'Bank Account',
+    bankAccount: 'Bank',
     cashAccount: 'Cash',
-    creditCard: 'Credit Card',
-    iouAccount: 'IOU / Lend-Borrow',
+    creditCard: 'Credit',
+    iouAccount: 'IOU',
     noAccounts: 'No accounts yet',
     deleteConfirm: 'Are you sure you want to delete this account? All transactions linked to this account will also be removed.',
     accountNamePlaceholder: 'Account Name (e.g., Pocket Cash, HDFC Bank)',
@@ -628,6 +645,9 @@ const en = {
     monochrome: 'Monochrome',
     neonCyber: 'Neon Cyber',
     pastelSoft: 'Pastel Soft',
+    frostedGlassSection: 'Glass & Card Depth',
+    frostedGlassTitle: 'Frosted Glass Effects',
+    frostedGlassDesc: 'Popping lifted cards with subtle glass reflection sheen',
   },
 
   // ─── Currency Settings ───────────────────────────────────

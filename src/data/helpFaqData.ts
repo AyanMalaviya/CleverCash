@@ -648,11 +648,30 @@ export const HELP_FAQ_SECTIONS: FaqSection[] = [
                         detailedWalkthrough: [
                             'Tap "Delete Account Data".',
                             'Select the specific account(s) you wish to clean up.',
-                            'The dialog calculates all affected transactions and external transfers.',
+                            'The dialog calculates all affected transactions and external transfers with a clear transaction count icon.',
                             'Toggle "Rollback Connected Accounts" to restore transferred funds to other accounts.',
                             'Type "confirm" to validate and permanently delete.'
                         ],
                         note: 'Typing "confirm" prevents accidental data loss.'
+                    }
+                ]
+            },
+            {
+                id: 'accounts-fix-balances',
+                question: 'Where is Fix Balances & History and when should I use it?',
+                summary: 'Located at the end of the Navigation Drawer financial tools for rare manual balance reconciliation.',
+                badge: 'Maintenance',
+                steps: [
+                    {
+                        id: 'accounts-fix-balances-1',
+                        stepNumber: 1,
+                        title: 'Open from the Navigation Drawer',
+                        summary: 'Open the top-right Drawer and scroll to the bottom of Financial Data.',
+                        detailedWalkthrough: [
+                            'Daily items (Accounts, Budgets, Scheduled Payments, IOU & Peer Debts, Categories, Activity) appear first.',
+                            'Export Statements, Recycle Bin, and "Fix Balances & History" appear at the bottom so everyday navigation stays clean.',
+                            'Use Fix Balances only if you want to inspect historical adjustment entries or resolve a missing balance gap.'
+                        ]
                     }
                 ]
             }
@@ -674,11 +693,12 @@ export const HELP_FAQ_SECTIONS: FaqSection[] = [
                     {
                         id: 'tx-add-1',
                         stepNumber: 1,
-                        title: 'Tap the Floating "+" Button on Dashboard',
-                        summary: 'Opens the transaction creation modal.',
+                        title: 'Tap "+" for Focused Add Transaction & Transfer',
+                        summary: 'Opens Quick Add focused equally on Add Expense and Transfer Funds, plus Add Income and Record IOU.',
                         detailedWalkthrough: [
-                            'Select "Expense" or "Income" at the top.',
-                            'Enter the transaction amount using the keypad.'
+                            'Tap the floating "+" button on Dashboard to choose between Add Expense, Transfer Funds, Add Income, or Record IOU.',
+                            'Use the compact QR + UPI icon pill in the header whenever you want to launch Pay via UPI or scan a UPI QR code.',
+                            'Inside Add Transaction, switch seamlessly between Expense, Income, and Transfer at the top.'
                         ]
                     },
                     {
@@ -715,15 +735,35 @@ export const HELP_FAQ_SECTIONS: FaqSection[] = [
                     {
                         id: 'tx-transfer-1',
                         stepNumber: 1,
-                        title: 'Tap "Transfer" Button on Dashboard',
-                        summary: 'Select source and destination accounts.',
+                        title: 'Open Transfer Funds at Equal Priority',
+                        summary: 'Access Transfer Funds directly alongside Add Expense from "+" or inside Add Transaction.',
                         detailedWalkthrough: [
-                            'Set "From Account" (e.g. Bank Account).',
-                            'Set "To Account" (e.g. Cash Wallet, or Credit Card to pay your bill).',
-                            'Enter the amount.'
+                            'Tap "+" -> "Transfer Funds", or pick "Transfer" in the Expense | Income | Transfer bar.',
+                            'Set "From Account" (e.g. Bank Account) and "To Account" (e.g. Cash Wallet, or Credit Card to pay your bill).',
+                            'Enter the amount and save.'
                         ],
                         example: 'ATM Withdrawal: Transfer from HDFC Bank to Cash Wallet. Your Bank drops by ₹5,000, Cash increases by ₹5,000.',
                         note: 'Transfers are strictly internal asset movements and are excluded from expense analytics.'
+                    }
+                ]
+            },
+            {
+                id: 'tx-upi-qr',
+                question: 'How to Scan a QR Code or Pay via UPI from Add Transaction?',
+                summary: 'Use the compact QR + UPI icon button in Quick Add or Add Transaction to open the full Pay via UPI sheet.',
+                badge: 'QR & UPI',
+                steps: [
+                    {
+                        id: 'tx-upi-qr-1',
+                        stepNumber: 1,
+                        title: 'Tap the Combined QR + UPI Icon',
+                        summary: 'Located compactly in the Quick Add header and Add Transaction top bar.',
+                        detailedWalkthrough: [
+                            'Tap the compact QR + UPI logo button to open the Pay via UPI sheet without cluttering Add Transaction.',
+                            'Tap "Scan Any UPI QR Code" at the top of Pay via UPI, pick a recent payee, or type any UPI ID/amount.',
+                            'Select Paid From Account & Category, launch GPay / PhonePe / Paytm / BHIM, and confirm to record the expense automatically when returning to CleverCash.'
+                        ],
+                        tip: 'Scanning a merchant QR pre-fills payee name, VPA, and amount automatically.'
                     }
                 ]
             },
@@ -1407,11 +1447,41 @@ export const HELP_FAQ_SECTIONS: FaqSection[] = [
                     {
                         "id": "notifications-settings-3",
                         "stepNumber": 3,
-                        "title": "Manage Scheduled & Budget Alerts",
-                        "summary": "Toggle Budget Alerts, Quick Log shortcuts, or open Scheduled Payments.",
+                        "title": "Manage Scheduled & Budget Alerts + Test Notification",
+                        "summary": "Toggle Budget Alerts, Quick Log shortcuts, or tap Test Notification to verify alerts.",
                         "detailedWalkthrough": [
                             "Use the switches in Notification Settings to turn individual alert types on or off.",
+                            "Tap \"Test Notification\" to verify device notifications and see an unread alert appear in Activity -> Notifications.",
                             "Ensure CleverCash has notification permission enabled in your Android Settings."
+                        ]
+                    }
+                ]
+            },
+            {
+                "id": "notifications-inbox",
+                "question": "How does the Notifications tab with Red Dot & Action Buttons in Activity work?",
+                "summary": "All due bills, payday reminders, budget warnings, and group settlement alerts are tracked inside Activity -> Notifications with instant action and clear controls.",
+                "badge": "Inbox",
+                "steps": [
+                    {
+                        "id": "notifications-inbox-1",
+                        "stepNumber": 1,
+                        "title": "Spot Unread Alerts via Red Badge",
+                        "summary": "A red badge shows unread count on the Activity tab and on the Notifications tab inside ActivityScreen.",
+                        "detailedWalkthrough": [
+                            "Open Activity from the bottom tab bar and tap \"Notifications\" at the top.",
+                            "Unread items display a red indicator dot until you act on them or mark them read."
+                        ]
+                    },
+                    {
+                        "id": "notifications-inbox-2",
+                        "stepNumber": 2,
+                        "title": "Use Built-In Action & Clear Buttons",
+                        "summary": "Act on alerts without searching through menus.",
+                        "detailedWalkthrough": [
+                            "Due Payments: Tap \"Pay Now\" to record the bill or \"Snooze 1h\" to delay it by one hour.",
+                            "Payday / Budgets / Groups: Tap \"Log Salary\", \"View Budgets\", or \"Open Group\" directly from the alert card.",
+                            "Clearing: Use \"Mark Read\", \"Mark All Read\", per-card \"Clear\", or the header \"Clear\" button (Clear Read Only or Clear All)."
                         ]
                     }
                 ]

@@ -6,7 +6,7 @@ import {
     KeyboardAvoidingView, StatusBar, useWindowDimensions,
 } from 'react-native';
 import { Text, Card, FAB, Button, Divider, ActivityIndicator, IconButton, ProgressBar } from 'react-native-paper';
-import { NativeSwitch } from '../components/ui';
+import { GlassSheenOverlay, NativeSwitch, getGlassCardStyle } from '../components/ui';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
@@ -50,6 +50,8 @@ import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
+import { useAsyncAction } from '../hooks/useAsyncAction';
+import { showActionFeedback } from '../services/FeedbackToastService';
 import { formatTxDateTime } from '../utils/dateUtils';
 import { formatWhatsAppExpenseShare, updateYourNameToAllGroups, updateYourUpiToAllGroups } from '../services/LocalSplitService';
 import { pickAndCompressReceipt } from '../services/ReceiptImageService';
@@ -91,7 +93,7 @@ const showToast = (msg: string) => {
     if (Platform.OS === 'android') ToastAndroid.show(msg, ToastAndroid.SHORT);
 };
 
-const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
+const createGroupsStyles = (colors: AppColors, isDark: boolean, frostedGlass = true) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
     topModeBar: {
         flexDirection: 'row',
@@ -180,13 +182,9 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
     authHeroCard: {
         marginHorizontal: 16,
         marginTop: 12,
-        backgroundColor: colors.card,
-        borderRadius: 24,
         padding: 24,
         alignItems: 'center',
-        borderWidth: isDark ? 1 : 0,
-        borderColor: colors.border,
-        elevation: 2,
+        ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 24, elevated: 'high' }),
     },
     authIconCircle: {
         width: 80,
@@ -283,7 +281,7 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
 
     // Summary row
     summaryRow: { flexDirection: 'row', paddingHorizontal: 12, marginBottom: 16, gap: 10 },
-    summaryCard: { flex: 1, borderRadius: 16, padding: 16, minHeight: 80, justifyContent: 'space-between', elevation: 1 },
+    summaryCard: { flex: 1, padding: 16, minHeight: 80, justifyContent: 'space-between', ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 16, elevated: 'medium' }) },
     summaryHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     summaryLabelDark: { color: colors.textSecondary, fontWeight: 'bold', fontSize: 11, letterSpacing: 0.5 },
     summaryAmountDark: { color: colors.text, fontWeight: '900', fontSize: 22, marginTop: 4 },
@@ -298,15 +296,15 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
     sectionLabel: { fontSize: 11, color: colors.textSecondary, fontWeight: '800', letterSpacing: 1, marginBottom: 8, marginLeft: 4 },
 
     // Group card
-    groupCard: { backgroundColor: colors.card, borderRadius: 16, elevation: 1, marginBottom: 10, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
+    groupCard: { marginBottom: 10, ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 16, elevated: 'medium' }) },
     groupCardInner: { flexDirection: 'row', alignItems: 'center', padding: 14 },
     groupEmoji: { width: 48, height: 48, borderRadius: 14, backgroundColor: colors.surfaceVariant, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
     groupName: { fontSize: 15, fontWeight: '800', color: colors.text },
     groupMeta: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
 
     // Empty states
-    emptyCard: { marginHorizontal: 12, borderRadius: 16, backgroundColor: colors.card, elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
-    emptyExpenseCard: { backgroundColor: colors.card, borderRadius: 16, elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
+    emptyCard: { marginHorizontal: 12, ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 16, elevated: 'medium' }) },
+    emptyExpenseCard: { ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 16, elevated: 'medium' }) },
     emptyExpenseIconCircle: {
         width: 68,
         height: 68,
@@ -423,14 +421,10 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
     },
 
     // Balances & Debt Flow
-    balancesCard: { backgroundColor: colors.card, borderRadius: 16, elevation: 1, padding: 4, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
+    balancesCard: { padding: 4, ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 16, elevated: 'medium' }) },
     debtCard: {
-        backgroundColor: colors.card,
-        borderRadius: 16,
-        elevation: 1,
-        borderWidth: 1,
-        borderColor: colors.border,
         padding: 14,
+        ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 16, elevated: 'medium' }),
     },
     debtCardInner: {
         flexDirection: 'row',
@@ -642,7 +636,7 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.cr
     },
 
     // Expenses Tab
-    expenseListCard: { backgroundColor: colors.card, borderRadius: 16, elevation: 1, paddingVertical: 4, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
+    expenseListCard: { paddingVertical: 4, ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 16, elevated: 'medium' }) },
     expenseItem: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 12, paddingVertical: 10 },
     expenseIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginRight: 10, marginTop: 2 },
     expenseTitle: { fontSize: 14, fontWeight: '700', color: colors.text, marginBottom: 1 },
@@ -1315,13 +1309,14 @@ interface GroupCardItemProps {
 }
 
 const GroupCardItem = React.memo(function GroupCardItem({ group, onPress }: GroupCardItemProps) {
-  const { colors, isDark } = useAppTheme();
+  const { colors, isDark, frostedGlass } = useAppTheme();
   const { formatAmount } = useCurrency();
-  const styles = useMemo(() => createGroupsStyles(colors, isDark), [colors, isDark]);
+  const styles = useMemo(() => createGroupsStyles(colors, isDark, frostedGlass), [colors, isDark, frostedGlass]);
 
   return (
     <TouchableOpacity activeOpacity={0.7} onPress={() => onPress(group)}>
-      <Card style={styles.groupCard}>
+      <View style={styles.groupCard}>
+        <GlassSheenOverlay borderRadius={16} variant="subtle" />
         <View style={styles.groupCardInner}>
           <View style={styles.groupEmoji}>
             <Text style={{ fontSize: 24 }}>{group.emoji}</Text>
@@ -1334,7 +1329,7 @@ const GroupCardItem = React.memo(function GroupCardItem({ group, onPress }: Grou
           </View>
           <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textMuted} style={{ flexShrink: 0 }} />
         </View>
-      </Card>
+      </View>
     </TouchableOpacity>
   );
 });
@@ -1356,9 +1351,9 @@ const GroupExpenseItem = React.memo(function GroupExpenseItem({
   onLongPress,
   formatDate,
 }: GroupExpenseItemProps) {
-  const { colors, isDark } = useAppTheme();
+  const { colors, isDark, frostedGlass } = useAppTheme();
   const { formatAmount } = useCurrency();
-  const styles = useMemo(() => createGroupsStyles(colors, isDark), [colors, isDark]);
+  const styles = useMemo(() => createGroupsStyles(colors, isDark, frostedGlass), [colors, isDark, frostedGlass]);
 
   const catMeta = getCategoryMeta(expense.category, expense.categoryIcon, expense.categoryColor);
   const isMyExpense = expense.paidBy === currentUserId;
@@ -1491,17 +1486,18 @@ const GroupExpenseItem = React.memo(function GroupExpenseItem({
 const toast = showToast;
 
 export default function GroupsScreen() {
-    const { colors, isDark } = useAppTheme();
+    const { colors, isDark, frostedGlass } = useAppTheme();
     const { formatAmount, currencySymbol } = useCurrency();
     const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const { height: windowHeight } = useWindowDimensions();
-    const { user, isSigningIn, signIn, refreshAuth } = useAuth();
-    const styles = useMemo(() => createGroupsStyles(colors, isDark), [colors, isDark]);
+    const { user, isLoading: isAuthLoading, isSigningIn, signIn, refreshAuth } = useAuth();
+    const styles = useMemo(() => createGroupsStyles(colors, isDark, frostedGlass), [colors, isDark, frostedGlass]);
     const router = useRouter();
     const localParams = useLocalSearchParams<{ openGroupId?: string; openTab?: string }>();
     const navigation = useNavigation<any>();
     const currentUserId = user?.uid || getCurrentUserId();
+    const { isRunning: isGroupActionBusy, run: runGroupAction } = useAsyncAction('Action in progress, please wait...');
 
     // ─── State ───────────────────────────────────────────────────
     const [splitMode, setSplitMode] = useState<'LOCAL' | 'CLOUD'>('CLOUD');
@@ -1533,7 +1529,10 @@ export default function GroupsScreen() {
 
     // Group detail sheet
     const [selectedGroup, setSelectedGroup] = useState<Group | null>(null);
+    const selectedGroupId = selectedGroup?.id || null;
     const [groupExpenses, setGroupExpenses] = useState<GroupExpense[]>([]);
+    const [loadedExpensesGroupId, setLoadedExpensesGroupId] = useState<string | null>(null);
+    const isLoadingExpenses = Boolean(selectedGroupId) && loadedExpensesGroupId !== selectedGroupId;
     const [showGroupDetail, setShowGroupDetail] = useState(false);
     const [showAddExpense, setShowAddExpense] = useState(false);
     const [showGroupInfo, setShowGroupInfo] = useState(false);
@@ -1550,6 +1549,10 @@ export default function GroupsScreen() {
 
     // Expense detail modal
     const [selectedExpenseForDetail, setSelectedExpenseForDetail] = useState<GroupExpense | null>(null);
+    const selectedExpenseForDetailRef = useRef<GroupExpense | null>(null);
+    useEffect(() => {
+        selectedExpenseForDetailRef.current = selectedExpenseForDetail;
+    }, [selectedExpenseForDetail]);
     const [showExpenseDetailModal, setShowExpenseDetailModal] = useState(false);
     const [editingExpense, setEditingExpense] = useState<GroupExpense | null>(null);
 
@@ -1695,6 +1698,7 @@ export default function GroupsScreen() {
         groupObj: Group;
     }
     const [allAggregatedDebts, setAllAggregatedDebts] = useState<AggregatedDebtItem[]>([]);
+    const [isLoadingDebts, setIsLoadingDebts] = useState(false);
     const [showDebtBreakdownModal, setShowDebtBreakdownModal] = useState(false);
     const [debtBreakdownType, setDebtBreakdownType] = useState<'owe' | 'owed'>('owe');
 
@@ -1778,6 +1782,9 @@ export default function GroupsScreen() {
 
     useFocusEffect(
         useCallback(() => {
+            if (isAuthLoading) {
+                return;
+            }
             if (!user) {
                 setGroups([]);
                 setIsLoading(false);
@@ -1785,12 +1792,16 @@ export default function GroupsScreen() {
                 return;
             }
 
-            // Safety timeout: prevent full-screen loader from freezing if Firestore is connecting
+            if (groups.length === 0) {
+                setIsLoading(true);
+            }
+
+            // Safety timeout: prevent full-screen loader from freezing if Firestore is slow to connect
             const safetyTimer = setTimeout(() => {
                 if (isMounted.current) {
                     setIsLoading(false);
                 }
-            }, 3000);
+            }, 6000);
 
             const unsubscribe = subscribeToMyGroups((fetchedGroups) => {
                 if (isMounted.current) {
@@ -1805,7 +1816,7 @@ export default function GroupsScreen() {
                 clearTimeout(safetyTimer);
                 unsubscribe();
             };
-        }, [user])
+        }, [user, isAuthLoading]) // eslint-disable-line react-hooks/exhaustive-deps
     );
 
     // ─── Real-time Settlement & Inactivity Notifications Listener ──
@@ -1827,17 +1838,20 @@ export default function GroupsScreen() {
             }
         });
         return () => unsubscribe();
-    }, [user?.uid]);
+    }, [user?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // ─── Subscribe to expenses when a group is selected ──────────
+    // ─── Subscribe to expenses when selected group ID changes ──
     useEffect(() => {
         if (expenseUnsubRef.current) {
             expenseUnsubRef.current();
             expenseUnsubRef.current = null;
         }
-        if (selectedGroup) {
-            expenseUnsubRef.current = subscribeToGroupExpenses(selectedGroup.id, (expenses) => {
-                if (isMounted.current) setGroupExpenses(expenses);
+        if (selectedGroupId) {
+            expenseUnsubRef.current = subscribeToGroupExpenses(selectedGroupId, (expenses) => {
+                if (isMounted.current) {
+                    setGroupExpenses(expenses);
+                    setLoadedExpensesGroupId(selectedGroupId);
+                }
             });
         }
         return () => {
@@ -1846,7 +1860,7 @@ export default function GroupsScreen() {
                 expenseUnsubRef.current = null;
             }
         };
-    }, [selectedGroup]);
+    }, [selectedGroupId]);
 
     // ─── Computed balances ───────────────────────────────────────
     useEffect(() => {
@@ -1857,8 +1871,10 @@ export default function GroupsScreen() {
 
             if (!user || groups.length === 0) {
                 setAllAggregatedDebts([]);
+                setIsLoadingDebts(false);
                 return;
             }
+            setIsLoadingDebts(true);
             try {
                 const db = getDb();
                 if (!db) return;
@@ -1911,7 +1927,7 @@ export default function GroupsScreen() {
                             }
                         } catch (e: any) {
                             if (isFirestorePermissionDeniedError(e)) {
-                                setFirestorePermDenied(true);
+                                if (isCurrent && isMounted.current) setFirestorePermDenied(true);
                             } else {
                                 console.warn(`Error calculating debts for group ${grp.id}:`, e);
                             }
@@ -1919,14 +1935,18 @@ export default function GroupsScreen() {
                     })
                 );
 
-                if (isCurrent) {
+                if (isCurrent && isMounted.current) {
                     setAllAggregatedDebts(items);
                 }
             } catch (err: any) {
                 if (isFirestorePermissionDeniedError(err)) {
-                    setFirestorePermDenied(true);
+                    if (isCurrent && isMounted.current) setFirestorePermDenied(true);
                 } else {
                     console.warn('Error aggregating all debts:', err);
+                }
+            } finally {
+                if (isCurrent && isMounted.current) {
+                    setIsLoadingDebts(false);
                 }
             }
         };
@@ -2012,26 +2032,31 @@ export default function GroupsScreen() {
             Alert.alert('No UPI ID', `${payeeName} has not added a UPI ID in their profile yet.`);
             return;
         }
-        try {
-            const res = await executeUpiPayment({
-                upiId,
-                name: payeeName,
-                amount,
-                note: 'CleverCash Settlement',
-            });
-            if (!res.launched) {
-                Alert.alert('Cannot Open UPI', 'No UPI payment app found. Please ensure Google Pay, PhonePe, Paytm, or PayZapp is installed.');
-            } else if (res.status === 'FAILURE') {
-                await handleUpiFailureRecovery({
-                    upiId,
-                    payeeName,
-                    amount,
-                    note: 'CleverCash Settlement',
-                });
-            }
-        } catch (e: any) {
-            Alert.alert('UPI Error', e.message || 'Failed to open UPI app.');
-        }
+        await runGroupAction(
+            async () => {
+                try {
+                    const res = await executeUpiPayment({
+                        upiId,
+                        name: payeeName,
+                        amount,
+                        note: 'CleverCash Settlement',
+                    });
+                    if (!res.launched) {
+                        Alert.alert('Cannot Open UPI', 'No UPI payment app found. Please ensure Google Pay, PhonePe, Paytm, or PayZapp is installed.');
+                    } else if (res.status === 'FAILURE') {
+                        await handleUpiFailureRecovery({
+                            upiId,
+                            payeeName,
+                            amount,
+                            note: 'CleverCash Settlement',
+                        });
+                    }
+                } catch (e: any) {
+                    Alert.alert('UPI Error', e.message || 'Failed to open UPI app.');
+                }
+            },
+            { busyMessage: 'Opening UPI app...' }
+        );
     };
 
     const handleStartSettleFromBreakdown = (item: AggregatedDebtItem) => {
@@ -2045,6 +2070,10 @@ export default function GroupsScreen() {
     };
 
     const handleSendSettlementReminderFromBreakdown = async (item: AggregatedDebtItem) => {
+        if (sendingReminderForUid) {
+            showActionFeedback('Sending reminder, please wait...');
+            return;
+        }
         setSendingReminderForUid(item.otherUid);
         try {
             await sendGroupNotification(
@@ -2061,13 +2090,17 @@ export default function GroupsScreen() {
             );
             toast(`Reminder sent to ${item.otherName}! 🔔`);
         } catch (e: any) {
-            Alert.alert('Notice', e.message || 'Could not send reminder.');
+            if (isMounted.current) Alert.alert('Notice', e.message || 'Could not send reminder.');
         } finally {
             if (isMounted.current) setSendingReminderForUid(null);
         }
     };
 
     const handleImportSingleCloudDebtToIou = async (item: AggregatedDebtItem) => {
+        if (isGroupActionBusy) {
+            showActionFeedback('Action already in progress...');
+            return;
+        }
         const direction = item.direction === 'OWED_TO_YOU' ? 'THEY_OWE_YOU' : 'YOU_OWE_THEM';
         const directionText = item.direction === 'OWED_TO_YOU' ? `${item.otherName} owes you` : `You owe ${item.otherName}`;
 
@@ -2078,25 +2111,34 @@ export default function GroupsScreen() {
                 { text: 'Cancel', style: 'cancel' },
                 {
                     text: 'Import to IOU',
-                    onPress: async () => {
-                        try {
-                            const res = await syncGroupBalanceToLocalIou(item.otherName, item.amount, direction, item.groupName);
-                            if (res.amountAdded === 0) {
-                                toast(`${item.otherName}'s IOU is already up to date! ✓`);
-                            } else {
-                                toast(`Imported to ${item.otherName}'s IOU account! ✅`);
-                            }
-                        } catch (e: any) {
-                            Alert.alert('Error', e.message || 'Failed to import debt.');
-                        }
+                    onPress: () => {
+                        runGroupAction(
+                            async () => {
+                                try {
+                                    const res = await syncGroupBalanceToLocalIou(item.otherName, item.amount, direction, item.groupName);
+                                    if (res.amountAdded === 0) {
+                                        toast(`${item.otherName}'s IOU is already up to date! ✓`);
+                                    } else {
+                                        toast(`Imported to ${item.otherName}'s IOU account! ✅`);
+                                    }
+                                } catch (e: any) {
+                                    if (isMounted.current) Alert.alert('Error', e.message || 'Failed to import debt.');
+                                }
+                            },
+                            { busyMessage: 'Importing to IOU...' }
+                        );
                     },
                 },
             ]
         );
     };
 
-    const handleImportAllCloudDebtsToIou = async (debts: AggregatedDebtItem[], type: 'owe' | 'owed') => {
+    const handleImportAllCloudDebtsToIou = async (debts: AggregatedDebtItem[], _type: 'owe' | 'owed') => {
         if (!debts.length) return;
+        if (isGroupActionBusy) {
+            showActionFeedback('Import already in progress...');
+            return;
+        }
         Alert.alert(
             'Import All to IOU Accounts',
             `Import all ${debts.length} pending cloud balance(s) into CleverCash IOU Accounts?\n\nBalances with your group members will be synced into your personal IOU ledgers.`,
@@ -2104,21 +2146,28 @@ export default function GroupsScreen() {
                 { text: 'Cancel', style: 'cancel' },
                 {
                     text: 'Import All',
-                    onPress: async () => {
-                        try {
-                            const items = debts.map(d => ({
-                                personName: d.otherName,
-                                amount: d.amount,
-                                direction: d.direction === 'OWED_TO_YOU' ? ('THEY_OWE_YOU' as const) : ('YOU_OWE_THEM' as const),
-                            }));
-                            const res = await syncMultipleGroupBalancesToLocalIou(items, 'Cloud Groups');
-                            Alert.alert(
-                                'IOUs Imported',
-                                `Successfully imported ${res.length} balance(s) into CleverCash IOU Accounts! 🎉`
-                            );
-                        } catch (e: any) {
-                            Alert.alert('Error', e.message || 'Failed to import debts.');
-                        }
+                    onPress: () => {
+                        runGroupAction(
+                            async () => {
+                                try {
+                                    const items = debts.map(d => ({
+                                        personName: d.otherName,
+                                        amount: d.amount,
+                                        direction: d.direction === 'OWED_TO_YOU' ? ('THEY_OWE_YOU' as const) : ('YOU_OWE_THEM' as const),
+                                    }));
+                                    const res = await syncMultipleGroupBalancesToLocalIou(items, 'Cloud Groups');
+                                    if (isMounted.current) {
+                                        Alert.alert(
+                                            'IOUs Imported',
+                                            `Successfully imported ${res.length} balance(s) into CleverCash IOU Accounts! 🎉`
+                                        );
+                                    }
+                                } catch (e: any) {
+                                    if (isMounted.current) Alert.alert('Error', e.message || 'Failed to import debts.');
+                                }
+                            },
+                            { busyMessage: 'Importing balances...' }
+                        );
                     },
                 },
             ]
@@ -2160,6 +2209,10 @@ export default function GroupsScreen() {
     };
 
     const handlePermanentDeleteFromRecycleBin = (group: Group) => {
+        if (isGroupActionBusy) {
+            showActionFeedback('Deletion already in progress...');
+            return;
+        }
         Alert.alert(
             'Delete Permanently',
             `Are you sure you want to permanently delete "${group.name}" from Firestore? All expenses, splits, and notifications will be deleted forever. This cannot be undone.`,
@@ -2168,18 +2221,23 @@ export default function GroupsScreen() {
                 {
                     text: 'Delete Forever',
                     style: 'destructive',
-                    onPress: async () => {
-                        try {
-                            await permanentlyDeleteGroup(
-                                group.id,
-                                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
-                            );
-                            toast(`"${group.name}" permanently deleted.`);
-                            const deleted = await getRecycleBinGroupsOnce(user?.uid, user?.email);
-                            if (isMounted.current) setRecycleBinGroups(deleted);
-                        } catch (e: any) {
-                            Alert.alert('Error', e.message || 'Failed to delete permanently.');
-                        }
+                    onPress: () => {
+                        runGroupAction(
+                            async () => {
+                                try {
+                                    await permanentlyDeleteGroup(
+                                        group.id,
+                                        user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+                                    );
+                                    toast(`"${group.name}" permanently deleted.`);
+                                    const deleted = await getRecycleBinGroupsOnce(user?.uid, user?.email);
+                                    if (isMounted.current) setRecycleBinGroups(deleted);
+                                } catch (e: any) {
+                                    if (isMounted.current) Alert.alert('Error', e.message || 'Failed to delete permanently.');
+                                }
+                            },
+                            { busyMessage: 'Deleting group permanently...' }
+                        );
                     },
                 },
             ]
@@ -2289,26 +2347,31 @@ export default function GroupsScreen() {
             return;
         }
 
-        setIsSubmitting(true);
-        try {
-            const created = await createGroup(
-                newGroupName.trim(),
-                selectedEmoji,
-                user ? { uid: user.uid, displayName: cleanCreatorName, email: user.email || '' } : undefined
-            );
-            if (isMounted.current) {
-                setGroups(prev => [created, ...prev.filter(g => g.id !== created.id)]);
-                setIsLoading(false);
-                setShowCreateModal(false);
-                setNewGroupName('');
-                setSelectedEmoji('👥');
-            }
-            toast('Group created!');
-        } catch (e: any) {
-            Alert.alert('Error', e.message);
-        } finally {
-            if (isMounted.current) setIsSubmitting(false);
-        }
+        await runGroupAction(
+            async () => {
+                setIsSubmitting(true);
+                try {
+                    const created = await createGroup(
+                        newGroupName.trim(),
+                        selectedEmoji,
+                        user ? { uid: user.uid, displayName: cleanCreatorName, email: user.email || '' } : undefined
+                    );
+                    if (isMounted.current) {
+                        setGroups(prev => [created, ...prev.filter(g => g.id !== created.id)]);
+                        setIsLoading(false);
+                        setShowCreateModal(false);
+                        setNewGroupName('');
+                        setSelectedEmoji('👥');
+                    }
+                    toast('Group created!');
+                } catch (e: any) {
+                    if (isMounted.current) Alert.alert('Error', e.message);
+                } finally {
+                    if (isMounted.current) setIsSubmitting(false);
+                }
+            },
+            { busyMessage: 'Creating group, please wait...' }
+        );
     };
 
     const handleJoinGroup = async () => {
@@ -2320,25 +2383,30 @@ export default function GroupsScreen() {
             Alert.alert('Oops', 'Enter a valid invite code.');
             return;
         }
-        setIsSubmitting(true);
-        try {
-            const joined = await joinGroupByCode(
-                joinCode,
-                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
-            );
-            if (isMounted.current) {
-                const wasAlreadyInList = groups.some(g => g.id === joined.id);
-                setGroups(prev => [joined, ...prev.filter(g => g.id !== joined.id)]);
-                setIsLoading(false);
-                setShowJoinModal(false);
-                setJoinCode('');
-                toast(wasAlreadyInList ? 'Group already in list!' : 'Joined group!');
-            }
-        } catch (e: any) {
-            Alert.alert('Error', e.message);
-        } finally {
-            if (isMounted.current) setIsSubmitting(false);
-        }
+        await runGroupAction(
+            async () => {
+                setIsSubmitting(true);
+                try {
+                    const joined = await joinGroupByCode(
+                        joinCode,
+                        user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+                    );
+                    if (isMounted.current) {
+                        const wasAlreadyInList = groups.some(g => g.id === joined.id);
+                        setGroups(prev => [joined, ...prev.filter(g => g.id !== joined.id)]);
+                        setIsLoading(false);
+                        setShowJoinModal(false);
+                        setJoinCode('');
+                        toast(wasAlreadyInList ? 'Group already in list!' : 'Joined group!');
+                    }
+                } catch (e: any) {
+                    if (isMounted.current) Alert.alert('Error', e.message);
+                } finally {
+                    if (isMounted.current) setIsSubmitting(false);
+                }
+            },
+            { busyMessage: 'Joining group, please wait...' }
+        );
     };
 
     const handleDeleteGroup = (group: Group) => {
@@ -2358,41 +2426,59 @@ export default function GroupsScreen() {
             return;
         }
 
-        setIsDeletingGroup(true);
-        try {
-            await deleteGroup(
-                selectedGroup.id,
-                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
-            );
-            setShowAdminDeleteModal(false);
-            setShowGroupDetail(false);
-            setShowGroupInfo(false);
-            setSelectedGroup(null);
-            setDeleteConfirmText('');
-            toast('Group moved to Recycle Bin. You can restore or delete it permanently anytime!');
-            await refreshGroups();
-        } catch (e: any) {
-            Alert.alert('Error', e.message || 'Failed to move group to Recycle Bin.');
-        } finally {
-            setIsDeletingGroup(false);
-        }
+        await runGroupAction(
+            async () => {
+                setIsDeletingGroup(true);
+                try {
+                    await deleteGroup(
+                        selectedGroup.id,
+                        user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+                    );
+                    if (!isMounted.current) return;
+                    setShowAdminDeleteModal(false);
+                    setShowGroupDetail(false);
+                    setShowGroupInfo(false);
+                    setSelectedGroup(null);
+                    setDeleteConfirmText('');
+                    toast('Group moved to Recycle Bin. You can restore or delete it permanently anytime!');
+                    await refreshGroups();
+                } catch (e: any) {
+                    if (isMounted.current) Alert.alert('Error', e.message || 'Failed to move group to Recycle Bin.');
+                } finally {
+                    if (isMounted.current) setIsDeletingGroup(false);
+                }
+            },
+            { busyMessage: 'Deleting group, please wait...' }
+        );
     };
 
     const handleLeaveGroup = (group: Group) => {
+        if (isGroupActionBusy) {
+            showActionFeedback('Action already in progress...');
+            return;
+        }
         Alert.alert('Leave Group', `Leave "${group.name}"? You can rejoin with the invite code.`, [
             { text: 'Cancel', style: 'cancel' },
             {
-                text: 'Leave', style: 'destructive', onPress: async () => {
-                    try {
-                        await leaveGroup(
-                            group.id,
-                            user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
-                        );
-                        setShowGroupDetail(false);
-                        setShowGroupInfo(false);
-                        setSelectedGroup(null);
-                        toast('Left group');
-                    } catch (e: any) { Alert.alert('Error', e.message); }
+                text: 'Leave', style: 'destructive', onPress: () => {
+                    runGroupAction(
+                        async () => {
+                            try {
+                                await leaveGroup(
+                                    group.id,
+                                    user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+                                );
+                                if (!isMounted.current) return;
+                                setShowGroupDetail(false);
+                                setShowGroupInfo(false);
+                                setSelectedGroup(null);
+                                toast('Left group');
+                            } catch (e: any) {
+                                if (isMounted.current) Alert.alert('Error', e.message);
+                            }
+                        },
+                        { busyMessage: 'Leaving group...' }
+                    );
                 },
             },
         ]);
@@ -2463,61 +2549,74 @@ export default function GroupsScreen() {
             return;
         }
 
-        const payerMember = selectedGroup.members.find(m => m.uid === (selectedExpensePayerUid || currentUserId)) || 
+        const payerMember = selectedGroup.members.find(m => m.uid === (selectedExpensePayerUid || currentUserId)) ||
             (user ? { uid: user.uid, displayName: user.displayName || 'You', email: user.email || '' } : selectedGroup.members[0]);
 
-        setIsSubmitting(true);
-        try {
-            if (editingExpense) {
-                const updated = await updateGroupExpense(
-                    selectedGroup.id,
-                    editingExpense.id,
-                    {
-                        title: expenseTitle,
-                        amount,
-                        splitAmong: membersToSplit,
-                        category: expenseCategory,
-                        categoryIcon: expenseCategoryIcon || undefined,
-                        categoryColor: expenseCategoryColor || undefined,
-                        note: expenseNote || undefined,
-                        paidByUser: payerMember ? { uid: payerMember.uid, displayName: payerMember.displayName, email: payerMember.email || '' } : undefined,
-                        receiptImage: expenseReceiptImage,
-                    },
-                    user ? { uid: user.uid, displayName: user.displayName || 'You', email: user.email || '' } : undefined
-                );
-                if (selectedExpenseForDetail?.id === editingExpense.id) {
-                    setSelectedExpenseForDetail(updated);
+        await runGroupAction(
+            async () => {
+                setIsSubmitting(true);
+                try {
+                    if (editingExpense) {
+                        const updated = await updateGroupExpense(
+                            selectedGroup.id,
+                            editingExpense.id,
+                            {
+                                title: expenseTitle,
+                                amount,
+                                splitAmong: membersToSplit,
+                                category: expenseCategory,
+                                categoryIcon: expenseCategoryIcon || undefined,
+                                categoryColor: expenseCategoryColor || undefined,
+                                note: expenseNote || undefined,
+                                paidByUser: payerMember ? { uid: payerMember.uid, displayName: payerMember.displayName, email: payerMember.email || '' } : undefined,
+                                receiptImage: expenseReceiptImage,
+                            },
+                            user ? { uid: user.uid, displayName: user.displayName || 'You', email: user.email || '' } : undefined
+                        );
+                        if (isMounted.current && selectedExpenseForDetailRef.current?.id === editingExpense.id) {
+                            setSelectedExpenseForDetail(updated);
+                        }
+                        if (isMounted.current) {
+                            setShowAddExpense(false);
+                            setEditingExpense(null);
+                            resetExpenseForm();
+                        }
+                        toast('Expense updated!');
+                    } else {
+                        await addGroupExpense(
+                            selectedGroup.id,
+                            expenseTitle,
+                            amount,
+                            membersToSplit,
+                            expenseCategory,
+                            expenseNote || undefined,
+                            payerMember ? { uid: payerMember.uid, displayName: payerMember.displayName, email: payerMember.email || '' } : undefined,
+                            expenseReceiptImage || undefined,
+                            user ? { uid: user.uid, displayName: user.displayName || 'You', email: user.email || '' } : undefined,
+                            expenseCategoryIcon || undefined,
+                            expenseCategoryColor || undefined
+                        );
+                        if (isMounted.current) {
+                            setShowAddExpense(false);
+                            resetExpenseForm();
+                        }
+                        toast('Expense added!');
+                    }
+                } catch (e: any) {
+                    if (isMounted.current) Alert.alert('Error', e.message);
+                } finally {
+                    if (isMounted.current) setIsSubmitting(false);
                 }
-                setShowAddExpense(false);
-                setEditingExpense(null);
-                resetExpenseForm();
-                toast('Expense updated!');
-            } else {
-                await addGroupExpense(
-                    selectedGroup.id,
-                    expenseTitle,
-                    amount,
-                    membersToSplit,
-                    expenseCategory,
-                    expenseNote || undefined,
-                    payerMember ? { uid: payerMember.uid, displayName: payerMember.displayName, email: payerMember.email || '' } : undefined,
-                    expenseReceiptImage || undefined,
-                    user ? { uid: user.uid, displayName: user.displayName || 'You', email: user.email || '' } : undefined,
-                    expenseCategoryIcon || undefined,
-                    expenseCategoryColor || undefined
-                );
-                setShowAddExpense(false);
-                resetExpenseForm();
-                toast('Expense added!');
-            }
-        } catch (e: any) {
-            Alert.alert('Error', e.message);
-        } finally {
-            if (isMounted.current) setIsSubmitting(false);
-        }
+            },
+            { busyMessage: 'Saving expense, please wait...' }
+        );
     };
 
     const handleDeleteExpense = useCallback((expense: GroupExpense) => {
+        if (isGroupActionBusy) {
+            showActionFeedback('Action already in progress...');
+            return;
+        }
         const isSettlement = !!expense.isSettlement;
         Alert.alert(
             isSettlement ? 'Delete Settlement' : 'Delete Expense',
@@ -2527,31 +2626,40 @@ export default function GroupsScreen() {
                 {
                     text: 'Delete',
                     style: 'destructive',
-                    onPress: async () => {
-                        try {
-                            await deleteGroupExpense(
-                                expense.groupId,
-                                expense.id,
-                                expense.amount,
-                                expense.isSettlement,
-                                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
-                            );
-                            if (selectedExpenseForDetail?.id === expense.id) {
-                                setShowExpenseDetailModal(false);
-                                setSelectedExpenseForDetail(null);
-                            }
-                            toast(isSettlement ? 'Settlement deleted' : 'Expense deleted');
-                        } catch (e: any) {
-                            Alert.alert('Error', e.message);
-                        }
+                    onPress: () => {
+                        runGroupAction(
+                            async () => {
+                                try {
+                                    await deleteGroupExpense(
+                                        expense.groupId,
+                                        expense.id,
+                                        expense.amount,
+                                        expense.isSettlement,
+                                        user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+                                    );
+                                    if (isMounted.current && selectedExpenseForDetailRef.current?.id === expense.id) {
+                                        setShowExpenseDetailModal(false);
+                                        setSelectedExpenseForDetail(null);
+                                    }
+                                    toast(isSettlement ? 'Settlement deleted' : 'Expense deleted');
+                                } catch (e: any) {
+                                    if (isMounted.current) Alert.alert('Error', e.message);
+                                }
+                            },
+                            { busyMessage: 'Deleting expense...' }
+                        );
                     },
                 },
             ]
         );
-    }, [selectedExpenseForDetail, user]);
+    }, [isGroupActionBusy, runGroupAction, user]);
 
     // Deliberate status toggling with explicit confirmation prompt (prevents accidental misclicks)
     const handleToggleSplitSettled = useCallback((expense: GroupExpense, splitUid: string, currentlyPaid: boolean) => {
+        if (isGroupActionBusy) {
+            showActionFeedback('Updating split status...');
+            return;
+        }
         const actionText = currentlyPaid ? 'mark as pending' : 'mark as settled';
         Alert.alert(
             'Confirm Status Change',
@@ -2560,25 +2668,32 @@ export default function GroupsScreen() {
                 { text: 'Cancel', style: 'cancel' },
                 {
                     text: 'Confirm',
-                    onPress: async () => {
-                        try {
-                            await setExpenseSplitSettled(expense.groupId, expense.id, splitUid, !currentlyPaid);
-                            setSelectedExpenseForDetail(prev => {
-                                if (!prev) return null;
-                                return {
-                                    ...prev,
-                                    splits: prev.splits.map(s => s.uid === splitUid ? { ...s, isPaid: !currentlyPaid } : s),
-                                };
-                            });
-                            toast(currentlyPaid ? 'Marked as pending' : 'Marked as settled');
-                        } catch (e: any) {
-                            Alert.alert('Error', e.message || 'Failed to update split status.');
-                        }
+                    onPress: () => {
+                        runGroupAction(
+                            async () => {
+                                try {
+                                    await setExpenseSplitSettled(expense.groupId, expense.id, splitUid, !currentlyPaid);
+                                    if (isMounted.current) {
+                                        setSelectedExpenseForDetail(prev => {
+                                            if (!prev) return null;
+                                            return {
+                                                ...prev,
+                                                splits: prev.splits.map(s => s.uid === splitUid ? { ...s, isPaid: !currentlyPaid } : s),
+                                            };
+                                        });
+                                    }
+                                    toast(currentlyPaid ? 'Marked as pending' : 'Marked as settled');
+                                } catch (e: any) {
+                                    if (isMounted.current) Alert.alert('Error', e.message || 'Failed to update split status.');
+                                }
+                            },
+                            { busyMessage: 'Updating split status...' }
+                        );
                     },
                 },
             ]
         );
-    }, []);
+    }, [isGroupActionBusy, runGroupAction]);
 
     // ─── Settlement Workflow Handlers ────────────────────────────
     const openSettleModal = useCallback((bal: MemberBalance) => {
@@ -2668,6 +2783,10 @@ export default function GroupsScreen() {
             return;
         }
         if (!selectedGroup) return;
+        if (isGroupActionBusy) {
+            showActionFeedback('Processing settlement...');
+            return;
+        }
         Alert.alert(
             'Confirm Cash Receipt 🤝',
             `Did you receive ${formatAmount(expense.amount, { forcedDecimals: 2 })} in cash from ${expense.paidByName}?\n\nConfirming will clear this debt from both your balances.`,
@@ -2675,46 +2794,51 @@ export default function GroupsScreen() {
                 { text: 'Cancel', style: 'cancel' },
                 {
                     text: 'Confirm Received ✅',
-                    onPress: async () => {
-                        try {
-                            await confirmGroupSettlement(
-                                expense.groupId,
-                                expense.id,
-                                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
-                            );
+                    onPress: () => {
+                        runGroupAction(
+                            async () => {
+                                try {
+                                    await confirmGroupSettlement(
+                                        expense.groupId,
+                                        expense.id,
+                                        user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+                                    );
 
-                            try {
-                                await sendGroupNotification({
-                                    groupId: expense.groupId,
-                                    groupName: selectedGroup.name,
-                                    toUid: expense.paidBy,
-                                    toName: expense.paidByName,
-                                    amount: expense.amount,
-                                    type: 'SETTLEMENT_CONFIRMED',
-                                }, user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined);
-                            } catch (nErr) {
-                                console.warn('Failed to send confirmed notification:', nErr);
-                            }
+                                    try {
+                                        await sendGroupNotification({
+                                            groupId: expense.groupId,
+                                            groupName: selectedGroup.name,
+                                            toUid: expense.paidBy,
+                                            toName: expense.paidByName,
+                                            amount: expense.amount,
+                                            type: 'SETTLEMENT_CONFIRMED',
+                                        }, user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined);
+                                    } catch (nErr) {
+                                        console.warn('Failed to send confirmed notification:', nErr);
+                                    }
 
-                            if (selectedExpenseForDetail?.id === expense.id) {
-                                setSelectedExpenseForDetail(prev => prev ? {
-                                    ...prev,
-                                    settlementStatus: 'CONFIRMED',
-                                    settlementConfirmedBy: currentUserId || '',
-                                    settlementConfirmedByName: user?.displayName || 'You',
-                                    settlementConfirmedAt: Date.now(),
-                                } : null);
-                            }
+                                    if (isMounted.current && selectedExpenseForDetailRef.current?.id === expense.id) {
+                                        setSelectedExpenseForDetail(prev => prev ? {
+                                            ...prev,
+                                            settlementStatus: 'CONFIRMED',
+                                            settlementConfirmedBy: currentUserId || '',
+                                            settlementConfirmedByName: user?.displayName || 'You',
+                                            settlementConfirmedAt: Date.now(),
+                                        } : null);
+                                    }
 
-                            toast('Settlement confirmed! Balance cleared.');
-                        } catch (err: any) {
-                            Alert.alert('Error', err.message || 'Failed to confirm settlement.');
-                        }
+                                    toast('Settlement confirmed! Balance cleared.');
+                                } catch (err: any) {
+                                    if (isMounted.current) Alert.alert('Error', err.message || 'Failed to confirm settlement.');
+                                }
+                            },
+                            { busyMessage: 'Confirming cash receipt...' }
+                        );
                     },
                 },
             ]
         );
-    }, [selectedGroup, user, selectedExpenseForDetail, currentUserId]);
+    }, [selectedGroup, user, currentUserId, isGroupActionBusy, runGroupAction, formatAmount]);
 
     const handleDeclineSettlement = useCallback(async (expense: GroupExpense) => {
         if (!user?.uid) {
@@ -2722,6 +2846,10 @@ export default function GroupsScreen() {
             return;
         }
         if (!selectedGroup) return;
+        if (isGroupActionBusy) {
+            showActionFeedback('Processing settlement...');
+            return;
+        }
 
         if (expense.settlementStatus === 'CANCELLED') {
             Alert.alert('Notice', 'This settlement was already auto-resolved because the debt was cleared.');
@@ -2729,7 +2857,7 @@ export default function GroupsScreen() {
         }
 
         // Check if there is already a confirmed settlement for this payer in this group
-        const isDebtAlreadySettled = groupExpenses.some(e => 
+        const isDebtAlreadySettled = groupExpenses.some(e =>
             e.isSettlement &&
             e.settlementStatus === 'CONFIRMED' &&
             e.paidBy === expense.paidBy &&
@@ -2746,50 +2874,54 @@ export default function GroupsScreen() {
                 {
                     text: isDebtAlreadySettled ? 'Dismiss Claim' : 'Decline Claim',
                     style: 'destructive',
-                    onPress: async () => {
-                        try {
-                            await declineGroupSettlement(
-                                expense.groupId,
-                                expense.id,
-                                undefined,
-                                user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
-                            );
-
-                            // Only notify the payer of rejection if the debt was NOT already settled!
-                            if (!isDebtAlreadySettled) {
+                    onPress: () => {
+                        runGroupAction(
+                            async () => {
                                 try {
-                                    await sendGroupNotification({
-                                        groupId: expense.groupId,
-                                        groupName: selectedGroup.name,
-                                        toUid: expense.paidBy,
-                                        toName: expense.paidByName,
-                                        amount: expense.amount,
-                                        type: 'SETTLEMENT_DECLINED',
-                                    }, user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined);
-                                } catch (nErr) {
-                                    console.warn('Failed to send declined notification:', nErr);
+                                    await declineGroupSettlement(
+                                        expense.groupId,
+                                        expense.id,
+                                        undefined,
+                                        user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+                                    );
+
+                                    if (!isDebtAlreadySettled) {
+                                        try {
+                                            await sendGroupNotification({
+                                                groupId: expense.groupId,
+                                                groupName: selectedGroup.name,
+                                                toUid: expense.paidBy,
+                                                toName: expense.paidByName,
+                                                amount: expense.amount,
+                                                type: 'SETTLEMENT_DECLINED',
+                                            }, user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined);
+                                        } catch (nErr) {
+                                            console.warn('Failed to send declined notification:', nErr);
+                                        }
+                                    }
+
+                                    if (isMounted.current && selectedExpenseForDetailRef.current?.id === expense.id) {
+                                        setSelectedExpenseForDetail(prev => prev ? {
+                                            ...prev,
+                                            settlementStatus: 'DECLINED',
+                                            settlementDeclinedBy: currentUserId || '',
+                                            settlementDeclinedByName: user?.displayName || 'You',
+                                            settlementDeclinedAt: Date.now(),
+                                        } : null);
+                                    }
+
+                                    toast(isDebtAlreadySettled ? 'Duplicate claim dismissed.' : 'Settlement claim declined.');
+                                } catch (err: any) {
+                                    if (isMounted.current) Alert.alert('Error', err.message || 'Failed to decline settlement.');
                                 }
-                            }
-
-                            if (selectedExpenseForDetail?.id === expense.id) {
-                                setSelectedExpenseForDetail(prev => prev ? {
-                                    ...prev,
-                                    settlementStatus: 'DECLINED',
-                                    settlementDeclinedBy: currentUserId || '',
-                                    settlementDeclinedByName: user?.displayName || 'You',
-                                    settlementDeclinedAt: Date.now(),
-                                } : null);
-                            }
-
-                            toast(isDebtAlreadySettled ? 'Duplicate claim dismissed.' : 'Settlement claim declined.');
-                        } catch (err: any) {
-                            Alert.alert('Error', err.message || 'Failed to decline settlement.');
-                        }
+                            },
+                            { busyMessage: 'Declining settlement claim...' }
+                        );
                     },
                 },
             ]
         );
-    }, [selectedGroup, user, selectedExpenseForDetail, currentUserId, groupExpenses]);
+    }, [selectedGroup, user, currentUserId, groupExpenses, isGroupActionBusy, runGroupAction, formatAmount]);
 
     const handleSendSettlementReminder = async (bal: MemberBalance) => {
         if (!selectedGroup) return;
@@ -2950,6 +3082,8 @@ export default function GroupsScreen() {
     };
 
     const openGroupDetail = useCallback((group: Group, initialTab: 'expenses' | 'balances' | 'spending' = 'expenses') => {
+        setGroupExpenses([]);
+        setLoadedExpensesGroupId(null);
         setSelectedGroup(group);
         setSelectedSplitMembers(group.memberUids);
         setDetailTab(initialTab);
@@ -3389,6 +3523,7 @@ export default function GroupsScreen() {
 
                     {/* Hero Card */}
                     <View style={styles.authHeroCard}>
+                        <GlassSheenOverlay borderRadius={24} />
                         <View style={styles.authIconCircle}>
                             <MaterialCommunityIcons name="account-group" size={42} color={colors.primary} />
                         </View>
@@ -3548,8 +3683,9 @@ export default function GroupsScreen() {
                                 setDebtBreakdownType('owe');
                                 setShowDebtBreakdownModal(true);
                             }}
-                            style={[styles.summaryCard, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }]}
+                            style={styles.summaryCard}
                         >
+                            <GlassSheenOverlay borderRadius={16} variant="subtle" />
                             <View style={styles.summaryHeader}>
                                 <MaterialCommunityIcons name="arrow-top-right" size={14} color={colors.error} />
                                 <Text style={styles.summaryLabelDark}>{t('groups.youOwe').toUpperCase()}</Text>
@@ -3568,8 +3704,9 @@ export default function GroupsScreen() {
                                 setDebtBreakdownType('owed');
                                 setShowDebtBreakdownModal(true);
                             }}
-                            style={[styles.summaryCard, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }]}
+                            style={styles.summaryCard}
                         >
+                            <GlassSheenOverlay borderRadius={16} variant="subtle" />
                             <View style={styles.summaryHeader}>
                                 <MaterialCommunityIcons name="arrow-bottom-left" size={14} color={colors.success} />
                                 <Text style={styles.summaryLabelDark}>{t('groups.owesYou').toUpperCase()}</Text>
@@ -3634,7 +3771,8 @@ export default function GroupsScreen() {
 
                 {/* ── Groups List ── */}
                 {groups.length === 0 ? (
-                    <Card style={styles.emptyCard}>
+                    <View style={styles.emptyCard}>
+                        <GlassSheenOverlay borderRadius={16} variant="subtle" />
                         <View style={{ padding: 24, alignItems: 'center' }}>
                             <AppIcon3D name="group" size="large" />
                             <Text variant="titleMedium" style={{ fontWeight: 'bold', color: colors.text, marginTop: 12, marginBottom: 6 }}>
@@ -3667,7 +3805,7 @@ export default function GroupsScreen() {
                                 </Button>
                             </View>
                         </View>
-                    </Card>
+                    </View>
                 ) : (
                     <View style={{ marginHorizontal: 12 }}>
                         <Text style={styles.sectionLabel}>YOUR GROUPS</Text>
@@ -3931,8 +4069,17 @@ export default function GroupsScreen() {
                                         </Text>
                                     </View>
 
-                                    {pureExpenses.length === 0 ? (
-                                        <Card style={styles.emptyExpenseCard}>
+                                    {isLoadingExpenses && pureExpenses.length === 0 ? (
+                                        <View style={[styles.emptyExpenseCard, { padding: 36, alignItems: 'center' }]}>
+                                            <GlassSheenOverlay borderRadius={16} variant="subtle" />
+                                            <ActivityIndicator size="small" color={colors.primary} />
+                                            <Text style={{ marginTop: 10, color: colors.textSecondary, fontSize: 12 }}>
+                                                Loading group expenses...
+                                            </Text>
+                                        </View>
+                                    ) : pureExpenses.length === 0 ? (
+                                        <View style={styles.emptyExpenseCard}>
+                                            <GlassSheenOverlay borderRadius={16} variant="subtle" />
                                             <View style={{ padding: 32, alignItems: 'center' }}>
                                                 <View style={styles.emptyExpenseIconCircle}>
                                                     <MaterialCommunityIcons name="receipt-text-plus" size={38} color={colors.primary} />
@@ -3955,9 +4102,10 @@ export default function GroupsScreen() {
                                                     Add First Expense
                                                 </Button>
                                             </View>
-                                        </Card>
+                                        </View>
                                     ) : (
-                                        <Card style={styles.expenseListCard}>
+                                        <View style={styles.expenseListCard}>
+                                            <GlassSheenOverlay borderRadius={16} variant="subtle" />
                                             {pureExpenses.map((expense, idx) => (
                                                 <GroupExpenseItem
                                                     key={expense.id}
@@ -3969,7 +4117,7 @@ export default function GroupsScreen() {
                                                     formatDate={formatDate}
                                                 />
                                             ))}
-                                        </Card>
+                                        </View>
                                     )}
 
                                     {pureExpenses.length > 0 && (
@@ -4087,7 +4235,16 @@ export default function GroupsScreen() {
                                         </TouchableOpacity>
                                     </View>
 
-                                    {groupBalances.length === 0 ? (
+                                    {isLoadingExpenses && groupExpenses.length === 0 ? (
+                                        <Card style={styles.emptyExpenseCard}>
+                                            <View style={{ padding: 32, alignItems: 'center' }}>
+                                                <ActivityIndicator size="small" color={colors.primary} />
+                                                <Text style={{ marginTop: 10, color: colors.textSecondary, fontSize: 12 }}>
+                                                    Calculating balances...
+                                                </Text>
+                                            </View>
+                                        </Card>
+                                    ) : groupBalances.length === 0 ? (
                                         <Card style={styles.emptyExpenseCard}>
                                             <View style={{ padding: 32, alignItems: 'center' }}>
                                                 <View style={[styles.emptyExpenseIconCircle, { backgroundColor: isDark ? '#052e16' : '#ecfdf5' }]}>
@@ -6150,7 +6307,7 @@ export default function GroupsScreen() {
                                                     ]}
                                                 >
                                                     <MaterialCommunityIcons
-                                                        name={acc.type === 'CASH' ? 'cash' : 'bank'}
+                                                        name={acc.type === 'CASH' ? 'cash' : acc.type === 'CREDIT' ? 'credit-card-outline' : acc.type === 'IOU' ? 'handshake-outline' : 'bank'}
                                                         size={15}
                                                         color={isSelected ? '#ffffff' : colors.primary}
                                                     />
@@ -6366,6 +6523,19 @@ export default function GroupsScreen() {
                             {(() => {
                                 const targetDirection = debtBreakdownType === 'owe' ? 'YOU_OWE' : 'OWED_TO_YOU';
                                 const filteredDebts = allAggregatedDebts.filter(d => d.direction === targetDirection);
+
+                                if (isLoadingDebts && filteredDebts.length === 0) {
+                                    return (
+                                        <Card style={[styles.emptyExpenseCard, { marginVertical: 20 }]}>
+                                            <View style={{ padding: 28, alignItems: 'center' }}>
+                                                <ActivityIndicator size="small" color={colors.primary} />
+                                                <Text style={{ marginTop: 10, color: colors.textSecondary, fontSize: 12 }}>
+                                                    Loading balances across groups...
+                                                </Text>
+                                            </View>
+                                        </Card>
+                                    );
+                                }
 
                                 if (filteredDebts.length === 0) {
                                     return (
@@ -6646,7 +6816,8 @@ export default function GroupsScreen() {
                                                         textColor={colors.error}
                                                         compact
                                                         icon="trash-can-outline"
-                                                        disabled={isRestoring}
+                                                        disabled={isRestoring || isGroupActionBusy}
+                                                        loading={isGroupActionBusy}
                                                         onPress={() => handlePermanentDeleteFromRecycleBin(grp)}
                                                         style={{ borderRadius: 10, borderColor: colors.error }}
                                                     >

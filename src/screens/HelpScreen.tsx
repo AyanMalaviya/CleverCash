@@ -1,5 +1,5 @@
 // src/screens/HelpScreen.tsx
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import {
     View,
     StyleSheet,
@@ -11,15 +11,26 @@ import {
     Modal,
     Pressable,
 } from 'react-native';
-import { Text, Divider, Button } from 'react-native-paper';
+import { Text, Divider, Button, ActivityIndicator } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
+import { useAsyncAction } from '../hooks/useAsyncAction';
 import { getLocalizedFaqSections, FaqSection, FaqQuestion, DetailedStep } from '../data/helpFaqData';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { AppIcon3D } from '../components/AppIcon3D';
+import { GlassSheenOverlay, getGlassCardStyle } from '../components/ui';
 import { APP_ROUTES } from '../navigation/routes';
+import {
+    askGeminiHelp,
+    clearUserGeminiApiKey,
+    GeminiHelpStatus,
+    getGeminiHelpStatus,
+    MAX_DAILY_HELP_QUERIES,
+    MAX_HELP_PROMPT_CHARS,
+    saveUserGeminiApiKey,
+} from '../services/HelpAiService';
 
 // ─── Sub-component: Step Item with Collapsible Details ─────────────
 interface StepItemProps {
@@ -149,7 +160,7 @@ interface QuestionItemProps {
     isDark: boolean;
     styles: ReturnType<typeof createStyles>;
     isExpanded: boolean;
-    onToggle: () => void;
+    onToggle: (questionId: string) => void;
     t: (key: any) => string;
 }
 
@@ -162,11 +173,15 @@ const QuestionItem = React.memo(function QuestionItem({
     onToggle,
     t,
 }: QuestionItemProps) {
+    const handlePress = useCallback(() => {
+        onToggle(question.id);
+    }, [onToggle, question.id]);
+
     return (
         <View style={[styles.questionCard, isExpanded && styles.questionCardExpanded]}>
             <TouchableOpacity 
                 activeOpacity={0.7} 
-                onPress={onToggle}
+                onPress={handlePress}
                 style={styles.questionHeader}
             >
                 <View style={{ flex: 1, paddingRight: 10 }}>
@@ -254,9 +269,9 @@ export default function HelpScreen() {
     const localParams = useLocalSearchParams<{ initialSection?: string }>();
     const navigation = useNavigation();
     const { t, currentLanguage, setLanguage, languageOptions } = useLanguage();
-    const { colors, isDark } = useAppTheme();
+    const { colors, isDark, frostedGlass } = useAppTheme();
     const insets = useSafeAreaInsets();
-    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+    const styles = useMemo(() => createStyles(colors, isDark, frostedGlass), [colors, isDark, frostedGlass]);
 
     const [languageModalVisible, setLanguageModalVisible] = useState(false);
 
@@ -304,6 +319,96 @@ export default function HelpScreen() {
     const [searchQuery, setSearchQuery] = useState('');
     const [searchKey, setSearchKey] = useState(0);
     const [selectedSectionFilter, setSelectedSectionFilter] = useState<string>(initialSection);
+
+    // Gemini AI Help state (only active when a key/proxy exists; strictly quota & prompt capped)
+    const [aiStatus, setAiStatus] = useState<GeminiHelpStatus>({
+        configured: false,
+        source: 'none',
+        remainingToday: MAX_DAILY_HELP_QUERIES,
+        dailyLimit: MAX_DAILY_HELP_QUERIES,
+        usedToday: 0,
+        cooldownSecondsLeft: 0,
+    });
+    const isMountedRef = useRef(true);
+    const [aiStatusLoading, setAiStatusLoading] = useState(true);
+    const [aiPrompt, setAiPrompt] = useState('');
+    const [aiAnswer, setAiAnswer] = useState<string | null>(null);
+    const [aiFromCache, setAiFromCache] = useState(false);
+    const [aiError, setAiError] = useState<string | null>(null);
+    const [keyModalVisible, setKeyModalVisible] = useState(false);
+    const [draftApiKey, setDraftApiKey] = useState('');
+
+    const { isRunning: aiLoading, run: runAskAi } = useAsyncAction({
+        busyMessage: 'Asking Gemini AI...',
+    });
+    const { isRunning: isUpdatingKey, run: runKeyMutation } = useAsyncAction({
+        busyMessage: 'Updating Gemini API key...',
+    });
+    const { run: runChangeLanguage } = useAsyncAction({
+        busyMessage: 'Updating language...',
+    });
+
+    useEffect(() => {
+        isMountedRef.current = true;
+        let active = true;
+        getGeminiHelpStatus()
+            .then((status) => {
+                if (active && isMountedRef.current) setAiStatus(status);
+            })
+            .catch(() => {})
+            .finally(() => {
+                if (active && isMountedRef.current) setAiStatusLoading(false);
+            });
+        return () => {
+            active = false;
+            isMountedRef.current = false;
+        };
+    }, []);
+
+    const refreshAiStatus = useCallback(async () => {
+        const status = await getGeminiHelpStatus();
+        if (isMountedRef.current) setAiStatus(status);
+    }, []);
+
+    const handleAskGemini = useCallback(() => {
+        if (aiStatus.remainingToday <= 0) return;
+        void runAskAi(async () => {
+            if (isMountedRef.current) setAiError(null);
+            const res = await askGeminiHelp(aiPrompt, currentLanguage);
+            if (!isMountedRef.current) return;
+            if (res.ok && res.answer) {
+                setAiAnswer(res.answer);
+                setAiFromCache(Boolean(res.fromCache));
+            } else if (res.error) {
+                setAiError(res.error);
+            }
+            await refreshAiStatus();
+        });
+    }, [aiPrompt, aiStatus.remainingToday, currentLanguage, refreshAiStatus, runAskAi]);
+
+    const handleSaveUserKey = useCallback(() => {
+        if (!draftApiKey.trim()) return;
+        void runKeyMutation(async () => {
+            await saveUserGeminiApiKey(draftApiKey);
+            if (!isMountedRef.current) return;
+            setDraftApiKey('');
+            setKeyModalVisible(false);
+            setAiError(null);
+            await refreshAiStatus();
+        });
+    }, [draftApiKey, refreshAiStatus, runKeyMutation]);
+
+    const handleRemoveUserKey = useCallback(() => {
+        void runKeyMutation(async () => {
+            await clearUserGeminiApiKey();
+            if (!isMountedRef.current) return;
+            setDraftApiKey('');
+            setKeyModalVisible(false);
+            setAiAnswer(null);
+            setAiError(null);
+            await refreshAiStatus();
+        });
+    }, [refreshAiStatus, runKeyMutation]);
 
     // Section and question expanded state — initialSection expanded if specified
     const [expandedSections, setExpandedSections] = useState<Set<string>>(
@@ -397,7 +502,7 @@ export default function HelpScreen() {
     }, [faqSections, searchQuery, selectedSectionFilter]);
 
     // Handle search input changes
-    const handleSearchChange = (text: string) => {
+    const handleSearchChange = useCallback((text: string) => {
         setSearchQuery(text);
         if (text.trim().length > 1) {
             // Auto-expand matching sections & questions during active search for quick reading
@@ -426,7 +531,7 @@ export default function HelpScreen() {
                 setExpandedQuestions(matchedQIds);
             }
         }
-    };
+    }, [faqSections]);
 
     const totalQuestionsCount = useMemo(() => {
         return filteredSections.reduce((acc, s) => acc + s.questions.length, 0);
@@ -473,6 +578,113 @@ export default function HelpScreen() {
                             </TouchableOpacity>
                         )}
                     </View>
+                </View>
+
+                {/* ── Gemini AI Help Assistant (Only active if Gemini key/proxy configured; daily & prompt limited) ── */}
+                <View style={styles.aiCard}>
+                    <GlassSheenOverlay borderRadius={16} variant="subtle" />
+                    <View style={styles.aiHeaderRow}>
+                        <View style={styles.aiTitleGroup}>
+                            <View style={styles.aiIconCircle}>
+                                <MaterialCommunityIcons name="creation" size={16} color={colors.primary} />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                                <Text style={styles.aiTitle}>
+                                    {aiStatusLoading ? 'Checking AI Help...' : aiStatus.configured ? 'AI Help Assistant' : 'Offline Smart Guides'}
+                                </Text>
+                                <Text style={styles.aiSubtitle}>
+                                    {aiStatusLoading
+                                        ? 'Loading Gemini configuration and daily quota...'
+                                        : aiStatus.configured
+                                            ? `${aiStatus.remainingToday}/${aiStatus.dailyLimit} prompts left today • Max ${MAX_HELP_PROMPT_CHARS} chars`
+                                            : 'Instant offline FAQ search • Connect a Gemini key to enable Q&A'}
+                                </Text>
+                            </View>
+                        </View>
+
+                        {!aiStatusLoading && (aiStatus.source === 'none' || aiStatus.source === 'user') && (
+                            <TouchableOpacity
+                                testID="help-ai-key-btn"
+                                activeOpacity={0.75}
+                                onPress={() => setKeyModalVisible(true)}
+                                style={styles.aiKeyPill}
+                            >
+                                <MaterialCommunityIcons name="key-variant" size={13} color={colors.primary} />
+                                <Text style={styles.aiKeyPillText}>
+                                    {aiStatus.source === 'user' ? 'Key' : 'Add Key'}
+                                </Text>
+                            </TouchableOpacity>
+                        )}
+                    </View>
+
+                    {aiStatus.configured && (
+                        <>
+                            <View style={styles.aiInputRow}>
+                                <TextInput
+                                    testID="help-ai-input"
+                                    style={styles.aiInput}
+                                    value={aiPrompt}
+                                    onChangeText={(txt) => setAiPrompt(txt.slice(0, MAX_HELP_PROMPT_CHARS))}
+                                    placeholder="Ask a short CleverCash question..."
+                                    placeholderTextColor={colors.textMuted}
+                                    maxLength={MAX_HELP_PROMPT_CHARS}
+                                    multiline={false}
+                                    returnKeyType="send"
+                                    onSubmitEditing={handleAskGemini}
+                                    editable={!aiLoading}
+                                />
+                                <TouchableOpacity
+                                    testID="help-ai-send-btn"
+                                    activeOpacity={0.8}
+                                    disabled={aiStatus.remainingToday <= 0}
+                                    onPress={handleAskGemini}
+                                    style={[
+                                        styles.aiSendBtn,
+                                        (aiLoading || aiStatus.remainingToday <= 0) && { opacity: 0.55 },
+                                    ]}
+                                >
+                                    {aiLoading ? (
+                                        <ActivityIndicator size={15} color="#ffffff" />
+                                    ) : (
+                                        <MaterialCommunityIcons name="send" size={15} color="#ffffff" />
+                                    )}
+                                </TouchableOpacity>
+                            </View>
+
+                            <View style={styles.aiMetaBar}>
+                                <Text style={styles.aiCharCount}>
+                                    {aiPrompt.length}/{MAX_HELP_PROMPT_CHARS}
+                                </Text>
+                                {aiAnswer && (
+                                    <TouchableOpacity
+                                        onPress={() => {
+                                            setAiAnswer(null);
+                                            setAiError(null);
+                                        }}
+                                    >
+                                        <Text style={[styles.aiCharCount, { color: colors.primary, fontWeight: '700' }]}>
+                                            Clear Answer
+                                        </Text>
+                                    </TouchableOpacity>
+                                )}
+                            </View>
+
+                            {aiError && (
+                                <Text style={styles.aiErrorText}>{aiError}</Text>
+                            )}
+
+                            {aiAnswer && (
+                                <View testID="help-ai-answer-box" style={styles.aiAnswerBox}>
+                                    <View style={styles.aiAnswerBadgeRow}>
+                                        <Text style={styles.aiAnswerBadge}>
+                                            {aiFromCache ? 'CACHED RESPONSE (0 QUOTA USED)' : 'GEMINI AI HELP'}
+                                        </Text>
+                                    </View>
+                                    <Text style={styles.aiAnswerText}>{aiAnswer}</Text>
+                                </View>
+                            )}
+                        </>
+                    )}
                 </View>
 
                 {/* ── Topic Filter Chips ── */}
@@ -570,6 +782,7 @@ export default function HelpScreen() {
                         const isSectionExpanded = expandedSections.has(section.id);
                         return (
                             <View key={section.id} style={styles.sectionCard}>
+                                <GlassSheenOverlay borderRadius={16} variant="subtle" />
                                 {/* Section Header Accordion Trigger */}
                                 <TouchableOpacity 
                                     activeOpacity={0.7}
@@ -640,7 +853,7 @@ export default function HelpScreen() {
                                                 isDark={isDark}
                                                 styles={styles}
                                                 isExpanded={expandedQuestions.has(question.id)}
-                                                onToggle={() => toggleQuestion(question.id)}
+                                                onToggle={toggleQuestion}
                                                 t={t}
                                             />
                                         ))}
@@ -736,9 +949,11 @@ export default function HelpScreen() {
                                     styles.langOptionRow,
                                     { backgroundColor: isSelected ? (isDark ? colors.surfaceVariant : '#f0f4ff') : 'transparent', borderColor: isSelected ? colors.primary : colors.border },
                                 ]}
-                                onPress={async () => {
-                                    await setLanguage(opt.code);
-                                    setLanguageModalVisible(false);
+                                onPress={() => {
+                                    void runChangeLanguage(async () => {
+                                        await setLanguage(opt.code);
+                                        if (isMountedRef.current) setLanguageModalVisible(false);
+                                    });
                                 }}
                             >
                                 <Text style={{ fontSize: 24, marginRight: 12 }}>{opt.flag}</Text>
@@ -786,12 +1001,78 @@ export default function HelpScreen() {
                     </View>
                 </View>
             </Modal>
+
+            {/* ── Optional Gemini API Key Modal (Encrypted SecureStore) ── */}
+            <Modal
+                visible={keyModalVisible}
+                transparent
+                animationType="fade"
+                onRequestClose={() => { if (!isUpdatingKey) setKeyModalVisible(false); }}
+            >
+                <Pressable style={styles.modalBackdrop} onPress={() => { if (!isUpdatingKey) setKeyModalVisible(false); }} />
+                <View style={[styles.langModalContent, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10, gap: 8 }}>
+                        <MaterialCommunityIcons name="key-variant" size={20} color={colors.primary} />
+                        <Text style={[styles.langModalTitle, { color: colors.text }]}>
+                            Gemini API Key (Optional)
+                        </Text>
+                    </View>
+                    <Text style={{ fontSize: 12, color: colors.textSecondary, lineHeight: 17, marginBottom: 12 }}>
+                        Stored locally in encrypted device SecureStore. Limited to {MAX_DAILY_HELP_QUERIES} short prompts/day and cached answers to protect usage.
+                    </Text>
+                    <TextInput
+                        value={draftApiKey}
+                        onChangeText={setDraftApiKey}
+                        placeholder="Paste Gemini API key (AIza...)"
+                        placeholderTextColor={colors.textMuted}
+                        secureTextEntry
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        spellCheck={false}
+                        style={[styles.aiInput, { flex: 0, width: '100%', height: 42, marginBottom: 12 }]}
+                    />
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                        {aiStatus.source === 'user' && (
+                            <Button
+                                mode="outlined"
+                                textColor={colors.error}
+                                style={{ flex: 1, borderRadius: 10, borderColor: colors.error }}
+                                loading={isUpdatingKey}
+                                disabled={isUpdatingKey}
+                                onPress={handleRemoveUserKey}
+                            >
+                                Remove Key
+                            </Button>
+                        )}
+                        <Button
+                            mode="text"
+                            textColor={colors.textSecondary}
+                            style={{ flex: 1, borderRadius: 10 }}
+                            disabled={isUpdatingKey}
+                            onPress={() => setKeyModalVisible(false)}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            mode="contained"
+                            buttonColor={colors.primary}
+                            textColor={colors.onPrimary}
+                            style={{ flex: 1.2, borderRadius: 10 }}
+                            loading={isUpdatingKey}
+                            onPress={handleSaveUserKey}
+                            disabled={isUpdatingKey || !draftApiKey.trim()}
+                        >
+                            {isUpdatingKey ? 'Saving...' : 'Save Key'}
+                        </Button>
+                    </View>
+                </View>
+            </Modal>
         </View>
     );
 }
 
 // ─── Stylesheet ────────────────────────────────────────────────────
-const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
+const createStyles = (colors: AppColors, isDark: boolean, frostedGlass = true) => StyleSheet.create({
     container: { 
         flex: 1, 
         backgroundColor: colors.background,
@@ -878,11 +1159,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     sectionCard: { 
         marginHorizontal: 16, 
         marginBottom: 12, 
-        backgroundColor: colors.card, 
-        borderRadius: 16, 
-        elevation: 1, 
-        borderWidth: isDark ? 1 : 0, 
-        borderColor: colors.cardBorder, 
+        ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 16, elevated: 'medium' }),
     },
     sectionCardHeader: { 
         flexDirection: 'row', 
@@ -1347,4 +1624,122 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         marginBottom: 8,
     },
     langOptionName: { fontSize: 15 },
+    aiCard: {
+        marginHorizontal: 16,
+        marginBottom: 12,
+        padding: 12,
+        ...getGlassCardStyle(colors, isDark, frostedGlass, {
+            borderRadius: 16,
+            elevated: 'medium',
+            borderColor: frostedGlass !== false ? undefined : (isDark ? 'rgba(99, 102, 241, 0.3)' : '#dbeafe'),
+        }),
+    },
+    aiHeaderRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
+    },
+    aiTitleGroup: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        flex: 1,
+        gap: 10,
+    },
+    aiIconCircle: {
+        width: 30,
+        height: 30,
+        borderRadius: 9,
+        backgroundColor: isDark ? 'rgba(99, 102, 241, 0.2)' : '#eef2ff',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    aiTitle: {
+        fontSize: 13,
+        fontWeight: '800',
+        color: colors.text,
+    },
+    aiSubtitle: {
+        fontSize: 11,
+        color: colors.textSecondary,
+        marginTop: 1,
+    },
+    aiKeyPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 9,
+        paddingVertical: 5,
+        borderRadius: 999,
+        backgroundColor: isDark ? 'rgba(99, 102, 241, 0.2)' : '#eef2ff',
+        borderWidth: 1,
+        borderColor: isDark ? 'rgba(99, 102, 241, 0.4)' : '#c7d2fe',
+    },
+    aiKeyPillText: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: colors.primary,
+    },
+    aiInputRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        marginTop: 10,
+    },
+    aiInput: {
+        flex: 1,
+        height: 40,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceVariant,
+        paddingHorizontal: 11,
+        fontSize: 12.5,
+        color: colors.text,
+    },
+    aiSendBtn: {
+        width: 40,
+        height: 40,
+        borderRadius: 10,
+        backgroundColor: colors.primary,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    aiMetaBar: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        marginTop: 5,
+    },
+    aiCharCount: {
+        fontSize: 10.5,
+        color: colors.textMuted,
+    },
+    aiErrorText: {
+        fontSize: 11.5,
+        color: colors.error,
+        marginTop: 6,
+    },
+    aiAnswerBox: {
+        marginTop: 8,
+        padding: 10,
+        borderRadius: 10,
+        backgroundColor: isDark ? colors.surfaceVariant : '#f8faff',
+        borderWidth: 1,
+        borderColor: isDark ? colors.border : '#dbeafe',
+    },
+    aiAnswerBadgeRow: {
+        flexDirection: 'row',
+        marginBottom: 4,
+    },
+    aiAnswerBadge: {
+        fontSize: 9.5,
+        fontWeight: '800',
+        color: colors.primary,
+        letterSpacing: 0.4,
+    },
+    aiAnswerText: {
+        fontSize: 12,
+        color: colors.text,
+        lineHeight: 17.5,
+    },
 });

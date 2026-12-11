@@ -36,6 +36,9 @@ export interface ActivityLog {
     new_value?: string | null;
     delta?: number | null;
     source?: string | null;
+    is_read?: number;
+    is_dismissed?: number;
+    metadata?: string | null;
     created_at: string;
 }
 

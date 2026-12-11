@@ -1,10 +1,11 @@
 // src/screens/ManageSchedulesScreen.tsx
-import React, { useState, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import {
     View,
     StyleSheet,
     Alert,
     FlatList,
+    RefreshControl,
     Animated,
     TouchableOpacity,
     Pressable,
@@ -24,6 +25,8 @@ import {
 import { useFocusEffect, useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { APP_ROUTES } from '../navigation/routes';
+import { useAsyncAction } from '../hooks/useAsyncAction';
+import { showActionFeedback } from '../services/FeedbackToastService';
 import {
     getScheduledPayments,
     deleteScheduledPayment,
@@ -34,6 +37,7 @@ import {
 import { ScheduledPayment, Account } from '../types/database';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
+import { GlassSheenOverlay, getGlassCardStyle } from '../components/ui';
 import { useCurrency } from '../context/CurrencyContext';
 import { SnoozePaymentModal, SnoozeTargetPayment } from '../components/SnoozePaymentModal';
 import {
@@ -142,8 +146,8 @@ interface SwipeRowProps {
     colors: AppColors;
 }
 
-function SwipeRow({ children, onEdit, onDelete, colors }: SwipeRowProps) {
-    const translateX = useMemo(() => new Animated.Value(0), []);
+const SwipeRow = React.memo(function SwipeRow({ children, onEdit, onDelete, colors }: SwipeRowProps) {
+    const [translateX] = useState(() => new Animated.Value(0));
     const isOpen = useRef(false);
 
     const open = () => {
@@ -185,15 +189,16 @@ function SwipeRow({ children, onEdit, onDelete, colors }: SwipeRowProps) {
             </Animated.View>
         </View>
     );
-}
+});
 
 // ─── Schedule Card (Upcoming) ──────────────────────────────────────────────────
 
 interface ScheduleCardProps {
     item: ScheduledPayment;
-    accounts: Account[];
+    account?: Account;
     colors: AppColors;
     isDark: boolean;
+    frostedGlass: boolean;
     formatAmount: (n: number) => string;
     onEdit: () => void;
     onDelete: () => void;
@@ -201,17 +206,21 @@ interface ScheduleCardProps {
     onDelay: () => void;
 }
 
-function ScheduleCard({ item, accounts, colors, isDark, formatAmount, onEdit, onDelete, onTogglePause, onDelay }: ScheduleCardProps) {
+const ScheduleCard = React.memo(function ScheduleCard({ item, account, colors, isDark, frostedGlass, formatAmount, onEdit, onDelete, onTogglePause, onDelay }: ScheduleCardProps) {
     const effectiveDueDate = item.pending_due_date || item.next_due_date;
     const isSnoozed = checkIfSnoozed(item.pending_due_date);
     const dueStat = getDueDateStatus(effectiveDueDate, isSnoozed);
     const freq = FREQ_LABELS[item.frequency] ?? { label: item.frequency, icon: 'calendar', color: colors.primary };
-    const account = accounts.find(a => a.id === item.account_id);
     const isPaused = item.is_active === 0;
+    const cardGlassStyle = useMemo(
+        () => getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 16, elevated: 'medium' }),
+        [colors, isDark, frostedGlass]
+    );
 
     return (
         <SwipeRow onEdit={onEdit} onDelete={onDelete} colors={colors}>
-            <Surface style={[styles.card, { backgroundColor: colors.card, borderColor: colors.cardBorder, borderWidth: isDark ? 1 : 0, opacity: isPaused ? 0.65 : 1 }]} elevation={1}>
+            <Surface style={[styles.card, cardGlassStyle, { opacity: isPaused ? 0.65 : 1 }]}>
+                <GlassSheenOverlay borderRadius={16} variant="subtle" />
                 {/* Left accent bar */}
                 <View style={[styles.accentBar, { backgroundColor: item.type === 'INCOME' ? '#22c55e' : '#ef4444' }]} />
 
@@ -223,7 +232,7 @@ function ScheduleCard({ item, accounts, colors, isDark, formatAmount, onEdit, on
                             {account && (
                                 <View style={styles.rowInline}>
                                     <MaterialCommunityIcons
-                                        name={account.type === 'BANK' ? 'bank-outline' : 'cash'}
+                                        name={account.type === 'BANK' ? 'bank-outline' : account.type === 'CREDIT' ? 'credit-card-outline' : account.type === 'IOU' ? 'handshake-outline' : 'cash'}
                                         size={12}
                                         color={colors.textSecondary}
                                     />
@@ -321,26 +330,31 @@ function ScheduleCard({ item, accounts, colors, isDark, formatAmount, onEdit, on
             </Surface>
         </SwipeRow>
     );
-}
+});
 
 // ─── Completed Payment Card ────────────────────────────────────────────────────
 
 interface CompletedCardProps {
     item: ScheduledPayment;
-    accounts: Account[];
+    account?: Account;
     colors: AppColors;
     isDark: boolean;
+    frostedGlass: boolean;
     formatAmount: (n: number) => string;
     onDelete: () => void;
     onDelay?: () => void;
 }
 
-function CompletedCard({ item, accounts, colors, isDark, formatAmount, onDelete, onDelay }: CompletedCardProps) {
-    const account = accounts.find(a => a.id === item.account_id);
+const CompletedCard = React.memo(function CompletedCard({ item, account, colors, isDark, frostedGlass, formatAmount, onDelete, onDelay }: CompletedCardProps) {
     const freq = FREQ_LABELS[item.frequency] ?? { label: item.frequency, icon: 'calendar', color: '#64748b' };
+    const cardGlassStyle = useMemo(
+        () => getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 16, elevated: 'low' }),
+        [colors, isDark, frostedGlass]
+    );
 
     return (
-        <Surface style={[styles.card, styles.completedCard, { backgroundColor: colors.card, borderColor: colors.cardBorder, borderWidth: isDark ? 1 : 0 }]} elevation={0}>
+        <Surface style={[styles.card, styles.completedCard, cardGlassStyle]}>
+            <GlassSheenOverlay borderRadius={16} variant="subtle" />
             <View style={[styles.accentBar, { backgroundColor: '#64748b' }]} />
             <View style={styles.cardBody}>
                 <View style={styles.rowBetween}>
@@ -389,11 +403,11 @@ function CompletedCard({ item, accounts, colors, isDark, formatAmount, onDelete,
             </View>
         </Surface>
     );
-}
+});
 
 // ─── Empty State ──────────────────────────────────────────────────────────────
 
-function EmptyState({ tab, colors }: { tab: TabType; colors: AppColors }) {
+const EmptyState = React.memo(function EmptyState({ tab, colors }: { tab: TabType; colors: AppColors }) {
     return (
         <View style={styles.emptyWrap}>
             <MaterialCommunityIcons
@@ -412,13 +426,13 @@ function EmptyState({ tab, colors }: { tab: TabType; colors: AppColors }) {
             </Text>
         </View>
     );
-}
+});
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 
 export default function ManageSchedulesScreen() {
     const router = useRouter();
-    const { colors, isDark } = useAppTheme();
+    const { colors, isDark, frostedGlass } = useAppTheme();
     const { formatAmount } = useCurrency();
     const insets = useSafeAreaInsets();
 
@@ -426,10 +440,24 @@ export default function ManageSchedulesScreen() {
     const [allItems, setAllItems] = useState<ScheduledPayment[]>([]);
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
     const [isProcessing, setIsProcessing] = useState(false);
+    const { isRunning: isMutating, run: runLocked } = useAsyncAction('Updating schedule, please wait...');
+    const isBusy = isProcessing || isMutating;
+    const isMountedRef = useRef(true);
+    useEffect(() => {
+        isMountedRef.current = true;
+        return () => { isMountedRef.current = false; };
+    }, []);
     const [helpVisible, setHelpVisible] = useState(false);
     const [delayModalVisible, setDelayModalVisible] = useState(false);
     const [delayTarget, setDelayTarget] = useState<SnoozeTargetPayment | null>(null);
+
+    const accountsMap = useMemo(() => {
+        const m = new Map<number, Account>();
+        accounts.forEach(a => m.set(a.id, a));
+        return m;
+    }, [accounts]);
 
     // Derived lists
     const upcomingItems = useMemo(() => allItems.filter(i => i.is_active !== 0), [allItems]);
@@ -444,12 +472,14 @@ export default function ManageSchedulesScreen() {
                         getScheduledPayments(),
                         getAccounts(),
                     ]);
-                    if (isActive) {
+                    if (isActive && isMountedRef.current) {
                         setAllItems(data);
                         setAccounts(accs.filter(a => a.type !== 'IOU'));
                     }
+                } catch (err) {
+                    console.error('Failed to load schedules:', err);
                 } finally {
-                    if (isActive) setIsLoading(false);
+                    if (isActive && isMountedRef.current) setIsLoading(false);
                 }
             };
             loadData();
@@ -458,12 +488,27 @@ export default function ManageSchedulesScreen() {
     );
 
     const refreshData = useCallback(async () => {
-        const [data, accs] = await Promise.all([getScheduledPayments(), getAccounts()]);
-        setAllItems(data);
-        setAccounts(accs.filter(a => a.type !== 'IOU'));
+        try {
+            const [data, accs] = await Promise.all([getScheduledPayments(), getAccounts()]);
+            if (isMountedRef.current) {
+                setAllItems(data);
+                setAccounts(accs.filter(a => a.type !== 'IOU'));
+            }
+        } finally {
+            if (isMountedRef.current) setRefreshing(false);
+        }
     }, []);
 
+    const onRefresh = useCallback(() => {
+        setRefreshing(true);
+        refreshData();
+    }, [refreshData]);
+
     const handleDelete = useCallback((id: number, title: string) => {
+        if (isBusy) {
+            showActionFeedback('Schedule update in progress...');
+            return;
+        }
         Alert.alert(
             'Delete Schedule',
             `Remove "${title}"? This permanently stops this scheduled payment.`,
@@ -472,22 +517,27 @@ export default function ManageSchedulesScreen() {
                 {
                     text: 'Delete',
                     style: 'destructive',
-                    onPress: async () => {
-                        setIsProcessing(true);
-                        try {
-                            await deleteScheduledPayment(id);
-                            await cancelNotificationsForSchedule(id);
-                            await refreshData();
-                        } catch (error: any) {
-                            Alert.alert('Error', error.message || 'Failed to delete schedule.');
-                        } finally {
-                            setIsProcessing(false);
-                        }
+                    onPress: () => {
+                        runLocked(
+                            async () => {
+                                setIsProcessing(true);
+                                try {
+                                    await deleteScheduledPayment(id);
+                                    await cancelNotificationsForSchedule(id);
+                                    await refreshData();
+                                } catch (error: any) {
+                                    if (isMountedRef.current) Alert.alert('Error', error.message || 'Failed to delete schedule.');
+                                } finally {
+                                    if (isMountedRef.current) setIsProcessing(false);
+                                }
+                            },
+                            { busyMessage: 'Deleting schedule...' }
+                        );
                     },
                 },
             ]
         );
-    }, [refreshData]);
+    }, [isBusy, refreshData, runLocked]);
 
     const handleEdit = useCallback((item: ScheduledPayment) => {
         router.push({
@@ -497,6 +547,10 @@ export default function ManageSchedulesScreen() {
     }, [router]);
 
     const handleTogglePause = useCallback((item: ScheduledPayment) => {
+        if (isBusy) {
+            showActionFeedback('Schedule update in progress...');
+            return;
+        }
         const newActive = item.is_active === 1 ? 0 : 1;
         const action = newActive === 0 ? 'Pause' : 'Resume';
         Alert.alert(
@@ -506,47 +560,52 @@ export default function ManageSchedulesScreen() {
                 { text: 'Cancel', style: 'cancel' },
                 {
                     text: action,
-                    onPress: async () => {
-                        setIsProcessing(true);
-                        try {
-                            await updateScheduledPayment(
-                                item.id,
-                                item.amount,
-                                item.type,
-                                item.account_id,
-                                item.title,
-                                item.frequency,
-                                item.next_due_date,
-                                null,
-                                newActive,
-                                item.category_id ?? null,
-                            );
-                            if (newActive === 0) {
-                                await cancelNotificationsForSchedule(item.id);
-                            } else {
-                                await syncScheduledPaymentNotifications();
-                            }
-                            await logActivity({
-                                category: 'SCHEDULE',
-                                action: newActive === 1 ? 'SCHEDULE_RESUMED' : 'SCHEDULE_PAUSED',
-                                title: `${newActive === 1 ? 'Resumed' : 'Paused'} schedule "${item.title}"`,
-                                details: `${item.type} (${item.frequency}) reminder`,
-                                accountId: item.account_id,
-                                previousValue: item.is_active === 1 ? 'ACTIVE' : 'PAUSED',
-                                newValue: newActive === 1 ? 'ACTIVE' : 'PAUSED',
-                                source: 'Scheduled Payments',
-                            });
-                            await refreshData();
-                        } catch (error: any) {
-                            Alert.alert('Error', error.message || `Failed to ${action.toLowerCase()} schedule.`);
-                        } finally {
-                            setIsProcessing(false);
-                        }
+                    onPress: () => {
+                        runLocked(
+                            async () => {
+                                setIsProcessing(true);
+                                try {
+                                    await updateScheduledPayment(
+                                        item.id,
+                                        item.amount,
+                                        item.type,
+                                        item.account_id,
+                                        item.title,
+                                        item.frequency,
+                                        item.next_due_date,
+                                        null,
+                                        newActive,
+                                        item.category_id ?? null,
+                                    );
+                                    if (newActive === 0) {
+                                        await cancelNotificationsForSchedule(item.id);
+                                    } else {
+                                        await syncScheduledPaymentNotifications();
+                                    }
+                                    await logActivity({
+                                        category: 'SCHEDULE',
+                                        action: newActive === 1 ? 'SCHEDULE_RESUMED' : 'SCHEDULE_PAUSED',
+                                        title: `${newActive === 1 ? 'Resumed' : 'Paused'} schedule "${item.title}"`,
+                                        details: `${item.type} (${item.frequency}) reminder`,
+                                        accountId: item.account_id,
+                                        previousValue: item.is_active === 1 ? 'ACTIVE' : 'PAUSED',
+                                        newValue: newActive === 1 ? 'ACTIVE' : 'PAUSED',
+                                        source: 'Scheduled Payments',
+                                    });
+                                    await refreshData();
+                                } catch (error: any) {
+                                    if (isMountedRef.current) Alert.alert('Error', error.message || `Failed to ${action.toLowerCase()} schedule.`);
+                                } finally {
+                                    if (isMountedRef.current) setIsProcessing(false);
+                                }
+                            },
+                            { busyMessage: `${action} in progress...` }
+                        );
                     },
                 },
             ]
         );
-    }, [refreshData]);
+    }, [isBusy, refreshData, runLocked]);
 
     const handleOpenDelay = useCallback((item: ScheduledPayment) => {
         setDelayTarget({
@@ -564,22 +623,72 @@ export default function ManageSchedulesScreen() {
 
     const handleConfirmDelay = useCallback(async (newDate: Date) => {
         if (!delayTarget) return;
-        setIsProcessing(true);
-        try {
-            await delayScheduledPayment(delayTarget.id, newDate.toISOString());
-            await cancelNotificationsForSchedule(delayTarget.id);
-            await syncScheduledPaymentNotifications();
-            await refreshData();
-            Alert.alert(
-                'Payment Rescheduled ⏰',
-                `Next due date for "${delayTarget.title}" set to ${newDate.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`
+        await runLocked(
+            async () => {
+                setIsProcessing(true);
+                try {
+                    await delayScheduledPayment(delayTarget.id, newDate.toISOString());
+                    await cancelNotificationsForSchedule(delayTarget.id);
+                    await syncScheduledPaymentNotifications();
+                    await refreshData();
+                    if (isMountedRef.current) {
+                        Alert.alert(
+                            'Payment Rescheduled ⏰',
+                            `Next due date for "${delayTarget.title}" set to ${newDate.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`
+                        );
+                    }
+                } catch (error: any) {
+                    if (isMountedRef.current) Alert.alert('Error', error.message || 'Failed to delay schedule.');
+                } finally {
+                    if (isMountedRef.current) setIsProcessing(false);
+                }
+            },
+            { busyMessage: 'Rescheduling payment...' }
+        );
+    }, [delayTarget, refreshData, runLocked]);
+
+    const keyExtractor = useCallback((item: ScheduledPayment) => String(item.id), []);
+    const listContentStyle = useMemo(
+        () => ({
+            paddingHorizontal: 16,
+            paddingTop: 12,
+            paddingBottom: Math.max(insets.bottom, 16) + 96,
+            flexGrow: 1,
+        }),
+        [insets.bottom]
+    );
+    const renderSeparator = useCallback(() => <View style={{ height: 10 }} />, []);
+    const renderScheduleItem = useCallback(
+        ({ item }: { item: ScheduledPayment }) => {
+            const acc = accountsMap.get(item.account_id);
+            return activeTab === 'upcoming' ? (
+                <ScheduleCard
+                    item={item}
+                    account={acc}
+                    colors={colors}
+                    isDark={isDark}
+                    frostedGlass={frostedGlass}
+                    formatAmount={formatAmount}
+                    onEdit={() => handleEdit(item)}
+                    onDelete={() => handleDelete(item.id, item.title)}
+                    onTogglePause={() => handleTogglePause(item)}
+                    onDelay={() => handleOpenDelay(item)}
+                />
+            ) : (
+                <CompletedCard
+                    item={item}
+                    account={acc}
+                    colors={colors}
+                    isDark={isDark}
+                    frostedGlass={frostedGlass}
+                    formatAmount={formatAmount}
+                    onDelete={() => handleDelete(item.id, item.title)}
+                    onDelay={() => handleOpenDelay(item)}
+                />
             );
-        } catch (error: any) {
-            Alert.alert('Error', error.message || 'Failed to delay schedule.');
-        } finally {
-            setIsProcessing(false);
-        }
-    }, [delayTarget, refreshData]);
+        },
+        [activeTab, accountsMap, colors, isDark, frostedGlass, formatAmount, handleEdit, handleDelete, handleTogglePause, handleOpenDelay]
+    );
 
     if (isLoading) {
         return (
@@ -625,45 +734,21 @@ export default function ManageSchedulesScreen() {
             {/* ── List ── */}
             <FlatList
                 data={displayList}
-                keyExtractor={item => String(item.id)}
-                contentContainerStyle={{
-                    paddingHorizontal: 16,
-                    paddingTop: 12,
-                    paddingBottom: Math.max(insets.bottom, 16) + 96,
-                    flexGrow: 1,
-                }}
+                keyExtractor={keyExtractor}
+                contentContainerStyle={listContentStyle}
                 showsVerticalScrollIndicator={false}
+                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />}
                 ListEmptyComponent={<EmptyState tab={activeTab} colors={colors} />}
-                ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
-                renderItem={({ item }) =>
-                    activeTab === 'upcoming' ? (
-                        <ScheduleCard
-                            item={item}
-                            accounts={accounts}
-                            colors={colors}
-                            isDark={isDark}
-                            formatAmount={formatAmount}
-                            onEdit={() => handleEdit(item)}
-                            onDelete={() => handleDelete(item.id, item.title)}
-                            onTogglePause={() => handleTogglePause(item)}
-                            onDelay={() => handleOpenDelay(item)}
-                        />
-                    ) : (
-                        <CompletedCard
-                            item={item}
-                            accounts={accounts}
-                            colors={colors}
-                            isDark={isDark}
-                            formatAmount={formatAmount}
-                            onDelete={() => handleDelete(item.id, item.title)}
-                            onDelay={() => handleOpenDelay(item)}
-                        />
-                    )
-                }
+                ItemSeparatorComponent={renderSeparator}
+                initialNumToRender={10}
+                maxToRenderPerBatch={10}
+                windowSize={7}
+                removeClippedSubviews
+                renderItem={renderScheduleItem}
             />
 
             {/* ── Processing overlay ── */}
-            {isProcessing && (
+            {isBusy && (
                 <View style={styles.processingOverlay}>
                     <ActivityIndicator color={colors.primary} />
                 </View>
@@ -673,6 +758,7 @@ export default function ManageSchedulesScreen() {
             <FAB
                 icon="plus"
                 color={colors.fabIcon}
+                disabled={isBusy}
                 style={[styles.fab, { bottom: Math.max(insets.bottom, 16) + 8, backgroundColor: colors.fabBg }]}
                 onPress={() => router.push(APP_ROUTES.ADD_SCHEDULE)}
                 label="New Schedule"
@@ -742,10 +828,9 @@ const styles = StyleSheet.create({
 
     // Cards
     card: {
-        borderRadius: 14,
+        borderRadius: 16,
         flexDirection: 'row',
         alignItems: 'center',
-        overflow: 'hidden',
     },
     completedCard: { opacity: 0.75 },
     accentBar: { width: 4, alignSelf: 'stretch', borderTopLeftRadius: 14, borderBottomLeftRadius: 14 },

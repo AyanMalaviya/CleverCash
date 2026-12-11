@@ -367,7 +367,7 @@ const hi: TranslationKeys = {
 
     // Settings menu items
     appearanceTheme: 'अपीयरेंस और थीम',
-    appearanceThemeSub: 'लाइट, डार्क, OLED और 3D आइकन थीम्स',
+    appearanceThemeSub: 'लाइट, डार्क, OLED, फ्रॉस्टेड ग्लास और आइकन थीम्स',
     currencyFormats: 'करेंसी और फॉर्मेट',
     currencyFormatsSub: '160+ करेंसी, लाख/मिलियन और डेसिमल',
     notificationsAlerts: 'नोटिफिकेशन और अलर्ट्स',
@@ -404,6 +404,7 @@ const hi: TranslationKeys = {
     offline: 'ऑफ़लाइन',
     lakhs: 'लाख',
     millions: 'मिलियन',
+    glassOn: 'ग्लास चालू',
 
     // UPI
     upiActive: 'UPI एक्टिव',
@@ -411,7 +412,9 @@ const hi: TranslationKeys = {
     primaryUpiId: 'प्राइमरी UPI ID',
     upiIdLabel: 'UPI ID',
     upiPlaceholder: 'जैसे yourname@upi',
-    upiDescription: 'अपनी UPI ID डालें (जैसे username@okhdfcbank)। जब आप CleverSplit में बिल स्प्लिट करेंगे, तो दोस्त 1 टैप में आपको सीधे पे कर पाएँगे।',
+    upiDescription: 'अपनी UPI ID डालें (जैसे username@okhdfcbank)। यह आपके Google अकाउंट से स्थायी रूप से लिंक रहती है ताकि डेटा क्लियर करने के बाद भी अपने-आप रिस्टोर हो जाए।',
+    upiCloudSyncedHint: 'आपके Google अकाउंट से स्थायी रूप से सिंक है',
+    upiGuestHint: 'लोकल सेव्ड। डिवाइस रीसेट के बाद भी बैकअप के लिए Google से साइन इन करें।',
     saveUpi: 'UPI सेव करें',
     upiSavedTitle: 'UPI ID सेव हो गई',
     upiSavedMessage: 'आपकी प्राइमरी सेटलमेंट UPI ID अपडेट हो गई है।',
@@ -457,6 +460,14 @@ const hi: TranslationKeys = {
     receipt: 'रसीद',
     viewReceipt: 'रसीद देखें',
     removeReceipt: 'रसीद हटाएँ',
+    affectBalance: 'अकाउंट बैलेंस पर असर डालें',
+    affectBalanceOffConfirmTitle: 'अकाउंट बैलेंस से बाहर रखें?',
+    affectBalanceOffConfirmBody: 'यह ट्रांज़ैक्शन आपकी हिस्ट्री और एनालिटिक्स में दिखेगा, लेकिन अकाउंट बैलेंस नहीं बदलेगा।',
+    affectBalanceOffConfirmEditBody: 'इसे बंद करने पर इस ट्रांज़ैक्शन का बैलेंस असर वापस हो जाएगा, जबकि बाकी क्लोज़िंग बैलेंस वैसे ही रहेंगे।',
+    affectBalanceOffNote: 'नोट: आपका अकाउंट बैलेंस नहीं बदलेगा। आप बाद में इस ट्रांज़ैक्शन को एडिट करके इसे फिर से चालू कर सकते हैं।',
+    affectBalanceOffEditNote: 'नोट: सेव करने पर इस ट्रांज़ैक्शन का पिछला बैलेंस असर हट जाएगा और बाकी एंट्री वैसी ही रहेंगी।',
+    affectBalanceKeepOn: 'चालू रखें',
+    affectBalanceTurnOff: 'बंद करें',
   },
 
   // ─── Transfer ─────────────────────────────────────────────
@@ -485,6 +496,12 @@ const hi: TranslationKeys = {
     outstandingDebt: 'बकाया राशि',
     swap: 'अदल-बदल करें',
     tapToSwap: 'बदलने के लिए टैप करें',
+    affectBalances: 'अकाउंट बैलेंस पर असर डालें',
+    affectBalancesOffConfirmTitle: 'अकाउंट बैलेंस से बाहर रखें?',
+    affectBalancesOffConfirmBody: 'यह ट्रांसफर आपके लेज़र में दर्ज रहेगा, लेकिन सोर्स या डेस्टिनेशन अकाउंट बैलेंस नहीं बदलेगा।',
+    affectBalancesOffConfirmEditBody: 'इसे बंद करने पर दोनों खातों पर इस ट्रांसफर का पिछला बैलेंस असर वापस हो जाएगा, जबकि बाकी क्लोज़िंग बैलेंस वैसे ही रहेंगे।',
+    affectBalancesOffNote: 'नोट: दोनों में से किसी भी अकाउंट का बैलेंस नहीं बदलेगा। आप बाद में इसे एडिट करके फिर से चालू कर सकते हैं।',
+    affectBalancesOffEditNote: 'नोट: सेव करने पर इस ट्रांसफर का पिछला बैलेंस बदलाव वापस हो जाएगा और बाकी हिस्ट्री वैसी ही रहेगी।',
   },
 
   // ─── Manage Accounts ─────────────────────────────────────
@@ -497,10 +514,10 @@ const hi: TranslationKeys = {
     accountType: 'अकाउंट टाइप',
     openingBalance: 'ओपनिंग बैलेंस',
     currentBalance: 'करंट बैलेंस',
-    bankAccount: 'बैंक अकाउंट',
+    bankAccount: 'बैंक',
     cashAccount: 'कैश',
-    creditCard: 'क्रेडिट कार्ड',
-    iouAccount: 'उधार / लेन-देन',
+    creditCard: 'क्रेडिट',
+    iouAccount: 'उधार',
     noAccounts: 'अभी कोई अकाउंट नहीं है',
     deleteConfirm: 'क्या आप यह अकाउंट डिलीट करना चाहते हैं? इस अकाउंट से जुड़े सभी ट्रांज़ैक्शन भी हट जाएँगे।',
     accountNamePlaceholder: 'खाता नाम (उदा. पॉकेट कैश, एचडीएफसी बैंक)',
@@ -630,6 +647,9 @@ const hi: TranslationKeys = {
     monochrome: 'मोनोक्रोम',
     neonCyber: 'नियॉन साइबर',
     pastelSoft: 'पेस्टल सॉफ्ट',
+    frostedGlassSection: 'ग्लास और कार्ड डेप्थ',
+    frostedGlassTitle: 'फ्रॉस्टेड ग्लास इफेक्ट्स',
+    frostedGlassDesc: 'हल्के ग्लास रिफ्लेक्शन के साथ उभरे हुए कार्ड्स',
   },
 
   // ─── Currency Settings ───────────────────────────────────

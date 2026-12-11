@@ -1,7 +1,7 @@
 // src/screens/ManageBudgetsScreen.tsx
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { 
-    View, StyleSheet, ScrollView, Alert, Keyboard, 
+    View, StyleSheet, ScrollView, RefreshControl, Alert, Keyboard, 
     TouchableOpacity, Modal, Pressable, KeyboardAvoidingView, Platform 
 } from 'react-native';
 import { 
@@ -24,7 +24,10 @@ import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { isBudgetAlertsEnabled, setBudgetAlertsEnabled } from '../services/BudgetAlertService';
+import { useAsyncAction } from '../hooks/useAsyncAction';
+import { showActionFeedback } from '../services/FeedbackToastService';
 import { AppIcon3D } from '../components/AppIcon3D';
+import { GlassSheenOverlay, getGlassCardStyle } from '../components/ui';
 
 const PERIOD_LABELS: Record<BudgetPeriod, { label: string; periodName: string; cycleName: string }> = {
     WEEKLY: { label: 'Weekly', periodName: 'Week', cycleName: 'This Week' },
@@ -45,17 +48,34 @@ const getStatusColor = (percentage: number, colors: AppColors): { color: string;
 };
 
 export default function ManageBudgetsScreen() {
-    const { colors, isDark } = useAppTheme();
+    const { colors, isDark, frostedGlass } = useAppTheme();
     const { formatAmount, formatCompact, currencySymbol } = useCurrency();
     const { t } = useLanguage();
     const insets = useSafeAreaInsets();
-    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+    const styles = useMemo(() => createStyles(colors, isDark, frostedGlass), [colors, isDark, frostedGlass]);
 
     // Active period tab (default to MONTHLY)
     const [selectedPeriod, setSelectedPeriod] = useState<BudgetPeriod>('MONTHLY');
     const [isLoading, setIsLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
     const [isProcessing, setIsProcessing] = useState(false);
     const [budgetAlertsEnabled, setBudgetAlertsEnabledState] = useState(true);
+    const { isRunning: isMutating, run: runLocked } = useAsyncAction('Saving budget, please wait...');
+    const isBusy = isProcessing || isMutating;
+    const isMountedRef = useRef(true);
+    const hasLoadedRef = useRef(false);
+    const selectedPeriodRef = useRef<BudgetPeriod>('MONTHLY');
+    const loadSeqRef = useRef(0);
+    useEffect(() => {
+        selectedPeriodRef.current = selectedPeriod;
+    }, [selectedPeriod]);
+
+    useEffect(() => {
+        isMountedRef.current = true;
+        return () => {
+            isMountedRef.current = false;
+        };
+    }, []);
 
     // Budget progress data
     const [summary, setSummary] = useState<BudgetPeriodSummary>({
@@ -80,53 +100,76 @@ export default function ManageBudgetsScreen() {
     const [modalPeriod, setModalPeriod] = useState<BudgetPeriod>('MONTHLY');
 
     // Fetch data
-    const loadBudgetData = useCallback(async (period: BudgetPeriod) => {
+    const loadBudgetData = useCallback(async (period: BudgetPeriod, showFullLoader = false) => {
+        const seq = ++loadSeqRef.current;
+        if (showFullLoader && isMountedRef.current) {
+            setIsLoading(true);
+        }
         try {
             const [progressData, cats] = await Promise.all([
                 getBudgetProgress(period),
                 getCategories(),
             ]);
+            if (!isMountedRef.current || seq !== loadSeqRef.current) return;
+            hasLoadedRef.current = true;
             setSummary(progressData.summary);
             setBudgetItems(progressData.items);
             setAllCategories(cats);
         } catch (error) {
             console.error('Failed to load budget data:', error);
         } finally {
-            setIsLoading(false);
+            if (isMountedRef.current && seq === loadSeqRef.current) {
+                setIsLoading(false);
+                setRefreshing(false);
+            }
         }
     }, []);
+
+    const onRefresh = useCallback(() => {
+        setRefreshing(true);
+        loadBudgetData(selectedPeriodRef.current, false);
+    }, [loadBudgetData]);
 
     useFocusEffect(
         useCallback(() => {
             let isActive = true;
-            setIsLoading(true);
             isBudgetAlertsEnabled().then(val => {
-                if (isActive) setBudgetAlertsEnabledState(val);
-            });
-            loadBudgetData(selectedPeriod).finally(() => {
-                if (isActive) setIsLoading(false);
-            });
+                if (isActive && isMountedRef.current) setBudgetAlertsEnabledState(val);
+            }).catch(() => {});
+            loadBudgetData(selectedPeriodRef.current, !hasLoadedRef.current);
             return () => { isActive = false; };
-        }, [selectedPeriod, loadBudgetData])
+        }, [loadBudgetData])
     );
 
-    const handleToggleAlerts = async () => {
-        const next = !budgetAlertsEnabled;
-        setBudgetAlertsEnabledState(next);
-        await setBudgetAlertsEnabled(next);
-        Alert.alert(
-            next ? "Budget Alerts Enabled 🔔" : "Budget Alerts Disabled 🔕",
-            next 
-                ? "You will receive real-time notifications when category spending reaches 80% or exceeds 100% of your budget limit."
-                : "Budget crossing notifications have been muted."
+    const handleToggleAlerts = useCallback(async () => {
+        await runLocked(
+            async () => {
+                const next = !budgetAlertsEnabled;
+                setBudgetAlertsEnabledState(next);
+                try {
+                    await setBudgetAlertsEnabled(next);
+                    if (!isMountedRef.current) return;
+                    Alert.alert(
+                        next ? "Budget Alerts Enabled 🔔" : "Budget Alerts Disabled 🔕",
+                        next
+                            ? "You will receive real-time notifications when category spending reaches 80% or exceeds 100% of your budget limit."
+                            : "Budget crossing notifications have been muted."
+                    );
+                } catch {
+                    if (isMountedRef.current) setBudgetAlertsEnabledState(!next);
+                }
+            },
+            { busyMessage: 'Updating alert settings...' }
         );
-    };
+    }, [budgetAlertsEnabled, runLocked]);
 
-    const handlePeriodChange = (period: BudgetPeriod) => {
+    const handlePeriodChange = useCallback((period: BudgetPeriod) => {
+        if (period === selectedPeriodRef.current) return;
+        selectedPeriodRef.current = period;
         setSelectedPeriod(period);
-        setIsLoading(true);
-        loadBudgetData(period);
-    };
+        setRefreshing(true);
+        loadBudgetData(period, false);
+    }, [loadBudgetData]);
 
     // Open Add Budget modal
     const handleOpenAdd = (presetCategory?: Category) => {
@@ -156,7 +199,7 @@ export default function ManageBudgetsScreen() {
     };
 
     // Save Budget
-    const handleSaveBudget = async () => {
+    const handleSaveBudget = useCallback(async () => {
         Keyboard.dismiss();
         if (!selectedCategoryId) {
             Alert.alert('Required', 'Please select a category for this budget.');
@@ -169,20 +212,32 @@ export default function ManageBudgetsScreen() {
             return;
         }
 
-        setIsProcessing(true);
-        try {
-            await setCategoryBudget(selectedCategoryId, amountNum, modalPeriod);
-            setModalVisible(false);
-            await loadBudgetData(selectedPeriod);
-        } catch (error: any) {
-            Alert.alert('Error', error.message || 'Failed to save budget.');
-        } finally {
-            setIsProcessing(false);
-        }
-    };
+        await runLocked(
+            async () => {
+                setIsProcessing(true);
+                try {
+                    await setCategoryBudget(selectedCategoryId, amountNum, modalPeriod);
+                    if (!isMountedRef.current) return;
+                    setModalVisible(false);
+                    await loadBudgetData(selectedPeriodRef.current, false);
+                } catch (error: any) {
+                    if (isMountedRef.current) {
+                        Alert.alert('Error', error.message || 'Failed to save budget.');
+                    }
+                } finally {
+                    if (isMountedRef.current) setIsProcessing(false);
+                }
+            },
+            { busyMessage: 'Saving budget, please wait...' }
+        );
+    }, [selectedCategoryId, budgetAmount, modalPeriod, runLocked, loadBudgetData]);
 
     // Delete Budget
-    const handleDeleteBudget = (item: CategoryBudgetProgress) => {
+    const handleDeleteBudget = useCallback((item: CategoryBudgetProgress) => {
+        if (isBusy) {
+            showActionFeedback('Action already in progress...');
+            return;
+        }
         Alert.alert(
             'Remove Budget',
             `Are you sure you want to delete the ${item.period.toLowerCase()} budget for ${item.category_name}?`,
@@ -191,21 +246,28 @@ export default function ManageBudgetsScreen() {
                 {
                     text: 'Delete',
                     style: 'destructive',
-                    onPress: async () => {
-                        setIsProcessing(true);
-                        try {
-                            await deleteCategoryBudget(item.id);
-                            await loadBudgetData(selectedPeriod);
-                        } catch (error: any) {
-                            Alert.alert('Error', error.message || 'Failed to delete budget.');
-                        } finally {
-                            setIsProcessing(false);
-                        }
+                    onPress: () => {
+                        runLocked(
+                            async () => {
+                                setIsProcessing(true);
+                                try {
+                                    await deleteCategoryBudget(item.id);
+                                    await loadBudgetData(selectedPeriodRef.current, false);
+                                } catch (error: any) {
+                                    if (isMountedRef.current) {
+                                        Alert.alert('Error', error.message || 'Failed to delete budget.');
+                                    }
+                                } finally {
+                                    if (isMountedRef.current) setIsProcessing(false);
+                                }
+                            },
+                            { busyMessage: 'Deleting budget...' }
+                        );
                     },
                 },
             ]
         );
-    };
+    }, [isBusy, runLocked, loadBudgetData]);
 
     // Unbudgeted categories for quick-add suggestions
     const unbudgetedCategories = useMemo(() => {
@@ -304,9 +366,11 @@ export default function ManageBudgetsScreen() {
             <ScrollView 
                 contentContainerStyle={[styles.scrollContent, { paddingBottom: 100 + Math.max(insets.bottom, 16) }]} 
                 showsVerticalScrollIndicator={false}
+                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />}
             >
                 {/* ── TOP SUMMARY CARD ── */}
-                <Card style={[styles.summaryCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <View style={styles.summaryCard}>
+                    <GlassSheenOverlay borderRadius={18} />
                     <Card.Content style={{ padding: 16 }}>
                         <View style={styles.summaryHeaderRow}>
                             <View>
@@ -366,7 +430,7 @@ export default function ManageBudgetsScreen() {
                             </View>
                         )}
                     </Card.Content>
-                </Card>
+                </View>
 
                 {/* ── CATEGORY BUDGETS LIST ── */}
                 <View style={styles.sectionHeaderRow}>
@@ -386,7 +450,8 @@ export default function ManageBudgetsScreen() {
                 </View>
 
                 {budgetItems.length === 0 ? (
-                    <Card style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    <View style={styles.emptyCard}>
+                        <GlassSheenOverlay borderRadius={18} variant="subtle" />
                         <Card.Content style={{ alignItems: 'center', paddingVertical: 32 }}>
                             <AppIcon3D name="budget" size="large" />
                             <Text style={[styles.emptyTitle, { color: colors.text, marginTop: 12 }]}>
@@ -406,7 +471,7 @@ export default function ManageBudgetsScreen() {
                                 Set First Budget
                             </Button>
                         </Card.Content>
-                    </Card>
+                    </View>
                 ) : (
                     budgetItems.map((item) => {
                         const status = getStatusColor(item.percentage, colors);
@@ -414,10 +479,11 @@ export default function ManageBudgetsScreen() {
                         const catColor = item.category_color || colors.primary;
 
                         return (
-                            <Card 
+                            <View 
                                 key={item.id} 
-                                style={[styles.budgetItemCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+                                style={styles.budgetItemCard}
                             >
+                                <GlassSheenOverlay borderRadius={16} variant="subtle" />
                                 <Card.Content style={{ padding: 14 }}>
                                     {/* Top row: Category icon, name, status pill, actions */}
                                     <View style={styles.itemTopRow}>
@@ -447,15 +513,17 @@ export default function ManageBudgetsScreen() {
 
                                         <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: 8 }}>
                                             <TouchableOpacity 
-                                                onPress={() => handleOpenEdit(item)}
-                                                style={styles.actionIconBtn}
+                                                onPress={() => isBusy ? showActionFeedback('Please wait...') : handleOpenEdit(item)}
+                                                style={[styles.actionIconBtn, isBusy && { opacity: 0.5 }]}
+                                                accessibilityState={{ busy: isBusy }}
                                                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                                             >
                                                 <MaterialCommunityIcons name="pencil-outline" size={18} color={colors.textSecondary} />
                                             </TouchableOpacity>
                                             <TouchableOpacity 
                                                 onPress={() => handleDeleteBudget(item)}
-                                                style={[styles.actionIconBtn, { marginLeft: 8 }]}
+                                                style={[styles.actionIconBtn, { marginLeft: 8 }, isBusy && { opacity: 0.5 }]}
+                                                accessibilityState={{ busy: isBusy }}
                                                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                                             >
                                                 <MaterialCommunityIcons name="trash-can-outline" size={18} color={colors.error} />
@@ -488,7 +556,7 @@ export default function ManageBudgetsScreen() {
                                         </Text>
                                     </View>
                                 </Card.Content>
-                            </Card>
+                            </View>
                         );
                     })
                 )}
@@ -531,6 +599,7 @@ export default function ManageBudgetsScreen() {
                 label="New Budget"
                 style={[styles.fab, { backgroundColor: colors.fabBg, bottom: Math.max(insets.bottom, 16) + 8 }]}
                 color={colors.fabIcon}
+                disabled={isBusy}
                 onPress={() => handleOpenAdd()}
             />
 
@@ -539,13 +608,13 @@ export default function ManageBudgetsScreen() {
                 visible={modalVisible}
                 transparent
                 animationType="slide"
-                onRequestClose={() => setModalVisible(false)}
+                onRequestClose={() => !isBusy && setModalVisible(false)}
             >
                 <KeyboardAvoidingView
                     behavior={Platform.OS === 'ios' ? 'padding' : undefined}
                     style={styles.modalAvoidContainer}
                 >
-                    <Pressable style={styles.modalBackdrop} onPress={() => setModalVisible(false)} />
+                    <Pressable style={styles.modalBackdrop} onPress={() => !isBusy && setModalVisible(false)} />
                     <View style={[styles.modalContent, { backgroundColor: colors.surface, borderColor: colors.border, paddingBottom: Math.max(insets.bottom, 24) }]}>
                         <KeyboardAwareScrollView
                             showsVerticalScrollIndicator={false}
@@ -567,6 +636,7 @@ export default function ManageBudgetsScreen() {
                                     icon="close"
                                     size={20}
                                     iconColor={colors.textSecondary}
+                                    disabled={isBusy}
                                     onPress={() => setModalVisible(false)}
                                 />
                             </View>
@@ -680,6 +750,7 @@ export default function ManageBudgetsScreen() {
                             <View style={styles.modalActionsRow}>
                                 <Button
                                     mode="outlined"
+                                    disabled={isBusy}
                                     onPress={() => setModalVisible(false)}
                                     style={{ flex: 1, marginRight: 8, borderColor: colors.border }}
                                     textColor={colors.textSecondary}
@@ -691,11 +762,11 @@ export default function ManageBudgetsScreen() {
                                     buttonColor={colors.primary}
                                     textColor={colors.onPrimary}
                                     onPress={handleSaveBudget}
-                                    loading={isProcessing}
-                                    disabled={isProcessing}
+                                    loading={isBusy}
+                                    disabled={isBusy}
                                     style={{ flex: 1, marginLeft: 8 }}
                                 >
-                                    {editingBudget ? t('manageBudgets.editBudget') : t('manageBudgets.addBudget')}
+                                    {isBusy ? t('common.saving') : editingBudget ? t('manageBudgets.editBudget') : t('manageBudgets.addBudget')}
                                 </Button>
                             </View>
                         </KeyboardAwareScrollView>
@@ -706,7 +777,7 @@ export default function ManageBudgetsScreen() {
     );
 }
 
-const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
+const createStyles = (colors: AppColors, isDark: boolean, frostedGlass = true) => StyleSheet.create({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -745,10 +816,8 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         paddingBottom: 90,
     },
     summaryCard: {
-        borderRadius: 16,
-        borderWidth: 1,
         marginBottom: 20,
-        elevation: 1,
+        ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 18, elevated: 'high' }),
     },
     summaryHeaderRow: {
         flexDirection: 'row',
@@ -822,10 +891,8 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         marginLeft: 4,
     },
     budgetItemCard: {
-        borderRadius: 14,
-        borderWidth: 1,
         marginBottom: 12,
-        elevation: 1,
+        ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 16, elevated: 'medium' }),
     },
     itemTopRow: {
         flexDirection: 'row',

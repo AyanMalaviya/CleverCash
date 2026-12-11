@@ -357,11 +357,14 @@ interface ThemeContextType {
     setThemeMode: (mode: ThemeMode) => Promise<void>;
     iconTheme: IconTheme;
     setIconTheme: (theme: IconTheme) => Promise<void>;
+    frostedGlass: boolean;
+    setFrostedGlass: (enabled: boolean) => Promise<void>;
     isThemeLoaded: boolean;
 }
 
 const THEME_STORAGE_KEY = '@app_theme';
 const ICON_THEME_STORAGE_KEY = '@app_icon_theme';
+const FROSTED_GLASS_STORAGE_KEY = '@app_frosted_glass';
 
 const ThemeContext = createContext<ThemeContextType>({
     themeMode: 'DARK',
@@ -372,6 +375,8 @@ const ThemeContext = createContext<ThemeContextType>({
     setThemeMode: async () => {},
     iconTheme: 'MODERN_CLEAN',
     setIconTheme: async () => {},
+    frostedGlass: true,
+    setFrostedGlass: async () => {},
     isThemeLoaded: false,
 });
 
@@ -382,47 +387,71 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
         systemColorScheme === 'light' ? 'LIGHT' : 'DARK'
     );
     const [iconTheme, setIconThemeState] = useState<IconTheme>('MODERN_CLEAN');
+    const [frostedGlass, setFrostedGlassState] = useState<boolean>(true);
     const [isThemeLoaded, setIsThemeLoaded] = useState(false);
 
     useEffect(() => {
+        let isActive = true;
         const loadTheme = async () => {
             try {
-                const saved = await AsyncStorage.getItem(THEME_STORAGE_KEY);
+                const [saved, savedIcon, savedFrosted] = await Promise.all([
+                    AsyncStorage.getItem(THEME_STORAGE_KEY),
+                    AsyncStorage.getItem(ICON_THEME_STORAGE_KEY),
+                    AsyncStorage.getItem(FROSTED_GLASS_STORAGE_KEY),
+                ]);
+                if (!isActive) return;
                 if (saved === 'LIGHT' || saved === 'DARK' || saved === 'MIDNIGHT' || saved === 'SYSTEM') {
                     setThemeModeState(saved);
                 } else if (systemColorScheme) {
                     setThemeModeState(systemColorScheme === 'dark' ? 'DARK' : 'LIGHT');
                 }
-                const savedIcon = await AsyncStorage.getItem(ICON_THEME_STORAGE_KEY);
                 if (savedIcon && ['MODERN_CLEAN', 'VIBRANT_3D', 'MONOCHROME', 'NEON_CYBER', 'PASTEL_SOFT'].includes(savedIcon)) {
                     setIconThemeState(savedIcon as IconTheme);
+                }
+                if (savedFrosted === 'false') {
+                    setFrostedGlassState(false);
+                } else if (savedFrosted === 'true') {
+                    setFrostedGlassState(true);
                 }
             } catch (e) {
                 console.error('Failed to load theme preference', e);
             } finally {
-                setIsThemeLoaded(true);
+                if (isActive) setIsThemeLoaded(true);
             }
         };
         loadTheme();
-    }, [systemColorScheme]);
+        return () => {
+            isActive = false;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
-    const setThemeMode = async (mode: ThemeMode) => {
+    const setThemeMode = React.useCallback(async (mode: ThemeMode) => {
         try {
             setThemeModeState(mode);
             await AsyncStorage.setItem(THEME_STORAGE_KEY, mode);
         } catch (e) {
             console.error('Failed to save theme preference', e);
         }
-    };
+    }, []);
 
-    const setIconTheme = async (theme: IconTheme) => {
+    const setIconTheme = React.useCallback(async (theme: IconTheme) => {
         try {
             setIconThemeState(theme);
             await AsyncStorage.setItem(ICON_THEME_STORAGE_KEY, theme);
         } catch (e) {
             console.error('Failed to save icon theme preference', e);
         }
-    };
+    }, []);
+
+    const setFrostedGlass = React.useCallback(async (enabled: boolean) => {
+        try {
+            setFrostedGlassState(enabled);
+            await AsyncStorage.setItem(FROSTED_GLASS_STORAGE_KEY, enabled ? 'true' : 'false');
+        } catch (e) {
+            console.error('Failed to save frosted glass preference', e);
+        }
+    }, []);
 
     const isDark = useMemo(() => {
         if (themeMode === 'DARK' || themeMode === 'MIDNIGHT') return true;
@@ -460,9 +489,11 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
             setThemeMode,
             iconTheme,
             setIconTheme,
+            frostedGlass,
+            setFrostedGlass,
             isThemeLoaded,
         }),
-        [themeMode, isDark, colors, paperTheme, navTheme, iconTheme, isThemeLoaded]
+        [themeMode, isDark, colors, paperTheme, navTheme, setThemeMode, iconTheme, setIconTheme, frostedGlass, setFrostedGlass, isThemeLoaded]
     );
 
     return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

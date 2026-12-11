@@ -1,5 +1,5 @@
 // src/screens/RecycleBinScreen.tsx
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import {
     View,
     StyleSheet,
@@ -14,7 +14,6 @@ import {
 } from 'react-native';
 import {
     Text,
-    Surface,
     IconButton,
     Button,
     ActivityIndicator,
@@ -22,6 +21,7 @@ import {
     Checkbox,
 } from 'react-native-paper';
 import { NativeDateTimePicker } from '../components/ui/NativeDateTimePicker';
+import { GlassSheenOverlay, getGlassCardStyle } from '../components/ui';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -39,6 +39,7 @@ import {
 import { Account, RecycleBinItem } from '../types/database';
 import { parseTxDate } from '../utils/balanceTimeline';
 import { formatTxDateTime, loadStoredTimezone } from '../utils/dateUtils';
+import { showActionFeedback } from '../services/FeedbackToastService';
 
 type TypeFilter = 'ALL' | 'EXPENSE' | 'INCOME' | 'TRANSFER';
 type DateFieldMode = 'DELETED' | 'TX';
@@ -93,15 +94,22 @@ const endOfDay = (d: Date): Date => {
 export default function RecycleBinScreen() {
     const router = useRouter();
     const insets = useSafeAreaInsets();
-    const { colors, isDark } = useAppTheme();
+    const { colors, isDark, frostedGlass } = useAppTheme();
     const { formatAmount } = useCurrency();
-    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+    const styles = useMemo(() => createStyles(colors, isDark, frostedGlass), [colors, isDark, frostedGlass]);
 
     const [items, setItems] = useState<RecycleBinItem[]>([]);
     const [accountsMap, setAccountsMap] = useState<Map<number, Account>>(new Map());
     const [isLoading, setIsLoading] = useState(true);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [actionInProgress, setActionInProgress] = useState<number | 'all' | null>(null);
+    const mutationInFlightRef = useRef(false);
+    const isMountedRef = useRef(true);
+    const loadSeqRef = useRef(0);
+    useEffect(() => {
+        isMountedRef.current = true;
+        return () => { isMountedRef.current = false; };
+    }, []);
     const [isSelectionMode, setIsSelectionMode] = useState(false);
     const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 
@@ -123,13 +131,15 @@ export default function RecycleBinScreen() {
     const [sortMode, setSortMode] = useState<SortMode>('DELETED_DESC');
     const [showFiltersPanel, setShowFiltersPanel] = useState(false);
 
-    const loadData = useCallback(async () => {
+    const loadData = useCallback(async (isActiveCheck?: () => boolean) => {
+        const seq = ++loadSeqRef.current;
         try {
             await loadStoredTimezone();
             const [data, fetchedAccounts] = await Promise.all([
                 getRecycleBinItems(),
                 getAccounts(),
             ]);
+            if (!isMountedRef.current || seq !== loadSeqRef.current || (isActiveCheck && !isActiveCheck())) return;
             const map = new Map<number, Account>();
             fetchedAccounts.forEach((a) => map.set(a.id, a));
             setAccountsMap(map);
@@ -137,14 +147,18 @@ export default function RecycleBinScreen() {
         } catch (error) {
             console.warn('[RecycleBinScreen] Load error:', error);
         } finally {
-            setIsLoading(false);
-            setIsRefreshing(false);
+            if (isMountedRef.current && seq === loadSeqRef.current && (!isActiveCheck || isActiveCheck())) {
+                setIsLoading(false);
+                setIsRefreshing(false);
+            }
         }
     }, []);
 
     useFocusEffect(
         useCallback(() => {
-            loadData();
+            let isActive = true;
+            loadData(() => isActive);
+            return () => { isActive = false; };
         }, [loadData])
     );
 
@@ -333,17 +347,26 @@ export default function RecycleBinScreen() {
                 {
                     text: `Restore (${count})`,
                     onPress: async () => {
+                        if (mutationInFlightRef.current) {
+                            showActionFeedback('Recycle bin action in progress...');
+                            return;
+                        }
+                        mutationInFlightRef.current = true;
                         setActionInProgress('all');
                         try {
                             const restored = await restoreRecycleBinItems(Array.from(selectedIds));
+                            if (!isMountedRef.current) return;
                             setSelectedIds(new Set());
                             setIsSelectionMode(false);
                             await loadData();
-                            Alert.alert('Restored ✅', `Restored ${restored} transaction(s) to your ledger.`);
+                            if (isMountedRef.current) {
+                                Alert.alert('Restored ✅', `Restored ${restored} transaction(s) to your ledger.`);
+                            }
                         } catch (e: any) {
-                            Alert.alert('Restore Failed', e.message || 'Could not restore items.');
+                            if (isMountedRef.current) Alert.alert('Restore Failed', e.message || 'Could not restore items.');
                         } finally {
-                            setActionInProgress(null);
+                            mutationInFlightRef.current = false;
+                            if (isMountedRef.current) setActionInProgress(null);
                         }
                     },
                 },
@@ -352,6 +375,10 @@ export default function RecycleBinScreen() {
     }, [selectedIds, loadData]);
 
     const handleBulkPermanentDelete = useCallback(() => {
+        if (mutationInFlightRef.current || actionInProgress !== null) {
+            showActionFeedback('Recycle bin action in progress...');
+            return;
+        }
         if (selectedIds.size === 0) return;
         const count = selectedIds.size;
         Alert.alert(
@@ -363,25 +390,38 @@ export default function RecycleBinScreen() {
                     text: `Delete (${count})`,
                     style: 'destructive',
                     onPress: async () => {
+                        if (mutationInFlightRef.current) {
+                            showActionFeedback('Deleting items...');
+                            return;
+                        }
+                        mutationInFlightRef.current = true;
                         setActionInProgress('all');
                         try {
                             const deleted = await permanentlyDeleteRecycleBinItems(Array.from(selectedIds));
+                            if (!isMountedRef.current) return;
                             setSelectedIds(new Set());
                             setIsSelectionMode(false);
                             await loadData();
-                            Alert.alert('Deleted Permanently', `Erased ${deleted} item(s) from the Recycle Bin.`);
+                            if (isMountedRef.current) {
+                                Alert.alert('Deleted Permanently', `Erased ${deleted} item(s) from the Recycle Bin.`);
+                            }
                         } catch (e: any) {
-                            Alert.alert('Error', e.message || 'Failed to delete items permanently.');
+                            if (isMountedRef.current) Alert.alert('Error', e.message || 'Failed to delete items permanently.');
                         } finally {
-                            setActionInProgress(null);
+                            mutationInFlightRef.current = false;
+                            if (isMountedRef.current) setActionInProgress(null);
                         }
                     },
                 },
             ]
         );
-    }, [selectedIds, loadData]);
+    }, [actionInProgress, selectedIds, loadData]);
 
     const handleRestore = useCallback((item: ParsedRecycleItem) => {
+        if (mutationInFlightRef.current || actionInProgress !== null) {
+            showActionFeedback('Please wait, recycle bin action in progress...');
+            return;
+        }
         const balanceNote = item.skipBalanceRollback
             ? 'This item was deleted without changing account balances, so restoring it will keep current balances unchanged.'
             : 'Your account balance will be updated automatically.';
@@ -393,23 +433,35 @@ export default function RecycleBinScreen() {
                 {
                     text: 'Restore',
                     onPress: async () => {
+                        if (mutationInFlightRef.current) {
+                            showActionFeedback('Restoring transaction...');
+                            return;
+                        }
+                        mutationInFlightRef.current = true;
                         setActionInProgress(item.id);
                         try {
                             await restoreRecycleBinItem(item.id);
                             await loadData();
-                            Alert.alert('Restored ✅', `"${item.title}" was restored to your ledger.`);
+                            if (isMountedRef.current) {
+                                Alert.alert('Restored ✅', `"${item.title}" was restored to your ledger.`);
+                            }
                         } catch (e: any) {
-                            Alert.alert('Restore Failed', e.message || 'Could not restore this item.');
+                            if (isMountedRef.current) Alert.alert('Restore Failed', e.message || 'Could not restore this item.');
                         } finally {
-                            setActionInProgress(null);
+                            mutationInFlightRef.current = false;
+                            if (isMountedRef.current) setActionInProgress(null);
                         }
                     },
                 },
             ]
         );
-    }, [formatAmount, loadData]);
+    }, [actionInProgress, formatAmount, loadData]);
 
     const handlePermanentDelete = useCallback((item: ParsedRecycleItem) => {
+        if (mutationInFlightRef.current || actionInProgress !== null) {
+            showActionFeedback('Please wait, recycle bin action in progress...');
+            return;
+        }
         Alert.alert(
             'Delete Permanently',
             `Permanently erase "${item.title}" from the Recycle Bin?\n\nThis cannot be undone.`,
@@ -419,22 +471,32 @@ export default function RecycleBinScreen() {
                     text: 'Delete Permanently',
                     style: 'destructive',
                     onPress: async () => {
+                        if (mutationInFlightRef.current) {
+                            showActionFeedback('Deleting transaction...');
+                            return;
+                        }
+                        mutationInFlightRef.current = true;
                         setActionInProgress(item.id);
                         try {
                             await permanentlyDeleteRecycleBinItem(item.id);
                             await loadData();
                         } catch (e: any) {
-                            Alert.alert('Error', e.message || 'Failed to delete permanently.');
+                            if (isMountedRef.current) Alert.alert('Error', e.message || 'Failed to delete permanently.');
                         } finally {
-                            setActionInProgress(null);
+                            mutationInFlightRef.current = false;
+                            if (isMountedRef.current) setActionInProgress(null);
                         }
                     },
                 },
             ]
         );
-    }, [loadData]);
+    }, [actionInProgress, loadData]);
 
     const handleEmptyBin = useCallback(() => {
+        if (mutationInFlightRef.current || actionInProgress !== null) {
+            showActionFeedback('Emptying recycle bin, please wait...');
+            return;
+        }
         if (items.length === 0) return;
         Alert.alert(
             'Empty Recycle Bin',
@@ -445,21 +507,29 @@ export default function RecycleBinScreen() {
                     text: 'Empty Bin',
                     style: 'destructive',
                     onPress: async () => {
+                        if (mutationInFlightRef.current) {
+                            showActionFeedback('Emptying recycle bin...');
+                            return;
+                        }
+                        mutationInFlightRef.current = true;
                         setActionInProgress('all');
                         try {
                             await emptyRecycleBin();
                             await loadData();
-                            Alert.alert('Recycle Bin Cleared', 'All binned items have been permanently deleted.');
+                            if (isMountedRef.current) {
+                                Alert.alert('Recycle Bin Cleared', 'All binned items have been permanently deleted.');
+                            }
                         } catch (e: any) {
-                            Alert.alert('Error', e.message || 'Failed to empty recycle bin.');
+                            if (isMountedRef.current) Alert.alert('Error', e.message || 'Failed to empty recycle bin.');
                         } finally {
-                            setActionInProgress(null);
+                            mutationInFlightRef.current = false;
+                            if (isMountedRef.current) setActionInProgress(null);
                         }
                     },
                 },
             ]
         );
-    }, [items.length, loadData]);
+    }, [actionInProgress, items.length, loadData]);
 
     const topInset = Platform.OS === 'android' ? Math.max(insets.top, StatusBar.currentHeight || 0) : insets.top;
 
@@ -788,6 +858,10 @@ export default function RecycleBinScreen() {
                 <FlatList
                     data={filteredItems}
                     keyExtractor={(item) => String(item.id)}
+                    initialNumToRender={10}
+                    maxToRenderPerBatch={10}
+                    windowSize={7}
+                    removeClippedSubviews
                     contentContainerStyle={{
                         paddingHorizontal: 14,
                         paddingTop: 12,
@@ -819,18 +893,18 @@ export default function RecycleBinScreen() {
                                     }
                                 }}
                             >
-                                <Surface
+                                <View
                                     style={[
                                         styles.itemCard,
-                                        {
-                                            backgroundColor: isSelected ? (isDark ? 'rgba(99, 102, 241, 0.18)' : '#ede9fe') : colors.card,
-                                            borderColor: isSelected ? colors.primary : (isDark ? colors.border : '#e2e8f0'),
-                                            borderWidth: isSelected ? 1.5 : 1,
-                                            opacity: isProcessing ? 0.6 : 1,
+                                        isSelected && {
+                                            backgroundColor: isDark ? '#1a1e33' : '#ede9fe',
+                                            borderColor: colors.primary,
+                                            borderWidth: 1.5,
                                         },
+                                        { opacity: isProcessing ? 0.6 : 1 },
                                     ]}
-                                    elevation={1}
                                 >
+                                    <GlassSheenOverlay borderRadius={16} variant="subtle" />
                                     <View style={[styles.accentBar, { backgroundColor: accentColor }]} />
 
                                     {isSelectionMode && (
@@ -926,8 +1000,8 @@ export default function RecycleBinScreen() {
                                                         { backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff', borderColor: colors.primary + '55' },
                                                     ]}
                                                     onPress={() => handleRestore(item)}
-                                                    disabled={isProcessing}
-                                                    activeOpacity={0.7}
+                                                    activeOpacity={isProcessing || actionInProgress !== null ? 1 : 0.7}
+                                                    accessibilityState={{ busy: isProcessing }}
                                                 >
                                                     {isProcessing ? (
                                                         <ActivityIndicator size="small" color={colors.primary} />
@@ -947,18 +1021,24 @@ export default function RecycleBinScreen() {
                                                         { backgroundColor: isDark ? '#2a1215' : '#fef2f2', borderColor: '#ef444455' },
                                                     ]}
                                                     onPress={() => handlePermanentDelete(item)}
-                                                    disabled={isProcessing}
-                                                    activeOpacity={0.7}
+                                                    activeOpacity={isProcessing || actionInProgress !== null ? 1 : 0.7}
+                                                    accessibilityState={{ busy: isProcessing }}
                                                 >
-                                                    <MaterialCommunityIcons name="delete-forever-outline" size={16} color={colors.error} />
-                                                    <Text style={[styles.permDeleteBtnText, { color: colors.error }]}>
-                                                        Delete
-                                                    </Text>
+                                                    {isProcessing ? (
+                                                        <ActivityIndicator size="small" color={colors.error} />
+                                                    ) : (
+                                                        <>
+                                                            <MaterialCommunityIcons name="delete-forever-outline" size={16} color={colors.error} />
+                                                            <Text style={[styles.permDeleteBtnText, { color: colors.error }]}>
+                                                                Delete
+                                                            </Text>
+                                                        </>
+                                                    )}
                                                 </TouchableOpacity>
                                             </View>
                                         )}
                                     </View>
-                                </Surface>
+                                </View>
                             </TouchableOpacity>
                         );
                     }}
@@ -1023,7 +1103,7 @@ export default function RecycleBinScreen() {
     );
 }
 
-const createStyles = (colors: AppColors, isDark: boolean) =>
+const createStyles = (colors: AppColors, isDark: boolean, frostedGlass = true) =>
     StyleSheet.create({
         container: { flex: 1 },
         header: {
@@ -1182,15 +1262,15 @@ const createStyles = (colors: AppColors, isDark: boolean) =>
             lineHeight: 19,
         },
         itemCard: {
-            borderRadius: 14,
             flexDirection: 'row',
             alignItems: 'center',
-            overflow: 'hidden',
-            borderWidth: 1,
+            ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 16, elevated: 'medium' }),
         },
         accentBar: {
             width: 4,
             alignSelf: 'stretch',
+            borderTopLeftRadius: 16,
+            borderBottomLeftRadius: 16,
         },
         cardContent: {
             flex: 1,

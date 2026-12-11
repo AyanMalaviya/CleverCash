@@ -1,8 +1,8 @@
 {
-  "latestVersion": "1.1.9",
+  "latestVersion": "1.2.0",
   "downloadUrl": "https://clevercash.online/download",
-  "directApkUrl": "https://pub-72ff1b6610f24a41a71bbfd5c594f872.r2.dev/CleverCash.v1.1.9.apk",
-  "releaseNotes": "• 🔐 Security & Stability: Upgraded encrypted backup integrity (v3), hashed App Lock PIN with brute-force protection, and automatic SQLite schema self-heal\n• ⚖️ Balance Fix & Recycle Bin: Mid-history point calibration, affects-balance toggle on transactions, and permanent Recycle Bin with search & filters\n• 🤝 Better IOUs & Clear Reset: Choose 'They owe you' or 'You owe them' directly when creating IOU accounts, plus clean Erase All App Data reset\n• ⚡ Faster Launch & Reliable Alerts: Fixed scheduled payment reminders, accurate Drive last-backup dates, and faster startup with lazy screen loading",
-  "publishedAt": "2026-11-30",
+  "directApkUrl": "https://pub-72ff1b6610f24a41a71bbfd5c594f872.r2.dev/CleverCash.v1.2.0.apk",
+  "releaseNotes": "• 🤖 Balance Fix & AI Advisor: All account reconciliation moved to the dedicated Balance Fix screen with a read-only AI Advisor (3 prompts/day) powered by full ledger context\n• 🔊 Sound & Haptics + Safer Balance Toggle: Added crisp audio/haptic feedback on major ledger actions and a compact 'Affects Balance' toggle with turn-off confirmation & notes\n• 📋 Compact Activity & Navigation: Streamlined Activity audit log (title, timestamp & fast filters), cleaner Manage Accounts layout, and fixed transfer/i18n labels\n• ⚡ Performance & Reliability: Eliminated module cycles, upgraded React & Expo SDK 57 compatibility, and expanded automated Jest + RNTL test coverage",
+  "publishedAt": "2026-12-11",
   "minAppVersion": "1.0.0"
 }

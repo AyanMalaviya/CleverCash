@@ -2,13 +2,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { StyleSheet, View, TouchableOpacity, Alert, Platform } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
-import { Card, Text, Dialog, Portal, Button, TextInput as PaperInput, Divider } from 'react-native-paper';
-import { NativeSwitch } from '../components/ui';
+import { Text, Dialog, Portal, Button, TextInput as PaperInput, Divider } from 'react-native-paper';
+import { GlassSheenOverlay, NativeSwitch, getGlassCardStyle } from '../components/ui';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { AppIcon3D } from '../components/AppIcon3D';
+import { useAsyncAction } from '../hooks/useAsyncAction';
 import { 
     isAppLockEnabled, enableAppLock, disableAppLock, verifyPinDetailed, 
     hasBiometricsEnrolled, triggerBiometricAuth 
@@ -17,12 +18,17 @@ import {
 export default function SecuritySettingsScreen() {
     const isMounted = useRef(true);
     const insets = useSafeAreaInsets();
-    const { colors, isDark } = useAppTheme();
+    const { colors, isDark, frostedGlass } = useAppTheme();
     const { t } = useLanguage();
-    const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+    const styles = React.useMemo(() => createStyles(colors, isDark, frostedGlass), [colors, isDark, frostedGlass]);
 
+    const [isCheckingStatus, setIsCheckingStatus] = useState(true);
     const [appLockEnabled, setAppLockEnabled] = useState(false);
     const [hasBiometrics, setHasBiometrics] = useState(false);
+
+    const { isRunning: isProcessingPin, run: runPinAction } = useAsyncAction({
+        busyMessage: 'Verifying security PIN...',
+    });
 
     // Setup PIN Dialog
     const [showPinSetupDialog, setShowPinSetupDialog] = useState(false);
@@ -42,97 +48,118 @@ export default function SecuritySettingsScreen() {
     useEffect(() => {
         isMounted.current = true;
         const checkStatus = async () => {
-            const [locked, bioAvailable] = await Promise.all([
-                isAppLockEnabled(),
-                hasBiometricsEnrolled(),
-            ]);
-            if (isMounted.current) {
-                setAppLockEnabled(locked);
-                setHasBiometrics(bioAvailable);
+            try {
+                const [locked, bioAvailable] = await Promise.all([
+                    isAppLockEnabled(),
+                    hasBiometricsEnrolled(),
+                ]);
+                if (isMounted.current) {
+                    setAppLockEnabled(locked);
+                    setHasBiometrics(bioAvailable);
+                }
+            } catch {
+                // Keep defaults on hardware/store error
+            } finally {
+                if (isMounted.current) setIsCheckingStatus(false);
             }
         };
         checkStatus();
         return () => { isMounted.current = false; };
     }, []);
 
-    const handleAppLockToggle = async () => {
-        if (appLockEnabled) {
-            // Turning off: requires PIN verification
-            if (hasBiometrics) {
-                const bioSuccess = await triggerBiometricAuth();
-                if (bioSuccess) {
-                    await disableAppLock();
-                    if (isMounted.current) setAppLockEnabled(false);
-                    return;
+    const handleAppLockToggle = () => {
+        if (isCheckingStatus) return;
+        void runPinAction(async () => {
+            if (appLockEnabled) {
+                // Turning off: requires PIN verification
+                if (hasBiometrics) {
+                    const bioSuccess = await triggerBiometricAuth();
+                    if (!isMounted.current) return;
+                    if (bioSuccess) {
+                        await disableAppLock();
+                        if (isMounted.current) setAppLockEnabled(false);
+                        return;
+                    }
                 }
+                if (isMounted.current) setShowDisablePinDialog(true);
+            } else {
+                // Turning on: Setup new PIN
+                setSetupPin('');
+                setConfirmSetupPin('');
+                setShowPinSetupDialog(true);
             }
-            setShowDisablePinDialog(true);
-        } else {
-            // Turning on: Setup new PIN
+        });
+    };
+
+    const handleConfirmPinSetup = () => {
+        void runPinAction(async () => {
+            if (setupPin.length < 4) {
+                Alert.alert("Invalid PIN", "PIN must be at least 4 digits long.");
+                return;
+            }
+            if (setupPin !== confirmSetupPin) {
+                Alert.alert("PIN Mismatch", "The PIN entries do not match. Please try again.");
+                return;
+            }
+            await enableAppLock(setupPin);
+            if (!isMounted.current) return;
+            setShowPinSetupDialog(false);
             setSetupPin('');
             setConfirmSetupPin('');
-            setShowPinSetupDialog(true);
-        }
+            setAppLockEnabled(true);
+            Alert.alert("App Lock Enabled", "Your app is now protected with PIN and Biometric security.");
+        });
     };
 
-    const handleConfirmPinSetup = async () => {
-        if (setupPin.length < 4) {
-            Alert.alert("Invalid PIN", "PIN must be at least 4 digits long.");
-            return;
-        }
-        if (setupPin !== confirmSetupPin) {
-            Alert.alert("PIN Mismatch", "The PIN entries do not match. Please try again.");
-            return;
-        }
-        await enableAppLock(setupPin);
-        setShowPinSetupDialog(false);
-        setSetupPin('');
-        setConfirmSetupPin('');
-        if (isMounted.current) setAppLockEnabled(true);
-        Alert.alert("App Lock Enabled", "Your app is now protected with PIN and Biometric security.");
-    };
-
-    const handleConfirmChangePin = async () => {
-        const verification = await verifyPinDetailed(oldPinEntry);
-        if (!verification.valid) {
-            if (verification.locked) {
-                Alert.alert("Too Many Attempts", `Please wait ${verification.remainingSeconds}s before trying your PIN again.`);
-            } else {
-                Alert.alert("Incorrect PIN", "The current PIN you entered is incorrect.");
+    const handleConfirmChangePin = () => {
+        void runPinAction(async () => {
+            const verification = await verifyPinDetailed(oldPinEntry);
+            if (!isMounted.current) return;
+            if (!verification.valid) {
+                if (verification.locked) {
+                    Alert.alert("Too Many Attempts", `Please wait ${verification.remainingSeconds}s before trying your PIN again.`);
+                } else {
+                    Alert.alert("Incorrect PIN", "The current PIN you entered is incorrect.");
+                }
+                return;
             }
-            return;
-        }
-        if (newPinEntry.length < 4) {
-            Alert.alert("Invalid PIN", "New PIN must be at least 4 digits long.");
-            return;
-        }
-        if (newPinEntry !== confirmNewPinEntry) {
-            Alert.alert("PIN Mismatch", "The new PIN entries do not match.");
-            return;
-        }
-        await enableAppLock(newPinEntry);
-        setShowChangePinDialog(false);
-        setOldPinEntry('');
-        setNewPinEntry('');
-        setConfirmNewPinEntry('');
-        Alert.alert("PIN Updated", "Your security PIN has been successfully changed.");
+            if (newPinEntry.length < 4) {
+                Alert.alert("Invalid PIN", "New PIN must be at least 4 digits long.");
+                return;
+            }
+            if (newPinEntry !== confirmNewPinEntry) {
+                Alert.alert("PIN Mismatch", "The new PIN entries do not match.");
+                return;
+            }
+            await enableAppLock(newPinEntry);
+            if (!isMounted.current) return;
+            setShowChangePinDialog(false);
+            setOldPinEntry('');
+            setNewPinEntry('');
+            setConfirmNewPinEntry('');
+            Alert.alert("PIN Updated", "Your security PIN has been successfully changed.");
+        });
     };
 
-    const handleConfirmDisablePin = async () => {
-        const verification = await verifyPinDetailed(disablePinEntry);
-        if (!verification.valid) {
-            if (verification.locked) {
-                Alert.alert("Too Many Attempts", `Please wait ${verification.remainingSeconds}s before trying your PIN again.`);
-            } else {
-                Alert.alert("Incorrect PIN", "The PIN you entered is incorrect.");
+    const handleConfirmDisablePin = () => {
+        void runPinAction(async () => {
+            const verification = await verifyPinDetailed(disablePinEntry);
+            if (!isMounted.current) return;
+            if (!verification.valid) {
+                if (verification.locked) {
+                    Alert.alert("Too Many Attempts", `Please wait ${verification.remainingSeconds}s before trying your PIN again.`);
+                } else {
+                    Alert.alert("Incorrect PIN", "The PIN you entered is incorrect.");
+                }
+                return;
             }
-            return;
-        }
-        await disableAppLock();
-        setShowDisablePinDialog(false);
-        setDisablePinEntry('');
-        if (isMounted.current) setAppLockEnabled(false);
-        Alert.alert("App Lock Disabled", "App lock has been turned off.");
+            await disableAppLock();
+            if (!isMounted.current) return;
+            setShowDisablePinDialog(false);
+            setDisablePinEntry('');
+            setAppLockEnabled(false);
+            Alert.alert("App Lock Disabled", "App lock has been turned off.");
+        });
     };
 
     return (
@@ -145,7 +172,8 @@ export default function SecuritySettingsScreen() {
             showsVerticalScrollIndicator={false}
         >
             {/* Security Overview Status Card */}
-            <Card style={[styles.card, styles.heroCard, { backgroundColor: appLockEnabled ? (isDark ? '#064e3b' : '#ecfdf5') : (isDark ? colors.surface : '#ffffff') }]}>
+            <View style={[styles.card, styles.heroCard, { backgroundColor: appLockEnabled ? (isDark ? '#062c22' : '#ecfdf5') : (isDark ? (colors.background === '#000000' ? '#0e1118' : '#1b1d24') : '#ffffff') }]}>
+                <GlassSheenOverlay borderRadius={18} />
                 <View style={styles.heroRow}>
                     <AppIcon3D 
                         name={appLockEnabled ? "shield" : "lock"} 
@@ -154,23 +182,26 @@ export default function SecuritySettingsScreen() {
                     />
                     <View style={{ flex: 1, marginLeft: 14 }}>
                         <Text style={[styles.heroTitle, { color: colors.text }]}>
-                            {appLockEnabled ? "App Lock is Active" : "App Lock is Off"}
+                            {isCheckingStatus ? "Checking Security..." : appLockEnabled ? "App Lock is Active" : "App Lock is Off"}
                         </Text>
                         <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]}>
-                            {appLockEnabled 
-                                ? (hasBiometrics ? "Protected by PIN & Biometrics" : "Protected by Security PIN")
-                                : "Protect your financial data with PIN & Biometrics"}
+                            {isCheckingStatus
+                                ? "Verifying PIN & biometric protection status..."
+                                : appLockEnabled
+                                    ? (hasBiometrics ? "Protected by PIN & Biometrics" : "Protected by Security PIN")
+                                    : "Protect your financial data with PIN & Biometrics"}
                         </Text>
                     </View>
                 </View>
-            </Card>
+            </View>
 
             {/* App Lock Settings Section */}
             <View style={styles.sectionHeaderArea}>
                 <Text style={styles.sectionHeaderText}>PIN & BIOMETRIC PROTECTION</Text>
             </View>
 
-            <Card style={styles.card}>
+            <View style={styles.card}>
+                <GlassSheenOverlay borderRadius={18} variant="subtle" />
                 <View style={styles.settingItemRow}>
                     <AppIcon3D name="lock" size="small" />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
@@ -181,6 +212,7 @@ export default function SecuritySettingsScreen() {
                         value={appLockEnabled}
                         onValueChange={handleAppLockToggle}
                         color={colors.primary}
+                        disabled={isCheckingStatus || isProcessingPin}
                     />
                 </View>
 
@@ -222,14 +254,15 @@ export default function SecuritySettingsScreen() {
                         )}
                     </View>
                 )}
-            </Card>
+            </View>
 
             {/* Privacy & Screen Protection Section */}
             <View style={styles.sectionHeaderArea}>
                 <Text style={styles.sectionHeaderText}>DATA PRIVACY</Text>
             </View>
 
-            <Card style={styles.card}>
+            <View style={styles.card}>
+                <GlassSheenOverlay borderRadius={18} variant="subtle" />
                 <View style={styles.settingItemRow}>
                     <View style={[styles.iconBox, { backgroundColor: isDark ? colors.surfaceVariant : '#fef3c7' }]}>
                         <MaterialCommunityIcons name="eye-off-outline" size={22} color="#d97706" />
@@ -257,11 +290,11 @@ export default function SecuritySettingsScreen() {
                     </View>
                     <MaterialCommunityIcons name="check-circle" size={18} color={colors.success} />
                 </View>
-            </Card>
+            </View>
 
             {/* PIN Setup Dialog */}
             <Portal>
-                <Dialog visible={showPinSetupDialog} onDismiss={() => setShowPinSetupDialog(false)} style={styles.dialog}>
+                <Dialog visible={showPinSetupDialog} onDismiss={() => { if (!isProcessingPin) setShowPinSetupDialog(false); }} style={styles.dialog}>
                     <Dialog.Title style={styles.dialogTitle}>Set Security PIN</Dialog.Title>
                     <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
@@ -303,13 +336,23 @@ export default function SecuritySettingsScreen() {
                         </KeyboardAwareScrollView>
                     </Dialog.ScrollArea>
                     <Dialog.Actions>
-                        <Button onPress={() => setShowPinSetupDialog(false)}>Cancel</Button>
-                        <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleConfirmPinSetup} style={{ marginLeft: 8 }}>Set PIN</Button>
+                        <Button disabled={isProcessingPin} onPress={() => setShowPinSetupDialog(false)}>Cancel</Button>
+                        <Button
+                            mode="contained"
+                            buttonColor={colors.primary}
+                            textColor={colors.onPrimary}
+                            loading={isProcessingPin}
+                            disabled={isProcessingPin}
+                            onPress={handleConfirmPinSetup}
+                            style={{ marginLeft: 8 }}
+                        >
+                            {isProcessingPin ? 'Saving...' : 'Set PIN'}
+                        </Button>
                     </Dialog.Actions>
                 </Dialog>
 
                 {/* Change PIN Dialog */}
-                <Dialog visible={showChangePinDialog} onDismiss={() => setShowChangePinDialog(false)} style={styles.dialog}>
+                <Dialog visible={showChangePinDialog} onDismiss={() => { if (!isProcessingPin) setShowChangePinDialog(false); }} style={styles.dialog}>
                     <Dialog.Title style={styles.dialogTitle}>Change Security PIN</Dialog.Title>
                     <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
@@ -361,13 +404,23 @@ export default function SecuritySettingsScreen() {
                         </KeyboardAwareScrollView>
                     </Dialog.ScrollArea>
                     <Dialog.Actions>
-                        <Button onPress={() => setShowChangePinDialog(false)}>Cancel</Button>
-                        <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleConfirmChangePin} style={{ marginLeft: 8 }}>Update PIN</Button>
+                        <Button disabled={isProcessingPin} onPress={() => setShowChangePinDialog(false)}>Cancel</Button>
+                        <Button
+                            mode="contained"
+                            buttonColor={colors.primary}
+                            textColor={colors.onPrimary}
+                            loading={isProcessingPin}
+                            disabled={isProcessingPin}
+                            onPress={handleConfirmChangePin}
+                            style={{ marginLeft: 8 }}
+                        >
+                            {isProcessingPin ? 'Updating...' : 'Update PIN'}
+                        </Button>
                     </Dialog.Actions>
                 </Dialog>
 
                 {/* Disable PIN Dialog */}
-                <Dialog visible={showDisablePinDialog} onDismiss={() => setShowDisablePinDialog(false)} style={styles.dialog}>
+                <Dialog visible={showDisablePinDialog} onDismiss={() => { if (!isProcessingPin) setShowDisablePinDialog(false); }} style={styles.dialog}>
                     <Dialog.Title style={styles.dialogTitle}>Enter Current PIN</Dialog.Title>
                     <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
@@ -396,8 +449,17 @@ export default function SecuritySettingsScreen() {
                         </KeyboardAwareScrollView>
                     </Dialog.ScrollArea>
                     <Dialog.Actions>
-                        <Button onPress={() => setShowDisablePinDialog(false)}>Cancel</Button>
-                        <Button mode="contained" buttonColor={colors.error} onPress={handleConfirmDisablePin} style={{ marginLeft: 8 }}>Turn Off</Button>
+                        <Button disabled={isProcessingPin} onPress={() => setShowDisablePinDialog(false)}>Cancel</Button>
+                        <Button
+                            mode="contained"
+                            buttonColor={colors.error}
+                            loading={isProcessingPin}
+                            disabled={isProcessingPin}
+                            onPress={handleConfirmDisablePin}
+                            style={{ marginLeft: 8 }}
+                        >
+                            {isProcessingPin ? 'Verifying...' : 'Turn Off'}
+                        </Button>
                     </Dialog.Actions>
                 </Dialog>
             </Portal>
@@ -405,7 +467,7 @@ export default function SecuritySettingsScreen() {
     );
 }
 
-const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
+const createStyles = (colors: AppColors, isDark: boolean, frostedGlass = true) => StyleSheet.create({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -453,12 +515,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     },
     card: {
         marginHorizontal: 16,
-        borderRadius: 18,
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: isDark ? colors.border : '#e2e8f0',
-        elevation: 1,
-        overflow: 'hidden',
+        ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 18, elevated: 'medium' }),
     },
     settingItemRow: {
         flexDirection: 'row',

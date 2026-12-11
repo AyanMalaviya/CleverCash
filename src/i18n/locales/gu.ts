@@ -367,7 +367,7 @@ const gu: TranslationKeys = {
 
     // Settings menu items
     appearanceTheme: 'દેખાવ અને થીમ',
-    appearanceThemeSub: 'Light, Dark, OLED અને 3D આઇકોન થીમ્સ',
+    appearanceThemeSub: 'Light, Dark, OLED, Frosted Glass અને આઇકોન થીમ્સ',
     currencyFormats: 'કરન્સી અને ફોર્મેટ',
     currencyFormatsSub: '160+ કરન્સી, લાખ/મિલિયન અને ડેસિમલ',
     notificationsAlerts: 'નોટિફિકેશન અને એલર્ટ્સ',
@@ -404,6 +404,7 @@ const gu: TranslationKeys = {
     offline: 'ઑફલાઇન',
     lakhs: 'લાખ',
     millions: 'મિલિયન',
+    glassOn: 'ગ્લાસ ચાલુ',
 
     // UPI
     upiActive: 'UPI ઍક્ટિવ',
@@ -411,7 +412,9 @@ const gu: TranslationKeys = {
     primaryUpiId: 'પ્રાઇમરી UPI ID',
     upiIdLabel: 'UPI ID',
     upiPlaceholder: 'દા.ત. yourname@upi',
-    upiDescription: 'તમારી UPI ID દાખલ કરો (દા.ત. username@okhdfcbank). જ્યારે તમે CleverSplit માં બિલ વહેંચો છો, ત્યારે દોસ્તો 1 ટેપમાં તમને સીધા પે કરી શકે છે.',
+    upiDescription: 'તમારી UPI ID દાખલ કરો (દા.ત. username@okhdfcbank). તે તમારા Google એકાઉન્ટ સાથે કાયમી રીતે લિંક રહે છે જેથી ડેટા ક્લિયર કર્યા પછી પણ ઓટોમેટિક રિસ્ટોર થઈ જાય.',
+    upiCloudSyncedHint: 'તમારા Google એકાઉન્ટ સાથે કાયમી સિંક છે',
+    upiGuestHint: 'લોકલ સેવ કરેલ છે. રીસેટ પછી પણ પાછું મેળવવા Google થી સાઇન ઇન કરો.',
     saveUpi: 'UPI સેવ કરો',
     upiSavedTitle: 'UPI ID સેવ થઈ',
     upiSavedMessage: 'તમારી પ્રાઇમરી સેટલમેન્ટ UPI ID અપડેટ થઈ ગઈ છે.',
@@ -457,6 +460,14 @@ const gu: TranslationKeys = {
     receipt: 'રસીદ',
     viewReceipt: 'રસીદ જુઓ',
     removeReceipt: 'રસીદ દૂર કરો',
+    affectBalance: 'ખાતાના બેલેન્સ પર અસર કરો',
+    affectBalanceOffConfirmTitle: 'ખાતાના બેલેન્સથી બાકાત રાખવું?',
+    affectBalanceOffConfirmBody: 'આ ટ્રાન્ઝેક્શન તમારી હિસ્ટ્રી અને એનાલિટિક્સમાં દેખાશે, પરંતુ ખાતાનું બેલેન્સ બદલશે નહીં.',
+    affectBalanceOffConfirmEditBody: 'આ બંધ કરવાથી આ ટ્રાન્ઝેક્શનની બેલેન્સ પરની અસર રદ થશે, જ્યારે અન્ય ક્લોઝિંગ બેલેન્સ યથાવત રહેશે.',
+    affectBalanceOffNote: 'નોંધ: તમારા ખાતાનું બેલેન્સ બદલાશે નહીં. તમે પછીથી આ ટ્રાન્ઝેક્શન એડિટ કરીને તેને ફરી ચાલુ કરી શકો છો.',
+    affectBalanceOffEditNote: 'નોંધ: સેવ કરતી વખતે આ ટ્રાન્ઝેક્શનની અગાઉની બેલેન્સ અસર દૂર થશે અને બાકીની એન્ટ્રીઓ યથાવત રહેશે.',
+    affectBalanceKeepOn: 'ચાલુ રાખો',
+    affectBalanceTurnOff: 'બંધ કરો',
   },
 
   // ─── Transfer ─────────────────────────────────────────────
@@ -485,6 +496,12 @@ const gu: TranslationKeys = {
     outstandingDebt: 'બાકી રકમ',
     swap: 'અદલાબદલી કરો',
     tapToSwap: 'બદલવા માટે ટેપ કરો',
+    affectBalances: 'ખાતાઓના બેલેન્સ પર અસર કરો',
+    affectBalancesOffConfirmTitle: 'ખાતાઓના બેલેન્સથી બાકાત રાખવું?',
+    affectBalancesOffConfirmBody: 'આ ટ્રાન્સફર તમારા લેજરમાં નોંધાશે, પરંતુ સોર્સ કે ડેસ્ટિનેશન ખાતાનું બેલેન્સ બદલાશે નહીં.',
+    affectBalancesOffConfirmEditBody: 'આ બંધ કરવાથી બંને ખાતાઓ પર આ ટ્રાન્સફરની અગાઉની બેલેન્સ અસર રદ થશે, જ્યારે અન્ય ક્લોઝિંગ બેલેન્સ યથાવત રહેશે.',
+    affectBalancesOffNote: 'નોંધ: બંનેમાંથી કોઈ ખાતાનું બેલેન્સ બદલાશે નહીં. તમે પછીથી તેને એડિટ કરીને ફરી ચાલુ કરી શકો છો.',
+    affectBalancesOffEditNote: 'નોંધ: સેવ કરતી વખતે આ ટ્રાન્સફરનો અગાઉનો બેલેન્સ ફેરફાર રદ થશે અને બાકીનો ઇતિહાસ યથાવત રહેશે.',
   },
 
   // ─── Manage Accounts ─────────────────────────────────────
@@ -497,10 +514,10 @@ const gu: TranslationKeys = {
     accountType: 'ખાતાનો પ્રકાર',
     openingBalance: 'ઓપનિંગ બેલેન્સ',
     currentBalance: 'હાલનું બેલેન્સ',
-    bankAccount: 'બેંક એકાઉન્ટ',
+    bankAccount: 'બેંક',
     cashAccount: 'કેશ',
-    creditCard: 'ક્રેડિટ કાર્ડ',
-    iouAccount: 'IOU / ઉધાર-લેવડ',
+    creditCard: 'ક્રેડિટ',
+    iouAccount: 'IOU',
     noAccounts: 'હજુ કોઈ ખાતું નથી',
     deleteConfirm: 'શું તમે ખરેખર આ ખાતું ડિલીટ કરવા માંગો છો? આ ખાતા સાથે જોડાયેલા બધા ટ્રાન્ઝેક્શન પણ દૂર થઈ જશે.',
     accountNamePlaceholder: 'ખાતાનું નામ (દા.ત., રોકડ, એચડીએફસી બેંક)',
@@ -630,6 +647,9 @@ const gu: TranslationKeys = {
     monochrome: 'મોનોક્રોમ',
     neonCyber: 'નિયોન સાયબર',
     pastelSoft: 'પેસ્ટલ સોફ્ટ',
+    frostedGlassSection: 'ગ્લાસ અને કાર્ડ ડેપ્થ',
+    frostedGlassTitle: 'ફ્રોસ્ટેડ ગ્લાસ ઇફેક્ટ્સ',
+    frostedGlassDesc: 'સૂક્ષ્મ ગ્લાસ રિફ્લેક્શન સાથે ઉપસેલા કાર્ડ્સ',
   },
 
   // ─── Currency Settings ───────────────────────────────────

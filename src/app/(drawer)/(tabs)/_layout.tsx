@@ -1,18 +1,38 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
 import { useLanguage } from '../../../context/LanguageContext';
 import { useAppTheme } from '../../../context/ThemeContext';
+import { useLedgerRefresh } from '../../../events/ledgerEvents';
+import { getUnreadNotificationCount } from '../../../services/ActivityLogService';
 
 export default function TabsLayout() {
     const { colors, isDark } = useAppTheme();
     const { t } = useLanguage();
+    const [unreadNotifCount, setUnreadNotifCount] = useState(0);
+
+    const refreshUnread = useCallback(() => {
+        getUnreadNotificationCount()
+            .then((cnt) => setUnreadNotifCount(cnt))
+            .catch(() => {});
+    }, []);
+
+    useFocusEffect(
+        useCallback(() => {
+            refreshUnread();
+        }, [refreshUnread])
+    );
+
+    useLedgerRefresh('activity', refreshUnread);
 
     return (
         <NativeTabs
             backgroundColor={colors.tabBarBg}
             tintColor={colors.tabBarActive}
+            badgeBackgroundColor="#ef4444"
+            badgeTextColor="#ffffff"
             iconColor={{
                 default: colors.tabBarInactive,
                 selected: colors.tabBarActive,
@@ -63,6 +83,9 @@ export default function TabsLayout() {
                         selected: <NativeTabs.Trigger.VectorIcon family={MaterialCommunityIcons} name="history" />,
                     }}
                 />
+                <NativeTabs.Trigger.Badge hidden={unreadNotifCount <= 0} selectedBackgroundColor="#ef4444">
+                    {unreadNotifCount > 0 ? (unreadNotifCount > 99 ? '99+' : String(unreadNotifCount)) : undefined}
+                </NativeTabs.Trigger.Badge>
             </NativeTabs.Trigger>
         </NativeTabs>
     );

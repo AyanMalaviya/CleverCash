@@ -3,13 +3,13 @@ import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react'
 import { View, StyleSheet, Alert, Keyboard, Image, TouchableOpacity, Modal, Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { TextInput, Button, Text, Chip, HelperText, IconButton, Card, Divider, ActivityIndicator } from 'react-native-paper';
-import { NativeDateTimePicker, NativeSegmentedControl, NativeSwitch } from '../components/ui';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { GlassSheenOverlay, NativeDateTimePicker, NativeSegmentedControl, NativeSwitch, getGlassCardStyle } from '../components/ui';
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { addTransaction, updateTransaction, getAccounts, getCategoriesOrdered, getCategorySortMode, addIouTransaction, updateIouTransaction, parseTxDate, getTransactionById } from '../database/services';
 import { Account, TransactionType, Category, CategorySortMode, Transaction } from '../types/database';
-import { APP_ROUTES, navigateToScreen } from '../navigation/routes';
+import { APP_ROUTES, navigateToScreen, toRouteParams } from '../navigation/routes';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,10 +18,15 @@ import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { AppIcon3D } from '../components/AppIcon3D';
+import { PayViaUpiModal, QrUpiBadgeButton } from '../components/PayViaUpiModal';
+import { AffectBalanceToggleRow } from '../components/AffectBalanceToggleRow';
 import { predictCategoryForTitle } from '../utils/categoryPredictor';
+import { showActionFeedback } from '../services/FeedbackToastService';
+import { playMajorFeedback } from '../services/FeedbackEffectsService';
 
 export default function AddTransactionScreen() {
     const router = useRouter();
+    const navigation = useNavigation();
     const localParams = useLocalSearchParams<{
         transactionId?: string;
         iouAccountId?: string;
@@ -33,11 +38,11 @@ export default function AddTransactionScreen() {
         prefilledType?: string;
         categoryId?: string;
     }>();
-    const { colors, isDark, themeMode } = useAppTheme();
+    const { colors, isDark, themeMode, frostedGlass } = useAppTheme();
     const { formatAmount, currencySymbol } = useCurrency();
     const { t } = useLanguage();
     const insets = useSafeAreaInsets();
-    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+    const styles = useMemo(() => createStyles(colors, isDark, frostedGlass), [colors, isDark, frostedGlass]);
 
     const transactionIdParam = localParams.transactionId ? Number(localParams.transactionId) : null;
     const [editingTx, setEditingTx] = useState<Transaction | null>(null);
@@ -77,7 +82,45 @@ export default function AddTransactionScreen() {
     const [imageUri, setImageUri] = useState<string | null>(null);
     const [affectsBalance, setAffectsBalance] = useState<boolean>(true);
     const hydratedTxIdRef = useRef<number | null>(null);
+    const hasLoadedOnceRef = useRef(false);
+    const savingRef = useRef(false);
+    const editingTxRef = useRef(editingTx);
+    const selectedAccountIdRef = useRef(selectedAccountId);
+    const selectedCategoryIdRef = useRef(selectedCategoryId);
+    const iouSourceAccountIdRef = useRef(iouSourceAccountId);
+    const initialTitleRef = useRef(initialTitle);
+    useEffect(() => {
+        editingTxRef.current = editingTx;
+        selectedAccountIdRef.current = selectedAccountId;
+        selectedCategoryIdRef.current = selectedCategoryId;
+        iouSourceAccountIdRef.current = iouSourceAccountId;
+        initialTitleRef.current = initialTitle;
+    }, [editingTx, selectedAccountId, selectedCategoryId, iouSourceAccountId, initialTitle]);
     const [isImageModalVisible, setIsImageModalVisible] = useState(false);
+    const [isUpiModalVisible, setIsUpiModalVisible] = useState(false);
+    const [isQrScannerVisible, setIsQrScannerVisible] = useState(false);
+
+    useEffect(() => {
+        if (typeof (navigation as any)?.setOptions !== 'function') return;
+        if (!isIouMode && !editingTx) {
+            navigation.setOptions({
+                headerRight: () => (
+                    <View style={{ marginRight: 6 }}>
+                        <QrUpiBadgeButton
+                            testID="add-tx-qr-upi-btn"
+                            compact
+                            onPress={() => {
+                                Keyboard.dismiss();
+                                setIsUpiModalVisible(true);
+                            }}
+                        />
+                    </View>
+                ),
+            });
+        } else {
+            navigation.setOptions({ headerRight: undefined });
+        }
+    }, [navigation, isIouMode, editingTx]);
     
     const isMounted = useRef(true);
     const timeoutRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -90,7 +133,7 @@ export default function AddTransactionScreen() {
         };
     }, []);
 
-    const sortAccounts = async (rawAccounts: Account[]) => {
+    const sortAccounts = useCallback(async (rawAccounts: Account[]) => {
         try {
             const savedOrder = await AsyncStorage.getItem('@account_order');
             if (savedOrder) {
@@ -107,7 +150,7 @@ export default function AddTransactionScreen() {
             console.error("Failed to load account order", e);
         }
         return rawAccounts;
-    };
+    }, []);
 
     const pickImageFromGallery = async () => {
         const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -153,105 +196,104 @@ export default function AddTransactionScreen() {
     useFocusEffect(
         useCallback(() => {
             let isActive = true;
-            
+
             const loadDataOnce = async () => {
-                setIsLoadingData(true);
+                if (!hasLoadedOnceRef.current) {
+                    setIsLoadingData(true);
+                }
                 try {
+                    const shouldHydrateTx = Boolean(transactionIdParam && hydratedTxIdRef.current !== transactionIdParam);
                     const [fetchedAccounts, fetchedCategories, savedAccMode, savedSortMode, loadedTx] = await Promise.all([
                         getAccounts(),
                         getCategoriesOrdered(),
                         AsyncStorage.getItem('@account_system_mode'),
                         getCategorySortMode(),
-                        transactionIdParam && hydratedTxIdRef.current !== transactionIdParam
-                            ? getTransactionById(transactionIdParam)
-                            : Promise.resolve(null),
+                        shouldHydrateTx ? getTransactionById(transactionIdParam!) : Promise.resolve(null),
                     ]);
+
+                    const sortedAccounts = await sortAccounts(fetchedAccounts);
+                    if (!isActive || !isMounted.current) return;
+
+                    hasLoadedOnceRef.current = true;
                     if (savedAccMode === 'SINGLE' || savedAccMode === 'MULTIPLE') {
                         setAccountSystemMode(savedAccMode);
                     }
                     if (savedSortMode) {
                         setCategorySortMode(savedSortMode);
                     }
-                    
-                    const sortedAccounts = await sortAccounts(fetchedAccounts);
-                    
-                    if (isActive && isMounted.current) {
-                        setAccounts(sortedAccounts); 
-                        setCategories(fetchedCategories);
-                        const activeEditingTx = loadedTx || editingTx;
-                        if (loadedTx) {
-                            hydratedTxIdRef.current = loadedTx.id;
-                            setEditingTx(loadedTx);
-                            setInitialTitle(loadedTx.title);
-                            setInitialAmount(loadedTx.amount.toString());
-                            setTitle(loadedTx.title);
-                            setAmount(loadedTx.amount.toString());
-                            setDate(parseTxDate(loadedTx.date));
-                            setNotes(loadedTx.notes || '');
-                            setImageUri(loadedTx.image_uri || null);
-                            setAffectsBalance(loadedTx.affects_balance !== 0);
-                            setHasManuallySelectedCategory(!!loadedTx.category_id);
+
+                    setAccounts(sortedAccounts);
+                    setCategories(fetchedCategories);
+
+                    if (loadedTx) {
+                        hydratedTxIdRef.current = loadedTx.id;
+                        setEditingTx(loadedTx);
+                        setInitialTitle(loadedTx.title);
+                        setInitialAmount(loadedTx.amount.toString());
+                        setTitle(loadedTx.title);
+                        setAmount(loadedTx.amount.toString());
+                        setDate(parseTxDate(loadedTx.date));
+                        setNotes(loadedTx.notes || '');
+                        setImageUri(loadedTx.image_uri || null);
+                        setAffectsBalance(loadedTx.affects_balance !== 0);
+                        setHasManuallySelectedCategory(!!loadedTx.category_id);
+
+                        const toAcc = loadedTx.to_account_id ? sortedAccounts.find(a => a.id === loadedTx.to_account_id) : null;
+                        const fromAcc = sortedAccounts.find(a => a.id === loadedTx.account_id);
+
+                        if (loadedTx.type === 'TRANSFER' && (fromAcc?.type === 'IOU' || (!loadedTx.category_id && !loadedTx.image_uri))) {
+                            router.replace({
+                                pathname: APP_ROUTES.ADD_TRANSFER,
+                                params: { transferId: String(loadedTx.id) },
+                            });
+                            return;
                         }
-                        if (initialTitle && !activeEditingTx && !selectedCategoryId) {
-                            const predicted = predictCategoryForTitle(initialTitle, fetchedCategories);
+
+                        const isIou = isParamIou || toAcc?.type === 'IOU' || fromAcc?.type === 'IOU';
+
+                        if (isIou) {
+                            setIsIouMode(true);
+                            if (toAcc?.type === 'IOU' && loadedTx.type === 'TRANSFER') {
+                                setType('EXPENSE');
+                                setSelectedAccountId(toAcc.id);
+                                setIouSourceAccountId(loadedTx.account_id);
+                            } else if (fromAcc?.type === 'IOU' && (loadedTx.type === 'EXPENSE' || loadedTx.type === 'INCOME')) {
+                                setType('INCOME');
+                                setSelectedAccountId(fromAcc.id);
+                                const realAccounts = sortedAccounts.filter(a => a.type !== 'IOU');
+                                if (realAccounts.length > 0) setIouSourceAccountId(realAccounts[0].id);
+                            }
+                            if (loadedTx.category_id) {
+                                setSelectedCategoryId(loadedTx.category_id);
+                            }
+                        } else {
+                            setIsIouMode(false);
+                            setSelectedAccountId(loadedTx.account_id);
+                            setType(loadedTx.type === 'TRANSFER' ? 'EXPENSE' : loadedTx.type);
+                            if (loadedTx.category_id) {
+                                setSelectedCategoryId(loadedTx.category_id);
+                            }
+                        }
+                    } else if (!editingTxRef.current) {
+                        if (initialTitleRef.current && !selectedCategoryIdRef.current) {
+                            const predicted = predictCategoryForTitle(initialTitleRef.current, fetchedCategories);
                             if (predicted) {
                                 setSelectedCategoryId(predicted.id);
                                 setAutoCategorizedName(predicted.name);
                             }
                         }
-                        
-                        if (activeEditingTx) {
-                            const toAcc = activeEditingTx.to_account_id ? sortedAccounts.find(a => a.id === activeEditingTx.to_account_id) : null;
-                            const fromAcc = sortedAccounts.find(a => a.id === activeEditingTx.account_id);
 
-                            // Guard: If editingTx is a TRANSFER that is NOT an IOU loan with category/image (e.g. an account transfer or settlement),
-                            // redirect immediately to AddTransferScreen so it never gets misclassified or saved as an expense.
-                            if (activeEditingTx.type === 'TRANSFER' && (fromAcc?.type === 'IOU' || (!activeEditingTx.category_id && !activeEditingTx.image_uri))) {
-                                router.replace({
-                                    pathname: APP_ROUTES.ADD_TRANSFER,
-                                    params: { transferId: String(activeEditingTx.id) },
-                                });
-                                return;
-                            }
-
-                            const isIou = isParamIou || toAcc?.type === 'IOU' || fromAcc?.type === 'IOU';
-
-                            if (isIou) {
-                                setIsIouMode(true);
-                                if (toAcc?.type === 'IOU' && activeEditingTx.type === 'TRANSFER') {
-                                    setType('EXPENSE');
-                                    setSelectedAccountId(toAcc.id);
-                                    setIouSourceAccountId(activeEditingTx.account_id);
-                                } else if (fromAcc?.type === 'IOU' && (activeEditingTx.type === 'EXPENSE' || activeEditingTx.type === 'INCOME')) {
-                                    setType('INCOME');
-                                    setSelectedAccountId(fromAcc.id);
-                                    const realAccounts = sortedAccounts.filter(a => a.type !== 'IOU');
-                                    if (realAccounts.length > 0) setIouSourceAccountId(realAccounts[0].id);
-                                }
-                                if (activeEditingTx.category_id) {
-                                    setSelectedCategoryId(activeEditingTx.category_id);
-                                }
-                            } else {
-                                setIsIouMode(false);
-                                setSelectedAccountId(activeEditingTx.account_id);
-                                setType(activeEditingTx.type === 'TRANSFER' ? 'EXPENSE' : activeEditingTx.type);
-                                if (activeEditingTx.category_id) {
-                                    setSelectedCategoryId(activeEditingTx.category_id);
-                                }
-                            }
-                        } else if (preselectedIouAccountId) {
-                            // Coming from dashboard IOU pill
+                        if (preselectedIouAccountId && !selectedAccountIdRef.current) {
                             setIsIouMode(true);
                             setSelectedAccountId(preselectedIouAccountId);
-                            // Set default source account for "I Paid for Them"
                             const realAccounts = sortedAccounts.filter(a => a.type !== 'IOU');
                             if (realAccounts.length > 0) setIouSourceAccountId(realAccounts[0].id);
                         } else {
                             const standardAccounts = sortedAccounts.filter(a => a.type !== 'IOU');
-                            if (standardAccounts.length > 0 && !selectedAccountId) {
+                            if (standardAccounts.length > 0 && !selectedAccountIdRef.current) {
                                 setSelectedAccountId(standardAccounts[0].id);
                             }
-                            if (standardAccounts.length > 0 && !iouSourceAccountId) {
+                            if (standardAccounts.length > 0 && !iouSourceAccountIdRef.current) {
                                 setIouSourceAccountId(standardAccounts[0].id);
                             }
                         }
@@ -262,10 +304,10 @@ export default function AddTransactionScreen() {
                     if (isActive && isMounted.current) setIsLoadingData(false);
                 }
             };
-            
+
             loadDataOnce();
             return () => { isActive = false; };
-        }, []) 
+        }, [transactionIdParam, preselectedIouAccountId, isParamIou, sortAccounts, router])
     );
 
     const { iouAccounts, realAccounts } = useMemo(() => {
@@ -339,7 +381,11 @@ export default function AddTransactionScreen() {
     };
 
     const handleSave = async () => {
-        Keyboard.dismiss(); 
+        Keyboard.dismiss();
+        if (savingRef.current || isSaving) {
+            showActionFeedback('Saving transaction, please wait...');
+            return;
+        }
 
         if (!title.trim() || !amount) {
             Alert.alert('Missing Info', 'Please fill in a title and amount.');
@@ -389,12 +435,13 @@ export default function AddTransactionScreen() {
             return;
         }
 
+        savingRef.current = true;
         setIsSaving(true);
-        const finalNotes = notes.trim() || null; 
+        const finalNotes = notes.trim() || null;
 
         const executeDatabaseWrite = async (finalCategoryId: number | null) => {
             if (!isMounted.current) return;
-            
+
             try {
                 if (editingTx) {
                     await updateTransaction(
@@ -404,16 +451,18 @@ export default function AddTransactionScreen() {
                     await addTransaction(
                         numericAmount, type, selectedAccountId!, title.trim(), finalCategoryId, finalNotes, imageUri, date.toISOString(), 0, affectsBalance
                     );
+                    void playMajorFeedback('transaction');
                 }
-                
+
                 if (isMounted.current) router.back();
-                
             } catch (error: any) {
                 if (isMounted.current) {
                     console.error("Save Error:", error);
                     Alert.alert('Database Error', 'Failed to save transaction. Please try again.');
                     setIsSaving(false);
                 }
+            } finally {
+                savingRef.current = false;
             }
         };
 
@@ -422,6 +471,11 @@ export default function AddTransactionScreen() {
 
     const executeIouSave = async (numericAmount: number, overrideCategoryId?: number | null) => {
         if (!isMounted.current) return;
+        if (savingRef.current) {
+            showActionFeedback('Saving transaction, please wait...');
+            return;
+        }
+        savingRef.current = true;
         setIsSaving(true);
         const finalNotes = notes.trim() || null;
         const catToSave = overrideCategoryId !== undefined ? overrideCategoryId : selectedCategoryId;
@@ -453,6 +507,7 @@ export default function AddTransactionScreen() {
                     date.toISOString(),
                     catToSave
                 );
+                void playMajorFeedback('transaction');
             }
             if (isMounted.current) router.back();
         } catch (error: any) {
@@ -461,6 +516,8 @@ export default function AddTransactionScreen() {
                 Alert.alert('Error', error.message || 'Failed to save IOU transaction.');
                 setIsSaving(false);
             }
+        } finally {
+            savingRef.current = false;
         }
     };
 
@@ -494,32 +551,72 @@ export default function AddTransactionScreen() {
             extraScrollHeight={Platform.OS === 'ios' ? 20 : 60} 
         >
             
-            <View style={{ marginBottom: 24, marginTop: 8 }}>
+            <View style={{ marginBottom: 20, marginTop: 4 }}>
                 <NativeSegmentedControl
                     value={type}
-                    onValueChange={setType}
-                    options={[
-                        {
-                            value: 'EXPENSE',
-                            label: isIouMode ? 'I Paid for Them' : t('addTransaction.expense'),
-                            activeContainerColor: isIouMode ? '#6366f1' : colors.error,
-                            activeContentColor: '#ffffff',
-                            disabled: isSaving || isLoadingData,
-                        },
-                        {
-                            value: 'INCOME',
-                            label: isIouMode ? 'They Paid for Me' : t('addTransaction.income'),
-                            activeContainerColor: isIouMode ? '#f59e0b' : colors.success,
-                            activeContentColor: '#ffffff',
-                            disabled: isSaving || isLoadingData,
-                        },
-                    ]}
+                    onValueChange={(nextVal) => {
+                        if (nextVal === 'TRANSFER') {
+                            Keyboard.dismiss();
+                            router.replace({
+                                pathname: APP_ROUTES.ADD_TRANSFER,
+                                params: toRouteParams({
+                                    amount: amount.trim() || undefined,
+                                    title: title.trim() || undefined,
+                                }),
+                            });
+                            return;
+                        }
+                        setType(nextVal as TransactionType);
+                    }}
+                    options={
+                        isIouMode || editingTx
+                            ? [
+                                  {
+                                      value: 'EXPENSE',
+                                      label: isIouMode ? 'I Paid for Them' : t('addTransaction.expense'),
+                                      activeContainerColor: isIouMode ? '#6366f1' : colors.error,
+                                      activeContentColor: '#ffffff',
+                                      disabled: isSaving || isLoadingData,
+                                  },
+                                  {
+                                      value: 'INCOME',
+                                      label: isIouMode ? 'They Paid for Me' : t('addTransaction.income'),
+                                      activeContainerColor: isIouMode ? '#f59e0b' : colors.success,
+                                      activeContentColor: '#ffffff',
+                                      disabled: isSaving || isLoadingData,
+                                  },
+                              ]
+                            : [
+                                  {
+                                      value: 'EXPENSE',
+                                      label: t('addTransaction.expense'),
+                                      activeContainerColor: colors.error,
+                                      activeContentColor: '#ffffff',
+                                      disabled: isSaving || isLoadingData,
+                                  },
+                                  {
+                                      value: 'INCOME',
+                                      label: t('addTransaction.income'),
+                                      activeContainerColor: colors.success,
+                                      activeContentColor: '#ffffff',
+                                      disabled: isSaving || isLoadingData,
+                                  },
+                                  {
+                                      value: 'TRANSFER',
+                                      label: t('transfer.transferFunds'),
+                                      activeContainerColor: '#8b5cf6',
+                                      activeContentColor: '#ffffff',
+                                      disabled: isSaving || isLoadingData,
+                                  },
+                              ]
+                    }
                 />
             </View>
 
             {/* --- IOU Mode Banner --- */}
             {isIouMode && (
-                <Card style={[styles.iouBanner, { backgroundColor: isDark ? '#1e1a38' : '#f5f3ff', borderColor: isDark ? '#3730a3' : '#e0e7ff' }]}>
+                <View style={[styles.iouBanner, { backgroundColor: isDark ? '#1e1a38' : '#f5f3ff', borderColor: isDark ? '#3730a3' : '#e0e7ff' }]}>
+                    <GlassSheenOverlay borderRadius={14} variant="subtle" />
                     <View style={styles.iouBannerContent}>
                         <MaterialCommunityIcons 
                             name={type === 'EXPENSE' ? 'account-arrow-right' : 'account-arrow-left'} 
@@ -532,10 +629,11 @@ export default function AddTransactionScreen() {
                                 : 'Your accounts are NOT affected. Their IOU balance will decrease (you owe them). Recorded as your expense.'}
                         </Text>
                     </View>
-                </Card>
+                </View>
             )}
 
-            <Card style={styles.formCard}>
+            <View style={styles.formCard}>
+                <GlassSheenOverlay borderRadius={16} variant="subtle" />
                 <Card.Content style={{ gap: 16 }}>
                     <TextInput 
                         label={isIouMode ? "Reason (e.g. Dinner, Movie Tickets)" : t('addTransaction.description')} 
@@ -577,7 +675,7 @@ export default function AddTransactionScreen() {
                         {date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
                     </Button>
                 </Card.Content>
-            </Card>
+            </View>
             
             {showDatePicker && (
                 <NativeDateTimePicker 
@@ -699,6 +797,7 @@ export default function AddTransactionScreen() {
                                     {realAccounts.length > 1 && (
                                         <TouchableOpacity
                                             activeOpacity={0.7}
+                                            disabled={isSaving}
                                             onPress={() => setShowIouSourceSelector(prev => !prev)}
                                             style={[styles.changeAccountBtn, { borderColor: colors.border, backgroundColor: isDark ? colors.surfaceElevated : '#ffffff' }]}
                                             accessibilityRole="button"
@@ -746,7 +845,7 @@ export default function AddTransactionScreen() {
                                                         ]}
                                                     >
                                                         <AppIcon3D 
-                                                            name={acc.type === 'BANK' ? 'bank' : acc.type === 'CASH' ? 'cash' : 'credit'} 
+                                                            name={acc.type === 'BANK' ? 'bank' : acc.type === 'CASH' ? 'cash' : acc.type === 'IOU' ? 'iou' : 'credit'} 
                                                             size="small" 
                                                         />
                                                         <View style={{ flex: 1, marginLeft: 10 }}>
@@ -802,7 +901,7 @@ export default function AddTransactionScreen() {
                                         showSelectedOverlay
                                         icon={() => (
                                             <AppIcon3D 
-                                                name={acc.type === 'BANK' ? 'bank' : acc.type === 'CASH' ? 'cash' : 'credit'} 
+                                                name={acc.type === 'BANK' ? 'bank' : acc.type === 'CASH' ? 'cash' : acc.type === 'IOU' ? 'iou' : 'credit'} 
                                                 size="xsmall" 
                                             />
                                         )}
@@ -880,6 +979,7 @@ export default function AddTransactionScreen() {
                                     {realAccounts.length > 1 && (
                                         <TouchableOpacity
                                             activeOpacity={0.7}
+                                            disabled={isSaving}
                                             onPress={() => setShowSingleAccountSelector(prev => !prev)}
                                             style={[styles.changeAccountBtn, { borderColor: isDark ? '#6366f1' : colors.border, backgroundColor: isDark ? (themeMode === 'MIDNIGHT' ? '#121212' : colors.surfaceElevated) : '#ffffff' }]}
                                             accessibilityRole="button"
@@ -927,7 +1027,7 @@ export default function AddTransactionScreen() {
                                                         ]}
                                                     >
                                                         <AppIcon3D 
-                                                            name={acc.type === 'BANK' ? 'bank' : acc.type === 'CASH' ? 'cash' : 'credit'} 
+                                                            name={acc.type === 'BANK' ? 'bank' : acc.type === 'CASH' ? 'cash' : acc.type === 'IOU' ? 'iou' : 'credit'} 
                                                             size="small" 
                                                         />
                                                         <View style={{ flex: 1, marginLeft: 10 }}>
@@ -984,7 +1084,7 @@ export default function AddTransactionScreen() {
                                             showSelectedOverlay
                                             icon={() => (
                                                 <AppIcon3D 
-                                                    name={acc.type === 'BANK' ? 'bank' : acc.type === 'CASH' ? 'cash' : 'credit'} 
+                                                    name={acc.type === 'BANK' ? 'bank' : acc.type === 'CASH' ? 'cash' : acc.type === 'IOU' ? 'iou' : 'credit'} 
                                                     size="xsmall" 
                                                 />
                                             )}
@@ -1006,39 +1106,14 @@ export default function AddTransactionScreen() {
                         </>
                     )}
 
-                    <View style={{
-                        marginTop: 14,
-                        padding: 12,
-                        borderRadius: 12,
-                        backgroundColor: colors.card,
-                        borderWidth: 1,
-                        borderColor: affectsBalance ? (isDark ? 'rgba(99,102,241,0.35)' : '#c7d2fe') : colors.border,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 10,
-                    }}>
-                        <View style={{ flex: 1 }}>
-                            <Text style={{ fontSize: 13.5, fontWeight: '700', color: colors.text }}>
-                                Affect Account Balance
-                            </Text>
-                            <Text style={{ fontSize: 11.5, color: colors.textSecondary, marginTop: 2, lineHeight: 16 }}>
-                                {affectsBalance
-                                    ? (editingTx && editingTx.affects_balance === 0
-                                        ? 'ON: Will apply this transaction to your account balance.'
-                                        : 'ON: Updates this account balance and closing history.')
-                                    : (editingTx && editingTx.affects_balance !== 0
-                                        ? 'OFF: Removes this transaction’s balance effect while keeping other balances untouched.'
-                                        : 'OFF: Recorded for tracking & analytics without changing account balance.')}
-                            </Text>
-                        </View>
-                        <NativeSwitch
-                            value={affectsBalance}
-                            onValueChange={setAffectsBalance}
-                            color={colors.primary}
-                            disabled={isSaving || isLoadingData}
-                        />
-                    </View>
+                    <AffectBalanceToggleRow
+                        mode="transaction"
+                        value={affectsBalance}
+                        onChange={setAffectsBalance}
+                        isEditingExistingAffected={Boolean(editingTx && editingTx.affects_balance !== 0)}
+                        disabled={isSaving || isLoadingData}
+                        containerStyle={{ marginTop: 12 }}
+                    />
                 </View>
             )}
 
@@ -1069,6 +1144,7 @@ export default function AddTransactionScreen() {
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                         <TouchableOpacity
+                            disabled={isSaving}
                             onPress={() => navigateSafely('ManageCategories')}
                             style={{
                                 flexDirection: 'row',
@@ -1148,7 +1224,8 @@ export default function AddTransactionScreen() {
                     )}
                 </View>
 
-            <Card style={styles.formCard}>
+            <View style={styles.formCard}>
+                <GlassSheenOverlay borderRadius={16} variant="subtle" />
                 <Card.Content style={{ gap: 16 }}>
                     <TextInput 
                         label="Notes (Optional)" 
@@ -1193,13 +1270,14 @@ export default function AddTransactionScreen() {
                             </TouchableOpacity>
                             <IconButton 
                                 icon="close-circle" iconColor={colors.error} size={26} 
+                                disabled={isSaving}
                                 style={{ position: 'absolute', top: -10, right: -10, backgroundColor: colors.surface, elevation: 2 }} 
                                 onPress={() => setImageUri(null)} 
                             />
                         </View>
                     )}
                 </Card.Content>
-            </Card>
+            </View>
 
             <Button 
                 mode="contained" 
@@ -1228,13 +1306,33 @@ export default function AddTransactionScreen() {
                     />
                 </View>
             </Modal>
+
+            <PayViaUpiModal
+                visible={isUpiModalVisible}
+                scannerVisible={isQrScannerVisible}
+                onCloseUpi={() => setIsUpiModalVisible(false)}
+                onOpenScanner={() => setIsQrScannerVisible(true)}
+                onCloseScanner={() => setIsQrScannerVisible(false)}
+                onOpenUpiFromScanner={() => setIsUpiModalVisible(true)}
+                accounts={accounts}
+                categories={categories}
+                initialAmount={amount}
+                initialTitle={title}
+                initialAccountId={selectedAccountId}
+                initialCategoryId={selectedCategoryId}
+                onAfterLaunch={() => {
+                    if (isMounted.current && router.canGoBack()) {
+                        router.back();
+                    }
+                }}
+            />
         </KeyboardAwareScrollView>
     );
 }
 
-const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
+const createStyles = (colors: AppColors, isDark: boolean, frostedGlass = true) => StyleSheet.create({
     container: { flex: 1, padding: 16, backgroundColor: colors.background },
-    formCard: { backgroundColor: colors.card, borderRadius: 16, marginBottom: 20, elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder },
+    formCard: { marginBottom: 20, ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 16, elevated: 'medium' }) },
     sectionContainer: { marginBottom: 24 },
     label: { color: colors.text, fontWeight: 'bold' },
     autoCategoryBadge: {

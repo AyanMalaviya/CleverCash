@@ -3,8 +3,8 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { StyleSheet, View, TouchableOpacity, Alert, ActivityIndicator, Platform, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
-import { Card, Text, Dialog, Portal, Button, TextInput as PaperInput, Divider, Checkbox, IconButton } from 'react-native-paper';
-import { NativeRadio, NativeSwitch } from '../components/ui';
+import { Text, Dialog, Portal, Button, TextInput as PaperInput, Divider, Checkbox, IconButton } from 'react-native-paper';
+import { GlassSheenOverlay, NativeRadio, NativeSwitch, getGlassCardStyle } from '../components/ui';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -16,6 +16,8 @@ import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-si
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { AppIcon3D } from '../components/AppIcon3D';
+import { useAsyncAction } from '../hooks/useAsyncAction';
+import { showActionFeedback } from '../services/FeedbackToastService';
 import { encryptBackup, decryptBackup } from '../database/security';
 import { factoryResetDatabase, setupDefaultCategories } from '../database/services';
 import { initializeDatabase } from '../database/db';
@@ -71,13 +73,29 @@ export default function BackupSettingsScreen() {
     const isMounted = useRef(true);
     const insets = useSafeAreaInsets();
     const { height: windowHeight } = useWindowDimensions();
-    const { colors, isDark } = useAppTheme();
+    const { colors, isDark, frostedGlass } = useAppTheme();
     const { t } = useLanguage();
-    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+    const styles = useMemo(() => createStyles(colors, isDark, frostedGlass), [colors, isDark, frostedGlass]);
 
     const [accessToken, setAccessToken] = useState<string | null>(null);
     const [userEmail, setUserEmail] = useState<string | null>(null);
+    const [isSyncingStatus, setIsSyncingStatus] = useState(true);
     const [loadingMessage, setLoadingMessage] = useState<string | null>(null);
+    const loadingMessageRef = useRef<string | null>(null);
+    useEffect(() => {
+        loadingMessageRef.current = loadingMessage;
+    }, [loadingMessage]);
+    const backupNowLockRef = useRef(false);
+
+    const { isRunning: isConnectingDrive, run: runConnectDrive } = useAsyncAction({
+        busyMessage: 'Connecting Google Drive...',
+    });
+    const { isRunning: isDisconnectingDrive, run: runDisconnectDrive } = useAsyncAction({
+        busyMessage: 'Disconnecting Google Drive...',
+    });
+    const { run: runDeleteCloudFile } = useAsyncAction({
+        busyMessage: 'Deleting cloud backup...',
+    });
 
     // Feedback Dialog
     const [feedback, setFeedback] = useState<{ visible: boolean; title: string; message: string | React.ReactNode; type: 'SUCCESS' | 'ERROR' | 'INFO' }>({ visible: false, title: '', message: '', type: 'INFO' });
@@ -165,8 +183,14 @@ export default function BackupSettingsScreen() {
                         await syncLastBackupTimestampFromDrive(token);
                     }
                 } catch {}
-                if (isActive) {
-                    await reloadAutoBackupSettings();
+                try {
+                    if (isActive) {
+                        await reloadAutoBackupSettings();
+                    }
+                } finally {
+                    if (isActive && isMounted.current) {
+                        setIsSyncingStatus(false);
+                    }
                 }
             };
             syncAllBackupState();
@@ -177,36 +201,42 @@ export default function BackupSettingsScreen() {
     );
 
     // Google Drive Connect / Disconnect
-    const connectGoogleDrive = async () => {
-        ensureGoogleConfigured();
-        try {
-            await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
-            const userInfo = await GoogleSignin.signIn();
-            const tokens = await GoogleSignin.getTokens(); 
-            
-            if (tokens.accessToken && isMounted.current) {
-                setAccessToken(tokens.accessToken);
-                const email = (userInfo as any)?.user?.email || (userInfo as any)?.data?.user?.email || 'Google Drive';
-                setUserEmail(email);
-                
-                await AsyncStorage.setItem('@google_drive_token', tokens.accessToken);
-                await AsyncStorage.setItem('@google_drive_email', email);
-                await syncLastBackupTimestampFromDrive(tokens.accessToken);
-                await reloadAutoBackupSettings();
-                
-                showFeedback("Connected", "Successfully linked to Google Drive!", "SUCCESS");
+    const connectGoogleDrive = () => {
+        void runConnectDrive(async () => {
+            ensureGoogleConfigured();
+            try {
+                await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+                const userInfo = await GoogleSignin.signIn();
+                const tokens = await GoogleSignin.getTokens();
+
+                if (tokens.accessToken && isMounted.current) {
+                    setAccessToken(tokens.accessToken);
+                    const email = (userInfo as any)?.user?.email || (userInfo as any)?.data?.user?.email || 'Google Drive';
+                    setUserEmail(email);
+
+                    await AsyncStorage.setItem('@google_drive_token', tokens.accessToken);
+                    await AsyncStorage.setItem('@google_drive_email', email);
+                    await syncLastBackupTimestampFromDrive(tokens.accessToken);
+                    await reloadAutoBackupSettings();
+
+                    showFeedback("Connected", "Successfully linked to Google Drive!", "SUCCESS");
+                }
+            } catch (error: any) {
+                console.error("Google Auth Error:", error);
+                if (error.code === statusCodes.SIGN_IN_CANCELLED) return;
+                const errorMsg = error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE
+                    ? "Google Play Services is unavailable or outdated on this device. Please update it to connect Google Drive."
+                    : "Could not sign in to Google Drive. Please check your internet connection and grant Drive permission to continue.";
+                showFeedback("Connection Failed", errorMsg, "ERROR");
             }
-        } catch (error: any) {
-            console.error("Google Auth Error:", error);
-            if (error.code === statusCodes.SIGN_IN_CANCELLED) return;
-            const errorMsg = error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE
-                ? "Google Play Services is unavailable or outdated on this device. Please update it to connect Google Drive."
-                : "Could not sign in to Google Drive. Please check your internet connection and grant Drive permission to continue.";
-            showFeedback("Connection Failed", errorMsg, "ERROR");
-        }
+        });
     };
 
-    const disconnectGoogleDrive = async () => {
+    const disconnectGoogleDrive = () => {
+        if (isDisconnectingDrive) {
+            showActionFeedback('Disconnecting Google Drive...');
+            return;
+        }
         Alert.alert(
             "Change Google Account",
             "This will disconnect your current Google Drive account.",
@@ -215,20 +245,22 @@ export default function BackupSettingsScreen() {
                 {
                     text: "Disconnect",
                     style: "destructive",
-                    onPress: async () => {
-                        try {
-                            await GoogleSignin.revokeAccess();
-                            await GoogleSignin.signOut();
-                            await AsyncStorage.removeItem('@google_drive_token');
-                            await AsyncStorage.removeItem('@google_drive_email');
-                            if (isMounted.current) {
-                                setAccessToken(null);
-                                setUserEmail(null);
-                                showFeedback("Disconnected", "Your Google Drive account has been removed.", "INFO");
+                    onPress: () => {
+                        void runDisconnectDrive(async () => {
+                            try {
+                                await GoogleSignin.revokeAccess();
+                                await GoogleSignin.signOut();
+                                await AsyncStorage.removeItem('@google_drive_token');
+                                await AsyncStorage.removeItem('@google_drive_email');
+                                if (isMounted.current) {
+                                    setAccessToken(null);
+                                    setUserEmail(null);
+                                    showFeedback("Disconnected", "Your Google Drive account has been removed.", "INFO");
+                                }
+                            } catch (error) {
+                                console.error("Disconnect Error", error);
                             }
-                        } catch (error) {
-                            console.error("Disconnect Error", error);
-                        }
+                        });
                     }
                 }
             ]
@@ -287,6 +319,10 @@ export default function BackupSettingsScreen() {
     };
 
     const handleSaveAutoBackupPassword = async () => {
+        if (isUpdatingAutoBackup || isPerformingManualAutoBackup || backupNowLockRef.current) {
+            showActionFeedback('Saving password and backing up...');
+            return;
+        }
         if (!autoBackupPasswordInput || autoBackupPasswordInput.length < 4) {
             Alert.alert("Error", "Password must be at least 4 characters long.");
             return;
@@ -304,71 +340,94 @@ export default function BackupSettingsScreen() {
                 autoBackupPasswordInput,
                 autoBackupConfig.backupAfterTransaction
             );
+            if (!isMounted.current) return;
             setShowAutoBackupPasswordDialog(false);
             const pwd = autoBackupPasswordInput;
             setAutoBackupPasswordInput('');
             setAutoBackupConfirmPasswordInput('');
             await reloadAutoBackupSettings();
+            if (!isMounted.current) return;
 
             // Run manual backup immediately with the newly provided password!
+            backupNowLockRef.current = true;
             setIsPerformingManualAutoBackup(true);
             try {
                 const result = await performAutoBackup(true, pwd);
                 await reloadAutoBackupSettings();
+                if (!isMounted.current) return;
                 if (result.success) {
                     showFeedback("Backup Succeeded", result.message, "SUCCESS");
                 } else {
                     showFeedback("Password Saved", "Encryption password set. " + result.message, "INFO");
                 }
             } catch (err: any) {
-                showFeedback("Password Saved", "Password saved, but backup could not be completed: " + err.message, "ERROR");
+                if (isMounted.current) {
+                    showFeedback("Password Saved", "Password saved, but backup could not be completed: " + err.message, "ERROR");
+                }
             } finally {
+                backupNowLockRef.current = false;
                 if (isMounted.current) setIsPerformingManualAutoBackup(false);
             }
         } catch (e: any) {
-            Alert.alert("Error", e.message || "Failed to save password");
+            if (isMounted.current) Alert.alert("Error", e.message || "Failed to save password");
         } finally {
             if (isMounted.current) setIsUpdatingAutoBackup(false);
         }
     };
 
     const handleRunAutoBackupNow = async () => {
+        if (backupNowLockRef.current || isPerformingManualAutoBackup) {
+            showActionFeedback('Cloud backup already in progress...');
+            return;
+        }
         if (!accessToken) {
             connectGoogleDrive();
             return;
         }
-        const savedPassword = await getAutoBackupPassword();
-        if (!savedPassword) {
-            setAutoBackupPasswordInput('');
-            setAutoBackupConfirmPasswordInput('');
-            setShowAutoBackupPasswordDialog(true);
-            return;
-        }
-        setIsPerformingManualAutoBackup(true);
+        backupNowLockRef.current = true;
         try {
-            const result = await performAutoBackup(true);
-            await reloadAutoBackupSettings();
-            if (result.success) {
-                showFeedback("Backup Succeeded", result.message, "SUCCESS");
-            } else {
+            const savedPassword = await getAutoBackupPassword();
+            if (!isMounted.current) return;
+            if (!savedPassword) {
+                setAutoBackupPasswordInput('');
+                setAutoBackupConfirmPasswordInput('');
+                setShowAutoBackupPasswordDialog(true);
+                return;
+            }
+            setIsPerformingManualAutoBackup(true);
+            try {
+                const result = await performAutoBackup(true);
+                await reloadAutoBackupSettings();
+                if (!isMounted.current) return;
+                if (result.success) {
+                    showFeedback("Backup Succeeded", result.message, "SUCCESS");
+                } else {
+                    showProperErrorModal({
+                        error: result.errorDetail || result.message,
+                        context: "Cloud Backup",
+                        customTitle: "Backup Failed",
+                    });
+                }
+            } catch (e: any) {
+                if (!isMounted.current) return;
                 showProperErrorModal({
-                    error: result.errorDetail || result.message,
+                    error: e,
                     context: "Cloud Backup",
                     customTitle: "Backup Failed",
                 });
+            } finally {
+                if (isMounted.current) setIsPerformingManualAutoBackup(false);
             }
-        } catch (e: any) {
-            showProperErrorModal({
-                error: e,
-                context: "Cloud Backup",
-                customTitle: "Backup Failed",
-            });
         } finally {
-            if (isMounted.current) setIsPerformingManualAutoBackup(false);
+            backupNowLockRef.current = false;
         }
     };
 
     const handleOpenCloudRestore = async () => {
+        if (loadingMessageRef.current) {
+            showActionFeedback('Loading cloud backups...');
+            return;
+        }
         if (!accessToken) {
             connectGoogleDrive();
             return;
@@ -396,9 +455,11 @@ export default function BackupSettingsScreen() {
                 return;
             }
 
+            if (!isMounted.current) return;
             setAvailableCloudBackups(backups);
             setShowSelectCloudBackupDialog(true);
         } catch (e: any) {
+            if (!isMounted.current) return;
             setLoadingMessage(null);
             showProperErrorModal({
                 error: e,
@@ -421,6 +482,10 @@ export default function BackupSettingsScreen() {
     };
 
     const handleDeleteCloudBackup = (fileId: string, fileName: string) => {
+        if (loadingMessageRef.current) {
+            showActionFeedback('Cloud backup action in progress...');
+            return;
+        }
         Alert.alert(
             "Delete Cloud Backup",
             `Permanently delete "${fileName}" from Google Drive? This action cannot be undone.`,
@@ -429,36 +494,40 @@ export default function BackupSettingsScreen() {
                 {
                     text: "Delete",
                     style: "destructive",
-                    onPress: async () => {
-                        setLoadingMessage("Deleting cloud backup...");
-                        try {
-                            const validToken = (await getValidGoogleAccessToken()) || accessToken;
-                            if (!validToken) {
-                                showFeedback("Session Expired", "Please re-connect your Google Drive account.", "ERROR");
-                                return;
-                            }
-                            const success = await deleteBackupFromDrive(validToken, fileId);
-                            if (!isMounted.current) return;
-                            if (success) {
-                                const remaining = availableCloudBackups.filter(b => b.id !== fileId);
-                                setAvailableCloudBackups(remaining);
-                                await updateTimestampFromRemainingDriveBackups(remaining);
-                                if (remaining.length === 0) {
-                                    setShowSelectCloudBackupDialog(false);
+                    onPress: () => {
+                        void runDeleteCloudFile(async () => {
+                            setLoadingMessage("Deleting cloud backup...");
+                            try {
+                                const validToken = (await getValidGoogleAccessToken()) || accessToken;
+                                if (!validToken) {
+                                    showFeedback("Session Expired", "Please re-connect your Google Drive account.", "ERROR");
+                                    return;
                                 }
-                                showFeedback("Backup Deleted", "The backup file was deleted from your Google Drive.", "SUCCESS");
-                            } else {
-                                showFeedback("Delete Failed", "Could not delete the backup file from Google Drive.", "ERROR");
+                                const success = await deleteBackupFromDrive(validToken, fileId);
+                                if (!isMounted.current) return;
+                                if (success) {
+                                    const remaining = availableCloudBackups.filter(b => b.id !== fileId);
+                                    setAvailableCloudBackups(remaining);
+                                    await updateTimestampFromRemainingDriveBackups(remaining);
+                                    if (remaining.length === 0) {
+                                        setShowSelectCloudBackupDialog(false);
+                                    }
+                                    showFeedback("Backup Deleted", "The backup file was deleted from your Google Drive.", "SUCCESS");
+                                } else {
+                                    showFeedback("Delete Failed", "Could not delete the backup file from Google Drive.", "ERROR");
+                                }
+                            } catch (e: any) {
+                                if (isMounted.current) {
+                                    showProperErrorModal({
+                                        error: e,
+                                        context: "Google Drive Backup Delete",
+                                        customTitle: "Delete Failed",
+                                    });
+                                }
+                            } finally {
+                                if (isMounted.current) setLoadingMessage(null);
                             }
-                        } catch (e: any) {
-                            showProperErrorModal({
-                                error: e,
-                                context: "Google Drive Backup Delete",
-                                customTitle: "Delete Failed",
-                            });
-                        } finally {
-                            if (isMounted.current) setLoadingMessage(null);
-                        }
+                        });
                     },
                 },
             ]
@@ -687,7 +756,8 @@ export default function BackupSettingsScreen() {
             )}
 
             {/* Google Drive Status Hero Card */}
-            <Card style={[styles.card, styles.heroCard, { backgroundColor: accessToken ? (isDark ? '#064e3b' : '#ecfdf5') : (isDark ? colors.surface : '#ffffff') }]}>
+            <View style={[styles.card, styles.heroCard, { backgroundColor: accessToken ? (isDark ? '#062c22' : '#ecfdf5') : (isDark ? (colors.background === '#000000' ? '#0e1118' : '#1b1d24') : '#ffffff') }]}>
+                <GlassSheenOverlay borderRadius={20} />
                 <View style={styles.heroRow}>
                     <AppIcon3D 
                         name="google-drive" 
@@ -696,10 +766,10 @@ export default function BackupSettingsScreen() {
                     />
                     <View style={{ flex: 1, marginLeft: 14 }}>
                         <Text style={[styles.heroTitle, { color: colors.text }]}>
-                            {accessToken ? "Google Drive Connected" : "Cloud Sync Disconnected"}
+                            {accessToken ? "Google Drive Connected" : isSyncingStatus ? "Checking Google Drive..." : "Cloud Sync Disconnected"}
                         </Text>
                         <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]} numberOfLines={1}>
-                            {userEmail || "Link your Google account for encrypted cloud backup"}
+                            {userEmail || (isSyncingStatus ? "Syncing cloud backup status..." : "Link your Google account for encrypted cloud backup")}
                         </Text>
                     </View>
                 </View>
@@ -711,17 +781,17 @@ export default function BackupSettingsScreen() {
                                 mode="contained" 
                                 icon="cloud-upload" 
                                 loading={isPerformingManualAutoBackup}
-                                disabled={isPerformingManualAutoBackup}
                                 onPress={handleRunAutoBackupNow}
                                 buttonColor={colors.primary}
                                 textColor={colors.onPrimary}
                                 style={styles.heroBtn}
                             >
-                                Backup Now
+                                {isPerformingManualAutoBackup ? 'Backing Up...' : 'Backup Now'}
                             </Button>
                             <Button 
                                 mode="outlined" 
                                 icon="account-switch" 
+                                loading={isDisconnectingDrive}
                                 onPress={disconnectGoogleDrive}
                                 style={[styles.heroBtn, { marginLeft: 8 }]}
                             >
@@ -732,22 +802,25 @@ export default function BackupSettingsScreen() {
                         <Button 
                             mode="contained" 
                             icon="google" 
+                            loading={isSyncingStatus || isConnectingDrive}
+                            disabled={isSyncingStatus}
                             onPress={connectGoogleDrive}
                             buttonColor="#4285F4"
                             style={styles.heroBtn}
                         >
-                            Connect Google Drive
+                            {isSyncingStatus ? 'Checking Drive...' : isConnectingDrive ? 'Connecting...' : 'Connect Google Drive'}
                         </Button>
                     )}
                 </View>
-            </Card>
+            </View>
 
             {/* Google Drive Auto-Backup Settings */}
             <View style={styles.sectionHeaderArea}>
                 <Text style={styles.sectionHeaderText}>{t('backup.googleDriveSync')}</Text>
             </View>
 
-            <Card style={styles.card}>
+            <View style={styles.card}>
+                <GlassSheenOverlay borderRadius={18} variant="subtle" />
                 <View style={styles.settingItemRow}>
                     <AppIcon3D name="sync" size="small" customColor={colors.success} />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
@@ -842,14 +915,15 @@ export default function BackupSettingsScreen() {
                     </View>
                     <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
                 </TouchableOpacity>
-            </Card>
+            </View>
 
             {/* Local & Offline Backups */}
             <View style={styles.sectionHeaderArea}>
                 <Text style={styles.sectionHeaderText}>{t('backup.exportData')}</Text>
             </View>
 
-            <Card style={styles.card}>
+            <View style={styles.card}>
+                <GlassSheenOverlay borderRadius={18} variant="subtle" />
                 <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.settingItemRow}
@@ -881,14 +955,15 @@ export default function BackupSettingsScreen() {
                     </View>
                     <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
                 </TouchableOpacity>
-            </Card>
+            </View>
 
             {/* Danger Zone: Data Management */}
             <View style={styles.sectionHeaderArea}>
                 <Text style={[styles.sectionHeaderText, { color: colors.error }]}>DANGER ZONE</Text>
             </View>
 
-            <Card style={[styles.card, { borderColor: isDark ? '#7f1d1d' : '#fecaca' }]}>
+            <View style={[styles.card, { borderColor: isDark ? 'rgba(239, 68, 68, 0.35)' : '#fecaca' }]}>
+                <GlassSheenOverlay borderRadius={18} variant="subtle" />
                 <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.settingItemRow}
@@ -919,7 +994,7 @@ export default function BackupSettingsScreen() {
                     </View>
                     <MaterialCommunityIcons name="chevron-right" size={20} color={colors.error} />
                 </TouchableOpacity>
-            </Card>
+            </View>
 
             {/* Delete Account Data Dialog */}
             <DeleteAccountDataDialog
@@ -1344,7 +1419,7 @@ export default function BackupSettingsScreen() {
                 </Dialog>
 
                 {/* Auto-Backup Password Setup Dialog */}
-                <Dialog visible={showAutoBackupPasswordDialog} onDismiss={() => setShowAutoBackupPasswordDialog(false)} style={styles.dialog}>
+                <Dialog visible={showAutoBackupPasswordDialog} onDismiss={() => { if (!isUpdatingAutoBackup && !isPerformingManualAutoBackup) setShowAutoBackupPasswordDialog(false); }} style={styles.dialog}>
                     <Dialog.Title style={styles.dialogTitle}>Auto-Backup Password</Dialog.Title>
                     <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
@@ -1383,8 +1458,18 @@ export default function BackupSettingsScreen() {
                         </KeyboardAwareScrollView>
                     </Dialog.ScrollArea>
                     <Dialog.Actions>
-                        <Button onPress={() => setShowAutoBackupPasswordDialog(false)}>Cancel</Button>
-                        <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSaveAutoBackupPassword} style={{ marginLeft: 8 }}>Enable</Button>
+                        <Button disabled={isUpdatingAutoBackup || isPerformingManualAutoBackup} onPress={() => setShowAutoBackupPasswordDialog(false)}>Cancel</Button>
+                        <Button
+                            mode="contained"
+                            buttonColor={colors.primary}
+                            textColor={colors.onPrimary}
+                            loading={isUpdatingAutoBackup}
+                            disabled={isUpdatingAutoBackup || isPerformingManualAutoBackup}
+                            onPress={handleSaveAutoBackupPassword}
+                            style={{ marginLeft: 8 }}
+                        >
+                            {isUpdatingAutoBackup ? 'Saving...' : 'Enable'}
+                        </Button>
                     </Dialog.Actions>
                 </Dialog>
 
@@ -1455,7 +1540,7 @@ export default function BackupSettingsScreen() {
     );
 }
 
-const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
+const createStyles = (colors: AppColors, isDark: boolean, frostedGlass = true) => StyleSheet.create({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -1526,12 +1611,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     },
     card: {
         marginHorizontal: 16,
-        borderRadius: 18,
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: isDark ? colors.border : '#e2e8f0',
-        elevation: 1,
-        overflow: 'hidden',
+        ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 18, elevated: 'medium' }),
     },
     settingItemRow: {
         flexDirection: 'row',

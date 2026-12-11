@@ -35,6 +35,8 @@ module.exports = ({ config }) => {
       posthogProjectToken:
         process.env.POSTHOG_PROJECT_TOKEN || 'phc_tqoLBggS7ZiqEs7efq4dfeVTzFnMZCghXodeLKULkbzJ',
       posthogHost: process.env.POSTHOG_HOST || 'https://us.i.posthog.com',
+      geminiProxyUrl: process.env.GEMINI_PROXY_URL || '',
+      geminiApiKey: !isProduction ? (process.env.GEMINI_API_KEY || '') : '',
     },
   };
 };

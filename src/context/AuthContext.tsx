@@ -1,5 +1,5 @@
 // src/context/AuthContext.tsx
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode } from 'react';
 import {
     UserProfile,
     signInWithGoogle,
@@ -41,22 +41,34 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const [lastSignInTime, setLastSignInTime] = useState<number | null>(null);
 
     useEffect(() => {
+        let isActive = true;
+        let hasAuthStateEmitted = false;
+
         // Initial quick load from storage
         getSavedUserProfile()
             .then((profile) => {
-                if (profile) setUser(profile);
+                if (isActive && !hasAuthStateEmitted && profile) {
+                    setUser(profile);
+                }
             })
             .finally(() => {
-                setIsLoading(false);
+                if (isActive && !hasAuthStateEmitted) {
+                    setIsLoading(false);
+                }
             });
 
         // Realtime subscription to Firebase/Google state
         const unsubscribe = subscribeToAuthState((profile) => {
+            hasAuthStateEmitted = true;
+            if (!isActive) return;
             setUser(profile);
             setIsLoading(false);
         });
 
-        return () => unsubscribe();
+        return () => {
+            isActive = false;
+            unsubscribe();
+        };
     }, []);
 
     useEffect(() => {
@@ -117,20 +129,23 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setUser(cached);
     }, []);
 
+    const value = useMemo<AuthContextType>(
+        () => ({
+            user,
+            isLoading,
+            isSigningIn,
+            lastSignInTime,
+            signIn,
+            signOut,
+            switchAccount,
+            refreshAuth,
+            clearLastSignIn,
+        }),
+        [user, isLoading, isSigningIn, lastSignInTime, signIn, signOut, switchAccount, refreshAuth, clearLastSignIn]
+    );
+
     return (
-        <AuthContext.Provider
-            value={{
-                user,
-                isLoading,
-                isSigningIn,
-                lastSignInTime,
-                signIn,
-                signOut,
-                switchAccount,
-                refreshAuth,
-                clearLastSignIn,
-            }}
-        >
+        <AuthContext.Provider value={value}>
             {children}
         </AuthContext.Provider>
     );

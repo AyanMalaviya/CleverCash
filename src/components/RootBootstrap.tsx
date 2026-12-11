@@ -12,6 +12,7 @@ import { getScheduledPayments, processScheduledPayments, setupDefaultCategories 
 import { APP_ROUTES, navigateToScreen } from '../navigation/routes';
 import { checkAndRunAutoBackup } from '../services/AutoBackupService';
 import { formatCurrencyAmount } from '../services/CurrencyService';
+import { logNotificationAlert, markNotificationRead } from '../services/ActivityLogService';
 import { sendBugReportEmail } from '../services/ErrorReporterService';
 import { subscribeToMyGroupNotifications } from '../services/GroupService';
 import {
@@ -132,6 +133,25 @@ export function RootHarness({ children }: { children: ReactNode }) {
                     body = `${notif.fromName} requested settlement of ${formatCurrencyAmount(Number(notif.amount))} in ${notif.groupName}. Tap to settle.`;
                 }
 
+                await setupNotificationCategories();
+
+                const groupNotifDedupeKey = `group_${notif.groupId || 'g'}_${notif.id || notif.createdAt || title}_${notif.amount || 0}`;
+                await logNotificationAlert({
+                    action: String(notif.type || 'GROUP_SETTLEMENT'),
+                    title,
+                    details: body,
+                    source: notif.groupName ? `Group: ${notif.groupName}` : 'CleverSplit',
+                    dedupeKey: groupNotifDedupeKey,
+                    metadata: {
+                        type: 'OPEN_GROUP_SETTLEMENT',
+                        groupId: notif.groupId,
+                        groupName: notif.groupName,
+                        amount: notif.amount,
+                        fromName: notif.fromName,
+                        toName: notif.toName,
+                    },
+                });
+
                 await Notifications.scheduleNotificationAsync({
                     content: {
                         title,
@@ -143,10 +163,11 @@ export function RootHarness({ children }: { children: ReactNode }) {
                             amount: notif.amount,
                             fromName: notif.fromName,
                             toName: notif.toName,
+                            dedupeKey: groupNotifDedupeKey,
                         },
                         sound: true,
                     },
-                    trigger: null,
+                    trigger: Platform.OS === 'android' ? { channelId: 'group-activity' } : null,
                 });
             } catch (err) {
                 console.warn('Failed to present group settlement notification:', err);
@@ -276,6 +297,18 @@ export function RootHarness({ children }: { children: ReactNode }) {
                 if (first) processedNotificationResponses.current.delete(first);
             }
 
+            if (data?.activityLogId) {
+                markNotificationRead(Number(data.activityLogId)).catch(() => {});
+            }
+
+            if (data?.type === 'TEST_NOTIFICATION') {
+                router.push({
+                    pathname: APP_ROUTES.ACTIVITY,
+                    params: { initialTab: 'NOTIFICATIONS', _t: String(Date.now()) },
+                });
+                return;
+            }
+
             if (action === 'ADD_SALARY' || data?.type === 'SALARY_REMINDER') {
                 const salaryTitle =
                     typeof data?.prefilledTitle === 'string' && data.prefilledTitle.trim()
@@ -374,13 +407,68 @@ export function RootHarness({ children }: { children: ReactNode }) {
         });
 
         const receivedListener = Notifications.addNotificationReceivedListener((notification) => {
-            const notifType = (notification?.request?.content?.data as any)?.type;
+            const content = notification?.request?.content;
+            const data = (content?.data as Record<string, any> | undefined) || {};
+            const notifType = data.type;
+
+            if (notifType === 'QUICK_ACTION_SHORTCUT' || notifType === 'PAYMENT_APPROVED_CONFIRMATION') {
+                return;
+            }
+
             if (notifType === 'SCHEDULED_PAYMENT') {
+                const dueDayKey = new Date().toISOString().slice(0, 10);
                 processScheduledPayments()
                     .then(() => syncScheduledPaymentNotifications())
                     .catch(() => {});
-            } else if (notifType === 'SALARY_REMINDER') {
+                logNotificationAlert({
+                    action: 'PAYMENT_DUE',
+                    title: content?.title ? String(content.title).replace(/^💸\s*/, '') : `Payment Due: ${data.title || 'Scheduled Payment'}`,
+                    details: content?.body || undefined,
+                    accountId: data.accountId ? Number(data.accountId) : null,
+                    delta: data.amount ? (data.paymentType === 'INCOME' ? Number(data.amount) : -Number(data.amount)) : null,
+                    source: 'Scheduled Payment',
+                    dedupeKey: `payment_due_${data.scheduleId || data.pendingId || notification.request.identifier}_${dueDayKey}`,
+                    metadata: {
+                        type: 'SCHEDULED_PAYMENT',
+                        scheduleId: data.scheduleId,
+                        pendingId: data.pendingId,
+                        title: data.title,
+                        amount: data.amount,
+                        paymentType: data.paymentType || 'EXPENSE',
+                        accountId: data.accountId,
+                        categoryId: data.categoryId ?? null,
+                    },
+                }).catch(() => {});
+                return;
+            }
+
+            if (notifType === 'SALARY_REMINDER') {
+                const monthKey = new Date().toISOString().slice(0, 7);
+                logNotificationAlert({
+                    action: 'SALARY_REMINDER_DUE',
+                    title: content?.title || 'Payday Reminder',
+                    details: content?.body || 'Tap Log Salary to record your monthly income.',
+                    source: 'Salary Reminder',
+                    dedupeKey: `salary_due_${monthKey}`,
+                    metadata: {
+                        type: 'SALARY_REMINDER',
+                        prefilledType: 'INCOME',
+                        prefilledTitle: data.prefilledTitle || 'Salary',
+                    },
+                }).catch(() => {});
                 scheduleMonthlySalaryReminder(true).catch(() => {});
+                return;
+            }
+
+            if (content?.title) {
+                logNotificationAlert({
+                    action: String(notifType || 'SYSTEM_NOTIFICATION'),
+                    title: String(content.title),
+                    details: content.body || undefined,
+                    source: 'Notification',
+                    dedupeKey: typeof data.dedupeKey === 'string' ? data.dedupeKey : `notif_${notification.request.identifier}`,
+                    metadata: data,
+                }).catch(() => {});
             }
         });
 

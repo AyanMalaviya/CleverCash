@@ -1,10 +1,11 @@
 // src/services/BudgetAlertService.ts
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { openDatabase } from '../database/db';
-import { parseTxDate } from '../database/services';
+import { parseTxDate } from '../utils/balanceTimeline';
 import { formatCurrencyAmount } from './CurrencyService';
-import { logActivity } from './ActivityLogService';
+import { logActivity, logNotificationAlert } from './ActivityLogService';
 
 const BUDGET_ALERTS_ENABLED_KEY = '@budget_crossing_notifications_enabled';
 
@@ -149,6 +150,11 @@ export const checkAndNotifyBudgetCrossing = async (categoryId?: number | null): 
                         body: `You've spent ${formatCurrencyAmount(spent)} of your ${formatCurrencyAmount(budget.amount)} ${periodLabel} budget (${percentage.toFixed(0)}%).`,
                         categoryId: budget.category_id,
                         period: budget.period,
+                        level: 'EXCEEDED',
+                        dedupeKey: `budget_${budget.id}_${periodKey}_EXCEEDED`,
+                        spent,
+                        limit: budget.amount,
+                        percentage,
                     });
                     await AsyncStorage.setItem(exceededStorageKey, 'true');
                 }
@@ -164,6 +170,11 @@ export const checkAndNotifyBudgetCrossing = async (categoryId?: number | null): 
                         body: `You've used ${percentage.toFixed(0)}% of your ${periodLabel} budget (${formatCurrencyAmount(spent)} / ${formatCurrencyAmount(budget.amount)}).`,
                         categoryId: budget.category_id,
                         period: budget.period,
+                        level: 'WARNING',
+                        dedupeKey: `budget_${budget.id}_${periodKey}_WARNING`,
+                        spent,
+                        limit: budget.amount,
+                        percentage,
                     });
                     await AsyncStorage.setItem(warningStorageKey, 'true');
                 }
@@ -188,10 +199,53 @@ interface SendNotifParams {
     body: string;
     categoryId: number;
     period: string;
+    level: 'WARNING' | 'EXCEEDED';
+    dedupeKey: string;
+    spent: number;
+    limit: number;
+    percentage: number;
 }
 
-const sendBudgetNotification = async ({ title, body, categoryId, period }: SendNotifParams) => {
+const sendBudgetNotification = async ({
+    title,
+    body,
+    categoryId,
+    period,
+    level,
+    dedupeKey,
+    spent,
+    limit,
+    percentage,
+}: SendNotifParams) => {
     try {
+        await logNotificationAlert({
+            action: level === 'EXCEEDED' ? 'BUDGET_EXCEEDED' : 'BUDGET_WARNING',
+            title,
+            details: body,
+            delta: -spent,
+            source: 'Budget Alert',
+            dedupeKey,
+            metadata: {
+                type: 'BUDGET_ALERT',
+                categoryId,
+                period,
+                level,
+                spent,
+                limit,
+                percentage: Math.round(percentage),
+            },
+        });
+
+        if (Platform.OS === 'android') {
+            await Notifications.setNotificationChannelAsync('budget-alerts', {
+                name: 'Budget Alerts',
+                description: 'Alerts when category budget thresholds are crossed',
+                importance: Notifications.AndroidImportance.HIGH,
+                vibrationPattern: [0, 250, 250, 250],
+                lightColor: '#ef4444',
+            }).catch(() => {});
+        }
+
         const { status } = await Notifications.getPermissionsAsync();
         if (status !== 'granted') {
             const requested = await Notifications.requestPermissionsAsync();
@@ -207,6 +261,7 @@ const sendBudgetNotification = async ({ title, body, categoryId, period }: SendN
                     type: 'BUDGET_ALERT',
                     categoryId,
                     period,
+                    dedupeKey,
                 },
             },
             trigger: {

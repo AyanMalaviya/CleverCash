@@ -24,6 +24,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { checkAppUpdate, VersionInfo } from '../services/UpdateService';
 import { AppIcon3D, Icon3DName } from './AppIcon3D';
 import { APP_ROUTES } from '../navigation/routes';
+import { GlassSheenOverlay, getGlassCardStyle } from './ui';
 
 const LazyExportStatementModal = React.lazy(() =>
     import('./ExportStatementModal').then((m) => ({ default: m.ExportStatementModal }))
@@ -88,13 +89,21 @@ const DrawerItemRow = React.memo(function DrawerItemRow({
 
 export function DrawerContent(props: DrawerContentComponentProps) {
     const { navigation } = props;
-    const { colors, isDark } = useAppTheme();
+    const { colors, isDark, frostedGlass } = useAppTheme();
     const { t, currentLanguage, setLanguage } = useLanguage();
     const insets = useSafeAreaInsets();
     const { user, signOut, switchAccount, isSigningIn, signIn } = useAuth();
     const [profileModalVisible, setProfileModalVisible] = useState(false);
     const [exportModalVisible, setExportModalVisible] = useState(false);
     const [availableUpdate, setAvailableUpdate] = useState<VersionInfo | null>(null);
+    const drawerCardGlass = React.useMemo(
+        () => getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 18, elevated: 'medium' }),
+        [colors, isDark, frostedGlass]
+    );
+    const drawerModalGlass = React.useMemo(
+        () => getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 22, elevated: 'high' }),
+        [colors, isDark, frostedGlass]
+    );
 
     useEffect(() => {
         checkAppUpdate(false)
@@ -150,9 +159,10 @@ export function DrawerContent(props: DrawerContentComponentProps) {
                     onPress={() => setProfileModalVisible(true)}
                     style={[
                         styles.drawerProfileHeaderCard,
-                        { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' },
+                        drawerCardGlass,
                     ]}
                 >
+                    <GlassSheenOverlay borderRadius={18} variant="subtle" />
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                         {user.photoURL ? (
                             <Image source={{ uri: user.photoURL }} style={styles.drawerAvatarImage} resizeMode="cover" />
@@ -205,7 +215,8 @@ export function DrawerContent(props: DrawerContentComponentProps) {
                     </View>
                 </TouchableOpacity>
             ) : (
-                <View style={[styles.drawerHeader, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
+                <View style={[styles.drawerHeader, drawerCardGlass]}>
+                    <GlassSheenOverlay borderRadius={18} variant="subtle" />
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                         <View
                             style={[
@@ -275,30 +286,13 @@ export function DrawerContent(props: DrawerContentComponentProps) {
                     <MaterialCommunityIcons name="wallet-outline" size={13} color={colors.textSecondary} />
                     <Text style={[styles.drawerSectionHeader, { color: colors.textSecondary }]}>{t('drawer.financialData')}</Text>
                 </View>
-                <View style={[styles.drawerSectionCard, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
+                <View style={[styles.drawerSectionCard, drawerCardGlass]}>
+                    <GlassSheenOverlay borderRadius={18} variant="subtle" />
                     <DrawerItemRow
                         icon3d="bank"
                         title={t('drawer.accounts')}
                         subtitle={t('drawer.accountsSub')}
                         onPress={() => navigateFromDrawer(APP_ROUTES.MANAGE_ACCOUNTS)}
-                    />
-                    <DrawerItemRow
-                        icon3d="wallet"
-                        title="Fix Balances & History"
-                        subtitle="Edit adjustments & resolve gaps"
-                        onPress={() => navigateFromDrawer(APP_ROUTES.BALANCE_FIX)}
-                    />
-                    <DrawerItemRow
-                        icon3d="categories"
-                        title={t('drawer.categories')}
-                        subtitle={t('drawer.categoriesSub')}
-                        onPress={() => navigateFromDrawer(APP_ROUTES.MANAGE_CATEGORIES)}
-                    />
-                    <DrawerItemRow
-                        icon3d="schedules"
-                        title={t('drawer.scheduledPayments')}
-                        subtitle={t('drawer.scheduledPaymentsSub')}
-                        onPress={() => navigateFromDrawer(APP_ROUTES.MANAGE_SCHEDULES)}
                     />
                     <DrawerItemRow
                         icon3d="budget"
@@ -307,10 +301,28 @@ export function DrawerContent(props: DrawerContentComponentProps) {
                         onPress={() => navigateFromDrawer(APP_ROUTES.MANAGE_BUDGETS)}
                     />
                     <DrawerItemRow
+                        icon3d="schedules"
+                        title={t('drawer.scheduledPayments')}
+                        subtitle={t('drawer.scheduledPaymentsSub')}
+                        onPress={() => navigateFromDrawer(APP_ROUTES.MANAGE_SCHEDULES)}
+                    />
+                    <DrawerItemRow
                         icon3d="iou"
                         title="IOU & Peer Debts"
                         subtitle="Lend & borrow ledger"
                         onPress={() => navigateFromDrawer(APP_ROUTES.IOU_ACCOUNTS)}
+                    />
+                    <DrawerItemRow
+                        icon3d="categories"
+                        title={t('drawer.categories')}
+                        subtitle={t('drawer.categoriesSub')}
+                        onPress={() => navigateFromDrawer(APP_ROUTES.MANAGE_CATEGORIES)}
+                    />
+                    <DrawerItemRow
+                        icon3d="history"
+                        title={t('tabs.activity')}
+                        subtitle="Account, balance & notification logs"
+                        onPress={() => navigateFromDrawer(APP_ROUTES.ACTIVITY)}
                     />
                     <DrawerItemRow
                         icon3d="transfer"
@@ -328,11 +340,11 @@ export function DrawerContent(props: DrawerContentComponentProps) {
                         onPress={() => navigateFromDrawer(APP_ROUTES.RECYCLE_BIN)}
                     />
                     <DrawerItemRow
-                        icon3d="history"
-                        title={t('tabs.activity')}
-                        subtitle="Account, balance & notification logs"
+                        icon3d="wallet"
+                        title="Fix Balances & History"
+                        subtitle="Edit adjustments & resolve gaps"
                         showDivider={false}
-                        onPress={() => navigateFromDrawer(APP_ROUTES.ACTIVITY)}
+                        onPress={() => navigateFromDrawer(APP_ROUTES.BALANCE_FIX)}
                     />
                 </View>
             </View>
@@ -342,7 +354,8 @@ export function DrawerContent(props: DrawerContentComponentProps) {
                     <MaterialCommunityIcons name="cog-outline" size={13} color={colors.textSecondary} />
                     <Text style={[styles.drawerSectionHeader, { color: colors.textSecondary }]}>{t('settings.title')}</Text>
                 </View>
-                <View style={[styles.drawerSectionCard, { backgroundColor: isDark ? colors.surface : '#ffffff', borderColor: isDark ? colors.border : '#e2e8f0' }]}>
+                <View style={[styles.drawerSectionCard, drawerCardGlass]}>
+                    <GlassSheenOverlay borderRadius={18} variant="subtle" />
                     <DrawerItemRow
                         icon3d="settings"
                         title={t('drawer.settings')}
@@ -350,8 +363,14 @@ export function DrawerContent(props: DrawerContentComponentProps) {
                         badge={availableUpdate ? 'UPDATE READY' : undefined}
                         badgeBg={isDark ? '#064e3b' : '#ecfdf5'}
                         badgeColor={colors.success}
-                        showDivider={false}
                         onPress={() => navigateFromDrawer(APP_ROUTES.SETTINGS)}
+                    />
+                    <DrawerItemRow
+                        icon3d="help"
+                        title={t('help.title')}
+                        subtitle="Guides, FAQs & smart help assistant"
+                        showDivider={false}
+                        onPress={() => navigateFromDrawer(APP_ROUTES.HELP)}
                     />
                 </View>
             </View>
@@ -359,7 +378,8 @@ export function DrawerContent(props: DrawerContentComponentProps) {
             <Modal visible={profileModalVisible} transparent animationType="fade" onRequestClose={() => setProfileModalVisible(false)}>
                 <View style={styles.modalOverlayContainer}>
                     <Pressable style={StyleSheet.absoluteFill} onPress={() => setProfileModalVisible(false)} />
-                    <View style={[styles.profileModalContent, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                    <View style={[styles.profileModalContent, drawerModalGlass]}>
+                        <GlassSheenOverlay borderRadius={22} />
                         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 4 }}>
                             <View style={{ alignItems: 'center', marginBottom: 16 }}>
                                 {user?.photoURL ? (
@@ -544,13 +564,6 @@ const styles = StyleSheet.create({
     drawerSectionHeader: { fontSize: 11, fontWeight: '800', letterSpacing: 1.1 },
     drawerSectionCard: {
         borderRadius: 18,
-        borderWidth: 1,
-        overflow: 'hidden',
-        elevation: 1,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.04,
-        shadowRadius: 3,
     },
     drawerItemRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 12 },
     drawerIconBox: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', marginRight: 12 },

@@ -10,7 +10,10 @@ import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { triggerAutoBackupAfterTransaction } from '../services/AutoBackupService';
 import { checkAndNotifyBudgetCrossing } from '../services/BudgetAlertService';
-import { insertActivityLogWithDb } from '../services/ActivityLogService';
+import {
+    insertActivityLogWithDb,
+    markNotificationsResolvedByPayment,
+} from '../services/ActivityLogService';
 import { emitLedgerChange } from '../events/ledgerEvents';
 import {
     parseTxDate,
@@ -1758,7 +1761,7 @@ export const processScheduledPayments = async (): Promise<void> => {
 
             await db.execAsync('BEGIN TRANSACTION;');
             try {
-                await db.runAsync(
+                const insertRes = await db.runAsync(
                     `INSERT INTO pending_approvals (schedule_id, title, amount, type, due_date, account_id, category_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
                     [schedule.id, schedule.title, schedule.amount, schedule.type, schedule.next_due_date, schedule.account_id, schedule.category_id ?? null]
                 );
@@ -1776,6 +1779,30 @@ export const processScheduledPayments = async (): Promise<void> => {
                     }
                     await db.runAsync('UPDATE scheduled_payments SET next_due_date = ? WHERE id = ?', [nextDate.toISOString(), schedule.id]);
                 }
+
+                const dueDayKey = String(schedule.next_due_date || '').slice(0, 10);
+                await insertActivityLogWithDb(db, {
+                    category: 'NOTIFICATION',
+                    action: 'PAYMENT_DUE',
+                    title: `Payment Due: ${schedule.title}`,
+                    details: `Scheduled ${schedule.type === 'INCOME' ? 'income' : 'expense'} waiting for confirmation.`,
+                    accountId: schedule.account_id,
+                    delta: schedule.type === 'EXPENSE' ? -schedule.amount : schedule.amount,
+                    source: 'Scheduled Payment',
+                    isRead: false,
+                    dedupeKey: `payment_due_${schedule.id}_${dueDayKey}`,
+                    metadata: {
+                        type: 'SCHEDULED_PAYMENT',
+                        scheduleId: schedule.id,
+                        pendingId: insertRes.lastInsertRowId,
+                        title: schedule.title,
+                        amount: schedule.amount,
+                        paymentType: schedule.type,
+                        accountId: schedule.account_id,
+                        categoryId: schedule.category_id ?? null,
+                        dueDate: schedule.next_due_date,
+                    },
+                });
                 await db.execAsync('COMMIT;');
             } catch (error) {
                 await db.execAsync('ROLLBACK;');
@@ -1827,6 +1854,11 @@ export const approvePendingPayment = async (pendingId: number): Promise<void> =>
 
         await db.runAsync('DELETE FROM pending_approvals WHERE id = ?', [pendingId]);
         await db.execAsync('COMMIT;');
+        markNotificationsResolvedByPayment({
+            pendingId,
+            scheduleId: pending.schedule_id,
+            resolvedAction: 'PAID',
+        }).catch(() => {});
         emitLedgerChange(['transactions', 'accounts']);
         triggerAutoBackupAfterTransaction();
     } catch (error) {
@@ -1845,6 +1877,13 @@ export const rejectPendingPayment = async (pendingId: number): Promise<void> => 
         }
     }
     await db.runAsync('DELETE FROM pending_approvals WHERE id = ?', [pendingId]);
+    if (pending) {
+        markNotificationsResolvedByPayment({
+            pendingId,
+            scheduleId: pending.schedule_id,
+            resolvedAction: 'SKIPPED',
+        }).catch(() => {});
+    }
 };
 
 export const snoozePendingApproval = async (pendingId: number, newDueDate: string): Promise<PendingApproval | null> => {
@@ -1857,6 +1896,13 @@ export const snoozePendingApproval = async (pendingId: number, newDueDate: strin
             'UPDATE scheduled_payments SET next_due_date = ?, is_active = 1 WHERE id = ?',
             [newDueDate, pending.schedule_id]
         );
+    }
+    if (pending) {
+        markNotificationsResolvedByPayment({
+            pendingId,
+            scheduleId: pending.schedule_id,
+            resolvedAction: 'SNOOZED_1H',
+        }).catch(() => {});
     }
     return await db.getFirstAsync<PendingApproval>('SELECT * FROM pending_approvals WHERE id = ?', [pendingId]);
 };

@@ -4,6 +4,8 @@ import { View, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAppTheme, IconTheme } from '../context/ThemeContext';
+import { isCustomIcon } from '../utils/categoryIcon';
+import { CategoryIcon } from './CategoryIcon';
 
 export type Icon3DName =
   | 'bank'
@@ -369,7 +371,9 @@ export const AppIcon3D: React.FC<Icon3DProps> = ({
   const activeTheme: IconTheme = overrideTheme || globalIconTheme || 'MODERN_CLEAN';
 
   const resolved = customIcon || BASE_ICONS[name as Icon3DName] || name;
-  const iconName = ((resolved === 'trash' || resolved === 'delete') ? 'trash-can-outline' : (resolved || 'star')) as any;
+  const iconName = ((resolved === 'trash' || resolved === 'delete') ? 'trash-can-outline' : (resolved || 'star')) as string;
+  const glyphMap = (MaterialCommunityIcons as { glyphMap?: Record<string, unknown> })?.glyphMap;
+  const usesCategoryFallback = isCustomIcon(iconName) || Boolean(glyphMap && !(iconName in glyphMap));
   const { dim, iconSize, radius } = useMemo(() => getSizeDimension(size), [size]);
   const borderRadius = shape === 'circle' ? dim / 2 : radius;
 
@@ -545,21 +549,30 @@ export const AppIcon3D: React.FC<Icon3DProps> = ({
         )}
 
         {/* Embossed Drop Shadow Glyph for VIBRANT_3D */}
-        {is3DGlossy && (
+        {is3DGlossy && !usesCategoryFallback && (
           <MaterialCommunityIcons
-            name={iconName}
+            name={iconName as any}
             size={iconSize}
             color="rgba(0, 0, 0, 0.35)"
             style={[styles.glyphLayer, { transform: [{ translateY: 1 }, { translateX: 0.5 }] }]}
           />
         )}
 
-        {/* Primary Foreground Glyph */}
-        <MaterialCommunityIcons
-          name={iconName}
-          size={iconSize}
-          color={glyphColor}
-        />
+        {/* Primary Foreground Glyph (supports custom photo & legacy emoji icons safely) */}
+        {usesCategoryFallback ? (
+          <CategoryIcon
+            icon={iconName}
+            size={iconSize}
+            color={glyphColor}
+            fallback="tag-outline"
+          />
+        ) : (
+          <MaterialCommunityIcons
+            name={iconName as any}
+            size={iconSize}
+            color={glyphColor}
+          />
+        )}
 
         {/* Modal Indicator (Tiny diagonal arrow badge on bottom-right) */}
         {showModalIndicator && (

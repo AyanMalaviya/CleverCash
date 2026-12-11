@@ -1,21 +1,72 @@
 // src/screens/CurrencySettingsScreen.tsx
-import React, { useState, useMemo } from 'react';
-import { StyleSheet, View, ScrollView, TouchableOpacity, FlatList, TextInput as RNTextInput, useWindowDimensions } from 'react-native';
-import { Card, Text, Button, Divider } from 'react-native-paper';
-import { NativeBottomSheet, NativeRadio } from '../components/ui';
+import React, { useState, useMemo, useCallback } from 'react';
+import { StyleSheet, View, ScrollView, TouchableOpacity, FlatList, ListRenderItemInfo, TextInput as RNTextInput, useWindowDimensions } from 'react-native';
+import { Text, Button, Divider } from 'react-native-paper';
+import { GlassSheenOverlay, NativeBottomSheet, NativeRadio, getGlassCardStyle } from '../components/ui';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { CurrencyInfo } from '../services/CurrencyService';
 import { AppIcon3D } from '../components/AppIcon3D';
+
+interface CurrencyListRowProps {
+    item: CurrencyInfo;
+    isSelected: boolean;
+    isDark: boolean;
+    colors: AppColors;
+    styles: ReturnType<typeof createStyles>;
+    onSelect: (code: string) => void;
+}
+
+const CurrencyListRow = React.memo(function CurrencyListRow({
+    item,
+    isSelected,
+    isDark,
+    colors,
+    styles,
+    onSelect,
+}: CurrencyListRowProps) {
+    const handlePress = useCallback(() => {
+        onSelect(item.code);
+    }, [item.code, onSelect]);
+
+    return (
+        <TouchableOpacity
+            activeOpacity={0.7}
+            style={[
+                styles.currencyListItem,
+                isSelected && { backgroundColor: isDark ? colors.surfaceVariant : '#eef2ff' },
+            ]}
+            onPress={handlePress}
+        >
+            <View style={[styles.currencySymbolBadge, { backgroundColor: isSelected ? colors.primary : (isDark ? colors.surface : '#ffffff') }]}>
+                <Text style={{ fontSize: 15, fontWeight: '900', color: isSelected ? '#ffffff' : colors.text }}>
+                    {item.symbol}
+                </Text>
+            </View>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={[styles.currencyItemName, isSelected && { color: colors.primary }]}>
+                    {item.name}
+                </Text>
+                <Text style={styles.currencyItemSub}>
+                    {item.code} {item.nativeName ? `• ${item.nativeName}` : ''}
+                </Text>
+            </View>
+            {isSelected && (
+                <MaterialCommunityIcons name="check-circle" size={20} color={colors.primary} />
+            )}
+        </TouchableOpacity>
+    );
+});
 
 export default function CurrencySettingsScreen() {
     const insets = useSafeAreaInsets();
-    const { colors, isDark } = useAppTheme();
+    const { colors, isDark, frostedGlass } = useAppTheme();
     const { t } = useLanguage();
     const { height: windowHeight } = useWindowDimensions();
-    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+    const styles = useMemo(() => createStyles(colors, isDark, frostedGlass), [colors, isDark, frostedGlass]);
 
     const {
         currency,
@@ -46,6 +97,24 @@ export default function CurrencySettingsScreen() {
         );
     }, [supportedCurrencies, searchQuery]);
 
+    const handleSelectCurrency = useCallback((code: string) => {
+        setCurrencyCode(code);
+        setShowCurrencyModal(false);
+    }, [setCurrencyCode]);
+
+    const currencyKeyExtractor = useCallback((item: CurrencyInfo) => item.code, []);
+
+    const renderCurrencyItem = useCallback(({ item }: ListRenderItemInfo<CurrencyInfo>) => (
+        <CurrencyListRow
+            item={item}
+            isSelected={item.code === currencyCode}
+            isDark={isDark}
+            colors={colors}
+            styles={styles}
+            onSelect={handleSelectCurrency}
+        />
+    ), [currencyCode, isDark, colors, styles, handleSelectCurrency]);
+
     return (
         <ScrollView
             style={styles.container}
@@ -53,7 +122,8 @@ export default function CurrencySettingsScreen() {
             showsVerticalScrollIndicator={false}
         >
             {/* Live Interactive Preview Card */}
-            <Card style={[styles.card, styles.previewCard, { backgroundColor: isDark ? colors.surfaceVariant : '#f0f4ff' }]}>
+            <View style={[styles.card, styles.previewCard, { backgroundColor: isDark ? (colors.background === '#000000' ? '#0f1320' : '#1b2030') : '#f4f7ff' }]}>
+                <GlassSheenOverlay borderRadius={18} />
                 <View style={styles.previewHeader}>
                     <AppIcon3D name="sparkles" size="xsmall" customColor={colors.primary} />
                     <Text style={[styles.previewHeaderTitle, { color: colors.primary, marginLeft: 6 }]}>{t('currency.preview')}</Text>
@@ -78,14 +148,15 @@ export default function CurrencySettingsScreen() {
                         <Text style={[styles.previewValue, { color: colors.success }]}>{formatAmount(0)}</Text>
                     </View>
                 </View>
-            </Card>
+            </View>
 
             {/* Currency Selection Section */}
             <View style={styles.sectionHeaderArea}>
                 <Text style={styles.sectionHeaderText}>{t('currency.currency')}</Text>
             </View>
 
-            <Card style={styles.card}>
+            <View style={styles.card}>
+                <GlassSheenOverlay borderRadius={18} variant="subtle" />
                 <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.settingItemRow}
@@ -110,14 +181,15 @@ export default function CurrencySettingsScreen() {
                     </View>
                     <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} style={{ marginLeft: 4 }} />
                 </TouchableOpacity>
-            </Card>
+            </View>
 
             {/* Number System Section */}
             <View style={styles.sectionHeaderArea}>
                 <Text style={styles.sectionHeaderText}>{t('currency.numberFormat')}</Text>
             </View>
 
-            <Card style={styles.card}>
+            <View style={styles.card}>
+                <GlassSheenOverlay borderRadius={18} variant="subtle" />
                 <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.settingItemRow}
@@ -151,14 +223,15 @@ export default function CurrencySettingsScreen() {
                         onPress={() => setNumberFormat('INTERNATIONAL')}
                     />
                 </TouchableOpacity>
-            </Card>
+            </View>
 
             {/* Decimal Precision Section */}
             <View style={styles.sectionHeaderArea}>
                 <Text style={styles.sectionHeaderText}>{t('currency.decimalPlaces')}</Text>
             </View>
 
-            <Card style={styles.card}>
+            <View style={styles.card}>
+                <GlassSheenOverlay borderRadius={18} variant="subtle" />
                 <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.settingItemRow}
@@ -207,14 +280,15 @@ export default function CurrencySettingsScreen() {
                         onPress={() => setDecimalFormat('NO_DECIMALS')}
                     />
                 </TouchableOpacity>
-            </Card>
+            </View>
 
             {/* Symbol Placement Section */}
             <View style={styles.sectionHeaderArea}>
                 <Text style={styles.sectionHeaderText}>SYMBOL PLACEMENT</Text>
             </View>
 
-            <Card style={styles.card}>
+            <View style={styles.card}>
+                <GlassSheenOverlay borderRadius={18} variant="subtle" />
                 <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.settingItemRow}
@@ -246,7 +320,7 @@ export default function CurrencySettingsScreen() {
                         onPress={() => setSymbolPlacement('SUFFIX')}
                     />
                 </TouchableOpacity>
-            </Card>
+            </View>
 
             {/* Searchable Currency Picker Sheet (Material 3 BottomSheet via @expo/ui) */}
             <NativeBottomSheet
@@ -275,42 +349,14 @@ export default function CurrencySettingsScreen() {
 
                     <FlatList
                         data={filteredCurrencies}
-                        keyExtractor={item => item.code}
+                        keyExtractor={currencyKeyExtractor}
                         style={{ maxHeight: Math.min(360, windowHeight * 0.5), marginTop: 10 }}
                         keyboardShouldPersistTaps="handled"
-                        renderItem={({ item }) => {
-                            const isSelected = item.code === currencyCode;
-                            return (
-                                <TouchableOpacity
-                                    activeOpacity={0.7}
-                                    style={[
-                                        styles.currencyListItem,
-                                        isSelected && { backgroundColor: isDark ? colors.surfaceVariant : '#eef2ff' }
-                                    ]}
-                                    onPress={() => {
-                                        setCurrencyCode(item.code);
-                                        setShowCurrencyModal(false);
-                                    }}
-                                >
-                                    <View style={[styles.currencySymbolBadge, { backgroundColor: isSelected ? colors.primary : (isDark ? colors.surface : '#ffffff') }]}>
-                                        <Text style={{ fontSize: 15, fontWeight: '900', color: isSelected ? '#ffffff' : colors.text }}>
-                                            {item.symbol}
-                                        </Text>
-                                    </View>
-                                    <View style={{ flex: 1, marginLeft: 12 }}>
-                                        <Text style={[styles.currencyItemName, isSelected && { color: colors.primary }]}>
-                                            {item.name}
-                                        </Text>
-                                        <Text style={styles.currencyItemSub}>
-                                            {item.code} {item.nativeName ? `• ${item.nativeName}` : ''}
-                                        </Text>
-                                    </View>
-                                    {isSelected && (
-                                        <MaterialCommunityIcons name="check-circle" size={20} color={colors.primary} />
-                                    )}
-                                </TouchableOpacity>
-                            );
-                        }}
+                        renderItem={renderCurrencyItem}
+                        initialNumToRender={15}
+                        maxToRenderPerBatch={15}
+                        windowSize={7}
+                        removeClippedSubviews
                     />
                     <Button onPress={() => setShowCurrencyModal(false)} style={{ marginTop: 8 }}>Close</Button>
                 </View>
@@ -319,7 +365,7 @@ export default function CurrencySettingsScreen() {
     );
 }
 
-const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
+const createStyles = (colors: AppColors, isDark: boolean, frostedGlass = true) => StyleSheet.create({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -374,12 +420,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     },
     card: {
         marginHorizontal: 16,
-        borderRadius: 18,
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: isDark ? colors.border : '#e2e8f0',
-        elevation: 1,
-        overflow: 'hidden',
+        ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 18, elevated: 'medium' }),
     },
     settingItemRow: {
         flexDirection: 'row',

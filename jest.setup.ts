@@ -131,19 +131,30 @@ jest.mock('expo-sqlite', () => {
     };
 });
 
+jest.mock('expo-font', () => ({
+    useFonts: jest.fn(() => [true, null]),
+    isLoaded: jest.fn(() => true),
+    loadAsync: jest.fn(async () => {}),
+}));
+
 jest.mock('@expo/vector-icons', () => {
     const React = require('react');
     const { Text } = require('react-native');
-    const MockIcon = Object.assign(
-        ({ name, testID }: { name?: string; testID?: string }) =>
-            React.createElement(Text, { testID: testID || `icon-${name}` }, name || 'icon'),
-        {
-            getImageSource: jest.fn(async () => ({ uri: 'mock-icon' })),
-        }
-    );
+    const mciGlyphs = require('@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/MaterialCommunityIcons.json');
+    const ionGlyphs = require('@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/Ionicons.json');
+    const buildMockIcon = (glyphMap: Record<string, number>, fontKey: string) =>
+        Object.assign(
+            ({ name, testID }: { name?: string; testID?: string }) =>
+                React.createElement(Text, { testID: testID || `icon-${name}` }, name || 'icon'),
+            {
+                glyphMap,
+                font: { [fontKey]: 1 },
+                getImageSource: jest.fn(async () => ({ uri: 'mock-icon' })),
+            }
+        );
     return {
-        MaterialCommunityIcons: MockIcon,
-        Ionicons: MockIcon,
+        MaterialCommunityIcons: buildMockIcon(mciGlyphs, 'material-community'),
+        Ionicons: buildMockIcon(ionGlyphs, 'ionicons'),
     };
 });
 
@@ -178,8 +189,8 @@ jest.mock('expo-router', () => {
             Screen: () => null,
         }),
         Link: ({ children }: { children?: React.ReactNode }) => children ?? null,
-        DefaultTheme: { dark: false, colors: {} },
-        DarkTheme: { dark: true, colors: {} },
+        DefaultTheme: { dark: false, colors: {}, fonts: {} },
+        DarkTheme: { dark: true, colors: {}, fonts: {} },
     };
 });
 
@@ -249,13 +260,20 @@ jest.mock('@react-native-firebase/app', () => ({
 jest.mock('@react-native-firebase/auth', () => ({
     __esModule: true,
     default: () => ({ currentUser: null }),
+    GoogleAuthProvider: {
+        credential: jest.fn(() => ({ providerId: 'google.com' })),
+    },
+    signInWithCredential: jest.fn(async () => ({ user: null })),
+    signOut: jest.fn(async () => {}),
+    onAuthStateChanged: jest.fn(() => jest.fn()),
 }));
 
 jest.mock('@react-native-firebase/firestore', () => ({
     collection: jest.fn(),
     doc: jest.fn(),
     addDoc: jest.fn(),
-    getDoc: jest.fn(),
+    getDoc: jest.fn(async () => ({ exists: () => false, data: () => ({}) })),
+    setDoc: jest.fn(async () => {}),
     getDocs: jest.fn(),
     updateDoc: jest.fn(),
     deleteDoc: jest.fn(),
@@ -298,4 +316,44 @@ jest.mock('posthog-react-native', () => ({
         reset: jest.fn(),
     })),
     PostHogProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
+
+jest.mock('expo-haptics', () => ({
+    NotificationFeedbackType: {
+        Success: 'success',
+        Warning: 'warning',
+        Error: 'error',
+    },
+    ImpactFeedbackStyle: {
+        Light: 'light',
+        Medium: 'medium',
+        Heavy: 'heavy',
+        Soft: 'soft',
+        Rigid: 'rigid',
+    },
+    notificationAsync: jest.fn(async () => {}),
+    impactAsync: jest.fn(async () => {}),
+    selectionAsync: jest.fn(async () => {}),
+    performAndroidHapticsAsync: jest.fn(async () => {}),
+}));
+
+jest.mock('expo-audio', () => ({
+    setAudioModeAsync: jest.fn(async () => {}),
+    setIsAudioActiveAsync: jest.fn(async () => {}),
+    createAudioPlayer: jest.fn(() => ({
+        id: 'mock-player',
+        playing: false,
+        muted: false,
+        loop: false,
+        paused: false,
+        isLoaded: true,
+        currentTime: 0,
+        duration: 0.25,
+        volume: 1,
+        play: jest.fn(),
+        pause: jest.fn(),
+        seekTo: jest.fn(async () => {}),
+        replace: jest.fn(),
+        remove: jest.fn(),
+    })),
 }));

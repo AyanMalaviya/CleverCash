@@ -1,6 +1,6 @@
 // src/components/CategoryIcon.tsx
 import React from 'react';
-import { Image, ImageStyle, StyleProp, ViewStyle } from 'react-native';
+import { Image, ImageStyle, StyleProp, TextStyle, ViewStyle } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { isCustomIcon, getCategoryIconUri } from '../utils/categoryIcon';
 
@@ -9,7 +9,7 @@ interface CategoryIconProps {
     size?: number;
     color?: string;
     fallback?: string;
-    style?: StyleProp<ImageStyle | ViewStyle>;
+    style?: StyleProp<ImageStyle | ViewStyle | TextStyle>;
 }
 
 // Maps category names or legacy emoji characters to valid MaterialCommunityIcons glyph names
@@ -105,8 +105,9 @@ export default function CategoryIcon({
     }
 
     // Ensure resolvedName is a valid MaterialCommunityIcons glyph name to avoid vector-icons warnings
-    const validFallback = (fallback && fallback in MaterialCommunityIcons.glyphMap) ? fallback : 'tag-outline';
-    if (!resolvedName || !(resolvedName in MaterialCommunityIcons.glyphMap)) {
+    const glyphMap = (MaterialCommunityIcons as { glyphMap?: Record<string, unknown> })?.glyphMap;
+    const validFallback = !glyphMap || (fallback && fallback in glyphMap) ? fallback : 'tag-outline';
+    if (!resolvedName || (glyphMap && !(resolvedName in glyphMap))) {
         resolvedName = validFallback;
     }
 
@@ -115,7 +116,7 @@ export default function CategoryIcon({
             name={resolvedName as any}
             size={size}
             color={color}
-            style={style as StyleProp<ViewStyle>}
+            style={style as StyleProp<TextStyle>}
         />
     );
 }

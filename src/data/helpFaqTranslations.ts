@@ -511,11 +511,12 @@ export const FAQ_TRANSLATIONS_HI: Record<string, FaqTranslationItem> = {
     "badge": "मुख्य कार्य"
   },
   "tx-add-1": {
-    "title": "फ्लोटिंग \"+\" बटन पर टैप करें",
-    "summary": "निचले नेविगेशन का मुख्य \"+\" बटन नया लेनदेन फॉर्म खोलता है।",
+    "title": "त्वरित जोड़ (+) और ट्रांसफर टैब खोलें",
+    "summary": "\"+\" बटन खर्च जोड़ने और फंड ट्रांसफर दोनों को समान प्राथमिकता के साथ खोलता है।",
     "detailedWalkthrough": [
-      "निचले नेविगेशन बार में बड़े \"+\" बटन पर टैप करें।",
-      "पैसे खर्च होने पर \"Expense\" या पैसे आने पर \"Income\" चुनें।"
+      "Add Expense, Transfer Funds, Add Income या Record IOU में से चुनें।",
+      "हेडर में छोटे QR + UPI आइकन पर टैप करके Pay via UPI और QR स्कैनर खोलें।",
+      "Add Transaction के अंदर ऊपर Expense | Income | Transfer टैब से तुरंत मोड बदलें।"
     ]
   },
   "tx-add-2": {
@@ -552,6 +553,33 @@ export const FAQ_TRANSLATIONS_HI: Record<string, FaqTranslationItem> = {
       "आंतरिक ट्रांसफर आपके मासिक खर्च बजट को प्रभावित नहीं करते क्योंकि पैसा आपके अपने खातों के भीतर ही रहता है।"
     ],
     "example": "₹4,500 क्रेडिट कार्ड बिल भुगतान: Transfer From HDFC बैंक -> To ICICI क्रेडिट कार्ड।"
+  },
+  "tx-upi-qr": {
+    "question": "Add Transaction से QR स्कैन या UPI भुगतान कैसे करें?",
+    "summary": "Quick Add या Add Transaction हेडर में छोटे QR + UPI बटन से पूरा Pay via UPI लेआउट खोलें।",
+    "badge": "QR व UPI"
+  },
+  "tx-upi-qr-1": {
+    "title": "संयुक्त QR + UPI लोगो पर टैप करें",
+    "summary": "जगह बचाता है और बिना भीड़ के सीधे Pay via UPI खोलता है।",
+    "detailedWalkthrough": [
+      "हेडर में QR + UPI आइकन पर टैप करें।",
+      "Pay via UPI के ऊपर \"Scan Any UPI QR Code\" दबाएं या UPI ID व राशि दर्ज करें।",
+      "भुगतान के बाद लौटने पर CleverCash खर्च को स्वतः खाते में जोड़ने की पुष्टि करता है।"
+    ]
+  },
+  "accounts-fix-balances": {
+    "question": "Fix Balances & History कहाँ मिलेगा और इसका उपयोग कब करें?",
+    "summary": "रोज़ाना के खातों व बजट को ऊपर रखने के लिए यह ड्रॉअर में सबसे नीचे दिया गया है।",
+    "badge": "रखरखाव"
+  },
+  "accounts-fix-balances-1": {
+    "title": "नेविगेशन ड्रॉअर के निचले हिस्से से खोलें",
+    "summary": "ड्रॉअर में Accounts, Budgets, Schedules, IOU और Activity पहले आते हैं; Fix Balances अंत में है।",
+    "detailedWalkthrough": [
+      "अधिकांश उपयोगकर्ताओं के लिए केवल सामान्य खाता व बजट प्रबंधन पर्याप्त होता है।",
+      "यदि कभी ऐतिहासिक बैलेंस अंतर ठीक करना हो तो ड्रॉअर में सबसे नीचे Fix Balances & History खोलें।"
+    ]
   },
   "tx-subtext-mode": {
     "question": "सेटिंग्स में ट्रांजैक्शन बैलेंस सबटेक्स्ट क्या है?",
@@ -1067,6 +1095,19 @@ export const FAQ_TRANSLATIONS_HI: Record<string, FaqTranslationItem> = {
     "detailedWalkthrough": [
       "अलग-अलग अलर्ट चालू या बंद करने के लिए Notification Settings में स्विच का उपयोग करें।",
       "सुनिश्चित करें कि आपके फोन की सेटिंग्स में CleverCash के लिए नोटिफिकेशन अनुमति चालू है।"
+    ]
+  },
+  "notifications-inbox": {
+    "question": "Activity में लाल डॉट और एक्शन बटन वाला Notifications टैब कैसे काम करता है?",
+    "summary": "देय बिल, सैलरी रिमाइंडर, बजट चेतावनी और ग्रुप अलर्ट सीधे Notifications टैब में दिखते हैं।",
+    "badge": "इनबॉक्स"
+  },
+  "notifications-inbox-1": {
+    "title": "लाल डॉट से अपठित अलर्ट देखें",
+    "summary": "Activity टैब और Notifications टैब दोनों पर अपठित संख्या का लाल बैज दिखता है।",
+    "detailedWalkthrough": [
+      "Activity खोलें और ऊपर Notifications टैब चुनें।",
+      "Pay Now, Snooze 1h, Log Salary, View Budgets, Mark Read और Clear बटन से तुरंत कार्रवाई करें।"
     ]
   },
   "currency": {
@@ -1789,11 +1830,12 @@ export const FAQ_TRANSLATIONS_GU: Record<string, FaqTranslationItem> = {
     "badge": "મુખ્ય કાર્ય"
   },
   "tx-add-1": {
-    "title": "ફ્લોટિંગ \"+\" બટન દબાવો",
-    "summary": "નીચે આપેલું મુખ્ય \"+\" બટન નવું ટ્રાન્ઝેક્શન ફોર્મ ખોલે છે.",
+    "title": "ક્વિક એડ (+) અને ટ્રાન્સફર ટેબ ખોલો",
+    "summary": "\"+\" બટન Add Expense અને Transfer Funds બંનેને સમાન પ્રાથમિકતા સાથે ખોલે છે.",
     "detailedWalkthrough": [
-      "નીચેના નેવિગેશન બારમાં મોટા \"+\" બટન પર ટેપ કરો.",
-      "ખર્ચ માટે \"Expense\" અથવા આવક માટે \"Income\" પસંદ કરો."
+      "Add Expense, Transfer Funds, Add Income અથવા Record IOU માંથી પસંદ કરો.",
+      "હેડરમાં નાના QR + UPI આઇકોન પર ટેપ કરીને Pay via UPI અને QR સ્કેનર ખોલો.",
+      "Add Transaction માં ઉપર Expense | Income | Transfer ટેબ વડે તરત બદલો."
     ]
   },
   "tx-add-2": {
@@ -1830,6 +1872,33 @@ export const FAQ_TRANSLATIONS_GU: Record<string, FaqTranslationItem> = {
       "આંતરિક ટ્રાન્સફર તમારા માસિક ખર્ચ બજેટને બદલતું નથી કારણ કે નાણાં તમારા પોતાના ખાતાઓમાં જ રહે છે."
     ],
     "example": "₹4,500 ક્રેડિટ કાર્ડ બિલ ચુકવણી: Transfer From HDFC બેંક -> To ICICI ક્રેડિટ કાર્ડ."
+  },
+  "tx-upi-qr": {
+    "question": "Add Transaction માંથી QR સ્કેન કે UPI પેમેન્ટ કેવી રીતે કરવું?",
+    "summary": "Quick Add કે Add Transaction હેડરમાં નાના QR + UPI બટન વડે Pay via UPI ખોલો.",
+    "badge": "QR અને UPI"
+  },
+  "tx-upi-qr-1": {
+    "title": "સંયુક્ત QR + UPI લોગો પર ટેપ કરો",
+    "summary": "ઓછી જગ્યા રોકે છે અને સીધું Pay via UPI લેઆઉટ ખોલે છે.",
+    "detailedWalkthrough": [
+      "હેડરમાં QR + UPI આઇકોન પર ટેપ કરો.",
+      "\"Scan Any UPI QR Code\" વાપરો અથવા UPI ID અને રકમ દાખલ કરો.",
+      "ચૂકવણી પછી પાછા ફરતાં CleverCash ખર્ચ નોંધવા માટે પુષ્ટિ પૂછશે."
+    ]
+  },
+  "accounts-fix-balances": {
+    "question": "Fix Balances & History ક્યાં મળશે અને તેનો ઉપયોગ ક્યારે કરવો?",
+    "summary": "રોજિંદા વિકલ્પો ઉપર રહે તે માટે આ વિકલ્પ ડ્રોઅરમાં સૌથી છેલ્લે રાખવામાં આવ્યો છે.",
+    "badge": "જાળવણી"
+  },
+  "accounts-fix-balances-1": {
+    "title": "નેવિગેશન ડ્રોઅરના અંતે ખોલો",
+    "summary": "Accounts, Budgets, Schedules, IOU અને Activity પહેલા આવે છે; Fix Balances અંતે છે.",
+    "detailedWalkthrough": [
+      "સામાન્ય વપરાશમાં ખાતા અને બજેટ વિકલ્પો સૌથી ઉપર રહે છે.",
+      "માત્ર મેન્યુઅલ બેલેન્સ તફાવત સુધારવો હોય ત્યારે જ ડ્રોઅરમાં નીચે Fix Balances & History વાપરો."
+    ]
   },
   "tx-subtext-mode": {
     "question": "સેટિંગ્સમાં ટ્રાન્ઝેક્શન બેલેન્સ સબટેક્સ્ટ શું છે?",
@@ -2345,6 +2414,19 @@ export const FAQ_TRANSLATIONS_GU: Record<string, FaqTranslationItem> = {
     "detailedWalkthrough": [
       "અલગ-અલગ એલર્ટ ચાલુ કે બંધ કરવા Notification Settings માં સ્વીચનો ઉપયોગ કરો.",
       "ખાતરી કરો કે તમારા ફોનની સેટિંગ્સમાં CleverCash માટે નોટિફિકેશન પરમિશન ચાલુ છે."
+    ]
+  },
+  "notifications-inbox": {
+    "question": "Activity માં લાલ ડોટ અને એક્શન બટનો સાથેનું Notifications ટેબ કેવી રીતે કામ કરે છે?",
+    "summary": "બાકી બિલ, પગાર રીમાઇન્ડર, બજેટ ચેતવણી અને ગ્રુપ એલર્ટ અહીં સીધા એક્શન સાથે દેખાય છે.",
+    "badge": "ઇનબોક્સ"
+  },
+  "notifications-inbox-1": {
+    "title": "લાલ ડોટથી ન વાંચેલા એલર્ટ જુઓ",
+    "summary": "Activity અને Notifications ટેબ પર લાલ બેજ દેખાય છે.",
+    "detailedWalkthrough": [
+      "Activity ખોલીને ઉપર Notifications ટેબ પસંદ કરો.",
+      "Pay Now, Snooze 1h, Log Salary, View Budgets, Mark Read અને Clear બટનો વડે સીધું કામ પૂરું કરો."
     ]
   },
   "currency": {

@@ -118,6 +118,13 @@
       "./plugins/withUpiQueries",
       "./plugins/withReleaseSigning",
       "expo-system-ui",
+      [
+        "expo-notifications",
+        {
+          "color": "#6366f1",
+          "defaultChannel": "default"
+        }
+      ],
       "expo-sqlite",
       "expo-secure-store",
       "expo-sharing",
@@ -143,6 +150,14 @@
         "expo-camera",
         {
           "cameraPermission": "Allow CleverCash to access your camera to scan UPI QR codes."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
         }
       ]
     ],

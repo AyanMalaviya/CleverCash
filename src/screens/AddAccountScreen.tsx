@@ -12,6 +12,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
+import { showActionFeedback } from '../services/FeedbackToastService';
+import { playMajorFeedback } from '../services/FeedbackEffectsService';
 
 export default function AddAccountScreen({ navigation, route }: any = {}) {
     const router = useRouter();
@@ -32,6 +34,7 @@ export default function AddAccountScreen({ navigation, route }: any = {}) {
 
     // --- TS FIX: Safely types the timeout regardless of environment ---
     const isMounted = useRef(true);
+    const savingRef = useRef(false);
     const timeoutRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
 
     useEffect(() => {
@@ -45,6 +48,10 @@ export default function AddAccountScreen({ navigation, route }: any = {}) {
 
     const handleSave = async () => {
         Keyboard.dismiss();
+        if (savingRef.current || isSaving) {
+            showActionFeedback('Adding account, please wait...');
+            return;
+        }
 
         if (!name.trim()) {
             Alert.alert('Missing Info', 'Please enter an account name.');
@@ -59,14 +66,19 @@ export default function AddAccountScreen({ navigation, route }: any = {}) {
                 ? (iouDirection === 'YOU_OWE' ? -absBalance : absBalance)
                 : numericBalance;
 
+        savingRef.current = true;
         setIsSaving(true);
 
         // Track this timeout so we can cancel it if the user leaves the screen
         const dbDelay = setTimeout(async () => {
-            if (!isMounted.current) return; // Prevent executing if unmounted
+            if (!isMounted.current) {
+                savingRef.current = false;
+                return; // Prevent executing if unmounted
+            }
 
             try {
                 await addAccount(name.trim(), type, safeBalance);
+                void playMajorFeedback('account');
                 
                 if (!isMounted.current) return;
 
@@ -80,6 +92,7 @@ export default function AddAccountScreen({ navigation, route }: any = {}) {
                 timeoutRefs.current.push(navDelay);
                 
             } catch (error: any) {
+                savingRef.current = false;
                 if (isMounted.current) {
                     setIsSaving(false);
                     Alert.alert(

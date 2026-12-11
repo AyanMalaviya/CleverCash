@@ -11,6 +11,7 @@ import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { isCustomIcon, saveCustomCategoryIcon } from '../utils/categoryIcon';
 import { CategoryIcon } from '../components/CategoryIcon';
+import { showActionFeedback } from '../services/FeedbackToastService';
 
 const ICONS = [
     // Lifestyle, Beauty & Salon
@@ -20,7 +21,7 @@ const ICONS = [
     // Food & Dining
     'food', 'coffee', 'silverware-fork-knife', 'cart-outline', 'cupcake',
     // Travel & Transport
-    'car', 'train-car', 'plane', 'gas-station', 'bus',
+    'car', 'train-car', 'airplane', 'gas-station', 'bus',
     // Fitness & Sports
     'dumbbell', 'heart-pulse', 'yoga', 'bike',
     // Education & Work
@@ -53,9 +54,11 @@ export default function AddCategoryScreen() {
     const [selectedIcon, setSelectedIcon] = useState(ICONS[0]);
     const [selectedColor, setSelectedColor] = useState(COLORS[0]);
     const [isSaving, setIsSaving] = useState(false);
+    const [isPickingIcon, setIsPickingIcon] = useState(false);
 
     // --- OPTIMIZATION: Track mounted state to prevent memory leaks ---
     const isMounted = useRef(true);
+    const savingRef = useRef(false);
     const timeoutRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
 
     useEffect(() => {
@@ -67,8 +70,14 @@ export default function AddCategoryScreen() {
     }, []);
 
     const handlePickCustomIcon = async () => {
+        if (isPickingIcon) {
+            showActionFeedback('Opening photo picker...');
+            return;
+        }
+        setIsPickingIcon(true);
         try {
             const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+            if (!isMounted.current) return;
             if (status !== 'granted') {
                 Alert.alert('Permission Denied', 'Photos permission is required to choose a custom 1:1 category icon.');
                 return;
@@ -85,20 +94,27 @@ export default function AddCategoryScreen() {
             if (!result.canceled && result.assets && result.assets.length > 0) {
                 const pickedUri = result.assets[0].uri;
                 const savedCustomIcon = await saveCustomCategoryIcon(pickedUri);
-                setSelectedIcon(savedCustomIcon);
+                if (isMounted.current) setSelectedIcon(savedCustomIcon);
             }
         } catch (e: any) {
-            Alert.alert('Error', e.message || 'Failed to select custom icon.');
+            if (isMounted.current) Alert.alert('Error', e.message || 'Failed to select custom icon.');
+        } finally {
+            if (isMounted.current) setIsPickingIcon(false);
         }
     };
 
     const handleSave = async () => {
         Keyboard.dismiss();
+        if (savingRef.current || isSaving) {
+            showActionFeedback('Saving category, please wait...');
+            return;
+        }
         if (!name.trim()) {
             Alert.alert('Error', 'Please enter a category name.');
             return;
         }
 
+        savingRef.current = true;
         setIsSaving(true);
         try {
             await addCategory(name.trim(), selectedIcon, selectedColor);
@@ -111,6 +127,7 @@ export default function AddCategoryScreen() {
             timeoutRefs.current.push(navDelay);
             
         } catch (error: any) {
+            savingRef.current = false;
             if (isMounted.current) {
                 console.error("Category Creation Error:", error);
                 setIsSaving(false);
@@ -166,12 +183,13 @@ export default function AddCategoryScreen() {
                         mode={hasCustomIcon ? 'contained' : 'outlined'}
                         icon="image-plus"
                         onPress={handlePickCustomIcon}
-                        disabled={isSaving}
+                        loading={isPickingIcon}
+                        disabled={isSaving || isPickingIcon}
                         buttonColor={hasCustomIcon ? colors.primary : undefined}
                         textColor={hasCustomIcon ? colors.onPrimary : colors.primary}
                         style={{ flex: 1, borderRadius: 10 }}
                     >
-                        {hasCustomIcon ? t('manageCategories.changePhoto') : t('manageCategories.uploadPhoto')}
+                        {isPickingIcon ? 'Picking...' : hasCustomIcon ? t('manageCategories.changePhoto') : t('manageCategories.uploadPhoto')}
                     </Button>
                     {hasCustomIcon && (
                         <Button

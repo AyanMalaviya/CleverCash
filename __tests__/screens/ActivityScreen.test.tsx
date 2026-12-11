@@ -3,13 +3,35 @@ import { Alert } from 'react-native';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { PaperProvider } from 'react-native-paper';
 import ActivityScreen from '../../src/screens/ActivityScreen';
-import { clearActivityLogs, getActivityLogs } from '../../src/services/ActivityLogService';
+import {
+    clearActivityLogs,
+    dismissNotification,
+    getActivityLogs,
+    markAllNotificationsRead,
+    markNotificationRead,
+    resolveNotificationAction,
+} from '../../src/services/ActivityLogService';
+import { handlePaymentNotificationAction } from '../../src/services/NotificationService';
 import { getAccounts } from '../../src/database/services';
 import { Account, ActivityLog } from '../../src/types/database';
+
+const mockPush = jest.fn();
 
 jest.mock('../../src/services/ActivityLogService', () => ({
     getActivityLogs: jest.fn(),
     clearActivityLogs: jest.fn(),
+    markNotificationRead: jest.fn(async () => {}),
+    markAllNotificationsRead: jest.fn(async () => 2),
+    dismissNotification: jest.fn(async () => {}),
+    resolveNotificationAction: jest.fn(async () => {}),
+}));
+
+jest.mock('../../src/services/NotificationService', () => ({
+    handlePaymentNotificationAction: jest.fn(async () => ({
+        success: true,
+        handled: true,
+        message: 'Done',
+    })),
 }));
 
 jest.mock('../../src/database/services', () => ({
@@ -22,8 +44,9 @@ jest.mock('expo-router', () => {
         useFocusEffect: (cb: () => void | (() => void)) => {
             React.useEffect(() => cb(), [cb]);
         },
+        useLocalSearchParams: () => ({}),
         useRouter: () => ({
-            push: jest.fn(),
+            push: mockPush,
             replace: jest.fn(),
             back: jest.fn(),
         }),
@@ -158,6 +181,108 @@ describe('<ActivityScreen /> RNTL tests', () => {
         await waitFor(() => {
             expect(alertSpy).toHaveBeenCalledTimes(1);
             expect(clearActivityLogs).toHaveBeenCalledTimes(1);
+        });
+
+        alertSpy.mockRestore();
+    });
+
+    it('renders Notifications tab with red dot badge, contextual action buttons, and clear controls', async () => {
+        const notifLogs: ActivityLog[] = [
+            ...sampleLogs,
+            {
+                id: 101,
+                category: 'NOTIFICATION',
+                action: 'PAYMENT_DUE',
+                title: 'Payment Due: Internet Bill',
+                details: 'Scheduled expense waiting for confirmation.',
+                account_id: 1,
+                delta: -999,
+                is_read: 0,
+                metadata: JSON.stringify({
+                    type: 'SCHEDULED_PAYMENT',
+                    scheduleId: 7,
+                    pendingId: 12,
+                    title: 'Internet Bill',
+                    amount: 999,
+                    accountId: 1,
+                    paymentType: 'EXPENSE',
+                }),
+                created_at: '2026-11-29T11:00:00.000Z',
+            },
+            {
+                id: 102,
+                category: 'NOTIFICATION',
+                action: 'BUDGET_EXCEEDED',
+                title: 'Budget Exceeded: Dining',
+                details: 'You crossed 100% of your monthly budget.',
+                is_read: 0,
+                metadata: JSON.stringify({
+                    type: 'BUDGET_ALERT',
+                    categoryId: 3,
+                    period: 'MONTHLY',
+                }),
+                created_at: '2026-11-29T10:45:00.000Z',
+            },
+        ];
+        (getActivityLogs as jest.Mock).mockResolvedValue(notifLogs);
+
+        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
+            const clearAllBtn = buttons?.find((b) => b.text?.startsWith('Clear All'));
+            clearAllBtn?.onPress?.();
+        });
+
+        await render(
+            <PaperProvider>
+                <ActivityScreen />
+            </PaperProvider>
+        );
+
+        // Red unread dot & count appear on the Notifications tab
+        const redDot = await screen.findByTestId('notifications-red-dot');
+        expect(redDot).toBeOnTheScreen();
+        expect(screen.getByText('2')).toBeOnTheScreen();
+
+        // Switch to Notifications tab
+        await fireEvent.press(screen.getByTestId('notifications-tab-btn'));
+
+        expect(await screen.findByText('Payment Due: Internet Bill')).toBeOnTheScreen();
+        expect(screen.getByText('Budget Exceeded: Dining')).toBeOnTheScreen();
+
+        // Trigger Pay Now action
+        await fireEvent.press(screen.getByText('Pay Now'));
+        await waitFor(() => {
+            expect(handlePaymentNotificationAction).toHaveBeenCalledWith(
+                'ACCEPT',
+                expect.objectContaining({
+                    scheduleId: 7,
+                    pendingId: 12,
+                    amount: 999,
+                })
+            );
+            expect(resolveNotificationAction).toHaveBeenCalledWith(101, 'PAID', true);
+        });
+
+        // Trigger View Budgets action -> navigates cleanly
+        await fireEvent.press(screen.getByText('View Budgets'));
+        await waitFor(() => {
+            expect(markNotificationRead).toHaveBeenCalledWith(102);
+            expect(mockPush).toHaveBeenCalled();
+        });
+
+        // Mark All Read & single Clear & Clear All
+        await fireEvent.press(screen.getByTestId('notif-mark-all-read'));
+        await waitFor(() => {
+            expect(markAllNotificationsRead).toHaveBeenCalledTimes(1);
+        });
+
+        await fireEvent.press(screen.getByTestId('notif-clear-101'));
+        await waitFor(() => {
+            expect(dismissNotification).toHaveBeenCalledWith(101);
+        });
+
+        await fireEvent.press(screen.getByTestId('notif-clear-all'));
+        await waitFor(() => {
+            expect(clearActivityLogs).toHaveBeenCalledWith({ categories: ['NOTIFICATION'] });
         });
 
         alertSpy.mockRestore();

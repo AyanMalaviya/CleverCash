@@ -1,15 +1,16 @@
 // src/screens/NotificationSettingsScreen.tsx
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { StyleSheet, View, ScrollView, Alert, Linking, TouchableOpacity, Platform } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { APP_ROUTES } from '../navigation/routes';
-import { Card, Text, Divider, Button, Portal, Modal, TextInput } from 'react-native-paper';
-import { NativeSwitch } from '../components/ui';
+import { Text, Divider, Button, Portal, Modal, TextInput } from 'react-native-paper';
+import { GlassSheenOverlay, NativeSwitch, getGlassCardStyle } from '../components/ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
 import { NativeDateTimePicker } from '../components/ui/NativeDateTimePicker';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
+import { useAsyncAction } from '../hooks/useAsyncAction';
 import { isBudgetAlertsEnabled, setBudgetAlertsEnabled } from '../services/BudgetAlertService';
 import { isQuickActionsEnabled, setQuickActionsEnabled } from '../services/QuickActionService';
 import {
@@ -22,6 +23,7 @@ import {
     getScheduledPaymentAlertCount,
     syncScheduledPaymentNotifications,
     scheduleMonthlySalaryReminder,
+    sendTestNotification,
 } from '../services/NotificationService';
 import { getScheduledPayments } from '../database/services';
 import { AppIcon3D } from '../components/AppIcon3D';
@@ -37,18 +39,34 @@ const QUICK_TIME_PRESETS = [
 const QUICK_LABEL_PRESETS = ['Salary', 'Stipend', 'Pension', 'Allowance', 'Freelance'];
 
 export default function NotificationSettingsScreen() {
+    const isMountedRef = useRef(true);
     const router = useRouter();
     const insets = useSafeAreaInsets();
-    const { colors, isDark } = useAppTheme();
+    const { colors, isDark, frostedGlass } = useAppTheme();
     const { t } = useLanguage();
-    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+    const styles = useMemo(() => createStyles(colors, isDark, frostedGlass), [colors, isDark, frostedGlass]);
 
+    const [isLoaded, setIsLoaded] = useState(false);
     const [budgetAlertsActive, setBudgetAlertsActive] = useState(true);
     const [quickActionsActive, setQuickActionsActive] = useState(false);
     const [salaryConfig, setSalaryConfig] = useState<SalaryReminderConfig>(DEFAULT_SALARY_REMINDER_CONFIG);
     const [permissionGranted, setPermissionGranted] = useState(true);
     const [activeSchedulesCount, setActiveSchedulesCount] = useState(0);
     const [armedAlertsCount, setArmedAlertsCount] = useState(0);
+
+    const { isRunning: isSavingSetting, run: runNotifMutation } = useAsyncAction({
+        busyMessage: 'Updating notification settings...',
+    });
+    const { isRunning: isSendingTest, run: runSendTest } = useAsyncAction({
+        busyMessage: 'Sending test notification...',
+    });
+
+    useEffect(() => {
+        isMountedRef.current = true;
+        return () => {
+            isMountedRef.current = false;
+        };
+    }, []);
 
     // Customization Modal State
     const [isCustomizingSalary, setIsCustomizingSalary] = useState(false);
@@ -59,21 +77,29 @@ export default function NotificationSettingsScreen() {
     const [showTimePicker, setShowTimePicker] = useState(false);
 
     const loadNotificationState = useCallback(async (isActiveCheck?: () => boolean) => {
-        const [savedBudget, savedQuick, config, perm, schedules, alertCount] = await Promise.all([
-            isBudgetAlertsEnabled(),
-            isQuickActionsEnabled(),
-            getSalaryReminderConfig(),
-            Notifications.getPermissionsAsync(),
-            getScheduledPayments(),
-            getScheduledPaymentAlertCount(),
-        ]);
-        if (isActiveCheck && !isActiveCheck()) return;
-        setBudgetAlertsActive(savedBudget);
-        setQuickActionsActive(savedQuick);
-        setSalaryConfig(config);
-        setPermissionGranted(perm.status === 'granted');
-        setActiveSchedulesCount(schedules.filter((s) => s.is_active === 1).length);
-        setArmedAlertsCount(alertCount);
+        try {
+            const [savedBudget, savedQuick, config, perm, schedules, alertCount] = await Promise.all([
+                isBudgetAlertsEnabled(),
+                isQuickActionsEnabled(),
+                getSalaryReminderConfig(),
+                Notifications.getPermissionsAsync(),
+                getScheduledPayments(),
+                getScheduledPaymentAlertCount(),
+            ]);
+            if ((isActiveCheck && !isActiveCheck()) || !isMountedRef.current) return;
+            setBudgetAlertsActive(savedBudget);
+            setQuickActionsActive(savedQuick);
+            setSalaryConfig(config);
+            setPermissionGranted(perm.status === 'granted');
+            setActiveSchedulesCount(schedules.filter((s) => s.is_active === 1).length);
+            setArmedAlertsCount(alertCount);
+        } catch {
+            // Preserve defaults on permission/storage lookup failure
+        } finally {
+            if ((!isActiveCheck || isActiveCheck()) && isMountedRef.current) {
+                setIsLoaded(true);
+            }
+        }
     }, []);
 
     useFocusEffect(
@@ -94,28 +120,32 @@ export default function NotificationSettingsScreen() {
             status = req.status;
         }
         const granted = status === 'granted';
-        setPermissionGranted(granted);
+        if (isMountedRef.current) setPermissionGranted(granted);
         if (!granted) {
-            Alert.alert(
-                'Enable Notifications',
-                "Notification permissions are disabled in system settings. Tap 'Open Settings' to enable notifications for CleverCash.",
-                [
-                    { text: 'Cancel', style: 'cancel' },
-                    { text: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) },
-                ]
-            );
+            if (isMountedRef.current) {
+                Alert.alert(
+                    'Enable Notifications',
+                    "Notification permissions are disabled in system settings. Tap 'Open Settings' to enable notifications for CleverCash.",
+                    [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) },
+                    ]
+                );
+            }
             return false;
         }
         return true;
     };
 
     // ─── SALARY REMINDER HANDLERS ───────────────────────────────────────────
-    const handleToggleSalaryReminder = async (val: boolean) => {
-        if (val && !(await ensurePermissionOrPrompt())) {
-            return;
-        }
-        const updated = await saveSalaryReminderConfig({ enabled: val });
-        setSalaryConfig(updated);
+    const handleToggleSalaryReminder = (val: boolean) => {
+        void runNotifMutation(async () => {
+            if (val && !(await ensurePermissionOrPrompt())) {
+                return;
+            }
+            const updated = await saveSalaryReminderConfig({ enabled: val });
+            if (isMountedRef.current) setSalaryConfig(updated);
+        });
     };
 
     const handleOpenCustomizeModal = () => {
@@ -126,24 +156,27 @@ export default function NotificationSettingsScreen() {
         setIsCustomizingSalary(true);
     };
 
-    const handleSaveCustomSalary = async () => {
-        if (!(await ensurePermissionOrPrompt())) {
-            return;
-        }
-        const finalTitle = draftTitle.trim() || 'Salary';
-        const updated = await saveSalaryReminderConfig({
-            enabled: true,
-            dayOfMonth: draftDay,
-            hour: draftHour,
-            minute: draftMinute,
-            title: finalTitle,
+    const handleSaveCustomSalary = () => {
+        void runNotifMutation(async () => {
+            if (!(await ensurePermissionOrPrompt())) {
+                return;
+            }
+            const finalTitle = draftTitle.trim() || 'Salary';
+            const updated = await saveSalaryReminderConfig({
+                enabled: true,
+                dayOfMonth: draftDay,
+                hour: draftHour,
+                minute: draftMinute,
+                title: finalTitle,
+            });
+            if (!isMountedRef.current) return;
+            setSalaryConfig(updated);
+            setIsCustomizingSalary(false);
+            Alert.alert(
+                'Payday Reminder Updated! 💰',
+                `We will notify you every ${getDayOrdinal(updated.dayOfMonth)} of the month at ${formatReminderTime(updated.hour, updated.minute)} to log your ${updated.title.toLowerCase()}.`
+            );
         });
-        setSalaryConfig(updated);
-        setIsCustomizingSalary(false);
-        Alert.alert(
-            'Payday Reminder Updated! 💰',
-            `We will notify you every ${getDayOrdinal(updated.dayOfMonth)} of the month at ${formatReminderTime(updated.hour, updated.minute)} to log your ${updated.title.toLowerCase()}.`
-        );
     };
 
     const handleLogSalaryNow = () => {
@@ -160,31 +193,62 @@ export default function NotificationSettingsScreen() {
     };
 
     // ─── OTHER NOTIFICATION HANDLERS ────────────────────────────────────────
-    const handleToggleBudgetAlerts = async (val: boolean) => {
-        if (val && !(await ensurePermissionOrPrompt())) {
-            return;
-        }
-        setBudgetAlertsActive(val);
-        await setBudgetAlertsEnabled(val);
+    const handleToggleBudgetAlerts = (val: boolean) => {
+        void runNotifMutation(async () => {
+            if (val && !(await ensurePermissionOrPrompt())) {
+                return;
+            }
+            if (isMountedRef.current) setBudgetAlertsActive(val);
+            await setBudgetAlertsEnabled(val);
+        });
     };
 
-    const handleToggleQuickActions = async (val: boolean) => {
-        if (val && !(await ensurePermissionOrPrompt())) {
-            return;
-        }
-        setQuickActionsActive(val);
-        await setQuickActionsEnabled(val);
+    const handleToggleQuickActions = (val: boolean) => {
+        void runNotifMutation(async () => {
+            if (val && !(await ensurePermissionOrPrompt())) {
+                return;
+            }
+            if (isMountedRef.current) setQuickActionsActive(val);
+            await setQuickActionsEnabled(val);
+        });
     };
 
-    const handleEnableSystemPermission = async () => {
-        const granted = await ensurePermissionOrPrompt();
-        if (granted) {
-            await Promise.all([
-                syncScheduledPaymentNotifications().catch(() => {}),
-                scheduleMonthlySalaryReminder(true).catch(() => {}),
-            ]);
-            await loadNotificationState();
-        }
+    const handleSendTestNotification = () => {
+        void runSendTest(async () => {
+            await ensurePermissionOrPrompt();
+            const result = await sendTestNotification();
+            if (!isMountedRef.current) return;
+            Alert.alert(
+                result.deliveredOsBanner ? 'Test Notification Sent' : 'Logged to Notifications',
+                result.deliveredOsBanner
+                    ? 'Check your notification shade and the Notifications tab inside Activity (red badge).'
+                    : 'Device notification banner is blocked, so the alert was added directly to Activity -> Notifications.',
+                [
+                    { text: 'OK', style: 'cancel' },
+                    {
+                        text: 'Open Notifications',
+                        onPress: () =>
+                            router.push({
+                                pathname: APP_ROUTES.ACTIVITY,
+                                params: { initialTab: 'NOTIFICATIONS', _t: String(Date.now()) },
+                            }),
+                    },
+                ]
+            );
+        });
+    };
+
+    const handleEnableSystemPermission = () => {
+        void runNotifMutation(async () => {
+            const granted = await ensurePermissionOrPrompt();
+            if (granted && isMountedRef.current) {
+                await Promise.all([
+                    syncScheduledPaymentNotifications().catch(() => {}),
+                    scheduleMonthlySalaryReminder(true).catch(() => {}),
+                ]);
+                await loadNotificationState();
+            }
+        });
     };
 
     // Helper for timepicker date object
@@ -203,7 +267,8 @@ export default function NotificationSettingsScreen() {
             showsVerticalScrollIndicator={false}
         >
             {/* Hero / Overview Card */}
-            <Card style={[styles.card, styles.heroCard, { backgroundColor: isDark ? colors.surfaceVariant : '#eff6ff' }]}>
+            <View style={[styles.card, styles.heroCard, { backgroundColor: isDark ? (colors.background === '#000000' ? '#0f1320' : '#1b2030') : '#f4f8ff' }]}>
+                <GlassSheenOverlay borderRadius={20} />
                 <View style={styles.heroRow}>
                     <AppIcon3D name="bell" size="large" />
                     <View style={{ flex: 1, marginLeft: 14 }}>
@@ -215,10 +280,11 @@ export default function NotificationSettingsScreen() {
                         </Text>
                     </View>
                 </View>
-            </Card>
+            </View>
 
-            {!permissionGranted && (
-                <Card style={[styles.card, { marginTop: 12, borderColor: '#f59e0b', backgroundColor: isDark ? 'rgba(245, 158, 11, 0.12)' : '#fffbeb' }]}>
+            {isLoaded && !permissionGranted && (
+                <View style={[styles.card, { marginTop: 12, borderColor: '#f59e0b', backgroundColor: isDark ? '#1c160b' : '#fffbeb' }]}>
+                    <GlassSheenOverlay borderRadius={18} variant="subtle" />
                     <View style={{ padding: 14 }}>
                         <Text style={[styles.settingTitle, { color: isDark ? '#fbbf24' : '#b45309' }]}>
                             Device Notifications Disabled
@@ -229,15 +295,17 @@ export default function NotificationSettingsScreen() {
                         <Button
                             mode="contained"
                             icon="bell-check-outline"
+                            loading={isSavingSetting}
+                            disabled={isSavingSetting}
                             onPress={handleEnableSystemPermission}
                             buttonColor="#d97706"
                             textColor="#ffffff"
                             style={{ borderRadius: 10 }}
                         >
-                            Enable Notifications
+                            {isSavingSetting ? 'Checking...' : 'Enable Notifications'}
                         </Button>
                     </View>
-                </Card>
+                </View>
             )}
 
             {/* ─── 1. MONTHLY SALARY / INCOME REMINDER ─────────────────────── */}
@@ -245,7 +313,8 @@ export default function NotificationSettingsScreen() {
                 <Text style={styles.sectionHeaderText}>MONTHLY SALARY / PAYDAY REMINDER</Text>
             </View>
 
-            <Card style={styles.card}>
+            <View style={styles.card}>
+                <GlassSheenOverlay borderRadius={18} variant="subtle" />
                 <View style={styles.settingItemRow}>
                     <AppIcon3D name="cash" size="small" customColor="#10b981" />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
@@ -262,6 +331,7 @@ export default function NotificationSettingsScreen() {
                         value={salaryConfig.enabled}
                         onValueChange={handleToggleSalaryReminder}
                         color="#10b981"
+                        disabled={!isLoaded || isSavingSetting}
                     />
                 </View>
 
@@ -307,22 +377,25 @@ export default function NotificationSettingsScreen() {
                         Log {salaryConfig.title || 'Salary'} Now
                     </Button>
                 </View>
-            </Card>
+            </View>
 
             {/* ─── 2. SCHEDULED PAYMENT REMINDERS ──────────────────────────── */}
             <View style={styles.sectionHeaderArea}>
                 <Text style={styles.sectionHeaderText}>{t('notifications.paymentReminders')}</Text>
             </View>
 
-            <Card style={styles.card}>
+            <View style={styles.card}>
+                <GlassSheenOverlay borderRadius={18} variant="subtle" />
                 <View style={styles.settingItemRow}>
                     <AppIcon3D name="calendar" size="small" customColor={colors.primary} />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
                         <Text style={styles.settingTitle}>{t('notifications.paymentReminders')}</Text>
                         <Text style={styles.settingSubtitle}>
-                            {activeSchedulesCount === 0
-                                ? 'No active recurring or upcoming payment schedules'
-                                : `${activeSchedulesCount} active schedule${activeSchedulesCount === 1 ? '' : 's'} • ${armedAlertsCount} upcoming alert${armedAlertsCount === 1 ? '' : 's'} armed`}
+                            {!isLoaded
+                                ? 'Loading scheduled payment alert status...'
+                                : activeSchedulesCount === 0
+                                    ? 'No active recurring or upcoming payment schedules'
+                                    : `${activeSchedulesCount} active schedule${activeSchedulesCount === 1 ? '' : 's'} • ${armedAlertsCount} upcoming alert${armedAlertsCount === 1 ? '' : 's'} armed`}
                         </Text>
                     </View>
                 </View>
@@ -339,14 +412,15 @@ export default function NotificationSettingsScreen() {
                         Manage Scheduled Payments
                     </Button>
                 </View>
-            </Card>
+            </View>
 
             {/* ─── 3. BUDGET OVERSPENDING ALERTS ───────────────────────────── */}
             <View style={styles.sectionHeaderArea}>
                 <Text style={styles.sectionHeaderText}>{t('notifications.budgetAlerts')}</Text>
             </View>
 
-            <Card style={styles.card}>
+            <View style={styles.card}>
+                <GlassSheenOverlay borderRadius={18} variant="subtle" />
                 <View style={styles.settingItemRow}>
                     <AppIcon3D name="budget" size="small" customColor={colors.success} />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
@@ -357,6 +431,7 @@ export default function NotificationSettingsScreen() {
                         value={budgetAlertsActive}
                         onValueChange={handleToggleBudgetAlerts}
                         color={colors.primary}
+                        disabled={!isLoaded || isSavingSetting}
                     />
                 </View>
 
@@ -372,14 +447,15 @@ export default function NotificationSettingsScreen() {
                         </Text>
                     </View>
                 </View>
-            </Card>
+            </View>
 
             {/* ─── 4. NOTIFICATION SHADE LOGGING ───────────────────────────── */}
             <View style={styles.sectionHeaderArea}>
                 <Text style={styles.sectionHeaderText}>NOTIFICATION SHADE LOGGING</Text>
             </View>
 
-            <Card style={styles.card}>
+            <View style={styles.card}>
+                <GlassSheenOverlay borderRadius={18} variant="subtle" />
                 <View style={styles.settingItemRow}>
                     <AppIcon3D name="credit" size="small" customColor={colors.primary} />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
@@ -390,15 +466,29 @@ export default function NotificationSettingsScreen() {
                         value={quickActionsActive}
                         onValueChange={handleToggleQuickActions}
                         color={colors.primary}
+                        disabled={!isLoaded || isSavingSetting}
                     />
                 </View>
-            </Card>
+                <Divider style={styles.divider} />
+                <View style={{ padding: 14, flexDirection: 'row', gap: 10 }}>
+                    <Button
+                        mode="outlined"
+                        icon="bell-ring-outline"
+                        loading={isSendingTest}
+                        onPress={handleSendTestNotification}
+                        textColor={colors.primary}
+                        style={{ flex: 1, borderRadius: 12, borderColor: colors.primary }}
+                    >
+                        {isSendingTest ? 'Sending...' : 'Test Notification'}
+                    </Button>
+                </View>
+            </View>
 
             {/* ─── CUSTOMIZE SALARY REMINDER MODAL ─────────────────────────── */}
             <Portal>
                 <Modal
                     visible={isCustomizingSalary}
-                    onDismiss={() => setIsCustomizingSalary(false)}
+                    onDismiss={() => { if (!isSavingSetting) setIsCustomizingSalary(false); }}
                     contentContainerStyle={[styles.modalCard, { backgroundColor: colors.surface }]}
                 >
                     <ScrollView showsVerticalScrollIndicator={false}>
@@ -580,6 +670,7 @@ export default function NotificationSettingsScreen() {
                         <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
                             <Button
                                 mode="text"
+                                disabled={isSavingSetting}
                                 onPress={() => setIsCustomizingSalary(false)}
                                 textColor={colors.textSecondary}
                                 style={{ flex: 1, borderRadius: 12 }}
@@ -589,12 +680,14 @@ export default function NotificationSettingsScreen() {
                             <Button
                                 mode="contained"
                                 icon="check"
+                                loading={isSavingSetting}
+                                disabled={isSavingSetting}
                                 onPress={handleSaveCustomSalary}
                                 buttonColor="#10b981"
                                 textColor="#ffffff"
                                 style={{ flex: 1.5, borderRadius: 12 }}
                             >
-                                Save & Schedule
+                                {isSavingSetting ? 'Saving...' : 'Save & Schedule'}
                             </Button>
                         </View>
                     </ScrollView>
@@ -604,7 +697,7 @@ export default function NotificationSettingsScreen() {
     );
 }
 
-const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
+const createStyles = (colors: AppColors, isDark: boolean, frostedGlass = true) => StyleSheet.create({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -644,12 +737,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     },
     card: {
         marginHorizontal: 16,
-        borderRadius: 18,
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: isDark ? colors.border : '#e2e8f0',
-        elevation: 1,
-        overflow: 'hidden',
+        ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 18, elevated: 'medium' }),
     },
     settingItemRow: {
         flexDirection: 'row',

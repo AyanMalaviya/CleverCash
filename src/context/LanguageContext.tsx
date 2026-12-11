@@ -19,14 +19,18 @@ type NestedKeyOf<T, Prefix extends string = ''> = T extends string
 
 export type TranslationKey = NestedKeyOf<TranslationKeys>;
 
-function getNestedValue(obj: any, path: string): string {
+function findNestedValue(obj: any, path: string): string | undefined {
   const parts = path.split('.');
   let current = obj;
   for (const part of parts) {
-    if (current === undefined || current === null) return path;
+    if (current === undefined || current === null) return undefined;
     current = current[part];
   }
-  return typeof current === 'string' ? current : path;
+  return typeof current === 'string' ? current : undefined;
+}
+
+function getNestedValue(obj: any, path: string): string {
+  return findNestedValue(obj, path) ?? findNestedValue(en, path) ?? path;
 }
 
 // ── Interpolation helper ────────────────────────────────────────
@@ -69,23 +73,29 @@ export const LanguageProvider = ({ children }: { children: ReactNode }) => {
 
   // Load persisted language on mount
   useEffect(() => {
+    let isActive = true;
     const loadPersistedLanguage = async () => {
       try {
         const saved = await AsyncStorage.getItem(LANGUAGE_STORAGE_KEY);
+        if (!isActive) return;
         if (saved && (saved === 'en' || saved === 'hi' || saved === 'gu')) {
           setCurrentLanguage(saved);
           if (saved !== 'en') {
             setIsLoading(true);
             const loaded = await loadTranslation(saved);
-            setTranslations(loaded);
-            setIsLoading(false);
+            if (isActive) setTranslations(loaded);
           }
         }
       } catch (e) {
         console.error('Failed to load language preference', e);
+      } finally {
+        if (isActive) setIsLoading(false);
       }
     };
     loadPersistedLanguage();
+    return () => {
+      isActive = false;
+    };
   }, []);
 
   const setLanguage = useCallback(async (lang: SupportedLanguage) => {

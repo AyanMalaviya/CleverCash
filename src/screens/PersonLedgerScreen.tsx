@@ -6,6 +6,7 @@ import {
     StyleSheet,
     TouchableOpacity,
     ScrollView,
+    RefreshControl,
     TextInput,
     Share,
     Alert,
@@ -25,6 +26,7 @@ import { APP_ROUTES, toRouteParams } from '../navigation/routes';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useDatabase } from '../context/DatabaseContext';
+import { useAsyncAction } from '../hooks/useAsyncAction';
 
 import { Account, Transaction, Category } from '../types/database';
 import { 
@@ -41,13 +43,14 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view
 import { AppIcon3D } from '../components/AppIcon3D';
 import { UpiQrDisplayModal } from '../components/UpiQrDisplayModal';
 import { ExportStatementModal } from '../components/ExportStatementModal';
+import { GlassSheenOverlay, getGlassCardStyle } from '../components/ui';
 
 type LedgerFilter = 'ALL' | 'LENT' | 'BORROWED' | 'POCKET_MONEY' | 'SETTLED';
 
 export default function PersonLedgerScreen() {
     const router = useRouter();
     const localParams = useLocalSearchParams<{ accountId?: string }>();
-    const { colors, isDark } = useAppTheme();
+    const { colors, isDark, frostedGlass } = useAppTheme();
     const { formatAmount } = useCurrency();
     const insets = useSafeAreaInsets();
     const { isDbReady } = useDatabase();
@@ -59,6 +62,7 @@ export default function PersonLedgerScreen() {
     const [transactions, setTransactions] = useState<Transaction[]>([]);
     const [categoriesMap, setCategoriesMap] = useState<Map<number, Category>>(new Map());
     const [isLoading, setIsLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
 
     // Filters and search
     const [filter, setFilter] = useState<LedgerFilter>('ALL');
@@ -78,6 +82,7 @@ export default function PersonLedgerScreen() {
     const [pocketTitle, setPocketTitle] = useState('');
     const [pocketTargetAccountId, setPocketTargetAccountId] = useState<number | null>(null);
     const [isSavingPocket, setIsSavingPocket] = useState(false);
+    const { isRunning: isMutatingLedger, run: runLedgerMutation } = useAsyncAction('Please wait, action in progress...');
 
     // Transaction Action Modal State
     const [selectedTxForAction, setSelectedTxForAction] = useState<Transaction | null>(null);
@@ -87,12 +92,13 @@ export default function PersonLedgerScreen() {
 
     const isMounted = useRef(true);
     const hasLoadedRef = useRef(false);
+    const loadSeqRef = useRef(0);
 
     useEffect(() => {
         isMounted.current = true;
         getUserUpiId().then(u => {
             if (u && isMounted.current) setUserUpiId(u);
-        });
+        }).catch(() => {});
         return () => {
             isMounted.current = false;
         };
@@ -100,8 +106,16 @@ export default function PersonLedgerScreen() {
 
     // ── Load Account & Transactions ──────────────────────────────────────
     const loadLedgerData = useCallback(async (showLoader = false) => {
-        if (!isDbReady || !accountId) return;
-        if (showLoader) setIsLoading(true);
+        if (!isDbReady) return;
+        if (!accountId || Number.isNaN(accountId)) {
+            if (isMounted.current) {
+                setIsLoading(false);
+                setRefreshing(false);
+            }
+            return;
+        }
+        const seq = ++loadSeqRef.current;
+        if (showLoader && isMounted.current) setIsLoading(true);
 
         try {
             const [allAccs, txs, cats] = await Promise.all([
@@ -110,8 +124,9 @@ export default function PersonLedgerScreen() {
                 getCategories(),
             ]);
 
-            if (!isMounted.current) return;
+            if (!isMounted.current || seq !== loadSeqRef.current) return;
 
+            hasLoadedRef.current = true;
             const targetAcc = allAccs.find(a => a.id === accountId) || null;
             const reals = allAccs.filter(a => a.type === 'BANK' || a.type === 'CASH' || a.type === 'CREDIT');
             const cMap = new Map<number, Category>();
@@ -122,22 +137,33 @@ export default function PersonLedgerScreen() {
             setTransactions(txs);
             setCategoriesMap(cMap);
 
-            if (reals.length > 0 && !pocketTargetAccountId) {
+            if (reals.length > 0) {
                 const def = reals.find(a => a.type === 'BANK') || reals[0];
-                setPocketTargetAccountId(def.id);
+                setPocketTargetAccountId(prev => prev ?? def.id);
             }
         } catch (error) {
             console.error('Failed to load person ledger:', error);
         } finally {
-            if (isMounted.current && showLoader) setIsLoading(false);
+            if (isMounted.current && seq === loadSeqRef.current) {
+                setIsLoading(false);
+                setRefreshing(false);
+            }
         }
-    }, [isDbReady, accountId, pocketTargetAccountId]);
+    }, [isDbReady, accountId]);
+
+    const onRefresh = useCallback(() => {
+        if (!isDbReady) {
+            setRefreshing(false);
+            return;
+        }
+        setRefreshing(true);
+        loadLedgerData(false);
+    }, [isDbReady, loadLedgerData]);
 
     useFocusEffect(
         useCallback(() => {
             const first = !hasLoadedRef.current;
             loadLedgerData(first);
-            hasLoadedRef.current = true;
         }, [loadLedgerData])
     );
 
@@ -345,47 +371,52 @@ export default function PersonLedgerScreen() {
 
     const handleShareReminder = useCallback(async () => {
         if (!account) return;
-        try {
-            const theyOweYou = account.balance > 0;
-            const youOweThem = account.balance < 0;
-            const absBalance = Math.abs(account.balance);
+        await runLedgerMutation(
+            async () => {
+                try {
+                    const theyOweYou = account.balance > 0;
+                    const youOweThem = account.balance < 0;
+                    const absBalance = Math.abs(account.balance);
 
-            let message = `🤝 *CleverCash Statement with ${account.name}*\n\n`;
+                    let message = `🤝 *CleverCash Statement with ${account.name}*\n\n`;
 
-            if (theyOweYou) {
-                message += `Hey ${account.name}! Here is a friendly balance update:\n`;
-                message += `• Pending Balance: *${formatAmount(absBalance)}* (Owed to me)\n`;
-                if (userUpiId) {
-                    const cleanUpi = userUpiId.replace(/\s+/g, '');
-                    const cleanPn = encodeURIComponent((account.name || 'Friend').replace(/[^a-zA-Z0-9 .\-_]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50) || 'Friend');
-                    message += `• Pay via UPI: *${cleanUpi}*\n`;
-                    message += `• Instant Payment Link: upi://pay?pa=${cleanUpi}&pn=${cleanPn}&am=${absBalance.toFixed(2)}&cu=INR&tn=Settlement\n`;
+                    if (theyOweYou) {
+                        message += `Hey ${account.name}! Here is a friendly balance update:\n`;
+                        message += `• Pending Balance: *${formatAmount(absBalance)}* (Owed to me)\n`;
+                        if (userUpiId) {
+                            const cleanUpi = userUpiId.replace(/\s+/g, '');
+                            const cleanPn = encodeURIComponent((account.name || 'Friend').replace(/[^a-zA-Z0-9 .\-_]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50) || 'Friend');
+                            message += `• Pay via UPI: *${cleanUpi}*\n`;
+                            message += `• Instant Payment Link: upi://pay?pa=${cleanUpi}&pn=${cleanPn}&am=${absBalance.toFixed(2)}&cu=INR&tn=Settlement\n`;
+                        }
+                    } else if (youOweThem) {
+                        message += `Hey ${account.name}! Keeping our accounts crystal clear:\n`;
+                        message += `• Current Balance: I owe you *${formatAmount(absBalance)}*.\n`;
+                        message += `Please share your UPI ID so I can settle it anytime! 👍\n`;
+                    } else {
+                        message += `Hey ${account.name}! All our peer balances are completely settled (₹0 balance). 🎉\n`;
+                    }
+
+                    if (metrics.totalPocketMoney > 0) {
+                        message += `\n• Total Pocket Money / Allowance: *${formatAmount(metrics.totalPocketMoney)}*\n`;
+                    }
+
+                    message += `\n_Tracked securely with CleverCash_`;
+
+                    await Share.share({
+                        title: `CleverCash Ledger: ${account.name}`,
+                        message,
+                    });
+                } catch (error) {
+                    console.warn('Share error:', error);
                 }
-            } else if (youOweThem) {
-                message += `Hey ${account.name}! Keeping our accounts crystal clear:\n`;
-                message += `• Current Balance: I owe you *${formatAmount(absBalance)}*.\n`;
-                message += `Please share your UPI ID so I can settle it anytime! 👍\n`;
-            } else {
-                message += `Hey ${account.name}! All our peer balances are completely settled (₹0 balance). 🎉\n`;
-            }
-
-            if (metrics.totalPocketMoney > 0) {
-                message += `\n• Total Pocket Money / Allowance: *${formatAmount(metrics.totalPocketMoney)}*\n`;
-            }
-
-            message += `\n_Tracked securely with CleverCash_`;
-
-            await Share.share({
-                title: `CleverCash Ledger: ${account.name}`,
-                message,
-            });
-        } catch (error) {
-            console.warn('Share error:', error);
-        }
-    }, [account, formatAmount, userUpiId, metrics]);
+            },
+            { busyMessage: 'Opening share sheet...' }
+        );
+    }, [account, formatAmount, userUpiId, metrics, runLedgerMutation]);
 
     // ── Save Direct Income / Received Money (Generalized) ─────────────
-    const handleSavePocketMoney = async () => {
+    const handleSavePocketMoney = useCallback(async () => {
         if (!account || !pocketTargetAccountId) return;
         const amt = parseFloat(pocketAmount);
         if (isNaN(amt) || amt <= 0) {
@@ -393,32 +424,42 @@ export default function PersonLedgerScreen() {
             return;
         }
 
-        setIsSavingPocket(true);
-        try {
-            await addDirectIncomeTransaction(
-                amt,
-                account.id,
-                pocketTargetAccountId,
-                pocketTitle.trim() || `Received from ${account.name}`,
-                null,
-                'Direct Income / Received'
-            );
+        await runLedgerMutation(
+            async () => {
+                setIsSavingPocket(true);
+                try {
+                    await addDirectIncomeTransaction(
+                        amt,
+                        account.id,
+                        pocketTargetAccountId,
+                        pocketTitle.trim() || `Received from ${account.name}`,
+                        null,
+                        'Direct Income / Received'
+                    );
 
-            setPocketMoneyModalVisible(false);
-            setPocketAmount('');
-            setPocketTitle('');
-            await loadLedgerData(false);
-            Alert.alert('Saved! 🎉', `${formatAmount(amt)} recorded into your account.`);
-        } catch (e: any) {
-            console.error('Income save failed:', e);
-            Alert.alert('Error', e.message || 'Could not record income.');
-        } finally {
-            setIsSavingPocket(false);
-        }
-    };
+                    if (!isMounted.current) return;
+                    setPocketMoneyModalVisible(false);
+                    setPocketAmount('');
+                    setPocketTitle('');
+                    await loadLedgerData(false);
+                    if (isMounted.current) {
+                        Alert.alert('Saved! 🎉', `${formatAmount(amt)} recorded into your account.`);
+                    }
+                } catch (e: any) {
+                    console.error('Income save failed:', e);
+                    if (isMounted.current) {
+                        Alert.alert('Error', e.message || 'Could not record income.');
+                    }
+                } finally {
+                    if (isMounted.current) setIsSavingPocket(false);
+                }
+            },
+            { busyMessage: 'Saving entry, please wait...' }
+        );
+    }, [account, pocketTargetAccountId, pocketAmount, pocketTitle, runLedgerMutation, loadLedgerData, formatAmount]);
 
     // ── Delete Transaction with Balance Options ──────────────────────────
-    const handleDeleteTransaction = (tx: Transaction) => {
+    const handleDeleteTransaction = useCallback((tx: Transaction) => {
         Alert.alert(
             'Delete IOU Entry',
             `Delete "${tx.title}" (${formatAmount(tx.amount)}) from this ledger?\n\nChoose how to handle account balances:`,
@@ -427,41 +468,61 @@ export default function PersonLedgerScreen() {
                 {
                     text: 'Keep Current Balances',
                     style: 'destructive',
-                    onPress: async () => {
-                        try {
-                            await deleteTransaction(tx.id, false, false);
-                            setSelectedTxForAction(null);
-                            await loadLedgerData(false);
-                            Alert.alert('Deleted ✅', 'Transaction removed. Your account balances remain untouched.');
-                        } catch (e: any) {
-                            Alert.alert('Error', e.message || 'Could not delete transaction.');
-                        }
+                    onPress: () => {
+                        runLedgerMutation(
+                            async () => {
+                                try {
+                                    await deleteTransaction(tx.id, false, false);
+                                    if (!isMounted.current) return;
+                                    setSelectedTxForAction(null);
+                                    await loadLedgerData(false);
+                                    if (isMounted.current) {
+                                        Alert.alert('Deleted ✅', 'Transaction removed. Your account balances remain untouched.');
+                                    }
+                                } catch (e: any) {
+                                    if (isMounted.current) {
+                                        Alert.alert('Error', e.message || 'Could not delete transaction.');
+                                    }
+                                }
+                            },
+                            { busyMessage: 'Deleting entry...' }
+                        );
                     },
                 },
                 {
                     text: 'Revert Balances',
                     style: 'default',
-                    onPress: async () => {
-                        try {
-                            await deleteTransaction(tx.id, false, true);
-                            setSelectedTxForAction(null);
-                            await loadLedgerData(false);
-                            Alert.alert('Deleted ✅', 'Transaction removed and account balances were reverted.');
-                        } catch (e: any) {
-                            Alert.alert('Error', e.message || 'Could not delete transaction.');
-                        }
+                    onPress: () => {
+                        runLedgerMutation(
+                            async () => {
+                                try {
+                                    await deleteTransaction(tx.id, false, true);
+                                    if (!isMounted.current) return;
+                                    setSelectedTxForAction(null);
+                                    await loadLedgerData(false);
+                                    if (isMounted.current) {
+                                        Alert.alert('Deleted ✅', 'Transaction removed and account balances were reverted.');
+                                    }
+                                } catch (e: any) {
+                                    if (isMounted.current) {
+                                        Alert.alert('Error', e.message || 'Could not delete transaction.');
+                                    }
+                                }
+                            },
+                            { busyMessage: 'Deleting entry...' }
+                        );
                     },
                 },
             ]
         );
-    };
+    }, [formatAmount, loadLedgerData, runLedgerMutation]);
 
     // ── Clean Past Settlements (Keep Balance) ─────────────────────────────
-    const handleCleanPastSettlements = async () => {
+    const handleCleanPastSettlements = useCallback(async () => {
         setIsMenuModalVisible(false);
         if (!account) return;
 
-        const latestSettlement = transactions.find(tx => 
+        const latestSettlement = transactions.find(tx =>
             (tx.type === 'TRANSFER' && (tx.account_id === account.id || (tx.to_account_id === account.id && (tx.title.toLowerCase().includes('settle') || tx.notes?.toLowerCase().includes('settle'))))) ||
             tx.title.toLowerCase().includes('settle') ||
             (tx.notes?.toLowerCase().includes('settle') ?? false)
@@ -476,14 +537,22 @@ export default function PersonLedgerScreen() {
                     {
                         text: 'Clear All & Keep Balance',
                         style: 'destructive',
-                        onPress: async () => {
-                            try {
-                                const count = await clearIouHistoryKeepBalance(account.id);
-                                await loadLedgerData(false);
-                                Alert.alert('Cleaned ✅', `Removed ${count} transactions. Your current balance remains ${formatAmount(account.balance)}.`);
-                            } catch (e: any) {
-                                Alert.alert('Error', e.message || 'Failed to clear history.');
-                            }
+                        onPress: () => {
+                            runLedgerMutation(
+                                async () => {
+                                    try {
+                                        const count = await clearIouHistoryKeepBalance(account.id);
+                                        if (!isMounted.current) return;
+                                        await loadLedgerData(false);
+                                        if (isMounted.current) {
+                                            Alert.alert('Cleaned ✅', `Removed ${count} transactions. Your current balance remains ${formatAmount(account.balance)}.`);
+                                        }
+                                    } catch (e: any) {
+                                        if (isMounted.current) Alert.alert('Error', e.message || 'Failed to clear history.');
+                                    }
+                                },
+                                { busyMessage: 'Clearing history...' }
+                            );
                         },
                     },
                 ]
@@ -501,22 +570,30 @@ export default function PersonLedgerScreen() {
                 {
                     text: `Clean ${pastCount} Past Entries`,
                     style: 'destructive',
-                    onPress: async () => {
-                        try {
-                            const res = await clearIouTransactionsUpToSettlement(account.id, latestSettlement.date);
-                            await loadLedgerData(false);
-                            Alert.alert('Cleaned ✅', `Cleaned ${res.count} past transaction(s). Only your current active IOU records remain.`);
-                        } catch (e: any) {
-                            Alert.alert('Error', e.message || 'Failed to clean past settlements.');
-                        }
+                    onPress: () => {
+                        runLedgerMutation(
+                            async () => {
+                                try {
+                                    const res = await clearIouTransactionsUpToSettlement(account.id, latestSettlement.date);
+                                    if (!isMounted.current) return;
+                                    await loadLedgerData(false);
+                                    if (isMounted.current) {
+                                        Alert.alert('Cleaned ✅', `Cleaned ${res.count} past transaction(s). Only your current active IOU records remain.`);
+                                    }
+                                } catch (e: any) {
+                                    if (isMounted.current) Alert.alert('Error', e.message || 'Failed to clean past settlements.');
+                                }
+                            },
+                            { busyMessage: 'Cleaning past entries...' }
+                        );
                     },
                 },
             ]
         );
-    };
+    }, [account, transactions, formatAmount, loadLedgerData, runLedgerMutation]);
 
     // ── Clear All History Keep Balance ────────────────────────────────────
-    const handleClearAllHistoryKeepBalance = () => {
+    const handleClearAllHistoryKeepBalance = useCallback(() => {
         setIsMenuModalVisible(false);
         if (!account) return;
         Alert.alert(
@@ -527,27 +604,52 @@ export default function PersonLedgerScreen() {
                 {
                     text: 'Clear All & Keep Balance',
                     style: 'destructive',
-                    onPress: async () => {
-                        try {
-                            const count = await clearIouHistoryKeepBalance(account.id);
-                            await loadLedgerData(false);
-                            Alert.alert('Cleaned ✅', `Cleared ${count} transactions. Your current balance of ${formatAmount(account.balance)} is preserved.`);
-                        } catch (e: any) {
-                            Alert.alert('Error', e.message || 'Failed to clear history.');
-                        }
+                    onPress: () => {
+                        runLedgerMutation(
+                            async () => {
+                                try {
+                                    const count = await clearIouHistoryKeepBalance(account.id);
+                                    if (!isMounted.current) return;
+                                    await loadLedgerData(false);
+                                    if (isMounted.current) {
+                                        Alert.alert('Cleaned ✅', `Cleared ${count} transactions. Your current balance of ${formatAmount(account.balance)} is preserved.`);
+                                    }
+                                } catch (e: any) {
+                                    if (isMounted.current) Alert.alert('Error', e.message || 'Failed to clear history.');
+                                }
+                            },
+                            { busyMessage: 'Clearing history...' }
+                        );
                     },
                 },
             ]
         );
-    };
+    }, [account, transactions.length, formatAmount, loadLedgerData, runLedgerMutation]);
 
-    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+    const styles = useMemo(() => createStyles(colors, isDark, frostedGlass), [colors, isDark, frostedGlass]);
 
     if (isLoading && !account) {
         return (
             <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
                 <ActivityIndicator size="large" color={colors.primary} />
                 <Text style={{ marginTop: 12, color: colors.textSecondary, fontSize: 13 }}>Loading ledger...</Text>
+            </View>
+        );
+    }
+
+    if (!isLoading && !account) {
+        return (
+            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center', padding: 24 }]}>
+                <MaterialCommunityIcons name="account-off-outline" size={56} color={colors.textMuted} />
+                <Text style={{ marginTop: 12, fontSize: 17, fontWeight: '800', color: colors.text }}>
+                    Ledger Not Found
+                </Text>
+                <Text style={{ marginTop: 6, fontSize: 13, color: colors.textSecondary, textAlign: 'center' }}>
+                    This peer account may have been removed or is no longer available.
+                </Text>
+                <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={() => router.back()} style={{ marginTop: 18, borderRadius: 12 }}>
+                    Go Back
+                </Button>
             </View>
         );
     }
@@ -609,9 +711,11 @@ export default function PersonLedgerScreen() {
                 style={{ flex: 1 }}
                 contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
                 showsVerticalScrollIndicator={false}
+                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />}
             >
                 {/* ── Hero Profile & Balance Summary Card ──────────────────── */}
-                <Card style={styles.heroCard}>
+                <View style={styles.heroCard}>
+                    <GlassSheenOverlay borderRadius={18} />
                     <View style={styles.avatarRow}>
                         <View style={[styles.avatarCircle, { backgroundColor: isDark ? colors.surfaceVariant : '#f0f4ff' }]}>
                             <AppIcon3D name="iou" size="medium" />
@@ -678,7 +782,7 @@ export default function PersonLedgerScreen() {
                             </Text>
                         </View>
                     )}
-                </Card>
+                </View>
 
                 {/* ── Quick Action Buttons Row ────────────────────────────── */}
                 <View style={styles.actionsContainer}>
@@ -981,7 +1085,7 @@ export default function PersonLedgerScreen() {
                                                 onPress={() => setPocketTargetAccountId(acc.id)}
                                             >
                                                 <MaterialCommunityIcons
-                                                    name={acc.type === 'BANK' ? "bank-outline" : "cash"}
+                                                    name={acc.type === 'BANK' ? 'bank-outline' : acc.type === 'CREDIT' ? 'credit-card-outline' : acc.type === 'IOU' ? 'handshake-outline' : 'cash'}
                                                     size={15}
                                                     color={selected ? colors.primary : colors.textSecondary}
                                                 />
@@ -997,6 +1101,7 @@ export default function PersonLedgerScreen() {
                                     <Button
                                         mode="outlined"
                                         style={{ flex: 1, borderRadius: 12 }}
+                                        disabled={isSavingPocket}
                                         onPress={() => setPocketMoneyModalVisible(false)}
                                     >
                                         Cancel
@@ -1010,7 +1115,7 @@ export default function PersonLedgerScreen() {
                                         style={{ flex: 1, borderRadius: 12 }}
                                         onPress={handleSavePocketMoney}
                                     >
-                                        Save
+                                        {isSavingPocket ? 'Saving...' : 'Save'}
                                     </Button>
                                 </View>
                             </KeyboardAwareScrollView>
@@ -1126,13 +1231,18 @@ export default function PersonLedgerScreen() {
                                                 </TouchableOpacity>
 
                                                 <TouchableOpacity
-                                                    style={[styles.txActionOptionBtn, { borderColor: colors.error, backgroundColor: isDark ? 'rgba(239, 68, 68, 0.1)' : '#fef2f2' }]}
+                                                    style={[styles.txActionOptionBtn, { borderColor: colors.error, backgroundColor: isDark ? 'rgba(239, 68, 68, 0.1)' : '#fef2f2' }, isMutatingLedger && { opacity: 0.65 }]}
                                                     onPress={() => handleDeleteTransaction(selectedTxForAction)}
-                                                    activeOpacity={0.7}
+                                                    activeOpacity={isMutatingLedger ? 1 : 0.7}
+                                                    accessibilityState={{ busy: isMutatingLedger }}
                                                 >
-                                                    <MaterialCommunityIcons name="delete-outline" size={18} color={colors.error} />
+                                                    {isMutatingLedger ? (
+                                                        <ActivityIndicator size="small" color={colors.error} />
+                                                    ) : (
+                                                        <MaterialCommunityIcons name="delete-outline" size={18} color={colors.error} />
+                                                    )}
                                                     <Text style={[styles.txActionOptionText, { color: colors.error }]}>
-                                                        Delete Transaction
+                                                        {isMutatingLedger ? 'Deleting...' : 'Delete Transaction'}
                                                     </Text>
                                                 </TouchableOpacity>
 
@@ -1236,7 +1346,7 @@ export default function PersonLedgerScreen() {
     );
 }
 
-const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
+const createStyles = (colors: AppColors, isDark: boolean, frostedGlass = true) => StyleSheet.create({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -1278,10 +1388,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         margin: 16,
         marginBottom: 10,
         padding: 16,
-        backgroundColor: colors.surface,
-        borderRadius: 16,
-        borderWidth: 1,
-        borderColor: colors.border,
+        ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 18, elevated: 'high' }),
     },
     avatarRow: {
         flexDirection: 'row',

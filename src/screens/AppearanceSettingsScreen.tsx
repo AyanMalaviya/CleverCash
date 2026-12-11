@@ -1,7 +1,7 @@
 // src/screens/AppearanceSettingsScreen.tsx
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { StyleSheet, View, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
-import { Card, Text, Button, Divider } from 'react-native-paper';
+import { Text, Button, Divider } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -9,15 +9,24 @@ import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { TIMEZONE_OPTIONS, loadStoredTimezone, saveAppTimezone, DEFAULT_TIMEZONE } from '../utils/dateUtils';
 import { AppIcon3D } from '../components/AppIcon3D';
-import { NativeBottomSheet, NativeRadio } from '../components/ui';
+import { GlassSheenOverlay, NativeBottomSheet, NativeRadio, NativeSwitch, getGlassCardStyle } from '../components/ui';
 
 export default function AppearanceSettingsScreen() {
     const insets = useSafeAreaInsets();
     const { height: windowHeight } = useWindowDimensions();
-    const { themeMode, setThemeMode, iconTheme, setIconTheme, colors, isDark } = useAppTheme();
+    const { themeMode, setThemeMode, iconTheme, setIconTheme, frostedGlass, setFrostedGlass, colors, isDark } = useAppTheme();
     const { t } = useLanguage();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+    const cardGlassStyle = useMemo(
+        () => getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 18 }),
+        [colors, isDark, frostedGlass]
+    );
+    const previewCardGlassStyle = useMemo(
+        () => getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 20, elevated: 'high' }),
+        [colors, isDark, frostedGlass]
+    );
 
+    const [hasLoadedPrefs, setHasLoadedPrefs] = useState(false);
     const [selectedTimezone, setSelectedTimezone] = useState<string>(DEFAULT_TIMEZONE);
     const [showTimezoneDialog, setShowTimezoneDialog] = useState(false);
 
@@ -26,33 +35,44 @@ export default function AppearanceSettingsScreen() {
     const [multipleAccountDisplay, setMultipleAccountDisplay] = useState<'COMBINED_TYPE' | 'SEPARATE'>('COMBINED_TYPE');
 
     useEffect(() => {
+        let isActive = true;
         const load = async () => {
-            const [savedTz, savedBalanceMode, savedAccMode, savedMultiDisplay] = await Promise.all([
-                loadStoredTimezone(),
-                AsyncStorage.getItem('@transaction_balance_mode'),
-                AsyncStorage.getItem('@account_system_mode'),
-                AsyncStorage.getItem('@multiple_account_display'),
-            ]);
-            if (savedTz) setSelectedTimezone(savedTz);
-            if (savedBalanceMode === 'ACCOUNT' || savedBalanceMode === 'TOTAL' || savedBalanceMode === 'TYPE_TOTAL') {
-                setBalanceMode(savedBalanceMode);
-            }
-            if (savedAccMode === 'SINGLE' || savedAccMode === 'MULTIPLE') {
-                setAccountSystemMode(savedAccMode);
-            }
-            if (savedMultiDisplay === 'COMBINED_TYPE' || savedMultiDisplay === 'SEPARATE') {
-                setMultipleAccountDisplay(savedMultiDisplay);
+            try {
+                const [savedTz, savedBalanceMode, savedAccMode, savedMultiDisplay] = await Promise.all([
+                    loadStoredTimezone(),
+                    AsyncStorage.getItem('@transaction_balance_mode'),
+                    AsyncStorage.getItem('@account_system_mode'),
+                    AsyncStorage.getItem('@multiple_account_display'),
+                ]);
+                if (!isActive) return;
+                if (savedTz) setSelectedTimezone(savedTz);
+                if (savedBalanceMode === 'ACCOUNT' || savedBalanceMode === 'TOTAL' || savedBalanceMode === 'TYPE_TOTAL') {
+                    setBalanceMode(savedBalanceMode);
+                }
+                if (savedAccMode === 'SINGLE' || savedAccMode === 'MULTIPLE') {
+                    setAccountSystemMode(savedAccMode);
+                }
+                if (savedMultiDisplay === 'COMBINED_TYPE' || savedMultiDisplay === 'SEPARATE') {
+                    setMultipleAccountDisplay(savedMultiDisplay);
+                }
+            } catch {
+                // Keep defaults on storage failure
+            } finally {
+                if (isActive) setHasLoadedPrefs(true);
             }
         };
         load();
+        return () => {
+            isActive = false;
+        };
     }, []);
 
-    const handleBalanceModeChange = async (mode: 'ACCOUNT' | 'TOTAL' | 'TYPE_TOTAL') => {
+    const handleBalanceModeChange = useCallback(async (mode: 'ACCOUNT' | 'TOTAL' | 'TYPE_TOTAL') => {
         setBalanceMode(mode);
         await AsyncStorage.setItem('@transaction_balance_mode', mode);
-    };
+    }, []);
 
-    const handleAccountLayoutChange = async (option: 'SINGLE' | 'MULTIPLE_COMBINED' | 'MULTIPLE_SEPARATE') => {
+    const handleAccountLayoutChange = useCallback(async (option: 'SINGLE' | 'MULTIPLE_COMBINED' | 'MULTIPLE_SEPARATE') => {
         if (option === 'SINGLE') {
             setAccountSystemMode('SINGLE');
             await AsyncStorage.setItem('@account_system_mode', 'SINGLE');
@@ -67,13 +87,18 @@ export default function AppearanceSettingsScreen() {
             await AsyncStorage.setItem('@account_system_mode', 'MULTIPLE');
             await AsyncStorage.setItem('@multiple_account_display', 'SEPARATE');
         }
-    };
+    }, []);
 
-    const handleTimezoneSelect = async (tz: string) => {
+    const handleTimezoneSelect = useCallback(async (tz: string) => {
         setSelectedTimezone(tz);
         await saveAppTimezone(tz);
         setShowTimezoneDialog(false);
-    };
+    }, []);
+
+    const selectedTimezoneLabel = useMemo(
+        () => TIMEZONE_OPTIONS.find((item) => item.value === selectedTimezone)?.label || selectedTimezone,
+        [selectedTimezone]
+    );
 
     return (
         <ScrollView
@@ -81,12 +106,52 @@ export default function AppearanceSettingsScreen() {
             contentContainerStyle={[styles.contentContainer, { paddingBottom: insets.bottom + 40 }]}
             showsVerticalScrollIndicator={false}
         >
+            {/* Live Preview Card */}
+            <View
+                style={[
+                    styles.card,
+                    previewCardGlassStyle,
+                    { padding: 16, marginBottom: 4 },
+                ]}
+            >
+                <GlassSheenOverlay borderRadius={20} />
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <AppIcon3D name="wallet" size="small" />
+                        <View>
+                            <Text style={{ fontSize: 10, fontWeight: '800', letterSpacing: 0.9, color: colors.textSecondary, textTransform: 'uppercase' }}>
+                                Live Card Preview
+                            </Text>
+                            <Text style={{ fontSize: 15, fontWeight: '900', color: colors.text, marginTop: 1 }}>
+                                {themeMode === 'MIDNIGHT' ? 'Midnight OLED' : themeMode === 'LIGHT' ? 'Light' : themeMode === 'DARK' ? 'Dark' : 'System'} • {frostedGlass ? 'Edge Glass On' : 'Flat Card'}
+                            </Text>
+                        </View>
+                    </View>
+                    <AppIcon3D name="sparkles" size="small" />
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, padding: 8, borderRadius: 12, backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#f8fafc', borderWidth: 1, borderColor: colors.border }}>
+                        <AppIcon3D name="bank" size="xsmall" />
+                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.text }} numberOfLines={1}>Bank</Text>
+                    </View>
+                    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, padding: 8, borderRadius: 12, backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#f8fafc', borderWidth: 1, borderColor: colors.border }}>
+                        <AppIcon3D name="cash" size="xsmall" />
+                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.text }} numberOfLines={1}>Cash</Text>
+                    </View>
+                    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, padding: 8, borderRadius: 12, backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#f8fafc', borderWidth: 1, borderColor: colors.border }}>
+                        <AppIcon3D name="budget" size="xsmall" />
+                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.text }} numberOfLines={1}>Budgets</Text>
+                    </View>
+                </View>
+            </View>
+
             {/* App Theme Section */}
             <View style={styles.sectionHeaderArea}>
                 <Text style={styles.sectionHeaderText}>{t('appearance.themeMode')}</Text>
             </View>
 
-            <Card style={styles.card}>
+            <View style={[styles.card, cardGlassStyle]}>
+                <GlassSheenOverlay borderRadius={18} />
                 <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.settingItemRow}
@@ -156,14 +221,51 @@ export default function AppearanceSettingsScreen() {
                         onPress={() => setThemeMode('MIDNIGHT')}
                     />
                 </TouchableOpacity>
-            </Card>
+            </View>
+
+            {/* Glass & Card Depth Section */}
+            <View style={styles.sectionHeaderArea}>
+                <Text style={styles.sectionHeaderText}>{t('appearance.frostedGlassSection')}</Text>
+            </View>
+
+            <View style={[styles.card, cardGlassStyle]}>
+                <GlassSheenOverlay borderRadius={18} />
+                <TouchableOpacity
+                    activeOpacity={0.7}
+                    style={styles.settingItemRow}
+                    onPress={() => setFrostedGlass(!frostedGlass)}
+                >
+                    <View
+                        style={[
+                            styles.iconBox,
+                            {
+                                backgroundColor: isDark ? 'rgba(99, 102, 241, 0.2)' : '#eef2ff',
+                                borderWidth: 1,
+                                borderColor: isDark ? 'rgba(165, 180, 252, 0.35)' : '#c7d2fe',
+                            },
+                        ]}
+                    >
+                        <MaterialCommunityIcons name="layers-triple-outline" size={22} color={colors.primary} />
+                    </View>
+                    <View style={{ flex: 1, marginHorizontal: 12 }}>
+                        <Text style={styles.settingTitle}>{t('appearance.frostedGlassTitle')}</Text>
+                        <Text style={styles.settingSubtitle}>{t('appearance.frostedGlassDesc')}</Text>
+                    </View>
+                    <NativeSwitch
+                        value={frostedGlass}
+                        onValueChange={setFrostedGlass}
+                        testID="frosted-glass-switch"
+                    />
+                </TouchableOpacity>
+            </View>
 
             {/* Icon Style Section */}
             <View style={styles.sectionHeaderArea}>
                 <Text style={styles.sectionHeaderText}>{t('appearance.iconTheme')}</Text>
             </View>
 
-            <Card style={styles.card}>
+            <View style={[styles.card, cardGlassStyle]}>
+                <GlassSheenOverlay borderRadius={18} />
                 <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.settingItemRow}
@@ -243,7 +345,7 @@ export default function AppearanceSettingsScreen() {
                 >
                     <AppIcon3D name="sparkles" size="small" overrideTheme="PASTEL_SOFT" />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
-                        <Text style={styles.settingTitle}>Pastel Minimal (Soft & Calming)</Text>
+                        <Text style={styles.settingTitle}>{t('appearance.pastelSoft')}</Text>
                         <Text style={styles.settingSubtitle}>Subtle pastel tones and warm highlights</Text>
                     </View>
                     <NativeRadio
@@ -251,14 +353,15 @@ export default function AppearanceSettingsScreen() {
                         onPress={() => setIconTheme('PASTEL_SOFT')}
                     />
                 </TouchableOpacity>
-            </Card>
+            </View>
 
             {/* Dashboard Accounts Layout */}
             <View style={styles.sectionHeaderArea}>
                 <Text style={styles.sectionHeaderText}>DASHBOARD ACCOUNTS DISPLAY</Text>
             </View>
 
-            <Card style={styles.card}>
+            <View style={[styles.card, cardGlassStyle]}>
+                <GlassSheenOverlay borderRadius={18} />
                 <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.settingItemRow}
@@ -310,14 +413,15 @@ export default function AppearanceSettingsScreen() {
                         onPress={() => handleAccountLayoutChange('SINGLE')}
                     />
                 </TouchableOpacity>
-            </Card>
+            </View>
 
             {/* Transaction Ledger Balance Mode */}
             <View style={styles.sectionHeaderArea}>
                 <Text style={styles.sectionHeaderText}>TRANSACTION BALANCE HINT</Text>
             </View>
 
-            <Card style={styles.card}>
+            <View style={[styles.card, cardGlassStyle]}>
+                <GlassSheenOverlay borderRadius={18} />
                 <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.settingItemRow}
@@ -349,14 +453,15 @@ export default function AppearanceSettingsScreen() {
                         onPress={() => handleBalanceModeChange('TOTAL')}
                     />
                 </TouchableOpacity>
-            </Card>
+            </View>
 
             {/* Timezone Section */}
             <View style={styles.sectionHeaderArea}>
                 <Text style={styles.sectionHeaderText}>TIMEZONE & REGION</Text>
             </View>
 
-            <Card style={styles.card}>
+            <View style={[styles.card, cardGlassStyle]}>
+                <GlassSheenOverlay borderRadius={18} />
                 <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.settingItemRow}
@@ -368,12 +473,12 @@ export default function AppearanceSettingsScreen() {
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
                         <Text style={styles.settingTitle}>Display Timezone</Text>
                         <Text style={styles.settingSubtitle}>
-                            {TIMEZONE_OPTIONS.find((t) => t.value === selectedTimezone)?.label || selectedTimezone}
+                            {hasLoadedPrefs ? selectedTimezoneLabel : 'Loading timezone...'}
                         </Text>
                     </View>
                     <MaterialCommunityIcons name="chevron-right" size={20} color={colors.textMuted} />
                 </TouchableOpacity>
-            </Card>
+            </View>
 
             {/* Timezone Sheet */}
             <NativeBottomSheet
@@ -435,11 +540,6 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     card: {
         marginHorizontal: 16,
         borderRadius: 18,
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: isDark ? colors.border : '#e2e8f0',
-        elevation: 1,
-        overflow: 'hidden',
     },
     settingItemRow: {
         flexDirection: 'row',

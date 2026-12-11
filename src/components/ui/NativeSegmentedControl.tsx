@@ -67,7 +67,7 @@ export function NativeSegmentedControl<T extends string>({
                             <SegmentedButton.Label>
                                 <ComposeText
                                     style={{
-                                        fontSize: 13,
+                                        fontSize: 12,
                                         fontWeight: isSelected ? '700' : '500',
                                     }}
                                     maxLines={1}

@@ -8,7 +8,8 @@ import {
     onAuthStateChanged,
     User,
 } from '@react-native-firebase/auth';
-import { getFirebaseAuth } from '../config/firebase';
+import { doc, getDoc, setDoc, serverTimestamp } from '@react-native-firebase/firestore';
+import { getDb, getFirebaseAuth } from '../config/firebase';
 import { ensureGoogleConfigured } from './GoogleDriveService';
 
 export interface UserProfile {
@@ -37,12 +38,129 @@ let inMemoryProfile: UserProfile | null = null;
  */
 export const getCachedUserProfile = (): UserProfile | null => inMemoryProfile;
 
+interface CloudUserProfileDoc {
+    upiId?: string;
+    customDisplayName?: string | null;
+    displayName?: string;
+    email?: string;
+}
+
+const fetchCloudUserProfile = async (
+    uid: string
+): Promise<{ upiId: string | null; customDisplayName: string | null } | null> => {
+    if (!uid) return null;
+    try {
+        const db = getDb();
+        if (!db) return null;
+
+        const snap = await getDoc(doc(db, 'users', uid));
+        const exists =
+            typeof (snap as any)?.exists === 'function'
+                ? (snap as any).exists()
+                : Boolean((snap as any)?.exists);
+        if (!exists) return null;
+
+        const data = (typeof snap.data === 'function' ? snap.data() : (snap as any).data) as
+            | CloudUserProfileDoc
+            | undefined;
+        const cloudUpi = typeof data?.upiId === 'string' && data.upiId.trim() ? data.upiId.trim() : null;
+        const cloudCustomName =
+            typeof data?.customDisplayName === 'string' && data.customDisplayName.trim()
+                ? data.customDisplayName.trim()
+                : null;
+        return { upiId: cloudUpi, customDisplayName: cloudCustomName };
+    } catch (cloudErr) {
+        console.warn('[AuthService] Could not fetch user profile from cloud:', cloudErr);
+        return null;
+    }
+};
+
+const pushUserFieldsToCloud = async (
+    uid: string,
+    fields: {
+        upiId?: string;
+        customDisplayName?: string | null;
+        displayName?: string;
+        email?: string;
+    }
+) => {
+    if (!uid) return;
+    try {
+        const db = getDb();
+        if (!db) return;
+
+        await setDoc(
+            doc(db, 'users', uid),
+            {
+                ...fields,
+                updatedAt: serverTimestamp(),
+            },
+            { merge: true }
+        );
+    } catch (cloudErr) {
+        console.warn('[AuthService] Could not sync profile fields to cloud:', cloudErr);
+    }
+};
+
 /**
- * Retrieves the currently cached profile from AsyncStorage and syncs memory cache.
+ * Bidirectional sync of UPI ID and custom display name against Firestore `users/{uid}`:
+ * - If local storage was wiped/empty and Firestore holds a value, restores it into AsyncStorage.
+ * - If local holds a value while Firestore is empty (e.g. set offline before Google link), pushes it up.
+ */
+const reconcileCloudUserFields = async (
+    uid: string,
+    localUpi: string | null,
+    localCustomName: string | null,
+    context: { googleName: string; email: string }
+): Promise<{ upiId: string | null; customDisplayName: string | null }> => {
+    let effectiveUpi = localUpi?.trim() || null;
+    let effectiveCustom = localCustomName?.trim() || null;
+
+    if (!uid) {
+        return { upiId: effectiveUpi, customDisplayName: effectiveCustom };
+    }
+
+    const cloud = await fetchCloudUserProfile(uid);
+    const fieldsToPush: {
+        upiId?: string;
+        customDisplayName?: string | null;
+        displayName?: string;
+        email?: string;
+    } = {};
+    let shouldPush = false;
+
+    if (!effectiveUpi && cloud?.upiId) {
+        effectiveUpi = cloud.upiId;
+        await AsyncStorage.setItem(STORAGE_KEYS.UPI_ID, effectiveUpi).catch(() => {});
+    } else if (effectiveUpi && !cloud?.upiId) {
+        fieldsToPush.upiId = effectiveUpi;
+        shouldPush = true;
+    }
+
+    if (!effectiveCustom && cloud?.customDisplayName) {
+        effectiveCustom = cloud.customDisplayName;
+        await AsyncStorage.setItem(STORAGE_KEYS.CUSTOM_NAME, effectiveCustom).catch(() => {});
+    } else if (effectiveCustom && !cloud?.customDisplayName) {
+        fieldsToPush.customDisplayName = effectiveCustom;
+        shouldPush = true;
+    }
+
+    if (shouldPush) {
+        fieldsToPush.displayName = effectiveCustom || context.googleName;
+        fieldsToPush.email = context.email;
+        await pushUserFieldsToCloud(uid, fieldsToPush);
+    }
+
+    return { upiId: effectiveUpi, customDisplayName: effectiveCustom };
+};
+
+/**
+ * Retrieves the currently cached profile from AsyncStorage (or active Firebase session)
+ * and restores any missing cloud UPI/custom-name fields from Firestore.
  */
 export const getSavedUserProfile = async (): Promise<UserProfile | null> => {
     try {
-        const [uid, name, email, photo, savedUpi, customName] = await Promise.all([
+        const [storedUid, storedName, storedEmail, storedPhoto, savedUpi, customName] = await Promise.all([
             AsyncStorage.getItem(STORAGE_KEYS.UID),
             AsyncStorage.getItem(STORAGE_KEYS.NAME),
             AsyncStorage.getItem(STORAGE_KEYS.EMAIL),
@@ -51,20 +169,44 @@ export const getSavedUserProfile = async (): Promise<UserProfile | null> => {
             AsyncStorage.getItem(STORAGE_KEYS.CUSTOM_NAME),
         ]);
 
-        if (uid && email) {
-            const normalizedEmail = email.trim().toLowerCase();
-            const effectiveGoogleName = name || normalizedEmail.split('@')[0];
-            const cleanCustom = customName?.trim() || null;
+        const fbUser = getFirebaseAuth()?.currentUser || null;
+        const effectiveUid = storedUid || fbUser?.uid || '';
+        const rawEmail = storedEmail || fbUser?.email || '';
+
+        if (effectiveUid && rawEmail) {
+            const normalizedEmail = rawEmail.trim().toLowerCase();
+            const effectiveGoogleName =
+                storedName || fbUser?.displayName || normalizedEmail.split('@')[0] || 'User';
+            const effectivePhoto = storedPhoto || fbUser?.photoURL || null;
+
+            let resolvedUpi = savedUpi?.trim() || null;
+            let resolvedCustom = customName?.trim() || null;
+
+            if (!resolvedUpi || !resolvedCustom) {
+                const synced = await reconcileCloudUserFields(
+                    effectiveUid,
+                    resolvedUpi,
+                    resolvedCustom,
+                    { googleName: effectiveGoogleName, email: normalizedEmail }
+                );
+                resolvedUpi = synced.upiId;
+                resolvedCustom = synced.customDisplayName;
+            }
+
             const profile: UserProfile = {
-                uid,
-                displayName: cleanCustom || effectiveGoogleName,
+                uid: effectiveUid,
+                displayName: resolvedCustom || effectiveGoogleName,
                 googleName: effectiveGoogleName,
-                customDisplayName: cleanCustom,
+                customDisplayName: resolvedCustom,
                 email: normalizedEmail,
-                photoURL: photo || null,
-                upiId: savedUpi?.trim() || null,
+                photoURL: effectivePhoto,
+                upiId: resolvedUpi,
             };
-            inMemoryProfile = profile;
+            if (!storedUid || !storedEmail) {
+                await saveUserProfile(profile);
+            } else {
+                inMemoryProfile = profile;
+            }
             return profile;
         }
         return null;
@@ -128,20 +270,10 @@ export const saveUserCustomDisplayName = async (customName: string): Promise<str
 
     const currentUid = inMemoryProfile?.uid || getFirebaseAuth()?.currentUser?.uid;
     if (currentUid) {
-        try {
-            const { getDb } = await import('../config/firebase');
-            const { doc, setDoc, serverTimestamp } = await import('@react-native-firebase/firestore');
-            const db = getDb();
-            if (db) {
-                await setDoc(doc(db, 'users', currentUid), {
-                    displayName: activeName,
-                    customDisplayName: isCustom ? cleaned : null,
-                    updatedAt: serverTimestamp(),
-                }, { merge: true });
-            }
-        } catch (cloudErr) {
-            console.warn('[AuthService] Could not sync custom display name to cloud:', cloudErr);
-        }
+        await pushUserFieldsToCloud(currentUid, {
+            displayName: activeName,
+            customDisplayName: isCustom ? cleaned : null,
+        });
     }
 
     return activeName;
@@ -162,23 +294,25 @@ export const saveUserUpiId = async (upiId: string): Promise<string | null> => {
             await AsyncStorage.removeItem(STORAGE_KEYS.UPI_ID);
         }
 
-        const currentUid = inMemoryProfile?.uid || getFirebaseAuth()?.currentUser?.uid;
+        const fbUser = getFirebaseAuth()?.currentUser || null;
+        const storedUid = await AsyncStorage.getItem(STORAGE_KEYS.UID).catch(() => null);
+        const currentUid = inMemoryProfile?.uid || fbUser?.uid || storedUid;
         if (currentUid) {
-            try {
-                const { getDb } = await import('../config/firebase');
-                const { doc, setDoc, serverTimestamp } = await import('@react-native-firebase/firestore');
-                const db = getDb();
-                if (db) {
-                    await setDoc(doc(db, 'users', currentUid), {
-                        upiId: cleaned || '',
-                        displayName: inMemoryProfile?.displayName || '',
-                        email: inMemoryProfile?.email || '',
-                        updatedAt: serverTimestamp(),
-                    }, { merge: true });
-                }
-            } catch (cloudErr) {
-                console.warn('[AuthService] Could not sync UPI ID to cloud:', cloudErr);
-            }
+            const currentEmail =
+                inMemoryProfile?.email ||
+                fbUser?.email ||
+                (await AsyncStorage.getItem(STORAGE_KEYS.EMAIL).catch(() => null)) ||
+                '';
+            const currentDisplayName =
+                inMemoryProfile?.displayName ||
+                fbUser?.displayName ||
+                (await AsyncStorage.getItem(STORAGE_KEYS.NAME).catch(() => null)) ||
+                '';
+            await pushUserFieldsToCloud(currentUid, {
+                upiId: cleaned || '',
+                displayName: currentDisplayName,
+                email: currentEmail.trim().toLowerCase(),
+            });
         }
         return cleaned || null;
     } catch (e) {
@@ -189,12 +323,34 @@ export const saveUserUpiId = async (upiId: string): Promise<string | null> => {
 
 /**
  * Retrieves the user's saved UPI ID.
+ * Automatically restores from Firestore `users/{uid}` if local storage was cleared.
  */
 export const getUserUpiId = async (): Promise<string | null> => {
     if (inMemoryProfile?.upiId) return inMemoryProfile.upiId;
     try {
         const stored = await AsyncStorage.getItem(STORAGE_KEYS.UPI_ID);
-        return stored?.trim() || null;
+        const cleanLocal = stored?.trim() || null;
+        if (cleanLocal) {
+            if (inMemoryProfile) {
+                inMemoryProfile = { ...inMemoryProfile, upiId: cleanLocal };
+            }
+            return cleanLocal;
+        }
+
+        const fbUser = getFirebaseAuth()?.currentUser || null;
+        const storedUid = await AsyncStorage.getItem(STORAGE_KEYS.UID).catch(() => null);
+        const uid = inMemoryProfile?.uid || fbUser?.uid || storedUid;
+        if (uid) {
+            const cloud = await fetchCloudUserProfile(uid);
+            if (cloud?.upiId) {
+                await AsyncStorage.setItem(STORAGE_KEYS.UPI_ID, cloud.upiId).catch(() => {});
+                if (inMemoryProfile) {
+                    inMemoryProfile = { ...inMemoryProfile, upiId: cloud.upiId };
+                }
+                return cloud.upiId;
+            }
+        }
+        return null;
     } catch {
         return null;
     }
@@ -290,15 +446,24 @@ export const signInWithGoogle = async (): Promise<UserProfile | null> => {
             }
         }
 
-        const savedUpi = await AsyncStorage.getItem(STORAGE_KEYS.UPI_ID);
+        const [savedUpi, syncedCustomName] = await Promise.all([
+            AsyncStorage.getItem(STORAGE_KEYS.UPI_ID),
+            AsyncStorage.getItem(STORAGE_KEYS.CUSTOM_NAME),
+        ]);
+        const reconciled = await reconcileCloudUserFields(
+            userUid,
+            savedUpi?.trim() || null,
+            (syncedCustomName || savedCustomName)?.trim() || null,
+            { googleName, email }
+        );
         const profile: UserProfile = {
             uid: userUid,
-            displayName,
+            displayName: reconciled.customDisplayName || displayName,
             googleName,
-            customDisplayName: savedCustomName?.trim() || null,
+            customDisplayName: reconciled.customDisplayName,
             email,
             photoURL,
-            upiId: savedUpi?.trim() || null,
+            upiId: reconciled.upiId,
         };
 
         await saveUserProfile(profile);
@@ -350,6 +515,10 @@ export const switchGoogleAccount = async (): Promise<UserProfile | null> => {
         if (auth) {
             await firebaseSignOut(auth).catch(() => {});
         }
+
+        // Clear previous account's local UPI/profile cache so the new account
+        // cleanly pulls its own permanent UPI ID and settings from Firestore.
+        await clearUserProfile();
 
         const newProfile = await signInWithGoogle();
         if (newProfile) {
@@ -405,18 +574,26 @@ export const subscribeToAuthState = (callback: (profile: UserProfile | null) => 
                         AsyncStorage.getItem(STORAGE_KEYS.UPI_ID),
                         AsyncStorage.getItem(STORAGE_KEYS.CUSTOM_NAME),
                     ]);
-                    const cleanCustom = savedCustomName?.trim() || null;
+                    const synced = await reconcileCloudUserFields(
+                        user.uid,
+                        savedUpi?.trim() || null,
+                        savedCustomName?.trim() || null,
+                        { googleName, email: normalizedEmail }
+                    );
+                    if (!isSubscribed) return;
                     const profile: UserProfile = {
                         uid: user.uid,
-                        displayName: cleanCustom || googleName,
+                        displayName: synced.customDisplayName || googleName,
                         googleName,
-                        customDisplayName: cleanCustom,
+                        customDisplayName: synced.customDisplayName,
                         email: normalizedEmail,
                         photoURL: user.photoURL || null,
-                        upiId: savedUpi?.trim() || null,
+                        upiId: synced.upiId,
                     };
                     await saveUserProfile(profile);
-                    callback(profile);
+                    if (isSubscribed) {
+                        callback(profile);
+                    }
                 } else {
                     const cached = await getSavedUserProfile();
                     callback(cached);

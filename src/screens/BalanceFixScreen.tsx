@@ -1,5 +1,5 @@
 // src/screens/BalanceFixScreen.tsx
-import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import {
     View,
     StyleSheet,
@@ -12,6 +12,7 @@ import {
     Pressable,
     RefreshControl,
     KeyboardAvoidingView,
+    TextInput,
     useWindowDimensions,
 } from 'react-native';
 import {
@@ -21,7 +22,6 @@ import {
     ActivityIndicator,
     IconButton,
     Divider,
-    Surface,
 } from 'react-native-paper';
 import { NativeDateTimePicker } from '../components/ui/NativeDateTimePicker';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -29,6 +29,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { useLanguage } from '../context/LanguageContext';
 import { Account, BalanceAdjustment, Transaction } from '../types/database';
 import {
     getAccounts,
@@ -46,6 +47,20 @@ import {
 import { computeTxBalanceMap, parseTxDate, round2, txAffectsBalance } from '../utils/balanceTimeline';
 import { formatTxDateTime, loadStoredTimezone } from '../utils/dateUtils';
 import { AppIcon3D } from '../components/AppIcon3D';
+import { GlassSheenOverlay, getGlassCardStyle } from '../components/ui';
+import { useAsyncAction } from '../hooks/useAsyncAction';
+import { showActionFeedback } from '../services/FeedbackToastService';
+import {
+    askBalanceFixGuide,
+    BalanceFixAiStatus,
+    BalanceFixWholeAppContext,
+    buildBalanceFixWholeAppContext,
+    getBalanceFixAiStatus,
+    hasWholeAppContext,
+    MAX_BALANCE_FIX_PROMPT_CHARS,
+    MAX_DAILY_BALANCE_FIX_QUERIES,
+} from '../services/BalanceFixAiService';
+import { clearUserGeminiApiKey, saveUserGeminiApiKey } from '../services/HelpAiService';
 
 type ScreenTab = 'TIMELINE' | 'ADJUSTMENTS';
 type AnchorType = 'TX_AFTER' | 'TX_BEFORE' | 'DATE';
@@ -84,11 +99,12 @@ const MODE_OPTIONS: {
 export default function BalanceFixScreen() {
     const router = useRouter();
     const localParams = useLocalSearchParams<{ accountId?: string; initialTab?: string }>();
-    const { colors, isDark } = useAppTheme();
+    const { colors, isDark, frostedGlass } = useAppTheme();
     const { formatAmount, currencySymbol } = useCurrency();
+    const { currentLanguage } = useLanguage();
     const insets = useSafeAreaInsets();
     const { height: windowHeight } = useWindowDimensions();
-    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+    const styles = useMemo(() => createStyles(colors, isDark, frostedGlass), [colors, isDark, frostedGlass]);
 
     const paramAccountId: number | undefined = localParams.accountId ? Number(localParams.accountId) : undefined;
     const paramInitialTab: ScreenTab = localParams.initialTab === 'ADJUSTMENTS' ? 'ADJUSTMENTS' : 'TIMELINE';
@@ -102,6 +118,19 @@ export default function BalanceFixScreen() {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [saving, setSaving] = useState(false);
+    const { isRunning: isMutating, run: runLocked } = useAsyncAction('Balance update in progress...');
+    const isBusy = saving || isMutating;
+    const isMountedRef = useRef(true);
+    const selectedAccountIdRef = useRef<number | null>(paramAccountId ?? null);
+    const lastParamAccountIdRef = useRef<number | undefined>(undefined);
+    const loadSeqRef = useRef(0);
+
+    useEffect(() => {
+        isMountedRef.current = true;
+        return () => {
+            isMountedRef.current = false;
+        };
+    }, []);
 
     // Point Calibration Modal Sheet state
     const [showPointSheet, setShowPointSheet] = useState(false);
@@ -125,25 +154,55 @@ export default function BalanceFixScreen() {
     const [showEditAdjDatePicker, setShowEditAdjDatePicker] = useState(false);
     const [showEditAdjTimePicker, setShowEditAdjTimePicker] = useState(false);
 
+    // Read-only AI Balance Advisor Modal state
+    const [showAiSheet, setShowAiSheet] = useState(false);
+    const [aiStatus, setAiStatus] = useState<BalanceFixAiStatus>({
+        configured: false,
+        source: 'none',
+        remainingToday: MAX_DAILY_BALANCE_FIX_QUERIES,
+        dailyLimit: MAX_DAILY_BALANCE_FIX_QUERIES,
+        usedToday: 0,
+        cooldownSecondsLeft: 0,
+    });
+    const [aiContext, setAiContext] = useState<BalanceFixWholeAppContext | null>(null);
+    const [aiContextLoading, setAiContextLoading] = useState(false);
+    const [aiPrompt, setAiPrompt] = useState('');
+    const [aiAnswer, setAiAnswer] = useState<string | null>(null);
+    const [aiFromCache, setAiFromCache] = useState(false);
+    const [aiModelUsed, setAiModelUsed] = useState<string | undefined>(undefined);
+    const [aiError, setAiError] = useState<string | null>(null);
+    const [aiKeyModalVisible, setAiKeyModalVisible] = useState(false);
+    const [draftAiKey, setDraftAiKey] = useState('');
+    const { isRunning: aiLoading, run: runAskBalanceAi } = useAsyncAction({
+        busyMessage: 'Analyzing ledger context...',
+    });
+    const { isRunning: aiKeySaving, run: runAiKeyMutation } = useAsyncAction({
+        busyMessage: 'Saving Gemini key...',
+    });
+
     const selectedAccount = useMemo(
         () => accounts.find((a) => a.id === selectedAccountId) || accounts[0] || null,
         [accounts, selectedAccountId]
     );
 
     const loadScreenData = useCallback(async (targetAccId?: number | null) => {
+        const seq = ++loadSeqRef.current;
         try {
             await loadStoredTimezone();
             const fetchedAccounts = await getAccounts();
+            if (!isMountedRef.current || seq !== loadSeqRef.current) return;
             setAccounts(fetchedAccounts);
 
-            const resolvedId = targetAccId ?? selectedAccountId ?? paramAccountId ?? fetchedAccounts[0]?.id ?? null;
+            const resolvedId = targetAccId ?? selectedAccountIdRef.current ?? paramAccountId ?? fetchedAccounts[0]?.id ?? null;
             const validAcc = fetchedAccounts.find((a) => a.id === resolvedId) || fetchedAccounts[0] || null;
             if (validAcc) {
+                selectedAccountIdRef.current = validAcc.id;
                 setSelectedAccountId(validAcc.id);
                 const [fetchedTxs, fetchedAdjs] = await Promise.all([
                     getTransactionsByAccount(validAcc.id),
                     getBalanceAdjustments(validAcc.id),
                 ]);
+                if (!isMountedRef.current || seq !== loadSeqRef.current) return;
                 setTxs(fetchedTxs);
                 setAdjustments(fetchedAdjs);
             } else {
@@ -153,14 +212,18 @@ export default function BalanceFixScreen() {
         } catch (err) {
             console.warn('[BalanceFixScreen] Load error:', err);
         } finally {
-            setLoading(false);
-            setRefreshing(false);
+            if (isMountedRef.current && seq === loadSeqRef.current) {
+                setLoading(false);
+                setRefreshing(false);
+            }
         }
-    }, [paramAccountId, selectedAccountId]);
+    }, [paramAccountId]);
 
     useFocusEffect(
         useCallback(() => {
-            if (paramAccountId) {
+            if (paramAccountId && lastParamAccountIdRef.current !== paramAccountId) {
+                lastParamAccountIdRef.current = paramAccountId;
+                selectedAccountIdRef.current = paramAccountId;
                 setSelectedAccountId(paramAccountId);
                 loadScreenData(paramAccountId);
             } else {
@@ -170,15 +233,94 @@ export default function BalanceFixScreen() {
     );
 
     const handleSelectAccount = useCallback((accId: number) => {
+        if (accId === selectedAccountIdRef.current) return;
+        selectedAccountIdRef.current = accId;
         setSelectedAccountId(accId);
         setLoading(true);
         loadScreenData(accId);
     }, [loadScreenData]);
 
     const handleRefresh = useCallback(() => {
+        if (isBusy) {
+            showActionFeedback('Please wait, balance update in progress...');
+            return;
+        }
         setRefreshing(true);
-        loadScreenData(selectedAccount?.id);
-    }, [loadScreenData, selectedAccount?.id]);
+        loadScreenData(selectedAccountIdRef.current);
+    }, [isBusy, loadScreenData]);
+
+    const loadAiAdvisorState = useCallback(async (accId?: number | null) => {
+        setAiContextLoading(true);
+        try {
+            const [status, ctx] = await Promise.all([
+                getBalanceFixAiStatus(),
+                buildBalanceFixWholeAppContext(accId ?? selectedAccountIdRef.current),
+            ]);
+            if (!isMountedRef.current) return;
+            setAiStatus(status);
+            setAiContext(ctx);
+        } catch {
+            if (isMountedRef.current) setAiContext(null);
+        } finally {
+            if (isMountedRef.current) setAiContextLoading(false);
+        }
+    }, []);
+
+    const handleOpenAiAdvisor = useCallback(() => {
+        setAiError(null);
+        setShowAiSheet(true);
+        void loadAiAdvisorState(selectedAccount?.id ?? selectedAccountIdRef.current);
+    }, [loadAiAdvisorState, selectedAccount?.id]);
+
+    const handleAskBalanceAi = useCallback(() => {
+        if (aiStatus.remainingToday <= 0) return;
+        void runAskBalanceAi(async () => {
+            if (isMountedRef.current) setAiError(null);
+            // Refresh latest whole-app context right before asking so model only runs on verified full context
+            const latestCtx =
+                aiContext ||
+                (await buildBalanceFixWholeAppContext(selectedAccount?.id ?? selectedAccountIdRef.current));
+            if (isMountedRef.current && latestCtx) setAiContext(latestCtx);
+
+            const res = await askBalanceFixGuide(aiPrompt, latestCtx, currentLanguage);
+            if (!isMountedRef.current) return;
+            if (res.ok && res.answer) {
+                setAiAnswer(res.answer);
+                setAiFromCache(Boolean(res.fromCache));
+                setAiModelUsed(res.modelUsed);
+            } else if (res.error) {
+                setAiError(res.error);
+            }
+            const nextStatus = await getBalanceFixAiStatus();
+            if (isMountedRef.current) setAiStatus(nextStatus);
+        });
+    }, [aiContext, aiPrompt, aiStatus.remainingToday, currentLanguage, runAskBalanceAi, selectedAccount?.id]);
+
+    const handleSaveAiKey = useCallback(() => {
+        if (!draftAiKey.trim()) return;
+        void runAiKeyMutation(async () => {
+            await saveUserGeminiApiKey(draftAiKey);
+            if (!isMountedRef.current) return;
+            setDraftAiKey('');
+            setAiKeyModalVisible(false);
+            setAiError(null);
+            await loadAiAdvisorState(selectedAccount?.id ?? selectedAccountIdRef.current);
+        });
+    }, [draftAiKey, loadAiAdvisorState, runAiKeyMutation, selectedAccount?.id]);
+
+    const handleRemoveAiKey = useCallback(() => {
+        void runAiKeyMutation(async () => {
+            await clearUserGeminiApiKey();
+            if (!isMountedRef.current) return;
+            setDraftAiKey('');
+            setAiKeyModalVisible(false);
+            setAiAnswer(null);
+            setAiError(null);
+            await loadAiAdvisorState(selectedAccount?.id ?? selectedAccountIdRef.current);
+        });
+    }, [loadAiAdvisorState, runAiKeyMutation, selectedAccount?.id]);
+
+    const aiContextValidation = useMemo(() => hasWholeAppContext(aiContext), [aiContext]);
 
     const accBalMap = useMemo(() => {
         if (!selectedAccount) return {};
@@ -290,18 +432,23 @@ export default function BalanceFixScreen() {
             'WHOLE_TIMELINE',
             'UP_TO_HERE_ONLY',
         ];
-        Promise.all(
-            modes.map((m) => previewAccountPointCalibration(selectedAccount.id, parsedTargetBalance, currentAnchor, m))
-        ).then((results) => {
-            if (!active) return;
-            const next: Partial<Record<CalibrationMode, CalibrationPreview>> = {};
-            modes.forEach((m, i) => {
-                if (results[i]) next[m] = results[i]!;
-            });
-            setPreviews(next);
-        });
+        const debounceTimer = setTimeout(() => {
+            Promise.all(
+                modes.map((m) => previewAccountPointCalibration(selectedAccount.id, parsedTargetBalance, currentAnchor, m))
+            )
+                .then((results) => {
+                    if (!active || !isMountedRef.current) return;
+                    const next: Partial<Record<CalibrationMode, CalibrationPreview>> = {};
+                    modes.forEach((m, i) => {
+                        if (results[i]) next[m] = results[i]!;
+                    });
+                    setPreviews(next);
+                })
+                .catch(() => {});
+        }, 160);
         return () => {
             active = false;
+            clearTimeout(debounceTimer);
         };
     }, [showPointSheet, selectedAccount, currentAnchor, parsedTargetBalance, txs.length, adjustments.length]);
 
@@ -334,29 +481,41 @@ export default function BalanceFixScreen() {
             Alert.alert('Invalid Amount', 'Please enter a valid target balance.');
             return;
         }
-        setSaving(true);
-        try {
-            const res = await calibrateAccountBalanceAtPoint(
-                selectedAccount.id,
-                parsedTargetBalance,
-                currentAnchor,
-                effectiveMode,
-                noteStr
-            );
-            setShowPointSheet(false);
-            await loadScreenData(selectedAccount.id);
-            Alert.alert(
-                'Balance Fixed ✅',
-                `"${selectedAccount.name}" at this point is now ${formatAmount(res.targetBalance)}.\nCurrent balance: ${formatAmount(res.liveBalanceAfter)}`
-            );
-        } catch (err: any) {
-            Alert.alert('Error', err?.message || 'Failed to update balance.');
-        } finally {
-            setSaving(false);
-        }
+        await runLocked(
+            async () => {
+                setSaving(true);
+                try {
+                    const res = await calibrateAccountBalanceAtPoint(
+                        selectedAccount.id,
+                        parsedTargetBalance,
+                        currentAnchor,
+                        effectiveMode,
+                        noteStr
+                    );
+                    if (!isMountedRef.current) return;
+                    setShowPointSheet(false);
+                    await loadScreenData(selectedAccount.id);
+                    if (isMountedRef.current) {
+                        Alert.alert(
+                            'Balance Fixed ✅',
+                            `"${selectedAccount.name}" at this point is now ${formatAmount(res.targetBalance)}.\nCurrent balance: ${formatAmount(res.liveBalanceAfter)}`
+                        );
+                    }
+                } catch (err: any) {
+                    if (isMountedRef.current) Alert.alert('Error', err?.message || 'Failed to update balance.');
+                } finally {
+                    if (isMountedRef.current) setSaving(false);
+                }
+            },
+            { busyMessage: 'Applying balance fix...' }
+        );
     };
 
     const openEditAdjustment = (adj: BalanceAdjustment) => {
+        if (isBusy) {
+            showActionFeedback('Please wait, balance update in progress...');
+            return;
+        }
         setEditingAdj(adj);
         setEditAdjDeltaStr(String(adj.delta));
         setEditAdjDate(parseTxDate(adj.date));
@@ -371,28 +530,38 @@ export default function BalanceFixScreen() {
             Alert.alert('Invalid Amount', 'Enter a valid adjustment delta (positive, negative, or 0).');
             return;
         }
-        setSaving(true);
-        try {
-            await updateBalanceAdjustment(
-                editingAdj.id,
-                {
-                    delta: round2(parsedDelta),
-                    date: editAdjDate.toISOString(),
-                    note: editAdjNote,
-                },
-                editAdjMode
-            );
-            setEditingAdj(null);
-            await loadScreenData(selectedAccount.id);
-        } catch (err: any) {
-            Alert.alert('Error', err?.message || 'Failed to update adjustment.');
-        } finally {
-            setSaving(false);
-        }
+        await runLocked(
+            async () => {
+                setSaving(true);
+                try {
+                    await updateBalanceAdjustment(
+                        editingAdj.id,
+                        {
+                            delta: round2(parsedDelta),
+                            date: editAdjDate.toISOString(),
+                            note: editAdjNote,
+                        },
+                        editAdjMode
+                    );
+                    if (!isMountedRef.current) return;
+                    setEditingAdj(null);
+                    await loadScreenData(selectedAccount.id);
+                } catch (err: any) {
+                    if (isMountedRef.current) Alert.alert('Error', err?.message || 'Failed to update adjustment.');
+                } finally {
+                    if (isMountedRef.current) setSaving(false);
+                }
+            },
+            { busyMessage: 'Saving adjustment...' }
+        );
     };
 
     const handleDeleteAdjustment = (adj: BalanceAdjustment) => {
         if (!selectedAccount) return;
+        if (isBusy) {
+            showActionFeedback('Balance change already in progress...');
+            return;
+        }
         const signText = adj.delta >= 0 ? `+${formatAmount(adj.delta)}` : `-${formatAmount(Math.abs(adj.delta))}`;
         Alert.alert(
             'Remove Manual Adjustment',
@@ -401,39 +570,50 @@ export default function BalanceFixScreen() {
                 { text: 'Cancel', style: 'cancel' },
                 {
                     text: 'Keep Current Balance (Fix Older)',
-                    onPress: async () => {
-                        setSaving(true);
-                        try {
-                            await deleteBalanceAdjustment(adj.id, 'KEEP_CURRENT_ADJUST_OLDER');
-                            await loadScreenData(selectedAccount.id);
-                        } catch (e: any) {
-                            Alert.alert('Error', e?.message || 'Could not remove adjustment.');
-                        } finally {
-                            setSaving(false);
-                        }
+                    onPress: () => {
+                        runLocked(
+                            async () => {
+                                setSaving(true);
+                                try {
+                                    await deleteBalanceAdjustment(adj.id, 'KEEP_CURRENT_ADJUST_OLDER');
+                                    await loadScreenData(selectedAccount.id);
+                                } catch (e: any) {
+                                    if (isMountedRef.current) Alert.alert('Error', e?.message || 'Could not remove adjustment.');
+                                } finally {
+                                    if (isMountedRef.current) setSaving(false);
+                                }
+                            },
+                            { busyMessage: 'Removing adjustment...' }
+                        );
                     },
                 },
                 {
                     text: 'Revert From Current & Later',
                     style: 'destructive',
-                    onPress: async () => {
-                        setSaving(true);
-                        try {
-                            await deleteBalanceAdjustment(adj.id, 'AFFECT_CURRENT_AND_LATER');
-                            await loadScreenData(selectedAccount.id);
-                        } catch (e: any) {
-                            Alert.alert('Error', e?.message || 'Could not remove adjustment.');
-                        } finally {
-                            setSaving(false);
-                        }
+                    onPress: () => {
+                        runLocked(
+                            async () => {
+                                setSaving(true);
+                                try {
+                                    await deleteBalanceAdjustment(adj.id, 'AFFECT_CURRENT_AND_LATER');
+                                    await loadScreenData(selectedAccount.id);
+                                } catch (e: any) {
+                                    if (isMountedRef.current) Alert.alert('Error', e?.message || 'Could not remove adjustment.');
+                                } finally {
+                                    if (isMountedRef.current) setSaving(false);
+                                }
+                            },
+                            { busyMessage: 'Removing adjustment...' }
+                        );
                     },
                 },
             ]
         );
     };
 
-    const visibleModes = MODE_OPTIONS.filter(
-        (m) => m.id !== 'RESET_LATER_FROM_HERE' || hasAdjustmentsAfterAnchor
+    const visibleModes = useMemo(
+        () => MODE_OPTIONS.filter((m) => m.id !== 'RESET_LATER_FROM_HERE' || hasAdjustmentsAfterAnchor),
+        [hasAdjustmentsAfterAnchor]
     );
 
     const topInset = Platform.OS === 'android' ? Math.max(insets.top, StatusBar.currentHeight || 0) : insets.top;
@@ -451,6 +631,21 @@ export default function BalanceFixScreen() {
                         Inspect manual changes & re-anchor point balances
                     </Text>
                 </View>
+                <TouchableOpacity
+                    testID="balance-fix-ai-open-btn"
+                    activeOpacity={0.75}
+                    onPress={handleOpenAiAdvisor}
+                    style={[
+                        styles.aiHeaderBtn,
+                        {
+                            backgroundColor: isDark ? 'rgba(99,102,241,0.18)' : '#eef2ff',
+                            borderColor: isDark ? 'rgba(129,140,248,0.35)' : '#c7d2fe',
+                        },
+                    ]}
+                >
+                    <MaterialCommunityIcons name="creation" size={14} color={colors.primary} />
+                    <Text style={[styles.aiHeaderBtnText, { color: colors.primary }]}>AI Help</Text>
+                </TouchableOpacity>
                 <IconButton icon="refresh" size={20} iconColor={colors.primary} onPress={handleRefresh} />
             </View>
 
@@ -511,7 +706,8 @@ export default function BalanceFixScreen() {
                     contentContainerStyle={{ padding: 14, paddingBottom: Math.max(insets.bottom, 20) + 24, gap: 12 }}
                 >
                     {/* Summary + Custom Date Entry */}
-                    <Surface style={[styles.summaryCard, { backgroundColor: colors.card, borderColor: colors.border }]} elevation={1}>
+                    <View style={styles.summaryCard}>
+                        <GlassSheenOverlay borderRadius={16} variant="subtle" />
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
                             <View style={{ flex: 1 }}>
                                 <Text style={{ fontSize: 11, fontWeight: '800', color: colors.textMuted, letterSpacing: 0.5 }}>
@@ -542,7 +738,7 @@ export default function BalanceFixScreen() {
                                 By default, transactions stay locked at the balance of their time. Tap any row below to set a point-in-time balance or fix a mid-history adjustment gap.
                             </Text>
                         </View>
-                    </Surface>
+                    </View>
 
                     {/* Screen Mode Tabs */}
                     <View style={styles.tabRow}>
@@ -590,17 +786,17 @@ export default function BalanceFixScreen() {
                                         const adj = entry.adj;
                                         const isPos = adj.delta >= 0;
                                         return (
-                                            <Surface
+                                            <View
                                                 key={`adj-${adj.id}`}
                                                 style={[
                                                     styles.adjTimelineCard,
                                                     {
-                                                        backgroundColor: isDark ? '#1e1b2e' : '#fffbeb',
+                                                        backgroundColor: isDark ? '#1a1829' : '#fffbeb',
                                                         borderColor: isDark ? 'rgba(245,158,11,0.45)' : '#fcd34d',
                                                     },
                                                 ]}
-                                                elevation={1}
                                             >
+                                                <GlassSheenOverlay borderRadius={14} variant="subtle" />
                                                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                                                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
                                                         <MaterialCommunityIcons name="swap-vertical-circle" size={18} color={isDark ? '#fbbf24' : '#d97706'} />
@@ -636,7 +832,7 @@ export default function BalanceFixScreen() {
                                                         <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.error }}>Remove / Reverse</Text>
                                                     </TouchableOpacity>
                                                 </View>
-                                            </Surface>
+                                            </View>
                                         );
                                     }
 
@@ -654,7 +850,8 @@ export default function BalanceFixScreen() {
                                             activeOpacity={0.78}
                                             onPress={() => openPointForTx(t, 'AFTER')}
                                         >
-                                            <Surface style={[styles.txTimelineCard, { backgroundColor: colors.card, borderColor: colors.border }]} elevation={1}>
+                                            <View style={styles.txTimelineCard}>
+                                                <GlassSheenOverlay borderRadius={14} variant="subtle" />
                                                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                                                     <View style={{ flex: 1 }}>
                                                         <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text }} numberOfLines={1}>
@@ -681,7 +878,7 @@ export default function BalanceFixScreen() {
                                                         <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>Set Here</Text>
                                                     </View>
                                                 </View>
-                                            </Surface>
+                                            </View>
                                         </TouchableOpacity>
                                     );
                                 })}
@@ -692,7 +889,7 @@ export default function BalanceFixScreen() {
                             <MaterialCommunityIcons name="check-circle-outline" size={44} color={colors.success} />
                             <Text style={[styles.emptyTitle, { color: colors.text }]}>No Manual Balance Adjustments</Text>
                             <Text style={[styles.emptyDesc, { color: colors.textSecondary }]}>
-                                When you update balance in Manage Accounts or set a point balance, adjustable records appear here.
+                                When you calibrate a balance at a point or date above, manual adjustment records appear here.
                             </Text>
                         </View>
                     ) : (
@@ -700,7 +897,8 @@ export default function BalanceFixScreen() {
                             {adjustments.map((adj) => {
                                 const isPos = adj.delta >= 0;
                                 return (
-                                    <Surface key={adj.id} style={[styles.txTimelineCard, { backgroundColor: colors.card, borderColor: colors.border }]} elevation={1}>
+                                    <View key={adj.id} style={styles.txTimelineCard}>
+                                        <GlassSheenOverlay borderRadius={14} variant="subtle" />
                                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                                             <Text style={{ fontSize: 16, fontWeight: '800', color: isPos ? colors.success : colors.error }}>
                                                 {isPos ? '+' : '-'}{formatAmount(Math.abs(adj.delta))}
@@ -734,7 +932,7 @@ export default function BalanceFixScreen() {
                                                 <Text style={{ fontSize: 12, fontWeight: '700', color: colors.error }}>Remove / Reverse</Text>
                                             </TouchableOpacity>
                                         </View>
-                                    </Surface>
+                                    </View>
                                 );
                             })}
                         </View>
@@ -1034,16 +1232,304 @@ export default function BalanceFixScreen() {
                             </View>
 
                             <View style={{ flexDirection: 'row', gap: 10 }}>
-                                <Button mode="outlined" onPress={() => setEditingAdj(null)} disabled={saving} style={{ flex: 1, borderRadius: 10 }}>
+                                <Button mode="outlined" onPress={() => setEditingAdj(null)} disabled={isBusy} style={{ flex: 1, borderRadius: 10 }}>
                                     Cancel
                                 </Button>
-                                <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSaveEditedAdjustment} loading={saving} disabled={saving} style={{ flex: 1, borderRadius: 10 }}>
-                                    Save Edit
+                                <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSaveEditedAdjustment} loading={isBusy} disabled={isBusy} style={{ flex: 1, borderRadius: 10 }}>
+                                    {isBusy ? 'Saving...' : 'Save Edit'}
                                 </Button>
                             </View>
                         </ScrollView>
                     </View>
                 </KeyboardAvoidingView>
+            </Modal>
+
+            {/* Read-Only AI Balance Fix Advisor Bottom Sheet */}
+            <Modal visible={showAiSheet} animationType="slide" transparent onRequestClose={() => !aiLoading && setShowAiSheet(false)}>
+                <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalRoot}>
+                    <Pressable style={styles.backdrop} onPress={() => !aiLoading && setShowAiSheet(false)} />
+                    <View style={[styles.sheet, { backgroundColor: colors.card, borderColor: colors.border, paddingBottom: Math.max(insets.bottom, 16) }]}>
+                        <View style={styles.handleBar} />
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                                <View style={[styles.aiBadgeIcon, { backgroundColor: isDark ? 'rgba(99,102,241,0.2)' : '#eef2ff' }]}>
+                                    <MaterialCommunityIcons name="creation" size={18} color={colors.primary} />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                    <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>
+                                        AI Balance Fix Advisor
+                                    </Text>
+                                    <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                                        Read-only steps • {aiStatus.remainingToday}/{aiStatus.dailyLimit} prompts left today
+                                    </Text>
+                                </View>
+                            </View>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                {(aiStatus.source === 'none' || aiStatus.source === 'user') && (
+                                    <TouchableOpacity
+                                        testID="balance-fix-ai-key-btn"
+                                        onPress={() => setAiKeyModalVisible(true)}
+                                        style={[styles.aiKeyPill, { borderColor: colors.border, backgroundColor: colors.surfaceVariant }]}
+                                    >
+                                        <MaterialCommunityIcons name="key-variant" size={13} color={colors.primary} />
+                                        <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>
+                                            {aiStatus.source === 'user' ? 'Key' : 'Add Key'}
+                                        </Text>
+                                    </TouchableOpacity>
+                                )}
+                                <TouchableOpacity onPress={() => !aiLoading && setShowAiSheet(false)}>
+                                    <MaterialCommunityIcons name="close" size={22} color={colors.textSecondary} />
+                                </TouchableOpacity>
+                            </View>
+                        </View>
+
+                        <ScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            style={{ maxHeight: Math.min(520, windowHeight * 0.72) }}
+                            contentContainerStyle={{ gap: 12, paddingBottom: 8 }}
+                        >
+                            {/* Whole-App Context Verification Banner */}
+                            <View
+                                testID="balance-fix-ai-context-banner"
+                                style={[
+                                    styles.aiContextBox,
+                                    {
+                                        backgroundColor: aiContextLoading
+                                            ? colors.surfaceVariant
+                                            : aiContextValidation.valid
+                                            ? (isDark ? 'rgba(16,185,129,0.12)' : '#ecfdf5')
+                                            : (isDark ? 'rgba(245,158,11,0.12)' : '#fffbeb'),
+                                        borderColor: aiContextLoading
+                                            ? colors.border
+                                            : aiContextValidation.valid
+                                            ? (isDark ? 'rgba(16,185,129,0.3)' : '#a7f3d0')
+                                            : (isDark ? 'rgba(245,158,11,0.3)' : '#fde68a'),
+                                    },
+                                ]}
+                            >
+                                {aiContextLoading ? (
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                        <ActivityIndicator size={14} color={colors.primary} />
+                                        <Text style={{ fontSize: 11.5, color: colors.textSecondary, flex: 1 }}>
+                                            Loading whole-app ledger context (accounts, transactions, adjustments, settings)...
+                                        </Text>
+                                    </View>
+                                ) : aiContextValidation.valid && aiContext ? (
+                                    <>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                            <MaterialCommunityIcons name="check-decagram-outline" size={15} color={colors.success} />
+                                            <Text style={{ fontSize: 11.5, fontWeight: '800', color: colors.success, flex: 1 }}>
+                                                Whole-App Context Verified ({aiContext.accounts.length} acc • {aiContext.totalTransactions} txs • {aiContext.totalAdjustments} adj)
+                                            </Text>
+                                        </View>
+                                        <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 4, lineHeight: 16 }}>
+                                            {aiContext.integrityFindings.length > 0
+                                                ? aiContext.integrityFindings[0]
+                                                : `Ready to suggest step-by-step instructions for "${aiContext.selectedAccountName}". No auto-edit access is granted.`}
+                                        </Text>
+                                    </>
+                                ) : (
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                        <MaterialCommunityIcons name="alert-circle-outline" size={16} color={colors.warning} />
+                                        <Text style={{ fontSize: 11.5, color: colors.textSecondary, flex: 1 }}>
+                                            {aiContextValidation.reason || 'Whole-app context is required before requesting AI guidance.'}
+                                        </Text>
+                                    </View>
+                                )}
+                            </View>
+
+                            {!aiStatus.configured ? (
+                                <View style={styles.sectionBox}>
+                                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.text, marginBottom: 4 }}>
+                                        Gemini AI Key Needed
+                                    </Text>
+                                    <Text style={{ fontSize: 11.5, color: colors.textSecondary, lineHeight: 17, marginBottom: 10 }}>
+                                        Connect a Gemini API key (stored in encrypted device SecureStore) to get step-by-step balance reconciliation help using the best reasoning model ({MAX_DAILY_BALANCE_FIX_QUERIES} prompts/day, read-only).
+                                    </Text>
+                                    <Button
+                                        mode="contained"
+                                        buttonColor={colors.primary}
+                                        textColor={colors.onPrimary}
+                                        icon="key-variant"
+                                        onPress={() => setAiKeyModalVisible(true)}
+                                        style={{ borderRadius: 10 }}
+                                    >
+                                        Add Gemini Key
+                                    </Button>
+                                </View>
+                            ) : (
+                                <>
+                                    {/* Quick Diagnostic Prompts */}
+                                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                                        {[
+                                            "Why doesn't my balance match?",
+                                            'Which fix mode should I pick?',
+                                            'How do I undo a manual adjustment?',
+                                        ].map((q) => (
+                                            <TouchableOpacity
+                                                key={q}
+                                                disabled={!aiContextValidation.valid || aiLoading}
+                                                onPress={() => setAiPrompt(q)}
+                                                style={[
+                                                    styles.aiQuickChip,
+                                                    { backgroundColor: colors.surfaceVariant, borderColor: colors.border },
+                                                ]}
+                                            >
+                                                <Text style={{ fontSize: 11, fontWeight: '600', color: colors.primary }}>{q}</Text>
+                                            </TouchableOpacity>
+                                        ))}
+                                    </ScrollView>
+
+                                    <View style={styles.aiInputRow}>
+                                        <TextInput
+                                            testID="balance-fix-ai-input"
+                                            value={aiPrompt}
+                                            onChangeText={(txt) => setAiPrompt(txt.slice(0, MAX_BALANCE_FIX_PROMPT_CHARS))}
+                                            placeholder="Describe what looks off in your balance..."
+                                            placeholderTextColor={colors.textMuted}
+                                            maxLength={MAX_BALANCE_FIX_PROMPT_CHARS}
+                                            editable={!aiLoading && aiContextValidation.valid}
+                                            returnKeyType="send"
+                                            onSubmitEditing={handleAskBalanceAi}
+                                            style={[
+                                                styles.aiInput,
+                                                {
+                                                    backgroundColor: colors.surfaceVariant,
+                                                    borderColor: colors.border,
+                                                    color: colors.text,
+                                                },
+                                            ]}
+                                        />
+                                        <TouchableOpacity
+                                            testID="balance-fix-ai-send-btn"
+                                            disabled={!aiContextValidation.valid || aiLoading || aiStatus.remainingToday <= 0}
+                                            onPress={handleAskBalanceAi}
+                                            style={[
+                                                styles.aiSendBtn,
+                                                { backgroundColor: colors.primary },
+                                                (!aiContextValidation.valid || aiLoading || aiStatus.remainingToday <= 0) && { opacity: 0.5 },
+                                            ]}
+                                        >
+                                            {aiLoading ? (
+                                                <ActivityIndicator size={15} color="#ffffff" />
+                                            ) : (
+                                                <MaterialCommunityIcons name="send" size={15} color="#ffffff" />
+                                            )}
+                                        </TouchableOpacity>
+                                    </View>
+
+                                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <Text style={{ fontSize: 11, color: colors.textMuted }}>
+                                            {aiPrompt.length}/{MAX_BALANCE_FIX_PROMPT_CHARS} chars • {aiStatus.remainingToday}/{aiStatus.dailyLimit} left today
+                                        </Text>
+                                        {aiAnswer && (
+                                            <TouchableOpacity onPress={() => { setAiAnswer(null); setAiError(null); }}>
+                                                <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>Clear</Text>
+                                            </TouchableOpacity>
+                                        )}
+                                    </View>
+
+                                    {aiError && (
+                                        <Text testID="balance-fix-ai-error" style={{ fontSize: 12, color: colors.error, fontWeight: '600' }}>
+                                            {aiError}
+                                        </Text>
+                                    )}
+
+                                    {aiAnswer && (
+                                        <View
+                                            testID="balance-fix-ai-answer-box"
+                                            style={[
+                                                styles.aiAnswerBox,
+                                                { backgroundColor: colors.surfaceVariant, borderColor: colors.border },
+                                            ]}
+                                        >
+                                            <Text style={{ fontSize: 10, fontWeight: '800', color: colors.primary, marginBottom: 6 }}>
+                                                READ-ONLY STEPS • NO AUTO-EDIT ACCESS{aiFromCache ? ' • CACHED (0 QUOTA USED)' : aiModelUsed ? ` • ${aiModelUsed}` : ''}
+                                            </Text>
+                                            <Text selectable style={{ fontSize: 12.5, lineHeight: 19, color: colors.text }}>
+                                                {aiAnswer}
+                                            </Text>
+                                        </View>
+                                    )}
+                                </>
+                            )}
+                        </ScrollView>
+                    </View>
+                </KeyboardAvoidingView>
+            </Modal>
+
+            {/* Optional Gemini API Key Modal */}
+            <Modal visible={aiKeyModalVisible} transparent animationType="fade" onRequestClose={() => !aiKeySaving && setAiKeyModalVisible(false)}>
+                <View style={styles.modalRootCenter}>
+                    <Pressable style={styles.backdrop} onPress={() => !aiKeySaving && setAiKeyModalVisible(false)} />
+                    <View style={[styles.aiKeyDialog, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                            <MaterialCommunityIcons name="key-variant" size={20} color={colors.primary} />
+                            <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>
+                                Gemini API Key
+                            </Text>
+                        </View>
+                        <Text style={{ fontSize: 12, color: colors.textSecondary, lineHeight: 17, marginBottom: 12 }}>
+                            Stored in encrypted device SecureStore. AI Balance Advisor is read-only (steps only) and limited to {MAX_DAILY_BALANCE_FIX_QUERIES} prompts/day.
+                        </Text>
+                        <TextInput
+                            value={draftAiKey}
+                            onChangeText={setDraftAiKey}
+                            placeholder="Paste Gemini API key (AIza...)"
+                            placeholderTextColor={colors.textMuted}
+                            secureTextEntry
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            spellCheck={false}
+                            style={[
+                                styles.aiInput,
+                                {
+                                    flex: 0,
+                                    width: '100%',
+                                    marginBottom: 12,
+                                    backgroundColor: colors.surfaceVariant,
+                                    borderColor: colors.border,
+                                    color: colors.text,
+                                },
+                            ]}
+                        />
+                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                            {aiStatus.source === 'user' && (
+                                <Button
+                                    mode="outlined"
+                                    textColor={colors.error}
+                                    style={{ flex: 1, borderRadius: 10, borderColor: colors.error }}
+                                    loading={aiKeySaving}
+                                    disabled={aiKeySaving}
+                                    onPress={handleRemoveAiKey}
+                                >
+                                    Remove
+                                </Button>
+                            )}
+                            <Button
+                                mode="text"
+                                textColor={colors.textSecondary}
+                                style={{ flex: 1, borderRadius: 10 }}
+                                disabled={aiKeySaving}
+                                onPress={() => setAiKeyModalVisible(false)}
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                mode="contained"
+                                buttonColor={colors.primary}
+                                textColor={colors.onPrimary}
+                                style={{ flex: 1.1, borderRadius: 10 }}
+                                loading={aiKeySaving}
+                                disabled={aiKeySaving || !draftAiKey.trim()}
+                                onPress={handleSaveAiKey}
+                            >
+                                {aiKeySaving ? 'Saving...' : 'Save Key'}
+                            </Button>
+                        </View>
+                    </View>
+                </View>
             </Modal>
 
             {showDatePicker && (
@@ -1114,7 +1600,7 @@ export default function BalanceFixScreen() {
     );
 }
 
-const createStyles = (colors: AppColors, isDark: boolean) =>
+const createStyles = (colors: AppColors, isDark: boolean, frostedGlass = true) =>
     StyleSheet.create({
         container: { flex: 1 },
         header: {
@@ -1145,10 +1631,9 @@ const createStyles = (colors: AppColors, isDark: boolean) =>
             borderWidth: 1,
         },
         summaryCard: {
-            borderRadius: 16,
-            borderWidth: 1,
             padding: 14,
             gap: 10,
+            ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 16, elevated: 'medium' }),
         },
         tipBanner: {
             flexDirection: 'row',
@@ -1179,14 +1664,12 @@ const createStyles = (colors: AppColors, isDark: boolean) =>
         },
         tabBtnText: { fontSize: 12.5, fontWeight: '700', color: colors.textSecondary },
         txTimelineCard: {
-            borderRadius: 14,
-            borderWidth: 1,
             padding: 12,
+            ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 14, elevated: 'low' }),
         },
         adjTimelineCard: {
-            borderRadius: 14,
-            borderWidth: 1,
             padding: 12,
+            ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 14, elevated: 'medium' }),
         },
         txBalStrip: {
             marginTop: 8,
@@ -1326,4 +1809,79 @@ const createStyles = (colors: AppColors, isDark: boolean) =>
             gap: 3,
         },
         previewLine: { fontSize: 11, color: colors.textSecondary },
+        aiHeaderBtn: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 4,
+            paddingHorizontal: 9,
+            paddingVertical: 5,
+            borderRadius: 12,
+            borderWidth: 1,
+        },
+        aiHeaderBtnText: { fontSize: 11.5, fontWeight: '700' },
+        aiBadgeIcon: {
+            width: 34,
+            height: 34,
+            borderRadius: 17,
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        aiKeyPill: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 4,
+            paddingHorizontal: 8,
+            paddingVertical: 5,
+            borderRadius: 10,
+            borderWidth: 1,
+        },
+        aiContextBox: {
+            padding: 10,
+            borderRadius: 12,
+            borderWidth: 1,
+        },
+        aiQuickChip: {
+            paddingHorizontal: 10,
+            paddingVertical: 6,
+            borderRadius: 10,
+            borderWidth: 1,
+        },
+        aiInputRow: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+        },
+        aiInput: {
+            flex: 1,
+            height: 42,
+            borderRadius: 12,
+            borderWidth: 1,
+            paddingHorizontal: 12,
+            fontSize: 13,
+        },
+        aiSendBtn: {
+            width: 42,
+            height: 42,
+            borderRadius: 12,
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        aiAnswerBox: {
+            padding: 12,
+            borderRadius: 12,
+            borderWidth: 1,
+        },
+        modalRootCenter: {
+            flex: 1,
+            justifyContent: 'center',
+            alignItems: 'center',
+            padding: 20,
+        },
+        aiKeyDialog: {
+            width: '100%',
+            maxWidth: 380,
+            borderRadius: 20,
+            borderWidth: 1,
+            padding: 18,
+        },
     });

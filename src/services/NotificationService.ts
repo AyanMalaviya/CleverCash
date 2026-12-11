@@ -16,7 +16,11 @@ import {
 import { openDatabase } from '../database/db';
 import { triggerAutoBackupAfterTransaction } from './AutoBackupService';
 import { ScheduledPayment } from '../types/database';
-import { logActivity } from './ActivityLogService';
+import {
+    logActivity,
+    logNotificationAlert,
+    markNotificationsResolvedByPayment,
+} from './ActivityLogService';
 import {
     advanceScheduleDate,
     buildUpcomingScheduleDates,
@@ -634,6 +638,12 @@ export const handlePaymentNotificationAction = async (
             await syncScheduledPaymentNotifications().catch(() => {});
 
             // Post confirmation notification
+            await markNotificationsResolvedByPayment({
+                pendingId: data.pendingId,
+                scheduleId: data.scheduleId,
+                resolvedAction: 'PAID',
+            }).catch(() => {});
+
             await Notifications.scheduleNotificationAsync({
                 content: {
                     title: 'Payment Approved! ✅',
@@ -641,7 +651,7 @@ export const handlePaymentNotificationAction = async (
                     sound: false,
                     data: { type: 'PAYMENT_APPROVED_CONFIRMATION' },
                 },
-                trigger: null,
+                trigger: Platform.OS === 'android' ? { channelId: 'default' } : null,
             }).catch(() => {});
 
             return { success: true, handled: true, message: `Payment for ${data.title} approved.` };
@@ -680,6 +690,11 @@ export const handlePaymentNotificationAction = async (
                 categoryId: data.categoryId,
                 paymentType: data.paymentType,
             });
+            await markNotificationsResolvedByPayment({
+                pendingId: data.pendingId,
+                scheduleId: data.scheduleId,
+                resolvedAction: 'SNOOZED_1H',
+            }).catch(() => {});
 
             return { success: true, handled: true, message: `Payment reminder for ${data.title} delayed by 1 hour.` };
         } catch (error: any) {
@@ -940,4 +955,56 @@ export const scheduleMonthlySalaryReminder = async (
  */
 export const setSalaryReminderEnabled = async (enabled: boolean): Promise<void> => {
     await saveSalaryReminderConfig({ enabled });
+};
+
+/**
+ * Dispatches an immediate test notification on Android/iOS and logs it into
+ * the Activity -> Notifications inbox so users can verify delivery & actions.
+ */
+export const sendTestNotification = async (): Promise<{ deliveredOsBanner: boolean }> => {
+    await setupNotificationCategories();
+    const dedupeKey = `test_${Date.now()}`;
+    const title = 'CleverCash Notifications Active';
+    const body = 'Scheduled payment alerts, budget warnings, and group updates will appear here.';
+
+    await logNotificationAlert({
+        action: 'TEST_NOTIFICATION',
+        title,
+        details: body,
+        source: 'Notification Settings',
+        dedupeKey,
+        metadata: {
+            type: 'TEST_NOTIFICATION',
+            screen: 'NotificationSettings',
+        },
+    });
+
+    try {
+        const perm = await Notifications.getPermissionsAsync();
+        let status = perm.status;
+        if (status !== 'granted') {
+            const req = await Notifications.requestPermissionsAsync();
+            status = req.status;
+        }
+        if (status !== 'granted') {
+            return { deliveredOsBanner: false };
+        }
+
+        await Notifications.scheduleNotificationAsync({
+            content: {
+                title: `🔔 ${title}`,
+                body,
+                sound: true,
+                data: {
+                    type: 'TEST_NOTIFICATION',
+                    dedupeKey,
+                },
+            },
+            trigger: Platform.OS === 'android' ? { channelId: 'default' } : null,
+        });
+        return { deliveredOsBanner: true };
+    } catch (e) {
+        console.warn('[NotificationService] Test notification failed:', e);
+        return { deliveredOsBanner: false };
+    }
 };

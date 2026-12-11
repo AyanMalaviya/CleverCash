@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Drawer } from 'expo-router/drawer';
+import type { DrawerContentComponentProps } from 'expo-router/drawer';
 import { router } from 'expo-router';
 import { DrawerActions, getFocusedRouteNameFromRoute } from 'expo-router/react-navigation';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -12,23 +13,31 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useAppTheme } from '../../context/ThemeContext';
 
 export default function DrawerLayout() {
-    const { colors, isDark, themeMode } = useAppTheme();
+    const { colors, isDark, themeMode, frostedGlass } = useAppTheme();
     const { user } = useAuth();
     const { t, currentLanguage, setLanguage } = useLanguage();
     const { width: windowWidth } = useWindowDimensions();
     const responsiveDrawerWidth = Math.min(Math.round(windowWidth * 0.82), 340);
 
-    const renderBackButton = () => (
-        <TouchableOpacity style={{ paddingHorizontal: 16 }} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
-            <MaterialCommunityIcons name="arrow-left" size={26} color={colors.headerText} />
-        </TouchableOpacity>
+    const renderBackButton = useCallback(
+        () => (
+            <TouchableOpacity style={{ paddingHorizontal: 16 }} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}>
+                <MaterialCommunityIcons name="arrow-left" size={26} color={colors.headerText} />
+            </TouchableOpacity>
+        ),
+        [colors.headerText]
+    );
+
+    const renderDrawerContent = useCallback(
+        (props: DrawerContentComponentProps) => <DrawerContent {...props} />,
+        []
     );
 
     return (
         <GestureHandlerRootView style={{ flex: 1 }}>
             <Drawer
                 backBehavior="history"
-                drawerContent={(props) => <DrawerContent {...props} />}
+                drawerContent={renderDrawerContent}
                 screenOptions={({ navigation, route }) => {
                     const routeName = getFocusedRouteNameFromRoute(route) ?? 'index';
                     const screenTitle =
@@ -57,11 +66,11 @@ export default function DrawerLayout() {
                                         borderWidth: 1,
                                         borderColor: colors.logoBorder,
                                         backgroundColor: colors.logoBg,
-                                        elevation: themeMode === 'MIDNIGHT' ? 0 : 2,
-                                        shadowColor: '#000',
-                                        shadowOffset: { width: 0, height: 1 },
-                                        shadowOpacity: themeMode === 'MIDNIGHT' ? 0 : 0.15,
-                                        shadowRadius: 3,
+                                        elevation: frostedGlass !== false ? 5 : themeMode === 'MIDNIGHT' ? 0 : 2,
+                                        shadowColor: themeMode === 'MIDNIGHT' && frostedGlass !== false ? '#6366f1' : '#000',
+                                        shadowOffset: { width: 0, height: frostedGlass !== false ? 3 : 1 },
+                                        shadowOpacity: frostedGlass !== false ? (isDark ? 0.35 : 0.16) : (themeMode === 'MIDNIGHT' ? 0 : 0.15),
+                                        shadowRadius: frostedGlass !== false ? 8 : 3,
                                         justifyContent: 'center',
                                         alignItems: 'center',
                                     }}

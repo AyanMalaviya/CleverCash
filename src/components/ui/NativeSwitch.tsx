@@ -1,4 +1,5 @@
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { Host, Switch } from '@expo/ui';
 import { useAppTheme } from '../../context/ThemeContext';
 
@@ -9,6 +10,7 @@ export interface NativeSwitchProps {
     color?: string;
     testID?: string;
     label?: string;
+    compact?: boolean;
 }
 
 /**
@@ -21,6 +23,7 @@ export function NativeSwitch({
     color,
     testID,
     label,
+    compact = false,
 }: NativeSwitchProps) {
     const { colors, isDark } = useAppTheme();
 
@@ -29,6 +32,7 @@ export function NativeSwitch({
             matchContents
             colorScheme={isDark ? 'dark' : 'light'}
             seedColor={color || colors.primary}
+            style={compact ? styles.compactHost : undefined}
         >
             <Switch
                 value={value}
@@ -40,3 +44,11 @@ export function NativeSwitch({
         </Host>
     );
 }
+
+const styles = StyleSheet.create({
+    compactHost: {
+        transform: [{ scale: 0.74 }],
+        marginVertical: -6,
+        marginRight: -6,
+    },
+});

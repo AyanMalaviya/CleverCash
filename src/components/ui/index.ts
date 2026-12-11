@@ -7,3 +7,11 @@ export {
     type NativeSegmentedOption,
 } from './NativeSegmentedControl';
 export { NativeBottomSheet, type NativeBottomSheetProps } from './NativeBottomSheet';
+export {
+    FrostedSurface,
+    GlassSheenOverlay,
+    getGlassCardStyle,
+    type GlassCardStyleOptions,
+    type GlassElevation,
+    type GlassSheenVariant,
+} from './FrostedGlass';

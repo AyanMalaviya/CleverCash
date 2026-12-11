@@ -20,6 +20,7 @@ import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { CategoryIcon } from '../components/CategoryIcon';
+import { showActionFeedback } from '../services/FeedbackToastService';
 
 type FrequencyType = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY' | 'ONCE';
 
@@ -54,6 +55,7 @@ export default function AddScheduleScreen() {
 
     // --- OPTIMIZATION: Track mounted state to prevent memory leaks ---
     const isMounted = useRef(true);
+    const savingRef = useRef(false);
     const timeoutRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
 
     useEffect(() => {
@@ -66,6 +68,11 @@ export default function AddScheduleScreen() {
     }, []);
 
     const hydratedScheduleIdRef = useRef<number | null>(null);
+    const hasLoadedAccountsRef = useRef(false);
+    const selectedAccountIdRef = useRef(selectedAccountId);
+    useEffect(() => {
+        selectedAccountIdRef.current = selectedAccountId;
+    }, [selectedAccountId]);
 
     useFocusEffect(
         useCallback(() => {
@@ -82,6 +89,7 @@ export default function AddScheduleScreen() {
                     const fetchedAccounts = rawAccounts.filter(a => a.type !== 'IOU');
                     
                     if (isActive) {
+                        hasLoadedAccountsRef.current = true;
                         setAccounts(fetchedAccounts);
                         setCategories(fetchedCategories);
                         if (loadedSchedule) {
@@ -94,7 +102,7 @@ export default function AddScheduleScreen() {
                             setSelectedAccountId(loadedSchedule.account_id);
                             setSelectedCategoryId(loadedSchedule.category_id ?? null);
                             setStartDate(new Date(loadedSchedule.next_due_date));
-                        } else if (fetchedAccounts.length > 0 && !selectedAccountId && !scheduleIdParam) {
+                        } else if (fetchedAccounts.length > 0 && !selectedAccountIdRef.current && !scheduleIdParam) {
                             setSelectedAccountId(fetchedAccounts[0].id);
                         }
                     }
@@ -109,6 +117,10 @@ export default function AddScheduleScreen() {
 
     const handleSave = async () => {
         Keyboard.dismiss();
+        if (savingRef.current || isSaving) {
+            showActionFeedback('Saving schedule, please wait...');
+            return;
+        }
         if (!title.trim() || !amount || !selectedAccountId) {
             Alert.alert('Error', 'Please fill in Title, Amount, and Account.');
             return;
@@ -120,6 +132,7 @@ export default function AddScheduleScreen() {
             return;
         }
 
+        savingRef.current = true;
         setIsSaving(true);
         try {
             let savedScheduleId: number | undefined = undefined;
@@ -148,6 +161,7 @@ export default function AddScheduleScreen() {
             if (!isMounted.current) return;
 
             if (finalStatus !== 'granted') {
+                savingRef.current = false;
                 setIsSaving(false);
                 Alert.alert(
                     "Schedule Saved!",
@@ -190,6 +204,7 @@ export default function AddScheduleScreen() {
                 timeoutRefs.current.push(navDelay);
             }
         } catch (error: any) {
+            savingRef.current = false;
             if (isMounted.current) {
                 console.error(error);
                 setIsSaving(false);
@@ -355,7 +370,7 @@ export default function AddScheduleScreen() {
                                 ]}
                                 showSelectedOverlay
                                 disabled={isSaving}
-                                icon={() => <MaterialCommunityIcons name={acc.type === 'BANK' ? 'bank' : 'cash'} size={16} color={isSelected ? '#ffffff' : colors.textSecondary} />}
+                                icon={() => <MaterialCommunityIcons name={acc.type === 'BANK' ? 'bank' : acc.type === 'CREDIT' ? 'credit-card' : acc.type === 'IOU' ? 'handshake-outline' : 'cash'} size={16} color={isSelected ? '#ffffff' : colors.textSecondary} />}
                                 textStyle={isSelected ? { color: '#ffffff', fontWeight: 'bold' } : { color: colors.chipText }}
                             >
                                 {acc.name}

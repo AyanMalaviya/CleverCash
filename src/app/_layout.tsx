@@ -1,7 +1,9 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { StatusBar, View } from 'react-native';
 import { Stack, ThemeProvider as NavThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { useFonts } from 'expo-font';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { PaperProvider } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PostHogProvider } from 'posthog-react-native';
@@ -13,18 +15,24 @@ import { DatabaseProvider } from '../context/DatabaseContext';
 import { LanguageProvider, useLanguage } from '../context/LanguageContext';
 import { ThemeProvider, useAppTheme } from '../context/ThemeContext';
 import { AutoRestoreModal } from '../components/AutoRestoreModal';
+import { FeedbackToastOverlay } from '../components/FeedbackToastOverlay';
 import { RootErrorBoundary, RootHarness } from '../components/RootBootstrap';
 import { ThemedAlertModal } from '../components/ThemedAlertModal';
 
 function RootAppContent() {
     const { paperTheme, navTheme, isDark, colors, isThemeLoaded } = useAppTheme();
     const { t } = useLanguage();
+    const [fontsLoaded, fontError] = useFonts({
+        ...MaterialCommunityIcons.font,
+        ...Ionicons.font,
+    });
+    const fontsReady = fontsLoaded || Boolean(fontError);
 
     useEffect(() => {
-        if (isThemeLoaded) {
+        if (isThemeLoaded && fontsReady) {
             SplashScreen.hideAsync().catch(() => {});
         }
-    }, [isThemeLoaded]);
+    }, [isThemeLoaded, fontsReady]);
 
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -33,16 +41,19 @@ function RootAppContent() {
         return () => clearTimeout(timer);
     }, []);
 
+    const stackScreenOptions = useMemo(
+        () => ({
+            headerStyle: { backgroundColor: colors.surface },
+            headerShadowVisible: false,
+            headerTintColor: colors.text,
+            headerTitleStyle: { fontWeight: '800' as const, fontSize: 18, color: colors.text },
+            animation: 'slide_from_right' as const,
+        }),
+        [colors.surface, colors.text]
+    );
+
     const stack = (
-        <Stack
-            screenOptions={{
-                headerStyle: { backgroundColor: colors.surface },
-                headerShadowVisible: false,
-                headerTintColor: colors.text,
-                headerTitleStyle: { fontWeight: '800', fontSize: 18, color: colors.text },
-                animation: 'slide_from_right',
-            }}
-        >
+        <Stack screenOptions={stackScreenOptions}>
             <Stack.Screen name="(drawer)" options={{ headerShown: false }} />
             <Stack.Screen name="add-transaction" options={{ title: t('addTransaction.title'), presentation: 'modal' }} />
             <Stack.Screen name="add-account" options={{ title: t('manageAccounts.addAccount'), presentation: 'modal' }} />
@@ -76,6 +87,7 @@ function RootAppContent() {
                         )}
                     </RootHarness>
                     <ThemedAlertModal />
+                    <FeedbackToastOverlay />
                     <AutoRestoreModal />
                     <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.headerBg} />
                 </View>

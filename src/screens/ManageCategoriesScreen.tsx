@@ -1,6 +1,6 @@
 // src/screens/ManageCategoriesScreen.tsx
-import React, { useState, useCallback, useMemo } from 'react';
-import { View, StyleSheet, Alert, Keyboard, Platform, TouchableOpacity, useWindowDimensions } from 'react-native';
+import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
+import { View, StyleSheet, Alert, Keyboard, Platform, TouchableOpacity, RefreshControl, useWindowDimensions } from 'react-native';
 import { Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, ActivityIndicator } from 'react-native-paper';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -26,16 +26,19 @@ import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { isCustomIcon, saveCustomCategoryIcon } from '../utils/categoryIcon';
 import { CategoryIcon } from '../components/CategoryIcon';
+import { GlassSheenOverlay, getGlassCardStyle } from '../components/ui';
 import { APP_ROUTES } from '../navigation/routes';
+import { useAsyncAction } from '../hooks/useAsyncAction';
+import { showActionFeedback } from '../services/FeedbackToastService';
 
 export default function ManageCategoriesScreen() {
     const router = useRouter();
-    const { colors, isDark } = useAppTheme();
+    const { colors, isDark, frostedGlass } = useAppTheme();
     const { formatAmount } = useCurrency();
     const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const { height: windowHeight } = useWindowDimensions();
-    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+    const styles = useMemo(() => createStyles(colors, isDark, frostedGlass), [colors, isDark, frostedGlass]);
 
     const [rawCategories, setRawCategories] = useState<Category[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
@@ -43,6 +46,13 @@ export default function ManageCategoriesScreen() {
     const [customOrder, setCustomOrder] = useState<number[]>([]);
     const [usageStats, setUsageStats] = useState<Map<number, { totalExpense: number; transactionCount: number }>>(new Map());
     const [isLoading, setIsLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+    const { isRunning: isMutating, run: runLocked } = useAsyncAction('Updating categories, please wait...');
+    const isMountedRef = useRef(true);
+    useEffect(() => {
+        isMountedRef.current = true;
+        return () => { isMountedRef.current = false; };
+    }, []);
     
     // UI State for Editing Category
     const [isDialogVisible, setIsDialogVisible] = useState(false);
@@ -57,7 +67,7 @@ export default function ManageCategoriesScreen() {
     const [priorityTargetCategory, setPriorityTargetCategory] = useState<Category | null>(null);
     const [priorityInput, setPriorityInput] = useState<string>('1');
 
-    const loadData = useCallback(async () => {
+    const loadData = useCallback(async (isActiveCheck?: () => boolean) => {
         try {
             const [fetchedCategories, savedMode, savedOrder, fetchedStats] = await Promise.all([
                 getCategories(),
@@ -65,6 +75,8 @@ export default function ManageCategoriesScreen() {
                 getCategoryCustomOrder(),
                 getCategoryUsageStats(),
             ]);
+
+            if (!isMountedRef.current || (isActiveCheck && !isActiveCheck())) return;
 
             setRawCategories(fetchedCategories);
             setSortMode(savedMode);
@@ -76,13 +88,18 @@ export default function ManageCategoriesScreen() {
         } catch (e) {
             console.error('Failed to load categories:', e);
         } finally {
-            setIsLoading(false);
+            if (isMountedRef.current && (!isActiveCheck || isActiveCheck())) {
+                setIsLoading(false);
+                setRefreshing(false);
+            }
         }
     }, []);
 
     useFocusEffect(
         useCallback(() => {
-            loadData();
+            let isActive = true;
+            loadData(() => isActive);
+            return () => { isActive = false; };
         }, [loadData])
     );
 
@@ -90,12 +107,21 @@ export default function ManageCategoriesScreen() {
         await loadData();
     }, [loadData]);
 
-    const handleSortModeChange = async (newMode: CategorySortMode) => {
+    const onRefresh = useCallback(() => {
+        setRefreshing(true);
+        loadData();
+    }, [loadData]);
+
+    const handleSortModeChange = useCallback(async (newMode: CategorySortMode) => {
         setSortMode(newMode);
         const sorted = sortCategoriesList(rawCategories, newMode, customOrder, usageStats);
         setCategories(sorted);
-        await setCategorySortMode(newMode);
-    };
+        try {
+            await setCategorySortMode(newMode);
+        } catch (e) {
+            console.error('Failed to save sort mode:', e);
+        }
+    }, [rawCategories, customOrder, usageStats]);
 
     // --- DRAG AND DROP REORDERING ---
     const handleDragEnd = useCallback(async (newData: Category[]) => {
@@ -113,13 +139,13 @@ export default function ManageCategoriesScreen() {
         }
     }, []);
 
-    const openPriorityDialog = (category: Category, currentRank: number) => {
+    const openPriorityDialog = useCallback((category: Category, currentRank: number) => {
         setPriorityTargetCategory(category);
         setPriorityInput(String(currentRank));
         setIsPriorityDialogVisible(true);
-    };
+    }, []);
 
-    const handleSavePriority = async () => {
+    const handleSavePriority = useCallback(async () => {
         if (!priorityTargetCategory) return;
         const rankNum = parseInt(priorityInput, 10);
         if (isNaN(rankNum) || rankNum < 1 || rankNum > categories.length) {
@@ -137,21 +163,33 @@ export default function ManageCategoriesScreen() {
             return;
         }
 
-        const newCategories = [...categories];
-        const [removed] = newCategories.splice(currentIndex, 1);
-        newCategories.splice(targetIndex, 0, removed);
+        await runLocked(
+            async () => {
+                setIsProcessing(true);
+                try {
+                    const newCategories = [...categories];
+                    const [removed] = newCategories.splice(currentIndex, 1);
+                    newCategories.splice(targetIndex, 0, removed);
 
-        const newOrderIds = newCategories.map(c => c.id);
-        setCategories(newCategories);
-        setCustomOrder(newOrderIds);
-        setSortMode('CUSTOM');
-        setIsPriorityDialogVisible(false);
+                    const newOrderIds = newCategories.map(c => c.id);
+                    setCategories(newCategories);
+                    setCustomOrder(newOrderIds);
+                    setSortMode('CUSTOM');
+                    setIsPriorityDialogVisible(false);
 
-        await Promise.all([
-            setCategoryCustomOrder(newOrderIds),
-            setCategorySortMode('CUSTOM'),
-        ]);
-    };
+                    await Promise.all([
+                        setCategoryCustomOrder(newOrderIds),
+                        setCategorySortMode('CUSTOM'),
+                    ]);
+                } catch (e: any) {
+                    if (isMountedRef.current) Alert.alert('Error', e?.message || 'Failed to update priority.');
+                } finally {
+                    if (isMountedRef.current) setIsProcessing(false);
+                }
+            },
+            { busyMessage: 'Updating category order...' }
+        );
+    }, [priorityTargetCategory, priorityInput, categories, t, runLocked]);
 
     const openEditDialog = useCallback((category: Category) => {
         setEditingCategory(category);
@@ -161,30 +199,37 @@ export default function ManageCategoriesScreen() {
         setIsDialogVisible(true);
     }, []);
 
-    const handlePickEditCustomIcon = async () => {
-        try {
-            const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-            if (status !== 'granted') {
-                Alert.alert('Permission Denied', 'Photos permission is required to choose a custom 1:1 category icon.');
-                return;
-            }
+    const handlePickEditCustomIcon = useCallback(async () => {
+        await runLocked(
+            async () => {
+                try {
+                    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+                    if (!isMountedRef.current) return;
+                    if (status !== 'granted') {
+                        Alert.alert('Permission Denied', 'Photos permission is required to choose a custom 1:1 category icon.');
+                        return;
+                    }
 
-            const result = await ImagePicker.launchImageLibraryAsync({
-                mediaTypes: ['images'],
-                allowsEditing: true,
-                aspect: [1, 1], // Strict 1:1 ratio
-                quality: 0.85,
-            });
+                    const result = await ImagePicker.launchImageLibraryAsync({
+                        mediaTypes: ['images'],
+                        allowsEditing: true,
+                        aspect: [1, 1], // Strict 1:1 ratio
+                        quality: 0.85,
+                    });
 
-            if (!result.canceled && result.assets && result.assets.length > 0) {
-                const pickedUri = result.assets[0].uri;
-                const savedCustomIcon = await saveCustomCategoryIcon(pickedUri);
-                setEditIcon(savedCustomIcon);
-            }
-        } catch (e: any) {
-            Alert.alert('Error', e.message || 'Failed to select custom icon.');
-        }
-    };
+                    if (!isMountedRef.current) return;
+                    if (!result.canceled && result.assets && result.assets.length > 0) {
+                        const pickedUri = result.assets[0].uri;
+                        const savedCustomIcon = await saveCustomCategoryIcon(pickedUri);
+                        if (isMountedRef.current) setEditIcon(savedCustomIcon);
+                    }
+                } catch (e: any) {
+                    if (isMountedRef.current) Alert.alert('Error', e.message || 'Failed to select custom icon.');
+                }
+            },
+            { busyMessage: 'Opening photo picker...' }
+        );
+    }, [runLocked]);
 
     const handleSaveEdit = useCallback(async () => {
         Keyboard.dismiss();
@@ -194,19 +239,29 @@ export default function ManageCategoriesScreen() {
             return;
         }
 
-        setIsProcessing(true);
-        try {
-            await updateCategory(editingCategory.id, editName.trim(), editIcon, editColor);
-            setIsDialogVisible(false);
-            await refreshData();
-        } catch (e: any) {
-            Alert.alert("Error", e.message || "Failed to update category");
-        } finally {
-            setIsProcessing(false);
-        }
-    }, [editingCategory, editName, editIcon, editColor, refreshData]);
+        await runLocked(
+            async () => {
+                setIsProcessing(true);
+                try {
+                    await updateCategory(editingCategory.id, editName.trim(), editIcon, editColor);
+                    if (!isMountedRef.current) return;
+                    setIsDialogVisible(false);
+                    await refreshData();
+                } catch (e: any) {
+                    if (isMountedRef.current) Alert.alert("Error", e.message || "Failed to update category");
+                } finally {
+                    if (isMountedRef.current) setIsProcessing(false);
+                }
+            },
+            { busyMessage: 'Saving category, please wait...' }
+        );
+    }, [editingCategory, editName, editIcon, editColor, refreshData, runLocked]);
 
     const handleDelete = useCallback((id: number) => {
+        if (isProcessing || isMutating) {
+            showActionFeedback('Category update in progress...');
+            return;
+        }
         Alert.alert(
             "Delete Category",
             "Are you sure? Transactions using this category will be un-categorized.",
@@ -215,37 +270,33 @@ export default function ManageCategoriesScreen() {
                 { 
                     text: "Delete", 
                     style: "destructive", 
-                    onPress: async () => {
-                        try {
-                            await deleteCategory(id);
-                            await refreshData();
-                        } catch (e: any) {
-                            Alert.alert("Error", e.message || "Failed to delete category.");
-                        }
+                    onPress: () => {
+                        runLocked(
+                            async () => {
+                                setIsProcessing(true);
+                                try {
+                                    await deleteCategory(id);
+                                    await refreshData();
+                                } catch (e: any) {
+                                    if (isMountedRef.current) Alert.alert("Error", e.message || "Failed to delete category.");
+                                } finally {
+                                    if (isMountedRef.current) setIsProcessing(false);
+                                }
+                            },
+                            { busyMessage: 'Deleting category...' }
+                        );
                     }
                 }
             ]
         );
-    }, [refreshData]);
+    }, [isProcessing, isMutating, refreshData, runLocked]);
 
-    if (isLoading) {
-        return (
-            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
-                <ActivityIndicator size="large" color={colors.primary} />
-            </View>
-        );
-    }
+    const keyExtractor = useCallback((item: Category) => item.id.toString(), []);
+    const onDragEnd = useCallback(({ data }: { data: Category[] }) => {
+        handleDragEnd(data);
+    }, [handleDragEnd]);
 
-    const isEditCustom = isCustomIcon(editIcon);
-
-    const sortOptions: { mode: CategorySortMode; label: string; icon: string }[] = [
-        { mode: 'ALPHABETICAL', label: t('manageCategories.sortByAlphabetical'), icon: 'sort-alphabetical-ascending' },
-        { mode: 'CUSTOM', label: t('manageCategories.sortByPriority'), icon: 'format-list-numbered' },
-        { mode: 'MOST_EXPENSE', label: t('manageCategories.sortByExpense'), icon: 'cash-multiple' },
-        { mode: 'MOST_TRANSACTIONS', label: t('manageCategories.sortByTransactions'), icon: 'chart-bar' },
-    ];
-
-    const renderCategoryItem = ({ item, drag, isActive, getIndex }: RenderItemParams<Category>) => {
+    const renderCategoryItem = useCallback(({ item, drag, isActive, getIndex }: RenderItemParams<Category>) => {
         const index = getIndex ? (getIndex() ?? 0) : categories.findIndex(c => c.id === item.id);
         const rank = index + 1;
         const spent = item.totalExpense ?? 0;
@@ -347,12 +398,30 @@ export default function ManageCategoriesScreen() {
                 {index !== categories.length - 1 && <Divider style={{ marginLeft: 68, backgroundColor: colors.divider }} />}
             </ScaleDecorator>
         );
-    };
+    }, [categories, styles, isDark, colors, sortMode, openPriorityDialog, formatAmount, t, openEditDialog, handleDelete, isProcessing]);
+
+    if (isLoading) {
+        return (
+            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+                <ActivityIndicator size="large" color={colors.primary} />
+            </View>
+        );
+    }
+
+    const isEditCustom = isCustomIcon(editIcon);
+
+    const sortOptions: { mode: CategorySortMode; label: string; icon: string }[] = [
+        { mode: 'ALPHABETICAL', label: t('manageCategories.sortByAlphabetical'), icon: 'sort-alphabetical-ascending' },
+        { mode: 'CUSTOM', label: t('manageCategories.sortByPriority'), icon: 'format-list-numbered' },
+        { mode: 'MOST_EXPENSE', label: t('manageCategories.sortByExpense'), icon: 'cash-multiple' },
+        { mode: 'MOST_TRANSACTIONS', label: t('manageCategories.sortByTransactions'), icon: 'chart-bar' },
+    ];
 
     return (
         <GestureHandlerRootView style={styles.container}>
             {/* ── TOP SORT SELECTOR BAR ── */}
             <View style={styles.sortHeaderCard}>
+                <GlassSheenOverlay borderRadius={16} variant="subtle" />
                 <View style={styles.sortTitleRow}>
                     <MaterialCommunityIcons name="sort" size={16} color={colors.primary} />
                     <Text style={[styles.sortHeaderTitle, { color: colors.textSecondary }]}>
@@ -429,10 +498,14 @@ export default function ManageCategoriesScreen() {
                     <View style={{ flex: 1 }}>
                         <DraggableFlatList
                             data={categories}
-                            onDragEnd={({ data }) => handleDragEnd(data)}
-                            keyExtractor={(item) => item.id.toString()}
+                            onDragEnd={onDragEnd}
+                            keyExtractor={keyExtractor}
                             showsVerticalScrollIndicator={false}
+                            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />}
                             contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 80 }}
+                            initialNumToRender={14}
+                            maxToRenderPerBatch={12}
+                            windowSize={7}
                             renderItem={renderCategoryItem}
                         />
                     </View>
@@ -511,13 +584,13 @@ export default function ManageCategoriesScreen() {
                         </KeyboardAwareScrollView>
                     </Dialog.ScrollArea>
                     <Dialog.Actions>
-                        <Button onPress={() => setIsDialogVisible(false)} disabled={isProcessing} textColor={colors.textSecondary}>{t('common.cancel')}</Button>
-                        <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSaveEdit} loading={isProcessing} disabled={isProcessing}>{t('common.save')}</Button>
+                        <Button onPress={() => setIsDialogVisible(false)} disabled={isProcessing || isMutating} textColor={colors.textSecondary}>{t('common.cancel')}</Button>
+                        <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSaveEdit} loading={isProcessing || isMutating} disabled={isProcessing || isMutating}>{t('common.save')}</Button>
                     </Dialog.Actions>
                 </Dialog>
 
                 {/* ── SET PRIORITY RANK DIALOG ── */}
-                <Dialog visible={isPriorityDialogVisible} onDismiss={() => setIsPriorityDialogVisible(false)} style={styles.dialogCard}>
+                <Dialog visible={isPriorityDialogVisible} onDismiss={() => !(isProcessing || isMutating) && setIsPriorityDialogVisible(false)} style={styles.dialogCard}>
                     <Dialog.Title style={{ color: colors.text, fontWeight: 'bold' }}>
                         {t('manageCategories.priorityPromptTitle')}
                     </Dialog.Title>
@@ -546,10 +619,10 @@ export default function ManageCategoriesScreen() {
                         </Text>
                     </Dialog.Content>
                     <Dialog.Actions>
-                        <Button onPress={() => setIsPriorityDialogVisible(false)} textColor={colors.textSecondary}>
+                        <Button onPress={() => setIsPriorityDialogVisible(false)} disabled={isProcessing || isMutating} textColor={colors.textSecondary}>
                             {t('common.cancel')}
                         </Button>
-                        <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSavePriority}>
+                        <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} loading={isProcessing || isMutating} disabled={isProcessing || isMutating} onPress={handleSavePriority}>
                             {t('common.save')}
                         </Button>
                     </Dialog.Actions>
@@ -559,17 +632,14 @@ export default function ManageCategoriesScreen() {
     );
 }
 
-const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
+const createStyles = (colors: AppColors, isDark: boolean, frostedGlass = true) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
     sortHeaderCard: {
         marginHorizontal: 16,
         marginTop: 12,
         marginBottom: 8,
         padding: 12,
-        backgroundColor: colors.card,
-        borderRadius: 16,
-        borderWidth: isDark ? 1 : 0,
-        borderColor: colors.cardBorder,
+        ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 16, elevated: 'medium' }),
     },
     sortTitleRow: {
         flexDirection: 'row',
@@ -614,19 +684,14 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
         flex: 1,
         marginHorizontal: 16, 
         marginBottom: 16,
-        backgroundColor: colors.card, 
-        borderWidth: isDark ? 1 : 0, 
-        borderColor: colors.cardBorder, 
-        borderRadius: 20,
-        overflow: 'hidden',
-        elevation: 1,
+        ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 20, elevated: 'medium' }),
     },
     categoryRow: { 
         flexDirection: 'row', 
         alignItems: 'center', 
         paddingVertical: 10, 
         paddingHorizontal: 8,
-        backgroundColor: colors.card,
+        backgroundColor: 'transparent',
     },
     activeItem: { 
         backgroundColor: colors.surfaceVariant, 

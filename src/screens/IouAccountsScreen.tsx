@@ -6,13 +6,14 @@ import {
     StyleSheet,
     TouchableOpacity,
     ScrollView,
+    RefreshControl,
     TextInput,
     Share,
     Alert,
     ActivityIndicator,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Button, Card } from 'react-native-paper';
+import { Button } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { APP_ROUTES, toRouteParams } from '../navigation/routes';
@@ -20,6 +21,7 @@ import { APP_ROUTES, toRouteParams } from '../navigation/routes';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useDatabase } from '../context/DatabaseContext';
+import { useAsyncAction } from '../hooks/useAsyncAction';
 
 import { Account } from '../types/database';
 import { getAccounts } from '../database/services';
@@ -27,14 +29,159 @@ import { getUserUpiId } from '../services/AuthService';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { UpiQrDisplayModal } from '../components/UpiQrDisplayModal';
 import { ExportStatementModal } from '../components/ExportStatementModal';
+import { GlassSheenOverlay, getGlassCardStyle } from '../components/ui';
 
 type IouFilter = 'ALL' | 'LENT' | 'BORROWED' | 'SETTLED';
 type SortOption = 'AMOUNT_DESC' | 'NAME_ASC' | 'RECENT';
 
+interface IouPersonCardProps {
+    account: Account;
+    styles: ReturnType<typeof createStyles>;
+    colors: AppColors;
+    isDark: boolean;
+    formatAmount: (amount: number) => string;
+    isBusy: boolean;
+    onOpenLedger: (account: Account) => void;
+    onSettle: (account: Account) => void;
+    onLendMore: (account: Account) => void;
+    onBorrowMore: (account: Account) => void;
+    onShareReminder: (account: Account) => void;
+}
+
+const IouPersonCard = React.memo(function IouPersonCard({
+    account,
+    styles,
+    colors,
+    isDark,
+    formatAmount,
+    isBusy,
+    onOpenLedger,
+    onSettle,
+    onLendMore,
+    onBorrowMore,
+    onShareReminder,
+}: IouPersonCardProps) {
+    const theyOweYou = account.balance > 0;
+    const youOweThem = account.balance < 0;
+    const isSettled = account.balance === 0;
+
+    return (
+        <View style={styles.accountCard}>
+            <GlassSheenOverlay borderRadius={18} variant="subtle" />
+            <TouchableOpacity
+                style={styles.cardHeaderArea}
+                activeOpacity={0.7}
+                onPress={() => onOpenLedger(account)}
+            >
+                <View style={styles.avatarRow}>
+                    <View style={[styles.avatarCircle, { backgroundColor: isDark ? colors.surfaceVariant : '#f0f4ff' }]}>
+                        <AppIcon3D name="iou" size="xsmall" />
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 12 }}>
+                        <Text style={styles.personName} numberOfLines={1}>{account.name}</Text>
+                        <View style={styles.statusBadgeRow}>
+                            {theyOweYou && (
+                                <View style={[styles.statusTag, { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.2)' : '#d1fae5' }]}>
+                                    <Text style={[styles.statusTagText, { color: colors.success }]}>
+                                        OWES YOU • {formatAmount(account.balance)}
+                                    </Text>
+                                </View>
+                            )}
+                            {youOweThem && (
+                                <View style={[styles.statusTag, { backgroundColor: isDark ? 'rgba(244, 63, 94, 0.2)' : '#ffe4e6' }]}>
+                                    <Text style={[styles.statusTagText, { color: colors.error }]}>
+                                        YOU OWE • {formatAmount(Math.abs(account.balance))}
+                                    </Text>
+                                </View>
+                            )}
+                            {isSettled && (
+                                <View style={[styles.statusTag, { backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9' }]}>
+                                    <Text style={[styles.statusTagText, { color: colors.textSecondary }]}>
+                                        SETTLED • {formatAmount(0)}
+                                    </Text>
+                                </View>
+                            )}
+                        </View>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>Ledger</Text>
+                        <MaterialCommunityIcons name="chevron-right" size={20} color={colors.primary} />
+                    </View>
+                </View>
+
+                <View style={styles.personTwoColumns}>
+                    <View style={[styles.personColBox, { borderRightWidth: 1, borderRightColor: colors.border }]}>
+                        <Text style={[styles.personColLabel, { color: colors.success }]}>LENT (You Gave)</Text>
+                        <Text style={[styles.personColAmount, { color: colors.success }]}>
+                            {theyOweYou ? formatAmount(account.balance) : '—'}
+                        </Text>
+                    </View>
+                    <View style={styles.personColBox}>
+                        <Text style={[styles.personColLabel, { color: colors.error }]}>BORROWED (You Took)</Text>
+                        <Text style={[styles.personColAmount, { color: colors.error }]}>
+                            {youOweThem ? formatAmount(Math.abs(account.balance)) : '—'}
+                        </Text>
+                    </View>
+                </View>
+            </TouchableOpacity>
+
+            <View style={styles.cardActionsRow}>
+                <TouchableOpacity
+                    style={[styles.actionBtn, { backgroundColor: colors.primary }, isBusy && { opacity: 0.7 }]}
+                    onPress={() => onSettle(account)}
+                    activeOpacity={isBusy ? 1 : 0.8}
+                    accessibilityState={{ busy: isBusy }}
+                >
+                    <MaterialCommunityIcons name="swap-horizontal" size={15} color={colors.onPrimary} />
+                    <Text style={[styles.actionBtnText, { color: colors.onPrimary }]}>Settle</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                    style={[styles.actionBtn, styles.actionBtnOutlined, { borderColor: colors.success }]}
+                    onPress={() => onLendMore(account)}
+                    activeOpacity={0.7}
+                >
+                    <MaterialCommunityIcons name="arrow-top-right" size={15} color={colors.success} />
+                    <Text style={[styles.actionBtnText, { color: colors.success }]}>+ Lend</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                    style={[styles.actionBtn, styles.actionBtnOutlined, { borderColor: colors.error }]}
+                    onPress={() => onBorrowMore(account)}
+                    activeOpacity={0.7}
+                >
+                    <MaterialCommunityIcons name="arrow-bottom-left" size={15} color={colors.error} />
+                    <Text style={[styles.actionBtnText, { color: colors.error }]}>- Borrow</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                    style={[styles.actionBtn, styles.actionBtnOutlined, { borderColor: '#25D366' }, isBusy && { opacity: 0.7 }]}
+                    onPress={() => onShareReminder(account)}
+                    activeOpacity={isBusy ? 1 : 0.7}
+                    accessibilityState={{ busy: isBusy }}
+                >
+                    <MaterialCommunityIcons name="whatsapp" size={15} color="#25D366" />
+                    <Text style={[styles.actionBtnText, { color: '#25D366' }]}>Remind</Text>
+                </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+                style={styles.viewFullLedgerRow}
+                onPress={() => onOpenLedger(account)}
+                activeOpacity={0.7}
+            >
+                <MaterialCommunityIcons name="book-open-page-variant-outline" size={13} color={colors.primary} />
+                <Text style={[styles.viewFullLedgerText, { color: colors.primary }]}>View Full 2-Column Ledger & History</Text>
+                <MaterialCommunityIcons name="arrow-right" size={13} color={colors.primary} />
+            </TouchableOpacity>
+        </View>
+    );
+});
+
 export default function IouAccountsScreen() {
     const router = useRouter();
     const localParams = useLocalSearchParams<{ selectedAccountId?: string }>();
-    const { colors, isDark } = useAppTheme();
+    const { colors, isDark, frostedGlass } = useAppTheme();
     const { formatAmount } = useCurrency();
     const insets = useSafeAreaInsets();
     const { isDbReady } = useDatabase();
@@ -42,6 +189,8 @@ export default function IouAccountsScreen() {
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [realAccounts, setRealAccounts] = useState<Account[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+    const { isRunning: isWorkingAction, run: runLockedAction } = useAsyncAction('Please wait, action in progress...');
 
     // Filters and search
     const [activeFilter, setActiveFilter] = useState<IouFilter>('ALL');
@@ -65,6 +214,7 @@ export default function IouAccountsScreen() {
 
     const isMounted = useRef(true);
     const hasInitialLoadedRef = useRef(false);
+    const loadSeqRef = useRef(0);
     const handledSelectedAccountIdRef = useRef<number | null>(null);
 
     useEffect(() => {
@@ -77,14 +227,15 @@ export default function IouAccountsScreen() {
     // ── Load All Accounts and Categories ─────────────────────────────────
     const loadData = useCallback(async (showFullLoader = false) => {
         if (!isDbReady) return;
-        if (showFullLoader) {
+        const seq = ++loadSeqRef.current;
+        if (showFullLoader && isMounted.current) {
             setIsLoading(true);
         }
         try {
             const allAccs = await getAccounts();
+            if (!isMounted.current || seq !== loadSeqRef.current) return;
 
-            if (!isMounted.current) return;
-
+            hasInitialLoadedRef.current = true;
             const real = allAccs.filter(a => a.type === 'BANK' || a.type === 'CASH' || a.type === 'CREDIT');
             const iouOnly = allAccs.filter(a => a.type === 'IOU');
 
@@ -93,11 +244,21 @@ export default function IouAccountsScreen() {
         } catch (error) {
             console.error('Failed to load IOU accounts:', error);
         } finally {
-            if (isMounted.current && showFullLoader) {
+            if (isMounted.current && seq === loadSeqRef.current) {
                 setIsLoading(false);
+                setRefreshing(false);
             }
         }
     }, [isDbReady]);
+
+    const onRefresh = useCallback(() => {
+        if (!isDbReady) {
+            setRefreshing(false);
+            return;
+        }
+        setRefreshing(true);
+        loadData(false);
+    }, [isDbReady, loadData]);
 
     const selectedAccountId = localParams.selectedAccountId;
 
@@ -105,7 +266,6 @@ export default function IouAccountsScreen() {
         useCallback(() => {
             const isInitial = !hasInitialLoadedRef.current;
             loadData(isInitial);
-            hasInitialLoadedRef.current = true;
 
             if (selectedAccountId) {
                 const targetId = Number(selectedAccountId);
@@ -235,18 +395,27 @@ export default function IouAccountsScreen() {
         if (theyOweYou) {
             options.push({
                 text: 'Show My UPI QR Code',
-                onPress: async () => {
-                    const upi = await getUserUpiId();
-                    if (!upi) {
-                        Alert.alert('UPI ID Missing', 'Add your UPI ID in Settings to display your instant payment QR code.');
-                        return;
-                    }
-                    setQrModalData({
-                        visible: true,
-                        payeeName: account.name,
-                        amount: absBalance,
-                        upiId: upi,
-                    });
+                onPress: () => {
+                    runLockedAction(async () => {
+                        try {
+                            const upi = await getUserUpiId();
+                            if (!isMounted.current) return;
+                            if (!upi) {
+                                Alert.alert('UPI ID Missing', 'Add your UPI ID in Settings to display your instant payment QR code.');
+                                return;
+                            }
+                            setQrModalData({
+                                visible: true,
+                                payeeName: account.name,
+                                amount: absBalance,
+                                upiId: upi,
+                            });
+                        } catch {
+                            if (isMounted.current) {
+                                Alert.alert('Error', 'Unable to load your UPI ID right now.');
+                            }
+                        }
+                    }, { busyMessage: 'Loading UPI QR code...' });
                 },
             });
         }
@@ -258,7 +427,7 @@ export default function IouAccountsScreen() {
                 : `You owe ${account.name} ${formatAmount(absBalance)}. Choose settlement method:`,
             options
         );
-    }, [realAccounts, formatAmount, router]);
+    }, [realAccounts, formatAmount, router, runLockedAction]);
 
     // ── Quick Lend More (+ Transfer) ─────────────────────────────────────
     const handleLendMore = useCallback((account: Account) => {
@@ -316,40 +485,56 @@ export default function IouAccountsScreen() {
 
     // ── Friendly WhatsApp / Share Reminder ───────────────────────────────
     const handleShareReminder = useCallback(async (account: Account) => {
-        try {
-            const theyOweYou = account.balance > 0;
-            const youOweThem = account.balance < 0;
-            const absBalance = Math.abs(account.balance);
-            const userUpi = await getUserUpiId();
+        await runLockedAction(
+            async () => {
+                try {
+                    const theyOweYou = account.balance > 0;
+                    const youOweThem = account.balance < 0;
+                    const absBalance = Math.abs(account.balance);
+                    const userUpi = await getUserUpiId();
+                    if (!isMounted.current) return;
 
-            let message = `🤝 *CleverCash IOU Ledger with ${account.name}*\n\n`;
+                    let message = `🤝 *CleverCash IOU Ledger with ${account.name}*\n\n`;
 
-            if (theyOweYou) {
-                message += `Hey ${account.name}! Just a friendly balance update from my expense tracker:\n`;
-                message += `• Pending Amount: *${formatAmount(absBalance)}* (Owed to me)\n`;
-                if (userUpi) {
-                    message += `• UPI ID for settlement: *${userUpi}*\n`;
+                    if (theyOweYou) {
+                        message += `Hey ${account.name}! Just a friendly balance update from my expense tracker:\n`;
+                        message += `• Pending Amount: *${formatAmount(absBalance)}* (Owed to me)\n`;
+                        if (userUpi) {
+                            message += `• UPI ID for settlement: *${userUpi}*\n`;
+                        }
+                    } else if (youOweThem) {
+                        message += `Hey ${account.name}! Keeping our accounts clear:\n`;
+                        message += `• Current Balance: I owe you *${formatAmount(absBalance)}*.\n`;
+                        message += `Let me know your UPI ID so I can settle it anytime! 👍\n`;
+                    } else {
+                        message += `Hey ${account.name}! All our peer expenses and debts are completely settled (₹0 balance). 🎉\n`;
+                    }
+
+                    message += `\n_Tracked securely with CleverCash_`;
+
+                    await Share.share({
+                        title: `CleverCash IOU: ${account.name}`,
+                        message,
+                    });
+                } catch (error) {
+                    console.warn('Share error:', error);
                 }
-            } else if (youOweThem) {
-                message += `Hey ${account.name}! Keeping our accounts clear:\n`;
-                message += `• Current Balance: I owe you *${formatAmount(absBalance)}*.\n`;
-                message += `Let me know your UPI ID so I can settle it anytime! 👍\n`;
-            } else {
-                message += `Hey ${account.name}! All our peer expenses and debts are completely settled (₹0 balance). 🎉\n`;
-            }
+            },
+            { busyMessage: 'Opening share sheet...' }
+        );
+    }, [formatAmount, runLockedAction]);
 
-            message += `\n_Tracked securely with CleverCash_`;
-
-            await Share.share({
-                title: `CleverCash IOU: ${account.name}`,
-                message,
+    const handleOpenLedger = useCallback(
+        (account: Account) => {
+            router.push({
+                pathname: APP_ROUTES.PERSON_LEDGER,
+                params: { accountId: String(account.id), accountName: account.name },
             });
-        } catch (error) {
-            console.warn('Share error:', error);
-        }
-    }, [formatAmount]);
+        },
+        [router]
+    );
 
-    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+    const styles = useMemo(() => createStyles(colors, isDark, frostedGlass), [colors, isDark, frostedGlass]);
 
     return (
         <View style={styles.container}>
@@ -396,16 +581,24 @@ export default function IouAccountsScreen() {
                 </View>
             </View>
 
+            {isLoading && accounts.length === 0 ? (
+                <View style={[styles.loadingContainer, { flex: 1, justifyContent: 'center' }]}>
+                    <ActivityIndicator size="large" color={colors.primary} />
+                    <Text style={{ marginTop: 12, color: colors.textSecondary, fontSize: 13 }}>Loading peer debts...</Text>
+                </View>
+            ) : (
             <ScrollView
                 style={{ flex: 1 }}
                 contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
                 showsVerticalScrollIndicator={false}
+                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />}
             >
                 {/* ── 2-Column Summary Cards (Lend vs Borrow) ───────────── */}
                 <View style={styles.summarySection}>
                     <View style={styles.columnsRow}>
                         {/* Column 1: LENT (Owed to You) */}
                         <View style={[styles.columnCard, styles.lentColumnCard]}>
+                            <GlassSheenOverlay borderRadius={16} variant="subtle" />
                             <View style={styles.columnHeaderRow}>
                                 <View style={[styles.columnIconCircle, { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.2)' : '#d1fae5' }]}>
                                     <MaterialCommunityIcons name="arrow-top-right" size={16} color={colors.success} />
@@ -422,6 +615,7 @@ export default function IouAccountsScreen() {
 
                         {/* Column 2: BORROWED (You Owe) */}
                         <View style={[styles.columnCard, styles.borrowedColumnCard]}>
+                            <GlassSheenOverlay borderRadius={16} variant="subtle" />
                             <View style={styles.columnHeaderRow}>
                                 <View style={[styles.columnIconCircle, { backgroundColor: isDark ? 'rgba(244, 63, 94, 0.2)' : '#ffe4e6' }]}>
                                     <MaterialCommunityIcons name="arrow-bottom-left" size={16} color={colors.error} />
@@ -582,127 +776,26 @@ export default function IouAccountsScreen() {
                     </View>
                 ) : (
                     <View style={{ paddingHorizontal: 16, gap: 14 }}>
-                        {filteredAccounts.map(account => {
-                            const theyOweYou = account.balance > 0;
-                            const youOweThem = account.balance < 0;
-                            const isSettled = account.balance === 0;
-
-                            return (
-                                <Card key={account.id} style={styles.accountCard}>
-                                    {/* ── Main Card Header (Tapping navigates to Full Screen Ledger) ── */}
-                                    <TouchableOpacity
-                                        style={styles.cardHeaderArea}
-                                        activeOpacity={0.7}
-                                        onPress={() => router.push({ pathname: APP_ROUTES.PERSON_LEDGER, params: { accountId: String(account.id), accountName: account.name } })}
-                                    >
-                                        <View style={styles.avatarRow}>
-                                            <View style={[styles.avatarCircle, { backgroundColor: isDark ? colors.surfaceVariant : '#f0f4ff' }]}>
-                                                <AppIcon3D name="iou" size="xsmall" />
-                                            </View>
-                                            <View style={{ flex: 1, marginLeft: 12 }}>
-                                                <Text style={styles.personName} numberOfLines={1}>{account.name}</Text>
-                                                <View style={styles.statusBadgeRow}>
-                                                    {theyOweYou && (
-                                                        <View style={[styles.statusTag, { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.2)' : '#d1fae5' }]}>
-                                                            <Text style={[styles.statusTagText, { color: colors.success }]}>
-                                                                OWES YOU • {formatAmount(account.balance)}
-                                                            </Text>
-                                                        </View>
-                                                    )}
-                                                    {youOweThem && (
-                                                        <View style={[styles.statusTag, { backgroundColor: isDark ? 'rgba(244, 63, 94, 0.2)' : '#ffe4e6' }]}>
-                                                            <Text style={[styles.statusTagText, { color: colors.error }]}>
-                                                                YOU OWE • {formatAmount(Math.abs(account.balance))}
-                                                            </Text>
-                                                        </View>
-                                                    )}
-                                                    {isSettled && (
-                                                        <View style={[styles.statusTag, { backgroundColor: isDark ? colors.surfaceVariant : '#f1f5f9' }]}>
-                                                            <Text style={[styles.statusTagText, { color: colors.textSecondary }]}>
-                                                                SETTLED • ₹0
-                                                            </Text>
-                                                        </View>
-                                                    )}
-                                                </View>
-                                            </View>
-                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-                                                <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>Ledger</Text>
-                                                <MaterialCommunityIcons name="chevron-right" size={20} color={colors.primary} />
-                                            </View>
-                                        </View>
-
-                                        {/* ── 2-Column Ledger Overview per Person ── */}
-                                        <View style={styles.personTwoColumns}>
-                                            <View style={[styles.personColBox, { borderRightWidth: 1, borderRightColor: colors.border }]}>
-                                                <Text style={[styles.personColLabel, { color: colors.success }]}>LENT (You Gave)</Text>
-                                                <Text style={[styles.personColAmount, { color: colors.success }]}>
-                                                    {theyOweYou ? formatAmount(account.balance) : '—'}
-                                                </Text>
-                                            </View>
-                                            <View style={styles.personColBox}>
-                                                <Text style={[styles.personColLabel, { color: colors.error }]}>BORROWED (You Took)</Text>
-                                                <Text style={[styles.personColAmount, { color: colors.error }]}>
-                                                    {youOweThem ? formatAmount(Math.abs(account.balance)) : '—'}
-                                                </Text>
-                                            </View>
-                                        </View>
-                                    </TouchableOpacity>
-
-                                    {/* ── Action Buttons ── */}
-                                    <View style={styles.cardActionsRow}>
-                                        <TouchableOpacity
-                                            style={[styles.actionBtn, { backgroundColor: colors.primary }]}
-                                            onPress={() => handleSettle(account)}
-                                            activeOpacity={0.8}
-                                        >
-                                            <MaterialCommunityIcons name="swap-horizontal" size={15} color={colors.onPrimary} />
-                                            <Text style={[styles.actionBtnText, { color: colors.onPrimary }]}>Settle</Text>
-                                        </TouchableOpacity>
-
-                                        <TouchableOpacity
-                                            style={[styles.actionBtn, styles.actionBtnOutlined, { borderColor: colors.success }]}
-                                            onPress={() => handleLendMore(account)}
-                                            activeOpacity={0.7}
-                                        >
-                                            <MaterialCommunityIcons name="arrow-top-right" size={15} color={colors.success} />
-                                            <Text style={[styles.actionBtnText, { color: colors.success }]}>+ Lend</Text>
-                                        </TouchableOpacity>
-
-                                        <TouchableOpacity
-                                            style={[styles.actionBtn, styles.actionBtnOutlined, { borderColor: colors.error }]}
-                                            onPress={() => handleBorrowMore(account)}
-                                            activeOpacity={0.7}
-                                        >
-                                            <MaterialCommunityIcons name="arrow-bottom-left" size={15} color={colors.error} />
-                                            <Text style={[styles.actionBtnText, { color: colors.error }]}>- Borrow</Text>
-                                        </TouchableOpacity>
-
-                                        <TouchableOpacity
-                                            style={[styles.actionBtn, styles.actionBtnOutlined, { borderColor: '#25D366' }]}
-                                            onPress={() => handleShareReminder(account)}
-                                            activeOpacity={0.7}
-                                        >
-                                            <MaterialCommunityIcons name="whatsapp" size={15} color="#25D366" />
-                                            <Text style={[styles.actionBtnText, { color: '#25D366' }]}>Remind</Text>
-                                        </TouchableOpacity>
-                                    </View>
-
-                                    {/* ── View Full Ledger Link ── */}
-                                    <TouchableOpacity
-                                        style={styles.viewFullLedgerRow}
-                                        onPress={() => router.push({ pathname: APP_ROUTES.PERSON_LEDGER, params: { accountId: String(account.id), accountName: account.name } })}
-                                        activeOpacity={0.7}
-                                    >
-                                        <MaterialCommunityIcons name="book-open-page-variant-outline" size={13} color={colors.primary} />
-                                        <Text style={[styles.viewFullLedgerText, { color: colors.primary }]}>View Full 2-Column Ledger & History</Text>
-                                        <MaterialCommunityIcons name="arrow-right" size={13} color={colors.primary} />
-                                    </TouchableOpacity>
-                                </Card>
-                            );
-                        })}
+                        {filteredAccounts.map((account) => (
+                            <IouPersonCard
+                                key={account.id}
+                                account={account}
+                                styles={styles}
+                                colors={colors}
+                                isDark={isDark}
+                                formatAmount={formatAmount}
+                                isBusy={isWorkingAction}
+                                onOpenLedger={handleOpenLedger}
+                                onSettle={handleSettle}
+                                onLendMore={handleLendMore}
+                                onBorrowMore={handleBorrowMore}
+                                onShareReminder={handleShareReminder}
+                            />
+                        ))}
                     </View>
                 )}
             </ScrollView>
+            )}
 
             {/* ── UPI QR Display Modal for Instant Settlement ── */}
             <UpiQrDisplayModal
@@ -724,7 +817,7 @@ export default function IouAccountsScreen() {
     );
 }
 
-const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
+const createStyles = (colors: AppColors, isDark: boolean, frostedGlass = true) => StyleSheet.create({
     container: {
         flex: 1,
         backgroundColor: colors.background,
@@ -764,17 +857,16 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     },
     columnCard: {
         flex: 1,
-        borderRadius: 16,
         padding: 14,
+        ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 16, elevated: 'medium' }),
         borderWidth: 1.5,
-        elevation: 1,
     },
     lentColumnCard: {
-        backgroundColor: isDark ? '#064e3b' : '#ecfdf5',
+        backgroundColor: isDark ? '#063226' : '#ecfdf5',
         borderColor: isDark ? '#059669' : '#a7f3d0',
     },
     borrowedColumnCard: {
-        backgroundColor: isDark ? '#881337' : '#fff1f2',
+        backgroundColor: isDark ? '#4a0d1f' : '#fff1f2',
         borderColor: isDark ? '#e11d48' : '#fecdd3',
     },
     columnHeaderRow: {
@@ -871,12 +963,8 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
 
     // ── Account Card ──
     accountCard: {
-        borderRadius: 18,
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: colors.border,
         padding: 14,
-        elevation: 1,
+        ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 18, elevated: 'medium' }),
     },
     cardHeaderArea: {
         gap: 12,

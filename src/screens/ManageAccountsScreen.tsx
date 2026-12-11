@@ -1,6 +1,6 @@
 // src/screens/ManageAccountsScreen.tsx
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
-import { View, StyleSheet, Alert, Keyboard, TouchableOpacity, Platform } from 'react-native';
+import { View, StyleSheet, Alert, Keyboard, TouchableOpacity, Platform, RefreshControl } from 'react-native';
 import { Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, ActivityIndicator } from 'react-native-paper';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { 
     getAccounts, updateAccount, deleteAccount, clearAccountTransactions, 
-    getAccountDeletionInfo, AccountDeletionInfo, getBalanceAdjustments, BalanceUpdateMode
+    getAccountDeletionInfo, AccountDeletionInfo
 } from '../database/services';
 import { DeleteAccountDataDialog } from '../components/DeleteAccountDataDialog';
 import { Account, AccountType } from '../types/database';
@@ -21,78 +21,52 @@ import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { ExportStatementModal } from '../components/ExportStatementModal';
-import { NativeDateTimePicker, NativeSegmentedControl, NativeSwitch } from '../components/ui';
+import { GlassSheenOverlay, NativeSegmentedControl, NativeSwitch, getGlassCardStyle } from '../components/ui';
 import { APP_ROUTES } from '../navigation/routes';
+import { showActionFeedback } from '../services/FeedbackToastService';
 
 const EditAccountDialog = React.memo(function EditAccountDialog({ 
-    visible, account, onDismiss, onSave, onDeleteRequest, onOpenPointBalance 
+    visible, account, onDismiss, onSave, onDeleteRequest 
 }: { 
     visible: boolean, 
     account: Account | null, 
     onDismiss: () => void, 
-    onSave: (name: string, type: AccountType, balance: number, balanceUpdateMode: BalanceUpdateMode, adjustmentDate?: string, adjustmentNote?: string) => Promise<void>,
-    onDeleteRequest?: (account: Account) => void,
-    onOpenPointBalance?: (account: Account, tab: 'CALIBRATE' | 'ADJUSTMENTS') => void
+    onSave: (name: string, type: AccountType) => Promise<void>,
+    onDeleteRequest?: (account: Account) => void
 }) {
     const { colors, isDark } = useAppTheme();
-    const { currencySymbol } = useCurrency();
     const { t } = useLanguage();
     const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
     const [name, setName] = useState(account?.name ?? '');
     const [type, setType] = useState<AccountType>(account?.type ?? 'CASH');
-    const [balance, setBalance] = useState(account ? account.balance.toString() : '');
-    const [hasTxHistory, setHasTxHistory] = useState(false);
-    const [adjustmentCount, setAdjustmentCount] = useState(0);
-    const [adjustmentDate, setAdjustmentDate] = useState<Date>(() => new Date());
-    const [adjustmentNote, setAdjustmentNote] = useState('');
-    const [showAdjDatePicker, setShowAdjDatePicker] = useState(false);
-    const [showAdjTimePicker, setShowAdjTimePicker] = useState(false);
     const [isProcessing, setIsProcessing] = useState(false);
-
-    useEffect(() => {
-        if (!visible || !account) return;
-        let isActive = true;
-        Promise.all([
-            getAccountDeletionInfo(account.id).catch(() => null),
-            getBalanceAdjustments(account.id).catch(() => []),
-        ]).then(([info, adjs]) => {
-            if (!isActive) return;
-            setHasTxHistory(((info?.totalTransactions ?? 0) > 0) || adjs.length > 0);
-            setAdjustmentCount(adjs.length);
-        });
-        return () => {
-            isActive = false;
-        };
-    }, [visible, account]);
-
-    const parsedBalNum = parseFloat(balance);
-    const safeParsedBal = isNaN(parsedBalNum) ? 0 : parsedBalNum;
-    const balanceChanged = account ? Math.abs(safeParsedBal - account.balance) > 0.001 : false;
+    const savingRef = useRef(false);
 
     const handleSave = async () => {
         Keyboard.dismiss();
+        if (savingRef.current || isProcessing) {
+            showActionFeedback('Saving account changes...');
+            return;
+        }
         if (!name.trim()) {
             Alert.alert("Error", "Account name cannot be empty");
             return;
         }
+        savingRef.current = true;
         setIsProcessing(true);
-        const safeBalance = isNaN(parseFloat(balance)) ? 0 : parseFloat(balance);
-        await onSave(
-            name.trim(),
-            type,
-            safeBalance,
-            'ADJUSTMENT',
-            adjustmentDate.toISOString(),
-            adjustmentNote
-        );
-        setIsProcessing(false);
+        try {
+            await onSave(name.trim(), type);
+        } finally {
+            savingRef.current = false;
+            setIsProcessing(false);
+        }
     };
 
     return (
         <Portal>
             <Dialog visible={visible} onDismiss={() => !isProcessing && onDismiss()} style={styles.dialogCard}>
                 <Dialog.Title style={styles.dialogTitle}>{t('manageAccounts.editAccount')}</Dialog.Title>
-                <Dialog.ScrollArea style={{ maxHeight: 440, paddingHorizontal: 0 }}>
+                <Dialog.ScrollArea style={{ maxHeight: 360, paddingHorizontal: 0 }}>
                     <KeyboardAwareScrollView
                         showsVerticalScrollIndicator={false}
                         keyboardShouldPersistTaps="handled"
@@ -124,102 +98,12 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
                             outlineColor={colors.border}
                             activeOutlineColor={colors.primary}
                         />
-                        <PaperInput 
-                            label={`Current Balance (${currencySymbol})`} 
-                            defaultValue={account ? account.balance.toString() : ''} 
-                            onChangeText={setBalance} 
-                            keyboardType="numeric" 
-                            mode="outlined" 
-                            disabled={isProcessing}
-                            autoCorrect={false}
-                            spellCheck={false}
-                            textColor={colors.text}
-                            outlineColor={colors.border}
-                            activeOutlineColor={colors.primary}
-                        />
-                        {hasTxHistory && balanceChanged && (
-                            <View style={styles.balanceModeBox}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                                    <MaterialCommunityIcons name="lock-clock" size={16} color={colors.primary} />
-                                    <Text style={styles.balanceModeTitle}>Locked at Selected Time (Default)</Text>
-                                </View>
-                                <Text style={[styles.balanceModeOptDesc, { marginBottom: 6 }]}>
-                                    Older transaction closing balances stay locked at what they were before this change. You can pick when this change happened below:
-                                </Text>
-                                <View style={{ flexDirection: 'row', gap: 6, marginBottom: 6 }}>
-                                    <TouchableOpacity
-                                        onPress={() => setShowAdjDatePicker(true)}
-                                        style={{
-                                            flex: 1,
-                                            flexDirection: 'row',
-                                            alignItems: 'center',
-                                            gap: 5,
-                                            paddingHorizontal: 8,
-                                            paddingVertical: 6,
-                                            borderRadius: 8,
-                                            borderWidth: 1,
-                                            borderColor: colors.border,
-                                            backgroundColor: colors.card,
-                                        }}
-                                    >
-                                        <MaterialCommunityIcons name="calendar" size={14} color={colors.primary} />
-                                        <Text style={{ fontSize: 11, fontWeight: '700', color: colors.text }}>
-                                            {adjustmentDate.toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' })}
-                                        </Text>
-                                    </TouchableOpacity>
-                                    <TouchableOpacity
-                                        onPress={() => setShowAdjTimePicker(true)}
-                                        style={{
-                                            flex: 1,
-                                            flexDirection: 'row',
-                                            alignItems: 'center',
-                                            gap: 5,
-                                            paddingHorizontal: 8,
-                                            paddingVertical: 6,
-                                            borderRadius: 8,
-                                            borderWidth: 1,
-                                            borderColor: colors.border,
-                                            backgroundColor: colors.card,
-                                        }}
-                                    >
-                                        <MaterialCommunityIcons name="clock-outline" size={14} color={colors.primary} />
-                                        <Text style={{ fontSize: 11, fontWeight: '700', color: colors.text }}>
-                                            {adjustmentDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                        </Text>
-                                    </TouchableOpacity>
-                                </View>
-                                <PaperInput
-                                    label="Adjustment Note (Optional)"
-                                    defaultValue={adjustmentNote}
-                                    onChangeText={setAdjustmentNote}
-                                    mode="outlined"
-                                    dense
-                                    textColor={colors.text}
-                                    outlineColor={colors.border}
-                                    activeOutlineColor={colors.primary}
-                                    style={{ backgroundColor: colors.card, fontSize: 12 }}
-                                />
-                            </View>
-                        )}
-                        {account && (hasTxHistory || adjustmentCount > 0) && onOpenPointBalance && (
-                            <Button
-                                mode="outlined"
-                                icon="scale-balance"
-                                textColor={colors.primary}
-                                onPress={() => {
-                                    onDismiss();
-                                    onOpenPointBalance(account, adjustmentCount > 0 ? 'ADJUSTMENTS' : 'CALIBRATE');
-                                }}
-                                style={{ marginTop: 10, borderColor: colors.primary + '66', borderRadius: 10 }}
-                            >
-                                {`Fix Balance History / Adjustments${adjustmentCount > 0 ? ` (${adjustmentCount})` : ''}`}
-                            </Button>
-                        )}
                         {account && onDeleteRequest && (
                             <Button 
                                 mode="text" 
                                 textColor={colors.error} 
                                 icon="trash-can-outline" 
+                                disabled={isProcessing}
                                 onPress={() => {
                                     onDismiss();
                                     onDeleteRequest(account);
@@ -236,38 +120,6 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
                     <Button mode="contained" buttonColor={colors.primary} textColor={colors.onPrimary} onPress={handleSave} loading={isProcessing} disabled={isProcessing} style={{ borderRadius: 8 }}>{t('common.save')}</Button>
                 </Dialog.Actions>
             </Dialog>
-            {showAdjDatePicker && (
-                <NativeDateTimePicker
-                    value={adjustmentDate}
-                    mode="date"
-                    display="default"
-                    onValueChange={(_, selected) => {
-                        setShowAdjDatePicker(false);
-                        if (selected) {
-                            const updated = new Date(selected);
-                            updated.setHours(adjustmentDate.getHours(), adjustmentDate.getMinutes(), 0, 0);
-                            setAdjustmentDate(updated);
-                        }
-                    }}
-                    onDismiss={() => setShowAdjDatePicker(false)}
-                />
-            )}
-            {showAdjTimePicker && (
-                <NativeDateTimePicker
-                    value={adjustmentDate}
-                    mode="time"
-                    display="default"
-                    onValueChange={(_, selected) => {
-                        setShowAdjTimePicker(false);
-                        if (selected) {
-                            const updated = new Date(adjustmentDate);
-                            updated.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
-                            setAdjustmentDate(updated);
-                        }
-                    }}
-                    onDismiss={() => setShowAdjTimePicker(false)}
-                />
-            )}
         </Portal>
     );
 });
@@ -321,7 +173,8 @@ const DeleteAccountDialog = React.memo(function DeleteAccountDialog({
     return (
         <Portal>
             <Dialog visible={visible} onDismiss={() => !isExecuting && onDismiss()} style={styles.dialogCard}>
-                <Dialog.Title style={[styles.dialogTitle, { color: colors.error }]}>
+                <Dialog.Icon icon="trash-can-outline" color={colors.error} size={32} />
+                <Dialog.Title style={[styles.dialogTitle, { color: colors.error, textAlign: 'center' }]}>
                     Delete or Clear Account
                 </Dialog.Title>
                 <Dialog.Content>
@@ -347,14 +200,18 @@ const DeleteAccountDialog = React.memo(function DeleteAccountDialog({
                         <View style={{ marginTop: 4 }}>
                             <View style={styles.infoSummaryBox}>
                                 <View style={styles.infoRow}>
-                                    <MaterialCommunityIcons name="receipt" size={16} color={colors.textSecondary} style={{ marginRight: 6 }} />
+                                    <View style={styles.infoIconBadge}>
+                                        <MaterialCommunityIcons name="receipt-text-outline" size={16} color={colors.primary} />
+                                    </View>
                                     <Text style={styles.infoRowText}>
                                         <Text style={{ fontWeight: '700', color: colors.text }}>{info?.totalTransactions ?? 0}</Text> transaction{(info?.totalTransactions ?? 0) !== 1 ? 's' : ''} attached
                                     </Text>
                                 </View>
                                 {(info?.transferCount ?? 0) > 0 && (
-                                    <View style={[styles.infoRow, { marginTop: 6 }]}>
-                                        <MaterialCommunityIcons name="swap-horizontal" size={16} color="#6366f1" style={{ marginRight: 6 }} />
+                                    <View style={[styles.infoRow, { marginTop: 8 }]}>
+                                        <View style={[styles.infoIconBadge, { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.2)' : '#e0e7ff' }]}>
+                                            <MaterialCommunityIcons name="swap-horizontal" size={16} color="#6366f1" />
+                                        </View>
                                         <Text style={styles.infoRowText}>
                                             <Text style={{ fontWeight: '700', color: colors.text }}>{info?.transferCount}</Text> transfer{(info?.transferCount ?? 0) !== 1 ? 's' : ''} with {info?.affectedOtherAccountNames.join(', ')}
                                         </Text>
@@ -394,6 +251,7 @@ const DeleteAccountDialog = React.memo(function DeleteAccountDialog({
                     <View style={{ flexDirection: 'row', gap: 8, width: '100%' }}>
                         <Button
                             mode="outlined"
+                            icon="broom"
                             textColor={colors.warning}
                             style={{ flex: 1, borderColor: colors.warning, borderRadius: 8 }}
                             onPress={async () => {
@@ -411,6 +269,7 @@ const DeleteAccountDialog = React.memo(function DeleteAccountDialog({
                         </Button>
                         <Button
                             mode="contained"
+                            icon="trash-can-outline"
                             buttonColor={colors.error}
                             textColor="#fff"
                             style={{ flex: 1, borderRadius: 8 }}
@@ -430,6 +289,7 @@ const DeleteAccountDialog = React.memo(function DeleteAccountDialog({
                     </View>
                     <Button
                         mode="text"
+                        icon="close"
                         textColor={colors.textSecondary}
                         onPress={onDismiss}
                         disabled={isExecuting}
@@ -447,12 +307,13 @@ const DeleteAccountDialog = React.memo(function DeleteAccountDialog({
 
 export default function ManageAccountsScreen() {
     const router = useRouter();
-    const { colors, isDark } = useAppTheme();
+    const { colors, isDark, frostedGlass } = useAppTheme();
     const { formatAmount } = useCurrency();
     const insets = useSafeAreaInsets();
-    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+    const styles = useMemo(() => createStyles(colors, isDark, frostedGlass), [colors, isDark, frostedGlass]);
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
     
     const [isDialogVisible, setIsDialogVisible] = useState(false);
     const [editingAccount, setEditingAccount] = useState<Account | null>(null);
@@ -496,22 +357,32 @@ export default function ManageAccountsScreen() {
         return rawAccounts;
     }, []);
 
-    const loadData = useCallback(async () => {
+    const loadData = useCallback(async (isActiveCheck?: () => boolean) => {
         try {
             const fetched = await getAccounts();
             const sorted = await sortAccounts(fetched);
-            if (isMounted.current) setAccounts(sorted);
+            if (isMounted.current && (!isActiveCheck || isActiveCheck())) {
+                setAccounts(sorted);
+            }
         } catch (e) {
-            if (isMounted.current) console.error("Error loading accounts", e);
+            if (isMounted.current && (!isActiveCheck || isActiveCheck())) console.error("Error loading accounts", e);
         } finally {
-            if (isMounted.current) setIsLoading(false);
+            if (isMounted.current && (!isActiveCheck || isActiveCheck())) {
+                setIsLoading(false);
+                setRefreshing(false);
+            }
         }
     }, [sortAccounts]);
+
+    const onRefresh = useCallback(() => {
+        setRefreshing(true);
+        loadData();
+    }, [loadData]);
 
     useFocusEffect(
         useCallback(() => {
             let isActive = true;
-            if (isActive) loadData();
+            loadData(() => isActive);
             return () => { isActive = false; };
         }, [loadData])
     );
@@ -534,16 +405,12 @@ export default function ManageAccountsScreen() {
 
     const handleSaveEdit = useCallback(async (
         name: string,
-        type: AccountType,
-        balance: number,
-        balanceUpdateMode: BalanceUpdateMode = 'ADJUSTMENT',
-        adjustmentDate?: string,
-        adjustmentNote?: string
+        type: AccountType
     ) => {
         if (!editingAccount) return;
         setIsProcessing(true);
         try {
-            await updateAccount(editingAccount.id, name, type, balance, undefined, balanceUpdateMode, adjustmentDate, adjustmentNote);
+            await updateAccount(editingAccount.id, name, type, editingAccount.balance);
             if (isMounted.current) {
                 setIsDialogVisible(false);
                 await loadData();
@@ -589,7 +456,71 @@ export default function ManageAccountsScreen() {
         } catch (e: any) {
             if (isMounted.current) Alert.alert("Error", e.message || "Failed to clear transactions.");
         }
-    }, [loadData]);
+    }, [loadData, formatAmount]);
+
+    const keyExtractor = useCallback((item: Account) => item.id.toString(), []);
+    const onDragEnd = useCallback(({ data }: { data: Account[] }) => {
+        handleDragEnd(data);
+    }, [handleDragEnd]);
+    const renderAccountItem = useCallback(
+        ({ item, drag, isActive, getIndex }: { item: Account; drag: () => void; isActive: boolean; getIndex: () => number | undefined }) => {
+            const index = getIndex() ?? 0;
+            const isDefault = index === 0;
+            return (
+                <ScaleDecorator>
+                    <View style={[styles.itemContainer, isActive && styles.activeItem]}>
+                        <TouchableOpacity onLongPress={drag} style={styles.dragHandle}>
+                            <MaterialCommunityIcons name="drag-horizontal" size={24} color={colors.textMuted} />
+                        </TouchableOpacity>
+                        <View style={{ marginRight: 12 }}>
+                            <AppIcon3D
+                                name={item.type === 'BANK' ? 'bank' : item.type === 'CREDIT' ? 'credit' : item.type === 'IOU' ? 'iou' : 'cash'}
+                                size="small"
+                            />
+                        </View>
+                        <View style={styles.textContainer}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                <Text style={styles.accountName} numberOfLines={1}>{item.name}</Text>
+                                {isDefault && (
+                                    <View style={styles.defaultTag}>
+                                        <Text style={styles.defaultTagText}>DEFAULT</Text>
+                                    </View>
+                                )}
+                            </View>
+                            <Text style={styles.accountDesc}>{item.type} • {formatAmount(item.balance, { forcedDecimals: 2 })}</Text>
+                        </View>
+                        <View style={styles.actionRow}>
+                            <IconButton
+                                icon="file-document-outline"
+                                iconColor={colors.primary}
+                                size={20}
+                                onPress={() => {
+                                    setExportAccount(item);
+                                    setIsExportModalVisible(true);
+                                }}
+                                disabled={isProcessing}
+                                style={{ margin: 0 }}
+                            />
+                            <IconButton icon="pencil-outline" iconColor={colors.primary} size={20} onPress={() => openEditDialog(item)} disabled={isProcessing} style={{ margin: 0 }} />
+                            <IconButton
+                                icon="trash-can-outline"
+                                iconColor={colors.error}
+                                size={20}
+                                onPress={() => {
+                                    setAccountToDelete(item);
+                                    setIsDeleteDialogOpen(true);
+                                }}
+                                disabled={isProcessing}
+                                style={{ margin: 0 }}
+                            />
+                        </View>
+                    </View>
+                    {index !== accounts.length - 1 && <Divider style={{ marginLeft: 64, backgroundColor: colors.divider }} />}
+                </ScaleDecorator>
+            );
+        },
+        [styles, colors.textMuted, colors.primary, colors.error, colors.divider, formatAmount, isProcessing, openEditDialog, accounts.length]
+    );
 
     if (isLoading) {
         return (
@@ -628,6 +559,7 @@ export default function ManageAccountsScreen() {
             </View>
 
             <View style={styles.card}>
+                <GlassSheenOverlay borderRadius={20} variant="subtle" />
                 {accounts.length === 0 ? (
                     <View style={{ padding: 20 }}>
                         <Text variant="bodyMedium" style={styles.noDataText}>No accounts found.</Text>
@@ -636,71 +568,15 @@ export default function ManageAccountsScreen() {
                     <View style={{ flex: 1 }}>
                         <DraggableFlatList
                             data={accounts}
-                            onDragEnd={({ data }) => handleDragEnd(data)}
-                            keyExtractor={(item) => item.id.toString()}
+                            onDragEnd={onDragEnd}
+                            keyExtractor={keyExtractor}
                             showsVerticalScrollIndicator={false}
+                            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />}
                             contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 80 }}
-                            renderItem={({ item, drag, isActive, getIndex }) => {
-                                const index = getIndex();
-                                const isDefault = index === 0;
-
-                                return (
-                                    <ScaleDecorator>
-                                        <View style={[styles.itemContainer, isActive && styles.activeItem]}>
-                                            <TouchableOpacity onLongPress={drag} style={styles.dragHandle}>
-                                                <MaterialCommunityIcons name="drag-horizontal" size={24} color={colors.textMuted} />
-                                            </TouchableOpacity>
-                                            
-                                            <View style={{ marginRight: 12 }}>
-                                                <AppIcon3D 
-                                                    name={item.type === 'BANK' ? 'bank' : item.type === 'CREDIT' ? 'credit' : item.type === 'IOU' ? 'iou' : 'cash'} 
-                                                    size="small" 
-                                                />
-                                            </View>
-
-                                            <View style={styles.textContainer}>
-                                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                                    <Text style={styles.accountName} numberOfLines={1}>{item.name}</Text>
-                                                    {/* --- NEW: Default Tag --- */}
-                                                    {isDefault && (
-                                                        <View style={styles.defaultTag}>
-                                                            <Text style={styles.defaultTagText}>DEFAULT</Text>
-                                                        </View>
-                                                    )}
-                                                </View>
-                                                <Text style={styles.accountDesc}>{item.type} • {formatAmount(item.balance, { forcedDecimals: 2 })}</Text>
-                                            </View>
-
-                                            <View style={styles.actionRow}>
-                                                <IconButton 
-                                                    icon="file-document-outline" 
-                                                    iconColor={colors.primary} 
-                                                    size={20} 
-                                                    onPress={() => {
-                                                        setExportAccount(item);
-                                                        setIsExportModalVisible(true);
-                                                    }} 
-                                                    disabled={isProcessing} 
-                                                    style={{ margin: 0 }} 
-                                                />
-                                                <IconButton icon="pencil-outline" iconColor={colors.primary} size={20} onPress={() => openEditDialog(item)} disabled={isProcessing} style={{ margin: 0 }} />
-                                                <IconButton 
-                                                    icon="trash-can-outline" 
-                                                    iconColor={colors.error} 
-                                                    size={20} 
-                                                    onPress={() => {
-                                                        setAccountToDelete(item);
-                                                        setIsDeleteDialogOpen(true);
-                                                    }} 
-                                                    disabled={isProcessing} 
-                                                    style={{ margin: 0 }} 
-                                                />
-                                            </View>
-                                        </View>
-                                        {index !== accounts.length - 1 && <Divider style={{ marginLeft: 64, backgroundColor: colors.divider }} />}
-                                    </ScaleDecorator>
-                                );
-                            }}
+                            initialNumToRender={12}
+                            maxToRenderPerBatch={10}
+                            windowSize={7}
+                            renderItem={renderAccountItem}
                         />
                     </View>
                 )}
@@ -715,15 +591,6 @@ export default function ManageAccountsScreen() {
                     account={editingAccount}
                     onDismiss={() => setIsDialogVisible(false)}
                     onSave={handleSaveEdit}
-                    onOpenPointBalance={(acc, tab) => {
-                        router.push({
-                            pathname: APP_ROUTES.BALANCE_FIX,
-                            params: {
-                                accountId: String(acc.id),
-                                initialTab: tab === 'ADJUSTMENTS' ? 'ADJUSTMENTS' : 'TIMELINE',
-                            },
-                        });
-                    }}
                     onDeleteRequest={(acc) => {
                         setAccountToDelete(acc);
                         setIsDeleteDialogOpen(true);
@@ -766,7 +633,7 @@ export default function ManageAccountsScreen() {
     );
 }
 
-const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
+const createStyles = (colors: AppColors, isDark: boolean, frostedGlass = true) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
     subHeaderArea: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 8, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
     subHeaderText: { color: colors.textMuted, fontWeight: 'bold', fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, flexShrink: 1 },
@@ -776,10 +643,10 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     deleteAccountDataHeaderBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : '#fee2e2', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, borderWidth: 1, borderColor: isDark ? 'rgba(239, 68, 68, 0.3)' : '#fecaca' },
     deleteAccountDataHeaderText: { fontSize: 11, fontWeight: '700', color: colors.error, marginLeft: 4 },
     
-    card: { flex: 1, marginHorizontal: 16, marginBottom: 16, backgroundColor: colors.card, borderRadius: 20, elevation: 1, overflow: 'hidden', borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder },
+    card: { flex: 1, marginHorizontal: 16, marginBottom: 16, ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 20, elevated: 'medium' }) },
     noDataText: { color: colors.textMuted, fontStyle: 'italic', textAlign: 'center', marginVertical: 20 },
     
-    itemContainer: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 8, backgroundColor: colors.card },
+    itemContainer: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 8, backgroundColor: 'transparent' },
     activeItem: { backgroundColor: colors.surfaceVariant, elevation: 2 },
     
     dragHandle: { paddingRight: 8, paddingVertical: 8, justifyContent: 'center' },
@@ -797,18 +664,12 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     dialogCard: { backgroundColor: colors.card, borderRadius: 24, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
     dialogTitle: { fontWeight: 'bold', color: colors.text },
     dialogInput: { marginBottom: 12, backgroundColor: colors.surfaceVariant },
-    balanceModeBox: { marginTop: 12, padding: 10, borderRadius: 12, backgroundColor: colors.surfaceVariant, borderWidth: 1, borderColor: colors.border, gap: 6 },
-    balanceModeTitle: { fontSize: 11.5, fontWeight: '700', color: colors.textSecondary, marginBottom: 2 },
-    balanceModeOption: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 8, borderRadius: 10, borderWidth: 1, borderColor: 'transparent' },
-    balanceModeOptionActive: { borderColor: colors.primary, backgroundColor: isDark ? 'rgba(99,102,241,0.12)' : '#eef2ff' },
-    balanceModeOptTitle: { fontSize: 12.5, fontWeight: '700', color: colors.text },
-    balanceModeOptDesc: { fontSize: 11, color: colors.textSecondary, marginTop: 1 },
-    
     delAccountHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
     delAccountName: { fontSize: 16, fontWeight: '700', color: colors.text },
     delAccountMeta: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
     infoSummaryBox: { backgroundColor: colors.surfaceVariant, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, marginBottom: 12 },
     infoRow: { flexDirection: 'row', alignItems: 'center' },
+    infoIconBadge: { width: 26, height: 26, borderRadius: 8, backgroundColor: isDark ? 'rgba(99, 102, 241, 0.16)' : '#eef2ff', alignItems: 'center', justifyContent: 'center', marginRight: 10, flexShrink: 0 },
     infoRowText: { fontSize: 13, color: colors.textSecondary, flex: 1 },
     rollbackOptionBox: { backgroundColor: isDark ? colors.surfaceElevated : '#f0f4ff', padding: 12, borderRadius: 12, borderWidth: 1, borderColor: isDark ? colors.border : '#d0dcff', marginBottom: 12 },
     rollbackTitle: { fontSize: 13, fontWeight: '700', color: colors.text, marginBottom: 2 },

@@ -1,11 +1,11 @@
 // src/screens/AnalyticsScreen.tsx
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, Modal, Pressable, TextInput, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, Modal, Pressable, TextInput, useWindowDimensions } from 'react-native';
 import { Text, Card, Divider, List, Button, Chip, ActivityIndicator, ProgressBar } from 'react-native-paper';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { APP_ROUTES, toRouteParams } from '../navigation/routes';
 import { PieChart, LineChart } from 'react-native-gifted-charts';
-import { NativeDateTimePicker, NativeSwitch } from '../components/ui';
+import { GlassSheenOverlay, NativeDateTimePicker, NativeSwitch, getGlassCardStyle } from '../components/ui';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DraggableFlatList, { ScaleDecorator } from 'react-native-draggable-flatlist';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -105,7 +105,7 @@ const getSafeCategoryColor = (color: string | undefined | null, isDark: boolean,
     return color;
 };
 
-const createAnalyticsStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
+const createAnalyticsStyles = (colors: AppColors, isDark: boolean, frostedGlass = true) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
     subHeaderArea: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 6 },
     subHeaderText: { color: colors.textSecondary, fontWeight: 'bold', fontSize: 12, textTransform: 'uppercase', letterSpacing: 1 },
@@ -182,7 +182,7 @@ const createAnalyticsStyles = (colors: AppColors, isDark: boolean) => StyleSheet
     customDateRow: { flexDirection: 'row', marginBottom: 16, justifyContent: 'center', gap: 8 },
     customDateBtn: { borderRadius: 8, backgroundColor: colors.surface, borderColor: isDark ? 'rgba(99, 102, 241, 0.35)' : '#e0e7ff', flex: 1 },
 
-    wealthCard: { backgroundColor: colors.card, borderRadius: 20, padding: 16, marginBottom: 20, elevation: 2, borderWidth: 1, borderColor: isDark ? 'rgba(99, 102, 241, 0.3)' : '#e0e7ff', shadowColor: colors.primary, shadowOffset: { width: 0, height: 3 }, shadowOpacity: isDark ? 0.3 : 0.06, shadowRadius: 8 },
+    wealthCard: { padding: 16, marginBottom: 20, ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 20, elevated: 'high' }) },
     wealthHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
     wealthTitle: { color: colors.textSecondary, fontWeight: 'bold', letterSpacing: 0.5 },
     growthPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 },
@@ -265,13 +265,13 @@ const createAnalyticsStyles = (colors: AppColors, isDark: boolean) => StyleSheet
     
     sectionTitle: { fontWeight: 'bold', color: colors.textSecondary, marginBottom: 8, marginLeft: 4, letterSpacing: 0.5, textTransform: 'uppercase' },
     sectionTitleNoPad: { color: colors.textSecondary, fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: 0.5 },
-    chartCard: { backgroundColor: colors.card, borderRadius: 20, marginBottom: 24, elevation: 1, overflow: 'visible', borderWidth: isDark ? 1 : 0, borderColor: colors.border },
+    chartCard: { marginBottom: 24, overflow: 'visible', ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 20, elevated: 'medium' }) },
     
-    listCard: { backgroundColor: colors.card, borderRadius: 20, marginBottom: 24, overflow: 'hidden', elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
+    listCard: { marginBottom: 24, ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 20, elevated: 'medium' }) },
     transactionIconBox: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', marginRight: 10, alignSelf: 'center' },
     txBalanceSubtext: { fontSize: 11, color: colors.textSecondary, marginTop: 2, fontWeight: '500' },
     
-    emptyStateContainer: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, borderRadius: 20, padding: 32, marginTop: 12, elevation: 1, marginHorizontal: 0, borderWidth: isDark ? 1 : 0, borderColor: colors.border },
+    emptyStateContainer: { alignItems: 'center', justifyContent: 'center', padding: 32, marginTop: 12, marginHorizontal: 0, ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 20, elevated: 'medium' }) },
     emptyIconCircle: { width: 80, height: 80, borderRadius: 40, backgroundColor: colors.surfaceVariant, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
     emptyStateTitle: { fontWeight: 'bold', color: colors.text, marginBottom: 8 },
     emptyStateText: { textAlign: 'center', color: colors.textSecondary, marginBottom: 4, lineHeight: 22 },
@@ -995,14 +995,15 @@ export type CategoryTimeFilter = 'ALL' | 'THIS_MONTH' | 'PAST_30_DAYS' | 'THIS_Y
 
 export default function AnalyticsScreen() {
     const router = useRouter();
-    const { colors, isDark } = useAppTheme();
+    const { colors, isDark, frostedGlass } = useAppTheme();
     const { formatAmount, formatCompact } = useCurrency();
     const { t } = useLanguage();
     const insets = useSafeAreaInsets();
     const { width: windowWidth } = useWindowDimensions();
     const chartWidth = Math.max(220, Math.min(windowWidth - 50, 620));
-    const styles = useMemo(() => createAnalyticsStyles(colors, isDark), [colors, isDark]);
+    const styles = useMemo(() => createAnalyticsStyles(colors, isDark, frostedGlass), [colors, isDark, frostedGlass]);
     const [isLoading, setIsLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
     const [transactions, setTransactions] = useState<Transaction[]>([]);
     const [balanceAdjustments, setBalanceAdjustments] = useState<BalanceAdjustment[]>([]);
     const [accounts, setAccounts] = useState<Account[]>([]);
@@ -1067,8 +1068,18 @@ export default function AnalyticsScreen() {
         return map;
     }, [categories]);
 
-    // --- OPTIMIZATION: Track mounted state ---
     const isMounted = useRef(true);
+    const hasFocusedOnceRef = useRef(false);
+    const budgetSeqRef = useRef(0);
+    const analyticsSeqRef = useRef(0);
+    const budgetPeriodRef = useRef(budgetPeriod);
+    const selectedDateRef = useRef(selectedDate);
+    const timeFilterRef = useRef(timeFilter);
+    useEffect(() => {
+        budgetPeriodRef.current = budgetPeriod;
+        selectedDateRef.current = selectedDate;
+        timeFilterRef.current = timeFilter;
+    }, [budgetPeriod, selectedDate, timeFilter]);
 
     useEffect(() => {
         isMounted.current = true;
@@ -1157,58 +1168,59 @@ export default function AnalyticsScreen() {
         }
     }, []);
 
-    const loadBudgetData = useCallback(async (targetPeriod?: BudgetPeriod, targetDate?: Date) => {
+    const loadBudgetData = useCallback(async (targetPeriod?: BudgetPeriod, targetDate?: Date, targetTimeFilter?: TimeFilter) => {
+        const reqSeq = ++budgetSeqRef.current;
         try {
             const allBudgets = await getCategoryBudgets();
+            if (!isMounted.current || reqSeq !== budgetSeqRef.current) return;
             const setPeriods = (['WEEKLY', 'MONTHLY', 'YEARLY'] as BudgetPeriod[]).filter(p =>
                 allBudgets.some(b => b.period === p)
             );
-            if (isMounted.current) {
-                setAvailableBudgetPeriods(setPeriods);
-            }
+            setAvailableBudgetPeriods(setPeriods);
 
             if (setPeriods.length === 0) {
-                if (isMounted.current) {
-                    setBudgetSummary(null);
-                    setBudgetItems([]);
-                    setLastMonthSavingsInfo(null);
-                }
+                setBudgetSummary(null);
+                setBudgetItems([]);
+                setLastMonthSavingsInfo(null);
                 return;
             }
 
             // Determine active period
-            const dateToUse = targetDate || selectedDate;
-            let periodToUse = targetPeriod || budgetPeriod;
+            const dateToUse = targetDate || selectedDateRef.current;
+            const activeTimeFilter = targetTimeFilter || timeFilterRef.current;
+            let periodToUse = targetPeriod || budgetPeriodRef.current;
 
             // Auto-align budget period with time filter if not explicitly specified:
             if (!targetPeriod) {
-                if (timeFilter === 'WEEK' && setPeriods.includes('WEEKLY')) {
+                if (activeTimeFilter === 'WEEK' && setPeriods.includes('WEEKLY')) {
                     periodToUse = 'WEEKLY';
-                } else if (timeFilter === 'MONTH' && setPeriods.includes('MONTHLY')) {
+                } else if (activeTimeFilter === 'MONTH' && setPeriods.includes('MONTHLY')) {
                     periodToUse = 'MONTHLY';
                 } else if (!setPeriods.includes(periodToUse)) {
                     periodToUse = setPeriods.includes('MONTHLY') ? 'MONTHLY' : setPeriods[0];
                 }
             }
 
-            if (isMounted.current) {
+            if (periodToUse !== budgetPeriodRef.current) {
+                budgetPeriodRef.current = periodToUse;
                 setBudgetPeriod(periodToUse);
             }
 
             const data = await getBudgetProgress(periodToUse, dateToUse);
-            if (isMounted.current) {
-                setBudgetSummary(data.summary);
-                setBudgetItems(data.items);
-            }
+            if (!isMounted.current || reqSeq !== budgetSeqRef.current) return;
+            setBudgetSummary(data.summary);
+            setBudgetItems(data.items);
 
             // Calculate last month savings according to budget
             if (setPeriods.includes('MONTHLY') && periodToUse === 'MONTHLY') {
                 const prevMonthDate = new Date(dateToUse.getFullYear(), dateToUse.getMonth() - 1, 1);
                 const prevMonthEnd = new Date(dateToUse.getFullYear(), dateToUse.getMonth(), 0, 23, 59, 59, 999);
-                const prevMonthData = await getBudgetProgress('MONTHLY', prevMonthDate);
+                const [prevMonthData, monthlyBudgets] = await Promise.all([
+                    getBudgetProgress('MONTHLY', prevMonthDate),
+                    getCategoryBudgets('MONTHLY'),
+                ]);
+                if (!isMounted.current || reqSeq !== budgetSeqRef.current) return;
 
-                // Check if any budget existed during that previous month (created on or before end of that month)
-                const monthlyBudgets = await getCategoryBudgets('MONTHLY');
                 const budgetExistedInPrevPeriod = monthlyBudgets.length > 0 && monthlyBudgets.some(b => {
                     if (!b.created_at) return true;
                     const createdDate = parseTxDate(b.created_at);
@@ -1218,20 +1230,18 @@ export default function AnalyticsScreen() {
                 if (prevMonthData.summary.totalBudget > 0 && budgetExistedInPrevPeriod && prevMonthData.summary.totalSpent > 0) {
                     const savings = prevMonthData.summary.totalBudget - prevMonthData.summary.totalSpent;
                     if (savings > 0) {
-                        if (isMounted.current) {
-                            setLastMonthSavingsInfo({
-                                hasData: true,
-                                monthName: MONTH_NAMES[prevMonthDate.getMonth()],
-                                budget: prevMonthData.summary.totalBudget,
-                                spent: prevMonthData.summary.totalSpent,
-                                savings,
-                            });
-                        }
+                        setLastMonthSavingsInfo({
+                            hasData: true,
+                            monthName: MONTH_NAMES[prevMonthDate.getMonth()],
+                            budget: prevMonthData.summary.totalBudget,
+                            spent: prevMonthData.summary.totalSpent,
+                            savings,
+                        });
                     } else {
-                        if (isMounted.current) setLastMonthSavingsInfo(null);
+                        setLastMonthSavingsInfo(null);
                     }
                 } else {
-                    if (isMounted.current) setLastMonthSavingsInfo(null);
+                    setLastMonthSavingsInfo(null);
                 }
             } else if (setPeriods.includes('WEEKLY') && periodToUse === 'WEEKLY') {
                 const prevWeekDate = new Date(dateToUse.getTime() - 7 * 24 * 60 * 60 * 1000);
@@ -1240,9 +1250,12 @@ export default function AnalyticsScreen() {
                 const prevWeekStart = new Date(prevWeekDate.getFullYear(), prevWeekDate.getMonth(), prevWeekDate.getDate() + distToMonday, 0, 0, 0, 0);
                 const prevWeekEnd = new Date(prevWeekStart.getFullYear(), prevWeekStart.getMonth(), prevWeekStart.getDate() + 6, 23, 59, 59, 999);
 
-                const prevWeekData = await getBudgetProgress('WEEKLY', prevWeekDate);
+                const [prevWeekData, weeklyBudgets] = await Promise.all([
+                    getBudgetProgress('WEEKLY', prevWeekDate),
+                    getCategoryBudgets('WEEKLY'),
+                ]);
+                if (!isMounted.current || reqSeq !== budgetSeqRef.current) return;
 
-                const weeklyBudgets = await getCategoryBudgets('WEEKLY');
                 const budgetExistedInPrevPeriod = weeklyBudgets.length > 0 && weeklyBudgets.some(b => {
                     if (!b.created_at) return true;
                     const createdDate = parseTxDate(b.created_at);
@@ -1252,52 +1265,96 @@ export default function AnalyticsScreen() {
                 if (prevWeekData.summary.totalBudget > 0 && budgetExistedInPrevPeriod && prevWeekData.summary.totalSpent > 0) {
                     const savings = prevWeekData.summary.totalBudget - prevWeekData.summary.totalSpent;
                     if (savings > 0) {
-                        if (isMounted.current) {
-                            setLastMonthSavingsInfo({
-                                hasData: true,
-                                monthName: 'Last Week',
-                                budget: prevWeekData.summary.totalBudget,
-                                spent: prevWeekData.summary.totalSpent,
-                                savings,
-                            });
-                        }
+                        setLastMonthSavingsInfo({
+                            hasData: true,
+                            monthName: 'Last Week',
+                            budget: prevWeekData.summary.totalBudget,
+                            spent: prevWeekData.summary.totalSpent,
+                            savings,
+                        });
                     } else {
-                        if (isMounted.current) setLastMonthSavingsInfo(null);
+                        setLastMonthSavingsInfo(null);
                     }
                 } else {
-                    if (isMounted.current) setLastMonthSavingsInfo(null);
+                    setLastMonthSavingsInfo(null);
                 }
             } else {
-                if (isMounted.current) setLastMonthSavingsInfo(null);
+                setLastMonthSavingsInfo(null);
             }
         } catch (e) {
-            if (isMounted.current) console.error("Budget Progress Error:", e);
+            if (isMounted.current && reqSeq === budgetSeqRef.current) console.error("Budget Progress Error:", e);
         }
-    }, [budgetPeriod, selectedDate, timeFilter]);
+    }, []);
 
     const handleBudgetPeriodChange = useCallback((p: BudgetPeriod) => {
+        budgetPeriodRef.current = p;
         setBudgetPeriod(p);
-        loadBudgetData(p, selectedDate);
-    }, [loadBudgetData, selectedDate]);
+        loadBudgetData(p, selectedDateRef.current, timeFilterRef.current);
+    }, [loadBudgetData]);
 
-    // Automatically refresh budget progress when date, filter, or transactions change
+    // Refresh budget progress only when filter/date changes after initial focus
     useEffect(() => {
-        let active = true;
-        const syncBudget = async () => {
-            if (active) {
-                await loadBudgetData();
-            }
-        };
-        syncBudget();
-        return () => {
-            active = false;
-        };
-    }, [loadBudgetData, selectedDate, timeFilter, transactions]);
+        if (!hasFocusedOnceRef.current) return;
+        loadBudgetData(undefined, selectedDate, timeFilter);
+    }, [loadBudgetData, selectedDate, timeFilter]);
 
-    // --- OPTIMIZATION: Removed timeFilter dependency to stop N+1 database queries! ---
+    const loadAllAnalytics = useCallback(async () => {
+        const reqSeq = ++analyticsSeqRef.current;
+        try {
+            await loadStoredTimezone();
+            const [fetchedTxs, fetchedAccs, fetchedCats, fetchedAdjs] = await Promise.all([
+                getAllTransactions(),
+                getAccounts(),
+                getCategories(),
+                getBalanceAdjustments(),
+            ]);
+
+            if (!isMounted.current || reqSeq !== analyticsSeqRef.current) return;
+
+            setTransactions(fetchedTxs);
+            setAccounts(fetchedAccs);
+            setCategories(fetchedCats);
+            setBalanceAdjustments(fetchedAdjs);
+
+            let effectiveDate = selectedDateRef.current;
+            if (fetchedTxs.length > 0) {
+                const now = new Date();
+                const currentMonthTxs = fetchedTxs.filter(t => {
+                    const d = parseTxDate(t.date);
+                    return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+                });
+                if (currentMonthTxs.length === 0) {
+                    let latest = parseTxDate(fetchedTxs[0].date);
+                    fetchedTxs.forEach(t => {
+                        const d = parseTxDate(t.date);
+                        if (d > latest) latest = d;
+                    });
+                    effectiveDate = new Date(latest.getFullYear(), latest.getMonth(), 1);
+                    selectedDateRef.current = effectiveDate;
+                    setSelectedDate(effectiveDate);
+                }
+            }
+
+            await loadBudgetData(undefined, effectiveDate, timeFilterRef.current);
+        } catch (error) {
+            if (isMounted.current && reqSeq === analyticsSeqRef.current) console.error("Analytics Load Error:", error);
+        } finally {
+            if (isMounted.current && reqSeq === analyticsSeqRef.current) {
+                setIsLoading(false);
+                setRefreshing(false);
+            }
+        }
+    }, [loadBudgetData]);
+
+    const onRefresh = useCallback(() => {
+        setRefreshing(true);
+        loadAllAnalytics();
+    }, [loadAllAnalytics]);
+
     useFocusEffect(
         useCallback(() => {
             let isActive = true;
+            hasFocusedOnceRef.current = true;
             AsyncStorage.getItem('@transaction_balance_mode').then(savedMode => {
                 if (isActive && isMounted.current && savedMode && (savedMode === 'ACCOUNT' || savedMode === 'TOTAL' || savedMode === 'TYPE_TOTAL')) {
                     setBalanceDisplayMode(savedMode as BalanceDisplayMode);
@@ -1308,50 +1365,9 @@ export default function AnalyticsScreen() {
                     setAccountSystemMode(savedAccMode as AccountSystemMode);
                 }
             }).catch(() => {});
-            const loadData = async () => {
-                try {
-                    await loadStoredTimezone();
-                    const [fetchedTxs, fetchedAccs, fetchedCats, fetchedAdjs] = await Promise.all([
-                        getAllTransactions(),
-                        getAccounts(),
-                        getCategories(),
-                        getBalanceAdjustments(),
-                    ]);
-                    
-                    if (isActive && isMounted.current) {
-                        setTransactions(fetchedTxs);
-                        setAccounts(fetchedAccs);
-                        setCategories(fetchedCats);
-                        setBalanceAdjustments(fetchedAdjs);
-
-                        // SMART INITIALIZATION: If user has recorded transactions but none in current month,
-                        // auto-select the latest month so restored transactions immediately populate the pie chart & graphs!
-                        if (fetchedTxs.length > 0) {
-                            const now = new Date();
-                            const currentMonthTxs = fetchedTxs.filter(t => {
-                                const d = parseTxDate(t.date);
-                                return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-                            });
-                            if (currentMonthTxs.length === 0) {
-                                let latest = parseTxDate(fetchedTxs[0].date);
-                                fetchedTxs.forEach(t => {
-                                    const d = parseTxDate(t.date);
-                                    if (d > latest) latest = d;
-                                });
-                                setSelectedDate(new Date(latest.getFullYear(), latest.getMonth(), 1));
-                            }
-                        }
-                    }
-                } catch (error) {
-                    if (isMounted.current) console.error("Analytics Load Error:", error);
-                } finally {
-                    if (isActive && isMounted.current) setIsLoading(false);
-                }
-            };
-            loadData();
-            loadBudgetData();
+            loadAllAnalytics();
             return () => { isActive = false; };
-        }, [loadBudgetData]) 
+        }, [loadAllAnalytics])
     );
 
     // --- OPTIMIZATION: Consolidated State Update to prevent Double Renders ---
@@ -2068,6 +2084,16 @@ export default function AnalyticsScreen() {
         };
     }, [categoryTransactions, categoryType, categoriesMap, isDark, categorySearchQuery, selectedCategoryFilter, categorySortBy, categorySortDirection]);
 
+    const categoryTxCounts = useMemo(() => {
+        let expenses = 0;
+        let income = 0;
+        for (const t of categoryTransactions) {
+            if (t.type === 'EXPENSE') expenses += 1;
+            else if (t.type === 'INCOME') income += 1;
+        }
+        return { expenses, income };
+    }, [categoryTransactions]);
+
     if (isLoading) {
         return (
             <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
@@ -2079,7 +2105,8 @@ export default function AnalyticsScreen() {
     const renderWealthFlow = () => {
         if (filteredTransactions.length === 0 || accounts.length === 0) return null;
         return (
-            <Card style={styles.wealthCard} key="WEALTH">
+            <View style={styles.wealthCard} key="WEALTH">
+                <GlassSheenOverlay borderRadius={20} />
                 <View style={styles.wealthHeader}>
                     <Text variant="labelSmall" style={styles.wealthTitle}>{t('analytics.cashFlowBalances').toUpperCase()}</Text>
                     <View style={[styles.growthPill, { backgroundColor: growthPercentage >= 0 ? (isDark ? '#052e16' : '#e8f5e9') : (isDark ? '#450a0a' : '#ffebee') }]}>
@@ -2307,7 +2334,7 @@ export default function AnalyticsScreen() {
                         </View>
                     </View>
                 )}
-            </Card>
+            </View>
         );
     };
 
@@ -2316,7 +2343,8 @@ export default function AnalyticsScreen() {
         return (
             <View key="CHART">
                 <Text variant="labelSmall" style={styles.sectionTitle}>{t('analytics.categoryBreakdown')}</Text>
-                <Card style={styles.chartCard}>
+                <View style={styles.chartCard}>
+                    <GlassSheenOverlay borderRadius={20} />
                     <Card.Content style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 12 }}>
                         <View style={{ flex: 0.45, alignItems: 'center' }}>
                             <PieChart 
@@ -2393,7 +2421,7 @@ export default function AnalyticsScreen() {
                             )}
                         </View>
                     </Card.Content>
-                </Card>
+                </View>
             </View>
         );
     };
@@ -2403,7 +2431,8 @@ export default function AnalyticsScreen() {
             <Text variant="labelSmall" style={styles.sectionTitle}>
                 {timeFilter === 'DAY' ? t('analytics.spendingTrend') : t('analytics.spendingTrend')}
             </Text>
-            <Card style={styles.chartCard}>
+            <View style={styles.chartCard}>
+                <GlassSheenOverlay borderRadius={20} />
                 <Card.Content style={{ paddingLeft: 0, paddingRight: 16, paddingTop: 20 }}>
                     <LineChart
                         data={trendData} maxValue={chartMaxValue} color={colors.error} thickness={3}
@@ -2412,7 +2441,7 @@ export default function AnalyticsScreen() {
                         initialSpacing={20} endSpacing={20} areaChart startFillColor={isDark ? "rgba(255, 59, 48, 0.3)" : "rgba(255, 59, 48, 0.2)"} endFillColor="rgba(255, 59, 48, 0.0)"
                     />
                 </Card.Content>
-            </Card>
+            </View>
         </View>
     );
 
@@ -2421,8 +2450,9 @@ export default function AnalyticsScreen() {
         return (
             <View key="PEAK_DAY" style={{ marginBottom: 24 }}>
                 <Text variant="labelSmall" style={styles.sectionTitle}>Highest Spend Day</Text>
-                <Card style={[styles.chartCard, { marginBottom: 0, overflow: 'hidden' }]}>
-                    <View style={{ backgroundColor: isDark ? '#450a0a' : '#ffebee', padding: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <View style={[styles.chartCard, { marginBottom: 0 }]}>
+                    <GlassSheenOverlay borderRadius={20} />
+                    <View style={{ backgroundColor: isDark ? '#450a0a' : '#ffebee', borderTopLeftRadius: 19, borderTopRightRadius: 19, padding: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                         <View>
                             <Text style={{ color: colors.error, fontWeight: 'bold', fontSize: 12, textTransform: 'uppercase' }}>{formatDateStr(peakDayInfo.dateStr)}</Text>
                             <Text style={{ color: colors.error, fontWeight: '900', fontSize: 24 }}>{formatAmount(peakDayInfo.total)}</Text>
@@ -2445,7 +2475,7 @@ export default function AnalyticsScreen() {
                             />
                         ))}
                     </Card.Content>
-                </Card>
+                </View>
             </View>
         );
     };
@@ -2472,7 +2502,8 @@ export default function AnalyticsScreen() {
                     ))}
                 </View>
             </View>
-            <Card style={styles.listCard}>
+            <View style={styles.listCard}>
+                <GlassSheenOverlay borderRadius={20} />
                 <Card.Content style={{ padding: 0 }}>
                     {topExpenses.length === 0 ? (
                         <Text style={{ padding: 16, textAlign: 'center', color: colors.textMuted }}>No expenses to show.</Text>
@@ -2494,7 +2525,7 @@ export default function AnalyticsScreen() {
                         ))
                     )}
                 </Card.Content>
-            </Card>
+            </View>
         </View>
     );
 
@@ -2813,7 +2844,7 @@ export default function AnalyticsScreen() {
                             color={isExpense ? colors.error : colors.textSecondary}
                         />
                         <Text style={[styles.categoryTypeText, isExpense && styles.categoryTypeTextActive]}>
-                            Expenses ({categoryTransactions.filter(t => t.type === 'EXPENSE').length})
+                            Expenses ({categoryTxCounts.expenses})
                         </Text>
                     </TouchableOpacity>
 
@@ -2831,7 +2862,7 @@ export default function AnalyticsScreen() {
                             color={!isExpense ? colors.success : colors.textSecondary}
                         />
                         <Text style={[styles.categoryTypeText, !isExpense && styles.categoryTypeTextActive]}>
-                            Income ({categoryTransactions.filter(t => t.type === 'INCOME').length})
+                            Income ({categoryTxCounts.income})
                         </Text>
                     </TouchableOpacity>
                 </View>
@@ -2978,10 +3009,11 @@ export default function AnalyticsScreen() {
                                     style={[styles.categoryChipItem, isSelected && styles.categoryChipItemActive]}
                                     onPress={() => setSelectedCategoryFilter(isSelected ? null : pill.catId)}
                                 >
-                                    <MaterialCommunityIcons
-                                        name={(pill.icon as any) || 'folder-outline'}
+                                    <CategoryIcon
+                                        icon={pill.icon || 'folder-outline'}
                                         size={14}
                                         color={isSelected ? '#ffffff' : colors.textSecondary}
+                                        fallback="folder-outline"
                                     />
                                     <Text style={[styles.categoryChipText, isSelected && styles.categoryChipTextActive]}>
                                         {pill.name}
@@ -3060,7 +3092,7 @@ export default function AnalyticsScreen() {
             if (items.length === 0) {
                 return (
                     <View style={styles.catEmptyCard}>
-                        <AppIcon3D name="category" size="large" style={{ marginBottom: 8 }} />
+                        <AppIcon3D name="categories" size="large" style={{ marginBottom: 8 }} />
                         <Text style={styles.catEmptyTitle}>No Categories Match</Text>
                         <Text style={styles.catEmptyText}>
                             {categorySearchQuery || selectedCategoryFilter !== null
@@ -3278,7 +3310,11 @@ export default function AnalyticsScreen() {
 
     return (
         <View style={styles.container}>
-            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            <ScrollView
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />}
+            >
                 
                 <View style={styles.subHeaderArea}>
                     <Text style={styles.subHeaderText}>{t('analytics.title')}</Text>

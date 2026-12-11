@@ -63,7 +63,7 @@ const withAndroidShortcuts = (config) => {
         fs.copyFileSync(expenseSrc, path.join(drawableDir, 'ic_shortcut_expense.png'));
       }
 
-      const packageName = modConfig.android?.package || 'com.ayanmalaviya.CleverCash';
+      const packageName = modConfig.android?.package || 'com.ayanmalaviya.CleverCash.prod';
 
       const shortcutsXmlContent = `<?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">

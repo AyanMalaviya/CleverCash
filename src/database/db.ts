@@ -2,7 +2,7 @@
 import * as SQLite from 'expo-sqlite';
 
 export const DB_NAME = 'finance_tracker.db';
-const LATEST_SCHEMA_VERSION = 2;
+const LATEST_SCHEMA_VERSION = 3;
 
 let dbInstance: SQLite.SQLiteDatabase | null = null;
 let openDbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
@@ -334,6 +334,9 @@ const runInitializeDatabase = async (): Promise<void> => {
                 new_value TEXT,
                 delta REAL,
                 source TEXT,
+                is_read INTEGER DEFAULT 1,
+                is_dismissed INTEGER DEFAULT 0,
+                metadata TEXT,
                 created_at TEXT NOT NULL
             );
 
@@ -433,6 +436,7 @@ const runInitializeDatabase = async (): Promise<void> => {
 
             CREATE INDEX IF NOT EXISTS idx_activity_logs_created_at ON activity_logs(created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_activity_logs_category ON activity_logs(category);
+            CREATE INDEX IF NOT EXISTS idx_activity_logs_notif_unread ON activity_logs(category, is_dismissed, is_read);
             CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date);
             CREATE INDEX IF NOT EXISTS idx_transactions_account ON transactions(account_id);
             CREATE INDEX IF NOT EXISTS idx_transactions_to_account ON transactions(to_account_id);
@@ -453,6 +457,9 @@ const runInitializeDatabase = async (): Promise<void> => {
         await ensureColumnExists(db, 'local_split_groups', 'final_imported_share', 'REAL DEFAULT 0.0');
         await ensureColumnExists(db, 'local_split_groups', 'final_imported_account_name', 'TEXT');
         await ensureColumnExists(db, 'local_split_settlements', 'linked_transaction_id', 'INTEGER');
+        await ensureColumnExists(db, 'activity_logs', 'is_read', 'INTEGER DEFAULT 1');
+        await ensureColumnExists(db, 'activity_logs', 'is_dismissed', 'INTEGER DEFAULT 0');
+        await ensureColumnExists(db, 'activity_logs', 'metadata', 'TEXT');
 
         // Ensure accounts CHECK constraint includes 'IOU' on legacy databases (must run outside transaction)
         const tableDef = await db.getFirstAsync<{ sql: string }>(
@@ -518,7 +525,20 @@ const runInitializeDatabase = async (): Promise<void> => {
                 await db.runAsync('UPDATE accounts SET balance = ? WHERE id = ?;', [correctedBal, dup.account_id]);
             }
 
-            await db.execAsync(`PRAGMA user_version = ${LATEST_SCHEMA_VERSION};`);
+            await db.execAsync('PRAGMA user_version = 2;');
+        });
+        currentVersion = 2;
+    }
+
+    if (currentVersion < 3) {
+        await db.withTransactionAsync(async () => {
+            await db.execAsync(`
+                UPDATE activity_logs
+                SET is_read = COALESCE(is_read, 1),
+                    is_dismissed = COALESCE(is_dismissed, 0);
+                CREATE INDEX IF NOT EXISTS idx_activity_logs_notif_unread ON activity_logs(category, is_dismissed, is_read);
+                PRAGMA user_version = ${LATEST_SCHEMA_VERSION};
+            `);
         });
     }
 

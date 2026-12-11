@@ -181,9 +181,9 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                     },
                 ]}
             >
-                <Dialog.Title style={styles.dialogTitle}>
-                    <MaterialCommunityIcons name="delete-sweep-outline" size={22} color={colors.error} />
-                    {' '}{t('manageAccounts.deleteAccountDataTitle')}
+                <Dialog.Icon icon="delete-sweep-outline" color={colors.error} size={32} />
+                <Dialog.Title style={[styles.dialogTitle, { textAlign: 'center' }]}>
+                    {t('manageAccounts.deleteAccountDataTitle')}
                 </Dialog.Title>
 
                 <Dialog.ScrollArea style={styles.scrollArea}>
@@ -272,14 +272,18 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                                 ) : summary && (
                                     <View style={styles.summaryCard}>
                                         <View style={styles.summaryRow}>
-                                            <MaterialCommunityIcons name="receipt" size={16} color={colors.textSecondary} style={{ marginRight: 6 }} />
+                                            <View style={styles.summaryIconBadge}>
+                                                <MaterialCommunityIcons name="receipt-text-outline" size={16} color={colors.primary} />
+                                            </View>
                                             <Text style={styles.summaryRowText}>
                                                 <Text style={{ fontWeight: '700', color: colors.text }}>{summary.totalTransactions}</Text>  {t('manageAccounts.willBePermanentlyDeleted')}
                                             </Text>
                                         </View>
                                         {summary.externalTransferCount > 0 && (
-                                            <View style={[styles.summaryRow, { marginTop: 6 }]}>
-                                                <MaterialCommunityIcons name="swap-horizontal" size={16} color="#6366f1" style={{ marginRight: 6 }} />
+                                            <View style={[styles.summaryRow, { marginTop: 8 }]}>
+                                                <View style={[styles.summaryIconBadge, { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.2)' : '#e0e7ff' }]}>
+                                                    <MaterialCommunityIcons name="swap-horizontal" size={16} color="#6366f1" />
+                                                </View>
                                                 <Text style={styles.summaryRowText}>
                                                     <Text style={{ fontWeight: '700', color: colors.text }}>{summary.externalTransferCount}</Text>  {t('manageAccounts.connectedTransfers')}  {summary.externalAccountNames.join(', ')}
                                                 </Text>
@@ -363,6 +367,7 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
 
                 <Dialog.Actions style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
                     <Button 
+                        icon="close"
                         onPress={onDismiss} 
                         disabled={isExecuting} 
                         textColor={colors.textSecondary}
@@ -371,6 +376,7 @@ export const DeleteAccountDataDialog = React.memo(function DeleteAccountDataDial
                     </Button>
                     <Button 
                         mode="contained" 
+                        icon="trash-can-outline"
                         buttonColor={colors.error} 
                         textColor="#fff"
                         onPress={handleExecute} 
@@ -485,6 +491,16 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     summaryRow: {
         flexDirection: 'row',
         alignItems: 'center',
+    },
+    summaryIconBadge: {
+        width: 26,
+        height: 26,
+        borderRadius: 8,
+        backgroundColor: isDark ? 'rgba(99, 102, 241, 0.16)' : '#eef2ff',
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginRight: 10,
+        flexShrink: 0,
     },
     summaryRowText: {
         fontSize: 12,

@@ -2,17 +2,20 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { View, StyleSheet, Alert, Keyboard, TouchableOpacity, Platform } from 'react-native';
 import { TextInput, Button, Text, Chip, HelperText, Card, ActivityIndicator } from 'react-native-paper';
-import { NativeDateTimePicker, NativeSwitch } from '../components/ui';
+import { GlassSheenOverlay, NativeDateTimePicker, NativeSegmentedControl, NativeSwitch, getGlassCardStyle } from '../components/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { getAccounts, addTransfer, updateTransfer, parseTxDate, getTransactionById } from '../database/services';
 import { Account, Transaction } from '../types/database';
-import { navigateToScreen } from '../navigation/routes';
+import { APP_ROUTES, navigateToScreen, toRouteParams } from '../navigation/routes';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
+import { showActionFeedback } from '../services/FeedbackToastService';
+import { playMajorFeedback } from '../services/FeedbackEffectsService';
+import { AffectBalanceToggleRow } from '../components/AffectBalanceToggleRow';
 
 export default function AddTransferScreen() {
     const router = useRouter();
@@ -27,11 +30,11 @@ export default function AddTransferScreen() {
         notes?: string;
         settleFull?: string;
     }>();
-    const { colors, isDark } = useAppTheme();
+    const { colors, isDark, frostedGlass } = useAppTheme();
     const { currencySymbol } = useCurrency();
     const { t } = useLanguage();
     const insets = useSafeAreaInsets();
-    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+    const styles = useMemo(() => createStyles(colors, isDark, frostedGlass), [colors, isDark, frostedGlass]);
 
     const transferIdParam = localParams.transferId ? Number(localParams.transferId) : null;
     const [editingTransfer, setEditingTransfer] = useState<Transaction | null>(null);
@@ -63,6 +66,15 @@ export default function AddTransferScreen() {
     const [isSaving, setIsSaving] = useState(false);
     const [affectsBalance, setAffectsBalance] = useState<boolean>(true);
     const hydratedTransferIdRef = useRef<number | null>(null);
+    const savingRef = useRef(false);
+    const editingTransferRef = useRef(editingTransfer);
+    const fromAccountIdRef = useRef(fromAccountId);
+    const toAccountIdRef = useRef(toAccountId);
+    useEffect(() => {
+        editingTransferRef.current = editingTransfer;
+        fromAccountIdRef.current = fromAccountId;
+        toAccountIdRef.current = toAccountId;
+    }, [editingTransfer, fromAccountId, toAccountId]);
 
     // --- OPTIMIZATION: Track mounted state to prevent memory leaks ---
     const isMounted = useRef(true);
@@ -91,7 +103,7 @@ export default function AddTransferScreen() {
                     if (isActive && isMounted.current) {
                         setAccounts(fetchedAccounts);
 
-                        const activeEditingTransfer = loadedTransfer || editingTransfer;
+                        const activeEditingTransfer = loadedTransfer || editingTransferRef.current;
                         if (loadedTransfer) {
                             hydratedTransferIdRef.current = loadedTransfer.id;
                             setEditingTransfer(loadedTransfer);
@@ -140,13 +152,15 @@ export default function AddTransferScreen() {
                         } else if (fetchedAccounts.length >= 2) {
                             const standardAccounts = fetchedAccounts.filter(a => a.type !== 'IOU');
                             if (standardAccounts.length >= 2) {
-                                if (!fromAccountId) setFromAccountId(standardAccounts[0].id);
-                                if (!toAccountId) setToAccountId(standardAccounts[1].id);
+                                if (!fromAccountIdRef.current) setFromAccountId(standardAccounts[0].id);
+                                if (!toAccountIdRef.current) setToAccountId(standardAccounts[1].id);
                             } else if (fetchedAccounts.length > 0) {
-                                if (!fromAccountId) setFromAccountId(fetchedAccounts[0].id);
+                                if (!fromAccountIdRef.current) setFromAccountId(fetchedAccounts[0].id);
                             }
                         }
                     }
+                } catch (err) {
+                    if (isMounted.current) console.error('Failed to load transfer screen data:', err);
                 } finally {
                     if (isActive && isMounted.current) setIsLoading(false);
                 }
@@ -272,6 +286,10 @@ export default function AddTransferScreen() {
 
     const handleSave = async () => {
         Keyboard.dismiss();
+        if (savingRef.current || isSaving) {
+            showActionFeedback('Transferring funds, please wait...');
+            return;
+        }
         if (!amount || !fromAccountId || !toAccountId) {
             Alert.alert('Missing Info', 'Please fill in the amount and select both the sender and receiver.');
             return;
@@ -306,6 +324,11 @@ export default function AddTransferScreen() {
 
     const executeTransfer = async (numericAmount: number) => {
         if (!isMounted.current) return;
+        if (savingRef.current) {
+            showActionFeedback('Transferring funds, please wait...');
+            return;
+        }
+        savingRef.current = true;
         setIsSaving(true);
         const finalNotes = notes.trim() || null;
         try {
@@ -313,6 +336,7 @@ export default function AddTransferScreen() {
                 await updateTransfer(editingTransfer.id, numericAmount, fromAccountId!, toAccountId!, title.trim(), date.toISOString(), finalNotes, affectsBalance);
             } else {
                 await addTransfer(numericAmount, fromAccountId!, toAccountId!, title.trim(), finalNotes, date.toISOString(), affectsBalance);
+                void playMajorFeedback('transaction');
             }
             
             if (!isMounted.current) return;
@@ -328,6 +352,8 @@ export default function AddTransferScreen() {
                 Alert.alert('Error', error.message || 'Failed to execute transfer.');
                 setIsSaving(false);
             }
+        } finally {
+            savingRef.current = false;
         }
     };
 
@@ -369,7 +395,52 @@ export default function AddTransferScreen() {
             enableOnAndroid={true}
             extraScrollHeight={Platform.OS === 'ios' ? 20 : 60}
         >
-            <Card style={styles.formCard}>
+            {!editingTransfer && !isFromIouMode && !isToIouMode && !paramFromAccountId && !paramToAccountId && (
+                <View style={{ marginBottom: 20, marginTop: 4 }}>
+                    <NativeSegmentedControl
+                        value="TRANSFER"
+                        onValueChange={(nextVal) => {
+                            if (nextVal === 'EXPENSE' || nextVal === 'INCOME') {
+                                Keyboard.dismiss();
+                                router.replace({
+                                    pathname: APP_ROUTES.ADD_TRANSACTION,
+                                    params: toRouteParams({
+                                        type: nextVal,
+                                        prefilledType: nextVal,
+                                        amount: amount.trim() || undefined,
+                                        title: title && title !== 'Account Transfer' ? title.trim() : undefined,
+                                    }),
+                                });
+                            }
+                        }}
+                        options={[
+                            {
+                                value: 'EXPENSE',
+                                label: t('addTransaction.expense'),
+                                activeContainerColor: colors.error,
+                                activeContentColor: '#ffffff',
+                                disabled: isSaving || isLoading,
+                            },
+                            {
+                                value: 'INCOME',
+                                label: t('addTransaction.income'),
+                                activeContainerColor: colors.success,
+                                activeContentColor: '#ffffff',
+                                disabled: isSaving || isLoading,
+                            },
+                            {
+                                value: 'TRANSFER',
+                                label: t('transfer.transferFunds'),
+                                activeContainerColor: '#8b5cf6',
+                                activeContentColor: '#ffffff',
+                                disabled: isSaving || isLoading,
+                            },
+                        ]}
+                    />
+                </View>
+            )}
+            <View style={styles.formCard}>
+                <GlassSheenOverlay borderRadius={16} variant="subtle" />
                 <Card.Content style={{ gap: 16 }}>
                     <TextInput 
                         key={`transfer-amount-${amountKey}`}
@@ -449,7 +520,7 @@ export default function AddTransferScreen() {
                         {date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
                     </Button>
                 </Card.Content>
-            </Card>
+            </View>
 
             {showDatePicker && (
                 <NativeDateTimePicker 
@@ -470,6 +541,7 @@ export default function AddTransferScreen() {
                 
                 {/* --- FROM SECTION --- */}
                 <View style={styles.routingBox}>
+                    <GlassSheenOverlay borderRadius={16} variant="subtle" />
                     <View style={styles.headerRow}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                             <Text variant="labelMedium" style={{ color: colors.error, fontWeight: 'bold' }}>{t('transfer.from').toUpperCase()}</Text>
@@ -566,6 +638,7 @@ export default function AddTransferScreen() {
 
                 {/* --- TO SECTION --- */}
                 <View style={styles.routingBox}>
+                    <GlassSheenOverlay borderRadius={16} variant="subtle" />
                     <View style={styles.headerRow}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                             <Text variant="labelMedium" style={{ color: colors.success, fontWeight: 'bold' }}>{t('transfer.to').toUpperCase()}</Text>
@@ -642,7 +715,8 @@ export default function AddTransferScreen() {
 
             </View>
 
-            <Card style={styles.formCard}>
+            <View style={styles.formCard}>
+                <GlassSheenOverlay borderRadius={16} variant="subtle" />
                 <Card.Content style={{ gap: 16 }}>
                     <TextInput 
                         label={isFromIouMode || isToIouMode ? "Reason (e.g. Loan Repayment)" : "Transfer Title"} 
@@ -672,41 +746,16 @@ export default function AddTransferScreen() {
                         disabled={isSaving} 
                     />
                 </Card.Content>
-            </Card>
-
-            <View style={{
-                marginBottom: 16,
-                padding: 12,
-                borderRadius: 14,
-                backgroundColor: colors.card,
-                borderWidth: 1,
-                borderColor: affectsBalance ? (isDark ? 'rgba(99,102,241,0.35)' : '#c7d2fe') : colors.border,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 10,
-            }}>
-                <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 13.5, fontWeight: '700', color: colors.text }}>
-                        Affect Account Balances
-                    </Text>
-                    <Text style={{ fontSize: 11.5, color: colors.textSecondary, marginTop: 2, lineHeight: 16 }}>
-                        {affectsBalance
-                            ? (editingTransfer && editingTransfer.affects_balance === 0
-                                ? 'ON: Will update From & To account balances on save.'
-                                : 'ON: Deducts From account and credits To account balances.')
-                            : (editingTransfer && editingTransfer.affects_balance !== 0
-                                ? 'OFF: Reverses previous balance effect & keeps account balances unchanged.'
-                                : 'OFF: Logs transfer record only without moving account balances.')}
-                    </Text>
-                </View>
-                <NativeSwitch
-                    value={affectsBalance}
-                    onValueChange={setAffectsBalance}
-                    color={colors.primary}
-                    disabled={isSaving}
-                />
             </View>
+
+            <AffectBalanceToggleRow
+                mode="transfer"
+                value={affectsBalance}
+                onChange={setAffectsBalance}
+                isEditingExistingAffected={Boolean(editingTransfer && editingTransfer.affects_balance !== 0)}
+                disabled={isSaving}
+                containerStyle={{ marginTop: 0, marginBottom: 14 }}
+            />
 
             <Button 
                 mode="contained" 
@@ -730,9 +779,9 @@ export default function AddTransferScreen() {
     );
 }
 
-const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
+const createStyles = (colors: AppColors, isDark: boolean, frostedGlass = true) => StyleSheet.create({
     container: { flex: 1, padding: 16, backgroundColor: colors.background },
-    formCard: { backgroundColor: colors.card, borderRadius: 16, marginBottom: 20, elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder },
+    formCard: { marginBottom: 20, ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 16, elevated: 'medium' }) },
     
     iouBannerCard: {
         padding: 12,
@@ -754,7 +803,7 @@ const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
     },
 
     routingContainer: { marginBottom: 20 },
-    routingBox: { backgroundColor: colors.card, padding: 16, borderRadius: 16, elevation: 1, borderWidth: isDark ? 1 : 0, borderColor: colors.cardBorder },
+    routingBox: { padding: 16, ...getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 16, elevated: 'medium' }) },
     arrowDivider: { alignItems: 'center', marginVertical: -14, zIndex: 10 },
     swapButtonCircle: {
         width: 44,
