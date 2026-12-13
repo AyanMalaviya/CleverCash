@@ -1,13 +1,13 @@
 // src/components/UpiQrDisplayModal.tsx
 import React, { useState } from 'react';
 import {
-    View, StyleSheet, Modal, TouchableOpacity, Share,
+    View, StyleSheet, ScrollView, Modal, TouchableOpacity, Share,
     ToastAndroid, Platform, StatusBar, TextInput, Linking,
-    KeyboardAvoidingView, Alert, useWindowDimensions,
+    Alert, useWindowDimensions,
 } from 'react-native';
+import { KeyboardModalContainer } from './ui';
 import { Text, IconButton, Button } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import QRCode from 'react-native-qrcode-svg';
 import * as Clipboard from 'expo-clipboard';
 import { useAppTheme } from '../context/ThemeContext';
@@ -168,9 +168,9 @@ export const UpiQrDisplayModal: React.FC<UpiQrDisplayModalProps> = ({
         >
             <View style={styles.overlay}>
                 <StatusBar backgroundColor="rgba(0,0,0,0.8)" barStyle="light-content" />
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-                    style={{ width: '100%', alignItems: 'center' }}
+                <KeyboardModalContainer
+                    active={visible}
+                    style={{ width: '100%', alignItems: 'center', justifyContent: 'center' }}
                 >
                     <View
                         style={[
@@ -181,12 +181,10 @@ export const UpiQrDisplayModal: React.FC<UpiQrDisplayModalProps> = ({
                             },
                         ]}
                     >
-                        <KeyboardAwareScrollView
+                        <ScrollView
                             contentContainerStyle={{ alignItems: 'center', width: '100%', paddingBottom: 16 }}
                             showsVerticalScrollIndicator={false}
                             keyboardShouldPersistTaps="handled"
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 50}
                         >
                             {/* Header */}
                             <View style={styles.header}>
@@ -449,9 +447,9 @@ export const UpiQrDisplayModal: React.FC<UpiQrDisplayModalProps> = ({
                                     Done
                                 </Button>
                             </View>
-                        </KeyboardAwareScrollView>
+                        </ScrollView>
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardModalContainer>
             </View>
         </Modal>
     );

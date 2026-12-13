@@ -1163,7 +1163,7 @@ export default function AnalyticsScreen() {
         setBalanceDisplayMode(mode);
         try {
             await AsyncStorage.setItem('@transaction_balance_mode', mode);
-        } catch (e) {
+        } catch {
             // ignore
         }
     }, []);
@@ -1890,7 +1890,7 @@ export default function AnalyticsScreen() {
             continuousData.forEach((pt, idx) => { if (idx % Math.ceil(continuousData.length / 6) !== 0) pt.label = ''; });
         }
         return continuousData.length > 0 ? continuousData : [{ label: 'N/A', value: 0 }];
-    }, [expenseTransactions, timeFilter, selectedDate, customStart, customEnd, minDate, maxDate, formatCompact]);
+    }, [expenseTransactions, timeFilter, selectedDate, customStart, customEnd, formatCompact]);
 
     const chartMaxValue = useMemo(() => {
         const peak = Math.max(...trendData.map(d => d.value), 100); return peak * 1.3; 
@@ -2910,7 +2910,7 @@ export default function AnalyticsScreen() {
                 <View style={styles.categoryDistributionCard}>
                     <View style={styles.categoryDistributionHeader}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <AppIcon3D name="chart-pie" size="xsmall" />
+                            <AppIcon3D name="analytics" size="xsmall" />
                             <Text style={styles.categoryDistributionTitle}>Wallet Distribution</Text>
                         </View>
                         <Text style={styles.categoryDistributionSubtitle}>
@@ -3492,6 +3492,7 @@ export default function AnalyticsScreen() {
             </ScrollView>
 
             {/* EDIT LAYOUT MODAL */}
+            {isEditingLayout && (
             <Modal visible={isEditingLayout} animationType="fade" transparent={true} onRequestClose={() => setIsEditingLayout(false)}>
                 <GestureHandlerRootView style={{ flex: 1 }}>
                     <Pressable style={styles.modalBackdrop} onPress={() => setIsEditingLayout(false)} />
@@ -3604,8 +3605,10 @@ export default function AnalyticsScreen() {
                     </View>
                 </GestureHandlerRootView>
             </Modal>
+            )}
 
             {/* EDIT CATEGORY LAYOUT MODAL */}
+            {isEditingCategoryLayout && (
             <Modal visible={isEditingCategoryLayout} animationType="fade" transparent={true} onRequestClose={() => setIsEditingCategoryLayout(false)}>
                 <GestureHandlerRootView style={{ flex: 1 }}>
                     <Pressable style={styles.modalBackdrop} onPress={() => setIsEditingCategoryLayout(false)} />
@@ -3705,6 +3708,7 @@ export default function AnalyticsScreen() {
                     </View>
                 </GestureHandlerRootView>
             </Modal>
+            )}
 
             {/* SMART FILTER & PERIOD MODAL */}
             <Modal 

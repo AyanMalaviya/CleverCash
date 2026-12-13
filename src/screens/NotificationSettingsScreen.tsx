@@ -1,10 +1,11 @@
 // src/screens/NotificationSettingsScreen.tsx
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { StyleSheet, View, ScrollView, Alert, Linking, TouchableOpacity, Platform } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { APP_ROUTES } from '../navigation/routes';
 import { Text, Divider, Button, Portal, Modal, TextInput } from 'react-native-paper';
-import { GlassSheenOverlay, NativeSwitch, getGlassCardStyle } from '../components/ui';
+import { GlassSheenOverlay, NativeSwitch, RelatedScreenLink, getGlassCardStyle } from '../components/ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
 import { NativeDateTimePicker } from '../components/ui/NativeDateTimePicker';
@@ -447,6 +448,16 @@ export default function NotificationSettingsScreen() {
                         </Text>
                     </View>
                 </View>
+                <Divider style={styles.divider} />
+                <View style={{ padding: 12 }}>
+                    <RelatedScreenLink
+                        testID="notification-settings-budgets-link"
+                        icon="chart-pie"
+                        prompt="Looking to configure spending caps?"
+                        actionLabel="Category Budgets"
+                        onPress={() => router.push(APP_ROUTES.MANAGE_BUDGETS)}
+                    />
+                </View>
             </View>
 
             {/* ─── 4. NOTIFICATION SHADE LOGGING ───────────────────────────── */}
@@ -491,7 +502,11 @@ export default function NotificationSettingsScreen() {
                     onDismiss={() => { if (!isSavingSetting) setIsCustomizingSalary(false); }}
                     contentContainerStyle={[styles.modalCard, { backgroundColor: colors.surface }]}
                 >
-                    <ScrollView showsVerticalScrollIndicator={false}>
+                    <KeyboardAwareScrollView
+                        showsVerticalScrollIndicator={false}
+                        keyboardShouldPersistTaps="handled"
+                        bottomOffset={Platform.OS === 'ios' ? 24 : 36}
+                    >
                         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
                             <AppIcon3D name="cash" size="medium" customColor="#10b981" />
                             <View style={{ flex: 1, marginLeft: 12 }}>
@@ -690,7 +705,7 @@ export default function NotificationSettingsScreen() {
                                 {isSavingSetting ? 'Saving...' : 'Save & Schedule'}
                             </Button>
                         </View>
-                    </ScrollView>
+                    </KeyboardAwareScrollView>
                 </Modal>
             </Portal>
         </ScrollView>

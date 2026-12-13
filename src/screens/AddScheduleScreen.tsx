@@ -2,8 +2,9 @@
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { View, StyleSheet, Alert, Keyboard, Linking, Platform } from 'react-native';
 import { TextInput as PaperInput, Button, Text, Chip, ActivityIndicator } from 'react-native-paper';
-import { NativeDateTimePicker, NativeSegmentedControl } from '../components/ui';
+import { NativeDateTimePicker, NativeSegmentedControl, RelatedScreenLink } from '../components/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { APP_ROUTES } from '../navigation/routes';
 import * as Notifications from 'expo-notifications';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import {
@@ -14,7 +15,7 @@ import {
 
 import { addScheduledPayment, updateScheduledPayment, getAccounts, getCategoriesOrdered, getScheduledPaymentById } from '../database/services';
 import { Account, Category, ScheduledPayment } from '../types/database';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { KeyboardAwareScrollView, KeyboardToolbar } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -60,10 +61,11 @@ export default function AddScheduleScreen() {
 
     useEffect(() => {
         isMounted.current = true;
+        const timeouts = timeoutRefs.current;
         return () => {
             isMounted.current = false;
             // Cleanup all pending timeouts when screen unmounts
-            timeoutRefs.current.forEach(clearTimeout);
+            timeouts.forEach(clearTimeout);
         };
     }, []);
 
@@ -225,13 +227,13 @@ export default function AddScheduleScreen() {
     }
 
     return (
-        <KeyboardAwareScrollView 
-            style={styles.container} 
-            contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 40 }}
-            keyboardShouldPersistTaps="handled"
-            enableOnAndroid={true}
-            extraScrollHeight={Platform.OS === 'ios' ? 20 : 60}
-        >
+        <>
+            <KeyboardAwareScrollView 
+                style={styles.container} 
+                contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 64 }}
+                keyboardShouldPersistTaps="handled"
+                bottomOffset={68}
+            >
             <NativeSegmentedControl
                 value={type}
                 onValueChange={(val) => {
@@ -316,7 +318,7 @@ export default function AddScheduleScreen() {
                     value={startDate}
                     mode="date"
                     display="default"
-                    onValueChange={(event, selectedDate) => {
+                    onValueChange={(_event, selectedDate) => {
                         setShowDatePicker(false);
                         if (selectedDate) {
                             const newDate = new Date(startDate);
@@ -333,7 +335,7 @@ export default function AddScheduleScreen() {
                     value={startDate}
                     mode="time"
                     display="default"
-                    onValueChange={(event, selectedDate) => {
+                    onValueChange={(_event, selectedDate) => {
                         setShowTimePicker(false);
                         if (selectedDate) {
                             const newDate = new Date(startDate);
@@ -436,8 +438,18 @@ export default function AddScheduleScreen() {
             >
                 {isSaving ? t('common.loading') : editingItem ? t('schedules.updateSchedule') : t('schedules.addSchedule')}
             </Button>
+            <RelatedScreenLink
+                testID="add-schedule-notifications-link"
+                icon="bell-cog-outline"
+                prompt="Reminder & payday alert settings?"
+                actionLabel="Notifications"
+                onPress={() => router.push(APP_ROUTES.NOTIFICATION_SETTINGS)}
+                style={{ marginTop: 14 }}
+            />
             <View style={[styles.bottomPadding, { height: Math.max(insets.bottom, 16) + 40 }]} />
-        </KeyboardAwareScrollView>
+            </KeyboardAwareScrollView>
+            {Platform.OS !== 'web' && <KeyboardToolbar insets={insets} />}
+        </>
     );
 }
 

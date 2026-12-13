@@ -29,7 +29,7 @@ import { getUserUpiId } from '../services/AuthService';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { UpiQrDisplayModal } from '../components/UpiQrDisplayModal';
 import { ExportStatementModal } from '../components/ExportStatementModal';
-import { GlassSheenOverlay, getGlassCardStyle } from '../components/ui';
+import { GlassSheenOverlay, RelatedScreenLink, getGlassCardStyle } from '../components/ui';
 
 type IouFilter = 'ALL' | 'LENT' | 'BORROWED' | 'SETTLED';
 type SortOption = 'AMOUNT_DESC' | 'NAME_ASC' | 'RECENT';
@@ -709,6 +709,11 @@ export default function IouAccountsScreen() {
                             style={[styles.filterChip, activeFilter === 'ALL' && styles.filterChipActive]}
                             onPress={() => setActiveFilter('ALL')}
                         >
+                            <MaterialCommunityIcons
+                                name="format-list-bulleted"
+                                size={13}
+                                color={activeFilter === 'ALL' ? '#ffffff' : colors.textSecondary}
+                            />
                             <Text style={[styles.filterChipText, activeFilter === 'ALL' && styles.filterChipTextActive]}>
                                 All ({accounts.length})
                             </Text>
@@ -718,6 +723,11 @@ export default function IouAccountsScreen() {
                             style={[styles.filterChip, activeFilter === 'LENT' && [styles.filterChipActive, { backgroundColor: colors.success, borderColor: colors.success }]]}
                             onPress={() => setActiveFilter('LENT')}
                         >
+                            <MaterialCommunityIcons
+                                name="arrow-bottom-left"
+                                size={13}
+                                color={activeFilter === 'LENT' ? '#ffffff' : colors.success}
+                            />
                             <Text style={[styles.filterChipText, activeFilter === 'LENT' && styles.filterChipTextActive]}>
                                 Lent ({metrics.countLent})
                             </Text>
@@ -727,6 +737,11 @@ export default function IouAccountsScreen() {
                             style={[styles.filterChip, activeFilter === 'BORROWED' && [styles.filterChipActive, { backgroundColor: colors.error, borderColor: colors.error }]]}
                             onPress={() => setActiveFilter('BORROWED')}
                         >
+                            <MaterialCommunityIcons
+                                name="arrow-top-right"
+                                size={13}
+                                color={activeFilter === 'BORROWED' ? '#ffffff' : colors.error}
+                            />
                             <Text style={[styles.filterChipText, activeFilter === 'BORROWED' && styles.filterChipTextActive]}>
                                 Borrowed ({metrics.countBorrowed})
                             </Text>
@@ -736,6 +751,11 @@ export default function IouAccountsScreen() {
                             style={[styles.filterChip, activeFilter === 'SETTLED' && styles.filterChipActive]}
                             onPress={() => setActiveFilter('SETTLED')}
                         >
+                            <MaterialCommunityIcons
+                                name="check-circle-outline"
+                                size={13}
+                                color={activeFilter === 'SETTLED' ? '#ffffff' : colors.textSecondary}
+                            />
                             <Text style={[styles.filterChipText, activeFilter === 'SETTLED' && styles.filterChipTextActive]}>
                                 Settled ({metrics.countSettled})
                             </Text>
@@ -794,6 +814,15 @@ export default function IouAccountsScreen() {
                         ))}
                     </View>
                 )}
+
+                <RelatedScreenLink
+                    testID="iou-accounts-groups-link"
+                    icon="account-group-outline"
+                    prompt="Splitting group trips or bills?"
+                    actionLabel="Clever Split"
+                    onPress={() => router.push(APP_ROUTES.GROUPS)}
+                    style={{ marginHorizontal: 16, marginTop: 14 }}
+                />
             </ScrollView>
             )}
 
@@ -940,6 +969,9 @@ const createStyles = (colors: AppColors, isDark: boolean, frostedGlass = true) =
         gap: 8,
     },
     filterChip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
         paddingHorizontal: 12,
         paddingVertical: 6,
         borderRadius: 14,

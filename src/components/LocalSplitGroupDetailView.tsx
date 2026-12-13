@@ -2,12 +2,11 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     View, StyleSheet, ScrollView, TouchableOpacity, Alert,
-    Modal, TextInput, Share, Platform, ToastAndroid, KeyboardAvoidingView,
+    Modal, TextInput, Share, Platform, ToastAndroid,
 } from 'react-native';
 import { Text, FAB, Button, IconButton, ActivityIndicator } from 'react-native-paper';
-import { NativeSwitch } from './ui';
+import { KeyboardModalContainer, NativeSwitch } from './ui';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { formatTxDateTime } from '../utils/dateUtils';
@@ -39,6 +38,14 @@ import {
 } from '../database/services';
 import { Account, Category } from '../types/database';
 import { executeUpiPayment, handleUpiFailureRecovery } from '../services/UpiService';
+import {
+    buildCloseGroupCompletionMessage,
+    getClosedGroupArchiveCardSubtitle,
+    getClosedGroupBannerSubtitle,
+    getCloseGroupCompletionAlertTitle,
+    getCloseGroupConfirmButtonLabel,
+    getCloseGroupModalAccountSubtitle,
+} from '../utils/cleverSplitCloseSummary';
 
 
 export const formatMemberLabel = (name?: string | null, isYou?: boolean | number): string => {
@@ -154,7 +161,8 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
             setSimplifiedDebts(calcResult.simplifiedDebts);
 
             const accs = await getAccounts();
-            setPersonalAccounts(accs);
+            const spendableAccs = accs.filter(a => a.type !== 'IOU');
+            setPersonalAccounts(spendableAccs);
             const cats = await getCategories();
             setPersonalCategories(cats);
         } catch (e) {
@@ -360,28 +368,33 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
         setIsClosingGroup(true);
         try {
             const chosenAcc = personalAccounts.find(a => a.id === closeAccountId);
+            const willRecordBankExpense = closeRecordExpense && netBankExpenseAmountInCloseModal > 0 && Boolean(closeAccountId);
             const result = await closeLocalGroupAndExportToApp({
                 groupId,
-                recordExpense: closeRecordExpense,
-                accountId: closeAccountId || undefined,
-                accountName: chosenAcc?.name,
-                categoryId: closeCategoryId || undefined,
+                recordExpense: willRecordBankExpense,
+                accountId: willRecordBankExpense ? (closeAccountId || undefined) : undefined,
+                accountName: willRecordBankExpense ? chosenAcc?.name : undefined,
+                categoryId: willRecordBankExpense ? (closeCategoryId || undefined) : undefined,
                 importUnsettledIous: closeImportIous,
             });
 
             setShowCloseGroupModal(false);
             await loadGroupData();
 
-            let msg = 'Group settled and closed! ✅';
-            if (result.expenseTxId && chosenAcc) {
-                msg += `\n• Recorded ${formatAmount(netBankExpenseAmountInCloseModal)} personal expense in ${chosenAcc.name}.`;
-            }
-            if (result.importedIousCount > 0 && closeImportIous) {
-                msg += `\n• Synced ${result.importedIousCount} pending balance(s) into IOU accounts.`;
-            }
-            msg += '\n• Active group balance reset to ₹0.00 to prevent recurrent IOUs.';
+            const msg = buildCloseGroupCompletionMessage({
+                expenseTxId: result.expenseTxId ?? null,
+                recordedBankAmount: result.finalShare,
+                accountName: result.expenseTxId ? chosenAcc?.name : null,
+                importedIousCount: result.importedIousCount,
+                importIousSelected: closeImportIous,
+                formatAmount,
+            });
+            const alertTitle = getCloseGroupCompletionAlertTitle({
+                expenseTxId: result.expenseTxId,
+                importedIousCount: result.importedIousCount,
+            });
 
-            Alert.alert('Settled to CleverCash', msg);
+            Alert.alert(alertTitle, msg);
         } catch (e: any) {
             Alert.alert('Error', e.message || 'Failed to finalize and close group.');
         } finally {
@@ -643,9 +656,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                         <Text style={styles.closedBannerTitle}>GROUP CLOSED & SETTLED</Text>
                     </View>
                     <Text style={styles.closedBannerSubtitle}>
-                        {group.final_imported_share && group.final_imported_share > 0
-                            ? `Your fair share ${formatAmount(group.final_imported_share)} was recorded in ${group.final_imported_account_name || 'CleverCash'}.`
-                            : 'All group expenses and splits are finalized and moved to CleverCash.'}
+                        {getClosedGroupBannerSubtitle(group, formatAmount)}
                     </Text>
                 </View>
             )}
@@ -711,7 +722,12 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                         size={16}
                         color={activeTab === 'expenses' ? colors.primary : colors.textSecondary}
                     />
-                    <Text style={[styles.tabButtonText, activeTab === 'expenses' && styles.tabButtonTextActive]}>
+                    <Text
+                        style={[styles.tabButtonText, { flexShrink: 1 }, activeTab === 'expenses' && styles.tabButtonTextActive]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.8}
+                    >
                         Expenses ({expenses.length})
                     </Text>
                 </TouchableOpacity>
@@ -726,7 +742,12 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                         size={16}
                         color={activeTab === 'balances' ? colors.primary : colors.textSecondary}
                     />
-                    <Text style={[styles.tabButtonText, activeTab === 'balances' && styles.tabButtonTextActive]}>
+                    <Text
+                        style={[styles.tabButtonText, { flexShrink: 1 }, activeTab === 'balances' && styles.tabButtonTextActive]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.8}
+                    >
                         Balances
                     </Text>
                 </TouchableOpacity>
@@ -745,10 +766,16 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                         size={16}
                         color={activeTab === 'settle' ? colors.primary : colors.textSecondary}
                     />
-                    <Text style={[
-                        styles.tabButtonText,
-                        activeTab === 'settle' && styles.tabButtonTextActive,
-                    ]}>
+                    <Text
+                        style={[
+                            styles.tabButtonText,
+                            { flexShrink: 1 },
+                            activeTab === 'settle' && styles.tabButtonTextActive,
+                        ]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.8}
+                    >
                         Settle
                     </Text>
                 </TouchableOpacity>
@@ -961,7 +988,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                             <MaterialCommunityIcons name="check-decagram" size={54} color="#10b981" />
                             <Text style={styles.closedInfoCardTitle}>Group Closed & Settled</Text>
                             <Text style={styles.closedInfoCardSubtitle}>
-                                All expenses and splits have been moved to CleverCash. This group is locked as an immutable archive.
+                                {getClosedGroupArchiveCardSubtitle(group)}
                             </Text>
                         </View>
                     ) : simplifiedDebts.length === 0 ? (
@@ -1104,7 +1131,6 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                 onClose={() => setShowAddExpenseModal(false)}
                 groupId={groupId}
                 members={members}
-                personalAccounts={personalAccounts}
                 personalCategories={personalCategories}
                 onExpenseAdded={loadGroupData}
             />
@@ -1124,8 +1150,8 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                 animationType="slide"
                 onRequestClose={() => setShowSettlementModal(false)}
             >
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                <KeyboardModalContainer
+                    active={showSettlementModal}
                     style={styles.modalOverlay}
                 >
                     <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
@@ -1134,10 +1160,8 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                             <IconButton icon="close" size={20} onPress={() => setShowSettlementModal(false)} />
                         </View>
 
-                        <KeyboardAwareScrollView
+                        <ScrollView
                             showsVerticalScrollIndicator={false}
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 80}
                             keyboardShouldPersistTaps="handled"
                             contentContainerStyle={{ paddingBottom: 20 }}
                         >
@@ -1210,12 +1234,15 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                                 </Text>
                                             </View>
                                             <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
-                                                {settlePayerId === youMember?.id 
-                                                    ? 'Record money sent from your bank/cash account' 
-                                                    : 'Record money received into your bank/cash account'}
+                                                {!settleLinkAccount
+                                                    ? 'Personal bank & cash accounts will NOT be affected'
+                                                    : settlePayerId === youMember?.id
+                                                        ? 'Record money sent from your bank/cash account'
+                                                        : 'Record money received into your bank/cash account'}
                                             </Text>
                                         </View>
                                         <NativeSwitch
+                                            testID="settle-link-account-switch"
                                             value={settleLinkAccount}
                                             onValueChange={setSettleLinkAccount}
                                             color={colors.primary}
@@ -1258,9 +1285,9 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                             >
                                 Confirm Settlement
                             </Button>
-                        </KeyboardAwareScrollView>
+                        </ScrollView>
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardModalContainer>
             </Modal>
 
             {/* ─── MODAL 4: UPI QR CODE DISPLAY ──────────────────────── */}
@@ -1286,8 +1313,8 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                 animationType="slide"
                 onRequestClose={() => !isClosingGroup && setShowCloseGroupModal(false)}
             >
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                <KeyboardModalContainer
+                    active={showCloseGroupModal}
                     style={styles.modalOverlay}
                 >
                     <View style={[styles.modalCard, { backgroundColor: colors.card, maxHeight: '90%' }]}>
@@ -1333,9 +1360,12 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                                 Record Share as Expense
                                             </Text>
                                             <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
-                                                {netBankExpenseAmountInCloseModal > 0
-                                                    ? `Deduct ${formatAmount(netBankExpenseAmountInCloseModal)} from your CleverCash account`
-                                                    : `Fair share (${formatAmount(unimportedShareAmount)}) is fully captured via IOU debts you owe`}
+                                                {getCloseGroupModalAccountSubtitle({
+                                                    closeRecordExpense,
+                                                    netBankExpenseAmount: netBankExpenseAmountInCloseModal,
+                                                    unimportedShareAmount,
+                                                    formatAmount,
+                                                })}
                                             </Text>
                                         </View>
                                         <NativeSwitch
@@ -1343,10 +1373,11 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                             onValueChange={setCloseRecordExpense}
                                             color={colors.primary}
                                             disabled={isClosingGroup || netBankExpenseAmountInCloseModal <= 0}
+                                            testID="close-record-expense-switch"
                                         />
                                     </View>
 
-                                    {closeImportIous && totalYouOweInCloseModal > 0 && (
+                                    {closeRecordExpense && closeImportIous && totalYouOweInCloseModal > 0 && (
                                         <View style={{ marginTop: 8, padding: 8, borderRadius: 8, backgroundColor: isDark ? '#1a1a24' : '#f1f5f9' }}>
                                             <Text style={{ fontSize: 11, color: colors.textSecondary, lineHeight: 15 }}>
                                                 💡 {formatAmount(totalYouOweInCloseModal)} is captured in your IOU accounts as debts you owe friends. Direct bank deduction is reduced to {formatAmount(netBankExpenseAmountInCloseModal)} to prevent double expense exports.
@@ -1427,6 +1458,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                             onValueChange={setCloseImportIous}
                                             color={colors.primary}
                                             disabled={isClosingGroup}
+                                            testID="close-import-ious-switch"
                                         />
                                     </View>
 
@@ -1449,7 +1481,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14, paddingHorizontal: 4 }}>
                                     <MaterialCommunityIcons name="check-circle" size={16} color="#10b981" />
                                     <Text style={{ fontSize: 12, color: '#10b981', fontWeight: '700' }}>
-                                        All peer balances are fully settled (₹0.00 pending)
+                                        All peer balances are fully settled ({formatAmount(0)} pending)
                                     </Text>
                                 </View>
                             )}
@@ -1458,7 +1490,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                             <View style={{ flexDirection: 'row', gap: 8, marginTop: 16, padding: 12, borderRadius: 12, backgroundColor: isDark ? '#1e1e2d' : '#f8fafc', borderWidth: 1, borderColor: colors.border }}>
                                 <MaterialCommunityIcons name="shield-lock-outline" size={20} color="#6366f1" />
                                 <Text style={{ flex: 1, fontSize: 11, color: colors.textSecondary, lineHeight: 16 }}>
-                                    Closing this group locks it permanently and resets the active group balance to ₹0.00. This restricts multiple imports and prevents recurrent IOUs.
+                                    Closing this group locks it permanently and resets the active group balance to {formatAmount(0)}. This restricts multiple imports and prevents recurrent IOUs.
                                 </Text>
                             </View>
 
@@ -1469,11 +1501,16 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                 disabled={isClosingGroup}
                                 style={{ backgroundColor: '#4338ca', borderRadius: 14, marginTop: 16 }}
                             >
-                                Confirm & Move to CleverCash
+                                {getCloseGroupConfirmButtonLabel({
+                                    recordExpense: closeRecordExpense,
+                                    netBankExpenseAmount: netBankExpenseAmountInCloseModal,
+                                    importUnsettledIous: closeImportIous,
+                                    unsettledDebtsCount: simplifiedDebts.filter(d => d.fromIsYou || d.toIsYou).length,
+                                })}
                             </Button>
                         </ScrollView>
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardModalContainer>
             </Modal>
 
             {/* ─── MODAL 6: IMPORT INDIVIDUAL EXPENSE TO CLEVERCASH ────── */}
@@ -1483,8 +1520,8 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                 animationType="slide"
                 onRequestClose={() => !isImportingExpense && setImportExpenseModal(prev => ({ ...prev, visible: false }))}
             >
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                <KeyboardModalContainer
+                    active={importExpenseModal.visible}
                     style={styles.modalOverlay}
                 >
                     <View style={[styles.modalCard, { backgroundColor: colors.card, maxHeight: '90%' }]}>
@@ -1501,7 +1538,11 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                             />
                         </View>
 
-                        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
+                        <ScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            contentContainerStyle={{ paddingBottom: 24 }}
+                        >
                             {importExpenseModal.expense && (() => {
                                 const exp = importExpenseModal.expense;
                                 const youSplit = exp.splits?.find(s => {
@@ -1636,7 +1677,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                             })()}
                         </ScrollView>
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardModalContainer>
             </Modal>
         </View>
     );
@@ -1648,7 +1689,6 @@ interface AddExpenseModalProps {
     onClose: () => void;
     groupId: number;
     members: LocalSplitMember[];
-    personalAccounts: Account[];
     personalCategories: Category[];
     onExpenseAdded: () => void;
     reloadMembers?: () => Promise<void>;
@@ -1665,7 +1705,6 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     onClose,
     groupId,
     members,
-    personalAccounts,
     personalCategories,
     onExpenseAdded,
     reloadMembers,
@@ -1832,8 +1871,8 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
     return (
         <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-            <KeyboardAvoidingView
-                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            <KeyboardModalContainer
+                active={visible}
                 style={styles.modalOverlay}
             >
                 <View style={[styles.modalCardLarge, { backgroundColor: colors.card }]}>
@@ -1842,10 +1881,8 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                         <IconButton icon="close" size={20} onPress={onClose} />
                     </View>
 
-                    <KeyboardAwareScrollView
+                    <ScrollView
                         showsVerticalScrollIndicator={false}
-                        enableOnAndroid={true}
-                        extraScrollHeight={Platform.OS === 'ios' ? 40 : 80}
                         keyboardShouldPersistTaps="handled"
                         contentContainerStyle={{ paddingBottom: 24 }}
                     >
@@ -1913,21 +1950,27 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
                                 {/* Built-in Categories */}
                                 {EXPENSE_CATEGORIES.map(cat => {
+                                    const catMeta = getCategoryMeta(cat);
                                     const isSelected = category === cat && (!categoryIcon || !isCustomIcon(categoryIcon));
                                     return (
                                         <TouchableOpacity
                                             key={cat}
                                             onPress={() => {
-                                                const catMeta = getCategoryMeta(cat);
                                                 setCategory(cat);
                                                 setCategoryIcon(catMeta.icon);
                                                 setCategoryColor(catMeta.color);
                                             }}
                                             style={[
                                                 styles.catPill,
+                                                { flexDirection: 'row', alignItems: 'center', gap: 6 },
                                                 isSelected && { backgroundColor: colors.primary, borderColor: colors.primary },
                                             ]}
                                         >
+                                            <CategoryIcon
+                                                icon={catMeta.icon}
+                                                size={14}
+                                                color={isSelected ? '#ffffff' : catMeta.color}
+                                            />
                                             <Text style={[
                                                 styles.catPillText,
                                                 isSelected ? { color: '#ffffff', fontWeight: '800' } : { color: colors.text },
@@ -2133,9 +2176,9 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                             </View>
                         </View>
                     </Modal>
-                    </KeyboardAwareScrollView>
+                    </ScrollView>
                 </View>
-            </KeyboardAvoidingView>
+            </KeyboardModalContainer>
         </Modal>
     );
 };
@@ -2175,8 +2218,8 @@ const AddMemberModal: React.FC<AddMemberModalProps> = ({ visible, onClose, group
 
     return (
         <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-            <KeyboardAvoidingView
-                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            <KeyboardModalContainer
+                active={visible}
                 style={styles.modalOverlay}
             >
                 <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
@@ -2185,10 +2228,8 @@ const AddMemberModal: React.FC<AddMemberModalProps> = ({ visible, onClose, group
                         <IconButton icon="close" size={20} onPress={onClose} />
                     </View>
 
-                    <KeyboardAwareScrollView
+                    <ScrollView
                         showsVerticalScrollIndicator={false}
-                        enableOnAndroid={true}
-                        extraScrollHeight={Platform.OS === 'ios' ? 40 : 80}
                         keyboardShouldPersistTaps="handled"
                         contentContainerStyle={{ paddingBottom: 20 }}
                     >
@@ -2222,9 +2263,9 @@ const AddMemberModal: React.FC<AddMemberModalProps> = ({ visible, onClose, group
                         >
                             Add to Group
                         </Button>
-                    </KeyboardAwareScrollView>
+                    </ScrollView>
                 </View>
-            </KeyboardAvoidingView>
+            </KeyboardModalContainer>
         </Modal>
     );
 };

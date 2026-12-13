@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { StatusBar, View } from 'react-native';
 import { Stack, ThemeProvider as NavThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts } from 'expo-font';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { PaperProvider } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PostHogProvider } from 'posthog-react-native';
@@ -22,22 +23,25 @@ import { ThemedAlertModal } from '../components/ThemedAlertModal';
 function RootAppContent() {
     const { paperTheme, navTheme, isDark, colors, isThemeLoaded } = useAppTheme();
     const { t } = useLanguage();
+    const [isRootLaidOut, setIsRootLaidOut] = useState(false);
     const [fontsLoaded, fontError] = useFonts({
         ...MaterialCommunityIcons.font,
         ...Ionicons.font,
     });
     const fontsReady = fontsLoaded || Boolean(fontError);
 
+    // Hide the static OS logo-only splash as soon as the themed React tree paints,
+    // revealing AppStartupLoadingScreen with its live progress bar while DB & fonts finish loading.
     useEffect(() => {
-        if (isThemeLoaded && fontsReady) {
+        if (isThemeLoaded && isRootLaidOut) {
             SplashScreen.hideAsync().catch(() => {});
         }
-    }, [isThemeLoaded, fontsReady]);
+    }, [isThemeLoaded, isRootLaidOut]);
 
     useEffect(() => {
         const timer = setTimeout(() => {
             SplashScreen.hideAsync().catch(() => {});
-        }, 3000);
+        }, 1200);
         return () => clearTimeout(timer);
     }, []);
 
@@ -76,8 +80,11 @@ function RootAppContent() {
     return (
         <NavThemeProvider value={navTheme}>
             <PaperProvider theme={paperTheme}>
-                <View style={{ flex: 1, backgroundColor: colors.background }}>
-                    <RootHarness>
+                <View
+                    style={{ flex: 1, backgroundColor: colors.background }}
+                    onLayout={() => setIsRootLaidOut(true)}
+                >
+                    <RootHarness fontsReady={fontsReady}>
                         {posthog ? (
                             <PostHogProvider client={posthog} autocapture={{ captureScreens: false, captureTouches: false }}>
                                 {stack}
@@ -99,19 +106,21 @@ function RootAppContent() {
 export default function RootLayout() {
     return (
         <SafeAreaProvider style={{ flex: 1, backgroundColor: '#000000' }}>
-            <RootErrorBoundary>
-                <ThemeProvider>
-                    <CurrencyProvider>
-                        <LanguageProvider>
-                            <DatabaseProvider>
-                                <AuthProvider>
-                                    <RootAppContent />
-                                </AuthProvider>
-                            </DatabaseProvider>
-                        </LanguageProvider>
-                    </CurrencyProvider>
-                </ThemeProvider>
-            </RootErrorBoundary>
+            <KeyboardProvider>
+                <RootErrorBoundary>
+                    <ThemeProvider>
+                        <CurrencyProvider>
+                            <LanguageProvider>
+                                <DatabaseProvider>
+                                    <AuthProvider>
+                                        <RootAppContent />
+                                    </AuthProvider>
+                                </DatabaseProvider>
+                            </LanguageProvider>
+                        </CurrencyProvider>
+                    </ThemeProvider>
+                </RootErrorBoundary>
+            </KeyboardProvider>
         </SafeAreaProvider>
     );
 }

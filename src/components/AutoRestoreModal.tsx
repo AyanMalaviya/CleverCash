@@ -9,8 +9,10 @@ import {
     ActivityIndicator,
     Alert,
     Pressable,
+    ScrollView,
     TextInput,
 } from 'react-native';
+import { KeyboardModalContainer } from './ui';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { deleteAsync, readAsStringAsync, EncodingType } from 'expo-file-system/legacy';
 import { useAuth } from '../context/AuthContext';
@@ -277,8 +279,14 @@ export function AutoRestoreModal() {
                 animationType="fade"
                 onRequestClose={handleCancelPassword}
             >
-                <View style={styles.backdrop}>
+                <KeyboardModalContainer active={passwordVisible} style={styles.backdrop}>
                     <Pressable style={StyleSheet.absoluteFill} onPress={isRestoring ? undefined : handleCancelPassword} />
+                    <ScrollView
+                        style={{ width: '100%' }}
+                        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center' }}
+                        keyboardShouldPersistTaps="handled"
+                        showsVerticalScrollIndicator={false}
+                    >
                     <View style={[styles.dialogCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                         {isRestoring ? (
                             <View style={{ alignItems: 'center', paddingVertical: 24 }}>
@@ -366,7 +374,8 @@ export function AutoRestoreModal() {
                             </>
                         )}
                     </View>
-                </View>
+                    </ScrollView>
+                </KeyboardModalContainer>
             </Modal>
         </>
     );

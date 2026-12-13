@@ -4,101 +4,108 @@ import {
   View,
   StyleSheet,
   Image,
-  Animated,
-  Easing,
   StatusBar,
   TouchableOpacity,
 } from 'react-native';
+import Animated, {
+  Easing,
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import { Text, ActivityIndicator } from 'react-native-paper';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import Svg, { Path, Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '../context/ThemeContext';
 
 interface AppStartupLoadingScreenProps {
   error?: Error | null;
   onRetry?: () => void;
+  progress?: number;
+  statusText?: string;
 }
 
 const STATUS_MESSAGES = [
   'Securing your offline vault...',
   'Preparing your smart ledger...',
-  'Syncing accounts & balances...',
+  'Syncing accounts & schedules...',
   'Almost ready...',
 ];
+
+const clampProgress = (value: number): number => Math.max(0.08, Math.min(1, value));
 
 export const AppStartupLoadingScreen: React.FC<AppStartupLoadingScreenProps> = ({
   error,
   onRetry,
+  progress,
+  statusText,
 }) => {
   const { colors, isDark, themeMode } = useAppTheme();
   const insets = useSafeAreaInsets();
   const [statusIndex, setStatusIndex] = useState(0);
+  const targetProgress = clampProgress(progress ?? 0.85);
 
-  // Animations (React 19 compliant)
-  const [pulseAnim] = useState(() => new Animated.Value(1));
-  const [fadeAnim] = useState(() => new Animated.Value(0));
-  const [progressAnim] = useState(() => new Animated.Value(0.15));
+  // UI-thread Reanimated animations (start opaque at 1 so hiding OS splash has zero flicker)
+  const pulseScale = useSharedValue(1);
+  const progressSV = useSharedValue(progress !== undefined ? clampProgress(progress) : 0.18);
 
   useEffect(() => {
-    // Fade in
-    Animated.timing(fadeAnim, {
-      toValue: 1,
-      duration: 350,
-      useNativeDriver: true,
-    }).start();
-
-    // Pulse logo
-    const pulse = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1.05,
-          duration: 1000,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 1000,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-      ])
+    pulseScale.value = withRepeat(
+      withSequence(
+        withTiming(1.05, { duration: 1000, easing: Easing.inOut(Easing.ease) }),
+        withTiming(1, { duration: 1000, easing: Easing.inOut(Easing.ease) })
+      ),
+      -1,
+      false
     );
-    pulse.start();
 
-    // Progress bar animation
-    Animated.timing(progressAnim, {
-      toValue: 0.9,
-      duration: 1800,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start();
-
-    // Cycle friendly status messages
+    // Cycle fallback status messages only when explicit statusText isn't supplied
     const interval = setInterval(() => {
       setStatusIndex((prev) => (prev + 1) % STATUS_MESSAGES.length);
     }, 900);
 
     return () => {
-      pulse.stop();
+      cancelAnimation(pulseScale);
       clearInterval(interval);
     };
-  }, [fadeAnim, progressAnim, pulseAnim]);
+  }, [pulseScale]);
+
+  useEffect(() => {
+    progressSV.value = withTiming(targetProgress, {
+      duration: progress !== undefined ? 280 : 1600,
+      easing: Easing.out(Easing.cubic),
+    });
+    return () => {
+      cancelAnimation(progressSV);
+    };
+  }, [progressSV, targetProgress, progress]);
+
+  const logoAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pulseScale.value }],
+  }));
+
+  const progressAnimatedStyle = useAnimatedStyle(() => ({
+    width: `${progressSV.value * 100}%`,
+  }));
 
   const isOled = themeMode === 'MIDNIGHT';
+  const displayStatusText = statusText || STATUS_MESSAGES[statusIndex];
+  const displayPercent = Math.round(targetProgress * 100);
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View testID="startup-loading-screen" style={[styles.container, { backgroundColor: colors.background }]}>
       <StatusBar
         barStyle={isDark ? 'light-content' : 'dark-content'}
         backgroundColor={colors.background}
       />
 
-      <Animated.View
+      <View
         style={[
           styles.contentWrapper,
           {
-            opacity: fadeAnim,
             paddingTop: insets.top + 40,
             paddingBottom: insets.bottom + 24,
           },
@@ -110,8 +117,8 @@ export const AppStartupLoadingScreen: React.FC<AppStartupLoadingScreenProps> = (
           <Animated.View
             style={[
               styles.logoWrapper,
+              logoAnimatedStyle,
               {
-                transform: [{ scale: pulseAnim }],
                 backgroundColor: colors.logoBg,
                 borderColor: colors.logoBorder,
                 shadowColor: isDark ? '#6366f1' : '#4306cd',
@@ -144,7 +151,10 @@ export const AppStartupLoadingScreen: React.FC<AppStartupLoadingScreenProps> = (
                 },
               ]}
             >
-              <MaterialCommunityIcons name="alert-circle-outline" size={24} color="#ef4444" />
+              <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+                <Circle cx={12} cy={12} r={9} stroke="#ef4444" strokeWidth={2} />
+                <Path d="M12 8v5M12 16h.01" stroke="#ef4444" strokeWidth={2} strokeLinecap="round" />
+              </Svg>
               <View style={{ flex: 1 }}>
                 <Text style={styles.errorTitle}>Failed to open vault</Text>
                 <Text style={styles.errorDesc}>{error.message || 'Database could not be initialized'}</Text>
@@ -159,21 +169,23 @@ export const AppStartupLoadingScreen: React.FC<AppStartupLoadingScreenProps> = (
             <View style={styles.statusArea}>
               {/* PROGRESS BAR */}
               <View
+                testID="startup-loading-bar"
+                accessibilityRole="progressbar"
+                accessibilityValue={{ min: 0, max: 100, now: displayPercent }}
                 style={[
                   styles.progressBarBackground,
-                  { backgroundColor: isDark ? 'rgba(255, 255, 255, 0.1)' : '#e2e8f0' },
+                  {
+                    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.14)' : '#e2e8f0',
+                    borderColor: isDark ? 'rgba(255, 255, 255, 0.16)' : '#cbd5e1',
+                  },
                 ]}
               >
                 <Animated.View
+                  testID="startup-loading-bar-fill"
                   style={[
                     styles.progressBarFill,
-                    {
-                      backgroundColor: isDark ? '#6366f1' : colors.primary,
-                      width: progressAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: ['0%', '100%'],
-                      }),
-                    },
+                    { backgroundColor: isDark ? '#6366f1' : colors.primary },
+                    progressAnimatedStyle,
                   ]}
                 />
               </View>
@@ -185,8 +197,8 @@ export const AppStartupLoadingScreen: React.FC<AppStartupLoadingScreenProps> = (
                   color={isDark ? '#818cf8' : colors.primary}
                   style={{ marginRight: 8 }}
                 />
-                <Text style={[styles.statusText, { color: colors.textSecondary }]}>
-                  {STATUS_MESSAGES[statusIndex]}
+                <Text testID="startup-loading-status" style={[styles.statusText, { color: colors.textSecondary }]}>
+                  {displayStatusText}
                 </Text>
               </View>
             </View>
@@ -204,11 +216,21 @@ export const AppStartupLoadingScreen: React.FC<AppStartupLoadingScreenProps> = (
               },
             ]}
           >
-            <MaterialCommunityIcons
-              name="shield-lock-outline"
-              size={15}
-              color={isDark ? '#34d399' : '#059669'}
-            />
+            <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+              <Path
+                d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"
+                stroke={isDark ? '#34d399' : '#059669'}
+                strokeWidth={2}
+                strokeLinejoin="round"
+              />
+              <Path
+                d="M9.5 12l1.8 1.8L15 10"
+                stroke={isDark ? '#34d399' : '#059669'}
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </Svg>
             <Text style={[styles.trustBadgeText, { color: colors.textSecondary }]}>
               100% Private • Offline-First Ledger
             </Text>
@@ -217,7 +239,7 @@ export const AppStartupLoadingScreen: React.FC<AppStartupLoadingScreenProps> = (
             Your financial data stays securely on your device
           </Text>
         </View>
-      </Animated.View>
+      </View>
     </View>
   );
 };
@@ -269,20 +291,21 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   statusArea: {
-    marginTop: 36,
+    marginTop: 32,
     alignItems: 'center',
-    width: 200,
+    width: 240,
   },
   progressBarBackground: {
-    width: 180,
-    height: 4,
-    borderRadius: 2,
+    width: 224,
+    height: 6,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   progressBarFill: {
     height: '100%',
-    borderRadius: 2,
+    borderRadius: 999,
   },
   statusRow: {
     flexDirection: 'row',

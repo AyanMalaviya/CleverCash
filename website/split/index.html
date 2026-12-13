@@ -460,7 +460,7 @@
             <div onclick="openDebtBreakdownModal('owed')" class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 hover:border-emerald-500/40 cursor-pointer transition active:scale-[0.98] group" title="Tap to view breakdown of money owed to you">
               <div class="flex items-center justify-between">
                 <span class="text-[10px] text-emerald-300 font-bold uppercase block">Owed to you</span>
-                <i class="fa-solid fa-arrow-down-left text-xs text-emerald-400 group-hover:translate-x-0.5 group-hover:translate-y-0.5 transition"></i>
+                <i class="fa-solid fa-arrow-down text-xs text-emerald-400 group-hover:translate-y-0.5 transition"></i>
               </div>
               <span id="total-owed-to-you" class="text-xl font-display font-black text-emerald-400 block mt-0.5">₹0.00</span>
               <div class="flex items-center gap-1 mt-1 text-[10px] text-emerald-400 font-bold">
@@ -471,7 +471,7 @@
             <div onclick="openDebtBreakdownModal('owe')" class="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 hover:border-rose-500/40 cursor-pointer transition active:scale-[0.98] group" title="Tap to view breakdown of debts you owe">
               <div class="flex items-center justify-between">
                 <span class="text-[10px] text-rose-300 font-bold uppercase block">You owe</span>
-                <i class="fa-solid fa-arrow-up-right text-xs text-rose-400 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 transition"></i>
+                <i class="fa-solid fa-arrow-up text-xs text-rose-400 group-hover:-translate-y-0.5 transition"></i>
               </div>
               <span id="total-you-owe" class="text-xl font-display font-black text-rose-400 block mt-0.5">₹0.00</span>
               <div class="flex items-center gap-1 mt-1 text-[10px] text-rose-400 font-bold">
@@ -580,17 +580,17 @@
 
           <!-- Sub-Tabs Navigation (Expenses, Balances / Who Owes Whom, Settlements) -->
           <div class="flex items-center p-1 rounded-2xl bg-black/40 border border-white/10 gap-1 text-xs font-bold">
-            <button id="offline-tab-btn-expenses" onclick="switchOfflineDetailTab('expenses')" class="flex-1 py-2 px-2.5 rounded-xl bg-indigo-600 text-white flex items-center justify-center gap-1.5 transition">
-              <i class="fa-solid fa-receipt text-xs"></i>
-              <span>Expenses (<span id="offline-expenses-count">0</span>)</span>
+            <button id="offline-tab-btn-expenses" onclick="switchOfflineDetailTab('expenses')" class="flex-1 min-w-0 py-2 px-2 rounded-xl bg-indigo-600 text-white flex items-center justify-center gap-1.5 transition">
+              <i class="fa-solid fa-receipt text-xs shrink-0"></i>
+              <span class="truncate">Expenses (<span id="offline-expenses-count">0</span>)</span>
             </button>
-            <button id="offline-tab-btn-balances" onclick="switchOfflineDetailTab('balances')" class="flex-1 py-2 px-2.5 rounded-xl text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition">
-              <i class="fa-solid fa-scale-balanced text-xs text-emerald-400"></i>
-              <span>Who Owes Whom</span>
+            <button id="offline-tab-btn-balances" onclick="switchOfflineDetailTab('balances')" class="flex-1 min-w-0 py-2 px-2 rounded-xl text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition">
+              <i class="fa-solid fa-scale-balanced text-xs text-emerald-400 shrink-0"></i>
+              <span class="truncate">Who Owes Whom</span>
             </button>
-            <button id="offline-tab-btn-settlements" onclick="switchOfflineDetailTab('settlements')" class="flex-1 py-2 px-2.5 rounded-xl text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition">
-              <i class="fa-solid fa-handshake text-xs text-indigo-400"></i>
-              <span>Settled (<span id="offline-settled-count">0</span>)</span>
+            <button id="offline-tab-btn-settlements" onclick="switchOfflineDetailTab('settlements')" class="flex-1 min-w-0 py-2 px-2 rounded-xl text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition">
+              <i class="fa-solid fa-handshake text-xs text-indigo-400 shrink-0"></i>
+              <span class="truncate">Settled (<span id="offline-settled-count">0</span>)</span>
             </button>
           </div>
         </div>
@@ -692,17 +692,17 @@
 
           <!-- Segmented Capsule Detail Tabs -->
           <div class="p-1 rounded-xl bg-white/5 border border-white/10 flex gap-1 text-xs font-bold">
-            <button id="tab-btn-expenses" onclick="switchGroupTab('expenses')" class="flex-1 py-2 rounded-lg text-center text-white bg-brand-600 shadow-md transition flex items-center justify-center gap-1.5">
-              <i class="fa-solid fa-receipt text-[11px]"></i>
-              <span>Expenses (<span id="count-expenses">0</span>)</span>
+            <button id="tab-btn-expenses" onclick="switchGroupTab('expenses')" class="flex-1 min-w-0 py-2 px-1.5 rounded-lg text-center text-white bg-brand-600 shadow-md transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-receipt text-[11px] shrink-0"></i>
+              <span class="truncate">Expenses (<span id="count-expenses">0</span>)</span>
             </button>
-            <button id="tab-btn-balances" onclick="switchGroupTab('balances')" class="flex-1 py-2 rounded-lg text-center text-gray-400 hover:text-white transition flex items-center justify-center gap-1.5">
-              <i class="fa-solid fa-handshake text-[11px]"></i>
-              <span>Who Owes Whom</span>
+            <button id="tab-btn-balances" onclick="switchGroupTab('balances')" class="flex-1 min-w-0 py-2 px-1.5 rounded-lg text-center text-gray-400 hover:text-white transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-handshake text-[11px] shrink-0"></i>
+              <span class="truncate">Who Owes Whom</span>
             </button>
-            <button id="tab-btn-spending" onclick="switchGroupTab('spending')" class="flex-1 py-2 rounded-lg text-center text-gray-400 hover:text-white transition flex items-center justify-center gap-1.5">
-              <i class="fa-solid fa-chart-pie text-[11px]"></i>
-              <span>Spending</span>
+            <button id="tab-btn-spending" onclick="switchGroupTab('spending')" class="flex-1 min-w-0 py-2 px-1.5 rounded-lg text-center text-gray-400 hover:text-white transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-chart-pie text-[11px] shrink-0"></i>
+              <span class="truncate">Spending</span>
             </button>
           </div>
         </div>
@@ -1575,7 +1575,7 @@
       <div class="flex justify-between items-center pb-2 border-b border-white/10 shrink-0">
         <div class="flex items-center gap-3">
           <div id="breakdown-icon-circle" class="w-10 h-10 rounded-2xl flex items-center justify-center bg-rose-500/10 border border-rose-500/20 text-rose-400">
-            <i id="breakdown-icon" class="fa-solid fa-arrow-up-right text-base"></i>
+            <i id="breakdown-icon" class="fa-solid fa-arrow-up text-base"></i>
           </div>
           <div>
             <h3 id="breakdown-modal-title" class="font-display font-extrabold text-base text-white leading-tight">Debts You Owe</h3>
@@ -2063,24 +2063,128 @@
       { name: 'Miscellaneous', icon: 'fa-solid fa-ellipsis', color: '#9e9e9e' },
     ];
 
-    function getCategoryMeta(cat) {
-      if (!cat) return GROUP_CATEGORIES[14];
-      const clean = cat.replace(/[^\w\s&]/g, '').trim().toLowerCase();
-      const found = GROUP_CATEGORIES.find(c => c.name.toLowerCase() === clean || clean.includes(c.name.toLowerCase()) || c.name.toLowerCase().includes(clean));
-      if (found) return found;
-      // Legacy emoji mappings
-      if (cat.includes('🍔') || cat.includes('🍕') || cat.includes('🍽️')) return GROUP_CATEGORIES[0];
-      if (cat.includes('🛒')) return GROUP_CATEGORIES[1];
-      if (cat.includes('🚗') || cat.includes('🚕') || cat.includes('✈️')) return GROUP_CATEGORIES[2];
-      if (cat.includes('⚡') || cat.includes('📱')) return GROUP_CATEGORIES[3];
-      if (cat.includes('🛍️')) return GROUP_CATEGORIES[4];
-      if (cat.includes('🎬')) return GROUP_CATEGORIES[5];
-      if (cat.includes('🏠')) return GROUP_CATEGORIES[6];
-      if (cat.includes('💊')) return GROUP_CATEGORIES[7];
-      if (cat.includes('🎁')) return GROUP_CATEGORIES[8];
-      if (cat.includes('🧴')) return GROUP_CATEGORIES[9];
-      if (cat.includes('💰')) return GROUP_CATEGORIES[14];
-      return { name: cat, icon: 'fa-solid fa-tag', color: '#6366f1' };
+    const ANDROID_MCI_TO_FA = {
+      'silverware-fork-knife': 'fa-solid fa-utensils',
+      'food-fork-drink': 'fa-solid fa-utensils',
+      'food': 'fa-solid fa-burger',
+      'cart-outline': 'fa-solid fa-cart-shopping',
+      'cart': 'fa-solid fa-cart-shopping',
+      'train-car': 'fa-solid fa-car',
+      'car': 'fa-solid fa-car',
+      'taxi': 'fa-solid fa-taxi',
+      'bus': 'fa-solid fa-bus',
+      'bike': 'fa-solid fa-bicycle',
+      'gas-station': 'fa-solid fa-gas-pump',
+      'airplane': 'fa-solid fa-plane',
+      'lightning-bolt': 'fa-solid fa-bolt',
+      'cellphone': 'fa-solid fa-mobile-screen',
+      'wifi': 'fa-solid fa-wifi',
+      'television': 'fa-solid fa-tv',
+      'shopping-outline': 'fa-solid fa-bag-shopping',
+      'shopping': 'fa-solid fa-bag-shopping',
+      'tshirt-crew-outline': 'fa-solid fa-shirt',
+      'storefront-outline': 'fa-solid fa-store',
+      'movie-open-outline': 'fa-solid fa-film',
+      'movie-open': 'fa-solid fa-film',
+      'music': 'fa-solid fa-music',
+      'ticket': 'fa-solid fa-ticket',
+      'gamepad-variant': 'fa-solid fa-gamepad',
+      'home-outline': 'fa-solid fa-house',
+      'home': 'fa-solid fa-house',
+      'home-city-outline': 'fa-solid fa-house',
+      'medical-bag': 'fa-solid fa-notes-medical',
+      'heart-pulse': 'fa-solid fa-heart-pulse',
+      'pill': 'fa-solid fa-pills',
+      'hospital-box': 'fa-solid fa-kit-medical',
+      'gift-outline': 'fa-solid fa-gift',
+      'gift': 'fa-solid fa-gift',
+      'spa': 'fa-solid fa-spa',
+      'yoga': 'fa-solid fa-spa',
+      'lipstick': 'fa-solid fa-wand-magic-sparkles',
+      'content-cut': 'fa-solid fa-scissors',
+      'hair-dryer': 'fa-solid fa-wind',
+      'face-woman-shimmer': 'fa-solid fa-spray-can-sparkles',
+      'school': 'fa-solid fa-graduation-cap',
+      'book-open-page-variant': 'fa-solid fa-book-open',
+      'laptop': 'fa-solid fa-laptop',
+      'briefcase': 'fa-solid fa-briefcase',
+      'wrench': 'fa-solid fa-wrench',
+      'dumbbell': 'fa-solid fa-dumbbell',
+      'trending-up': 'fa-solid fa-arrow-trend-up',
+      'handshake-outline': 'fa-solid fa-handshake',
+      'handshake': 'fa-solid fa-handshake',
+      'dots-horizontal-circle-outline': 'fa-solid fa-ellipsis',
+      'dots-horizontal-circle': 'fa-solid fa-ellipsis',
+      'cash-multiple': 'fa-solid fa-money-bill-wave',
+      'cash-refund': 'fa-solid fa-coins',
+      'wallet-outline': 'fa-solid fa-wallet',
+      'credit-card-outline': 'fa-solid fa-credit-card',
+      'bank-outline': 'fa-solid fa-landmark',
+      'piggy-bank-outline': 'fa-solid fa-piggy-bank',
+      'receipt-text-outline': 'fa-solid fa-receipt',
+      'coffee': 'fa-solid fa-mug-hot',
+      'cupcake': 'fa-solid fa-cake-candles',
+      'glass-cocktail': 'fa-solid fa-martini-glass',
+      'paw': 'fa-solid fa-paw',
+      'dog': 'fa-solid fa-paw',
+      'baby-carriage': 'fa-solid fa-baby-carriage',
+      'tag-outline': 'fa-solid fa-tag',
+    };
+
+    function isCustomImageIcon(iconStr) {
+      if (!iconStr || typeof iconStr !== 'string') return false;
+      return iconStr.startsWith('data:image/') || iconStr.startsWith('https://') || iconStr.startsWith('http://');
+    }
+
+    function getCategoryMeta(cat, customIcon, customColor) {
+      const base = (() => {
+        if (!cat) return GROUP_CATEGORIES[14];
+        const clean = cat.replace(/[^\w\s&]/g, '').trim().toLowerCase();
+        const found = GROUP_CATEGORIES.find(c => c.name.toLowerCase() === clean || clean.includes(c.name.toLowerCase()) || c.name.toLowerCase().includes(clean));
+        if (found) return found;
+        // Legacy emoji mappings
+        if (cat.includes('🍔') || cat.includes('🍕') || cat.includes('🍽️')) return GROUP_CATEGORIES[0];
+        if (cat.includes('🛒')) return GROUP_CATEGORIES[1];
+        if (cat.includes('🚗') || cat.includes('🚕') || cat.includes('✈️')) return GROUP_CATEGORIES[2];
+        if (cat.includes('⚡') || cat.includes('📱')) return GROUP_CATEGORIES[3];
+        if (cat.includes('🛍️')) return GROUP_CATEGORIES[4];
+        if (cat.includes('🎬')) return GROUP_CATEGORIES[5];
+        if (cat.includes('🏠')) return GROUP_CATEGORIES[6];
+        if (cat.includes('💊')) return GROUP_CATEGORIES[7];
+        if (cat.includes('🎁')) return GROUP_CATEGORIES[8];
+        if (cat.includes('🧴')) return GROUP_CATEGORIES[9];
+        if (cat.includes('💰')) return GROUP_CATEGORIES[14];
+        return { name: cat, icon: 'fa-solid fa-tag', color: '#6366f1' };
+      })();
+
+      let resolvedIcon = base.icon;
+      let imageUrl = null;
+      if (isCustomImageIcon(customIcon)) {
+        imageUrl = customIcon;
+      } else if (customIcon && typeof customIcon === 'string') {
+        const trimmed = customIcon.trim();
+        if (/\bfa-[a-z0-9-]+/.test(trimmed)) {
+          resolvedIcon = trimmed.includes('fa-solid') || trimmed.includes('fa-regular') || trimmed.includes('fa-brands')
+            ? trimmed
+            : `fa-solid ${trimmed}`;
+        } else if (ANDROID_MCI_TO_FA[trimmed]) {
+          resolvedIcon = ANDROID_MCI_TO_FA[trimmed];
+        }
+      }
+
+      return {
+        name: base.name,
+        icon: resolvedIcon,
+        imageUrl,
+        color: customColor || base.color,
+      };
+    }
+
+    function renderCategoryIconHtml(meta, sizeClass = 'text-base') {
+      if (meta && meta.imageUrl) {
+        return `<img src="${escapeHtml(meta.imageUrl)}" alt="${escapeHtml(meta.name || 'Category')}" class="w-6 h-6 rounded-md object-cover" />`;
+      }
+      return `<i class="${(meta && meta.icon) || 'fa-solid fa-receipt'} ${sizeClass}"></i>`;
     }
 
     const GROUP_EMOJIS = ['👥', '🏠', '✈️', '🍕', '🎉', '💼', '🏖️', '🎓', '❤️', '⚽', '🛒', '🎬', '🏋️', '🚗', '🎵', '🍔'];
@@ -2964,12 +3068,12 @@
         titleEl.textContent = 'Debts You Owe';
         subEl.textContent = `Total: ₹${totalAmt.toFixed(2)}`;
         iconCircle.className = 'w-10 h-10 rounded-2xl flex items-center justify-center bg-rose-500/10 border border-rose-500/20 text-rose-400';
-        icon.className = 'fa-solid fa-arrow-up-right text-base';
+        icon.className = 'fa-solid fa-arrow-up text-base';
       } else {
         titleEl.textContent = "Money You're Owed";
         subEl.textContent = `Total: ₹${totalAmt.toFixed(2)}`;
         iconCircle.className = 'w-10 h-10 rounded-2xl flex items-center justify-center bg-emerald-500/10 border border-emerald-500/20 text-emerald-400';
-        icon.className = 'fa-solid fa-arrow-down-left text-base';
+        icon.className = 'fa-solid fa-arrow-down text-base';
       }
 
       if (filteredDebts.length === 0) {
@@ -3702,10 +3806,10 @@
         const btn = document.getElementById(`tab-btn-${t}`);
         const content = document.getElementById(`tab-content-${t}`);
         if (t === tab) {
-          btn.className = 'flex-1 py-2 rounded-lg text-center text-white bg-brand-600 shadow-md transition flex items-center justify-center gap-1.5';
+          btn.className = 'flex-1 min-w-0 py-2 px-1.5 rounded-lg text-center text-white bg-brand-600 shadow-md transition flex items-center justify-center gap-1.5';
           content.classList.remove('hidden');
         } else {
-          btn.className = 'flex-1 py-2 rounded-lg text-center text-gray-400 hover:text-white transition flex items-center justify-center gap-1.5';
+          btn.className = 'flex-1 min-w-0 py-2 px-1.5 rounded-lg text-center text-gray-400 hover:text-white transition flex items-center justify-center gap-1.5';
           content.classList.add('hidden');
         }
       });
@@ -3819,7 +3923,7 @@
       const settings = selectedGroup?.settings || {};
 
       container.innerHTML = pureExpenses.map(exp => {
-        const catMeta = getCategoryMeta(exp.category);
+        const catMeta = getCategoryMeta(exp.category, exp.categoryIcon, exp.categoryColor);
         const isPayer = exp.paidBy === currentUser?.uid;
         const isExpenseCreator = exp.createdBy === currentUser?.uid;
         const addedByText = (exp.createdBy && exp.createdBy !== exp.paidBy)
@@ -3889,7 +3993,7 @@
             <div onclick="toggleExpenseDetails('${exp.id}')" class="p-3.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-white/[0.03]">
               <div class="flex items-center gap-3 min-w-0 flex-1">
                 <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-sm" style="background-color: ${catMeta.color}25; border: 1px solid ${catMeta.color}50; color: ${catMeta.color};">
-                  <i class="${catMeta.icon} text-base"></i>
+                  ${renderCategoryIconHtml(catMeta, 'text-base')}
                 </div>
                 <div class="truncate">
                   <div class="font-bold text-white text-sm truncate leading-tight">${escapeHtml(exp.title)}</div>
@@ -6322,27 +6426,27 @@
       const secSet = document.getElementById('offline-tab-content-settlements');
       const fabAdd = document.getElementById('fab-add-offline-expense');
 
-      // Reset buttons
-      btnExp.className = 'flex-1 py-2 px-2.5 rounded-xl text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition cursor-pointer';
-      btnBal.className = 'flex-1 py-2 px-2.5 rounded-xl text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition cursor-pointer';
-      btnSet.className = 'flex-1 py-2 px-2.5 rounded-xl text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition cursor-pointer';
+      // Reset buttons (keep min-w-0 and px-2 so tab icons never squeeze/clip on narrow mobile screens)
+      btnExp.className = 'flex-1 min-w-0 py-2 px-2 rounded-xl text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition cursor-pointer';
+      btnBal.className = 'flex-1 min-w-0 py-2 px-2 rounded-xl text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition cursor-pointer';
+      btnSet.className = 'flex-1 min-w-0 py-2 px-2 rounded-xl text-gray-400 hover:text-white flex items-center justify-center gap-1.5 transition cursor-pointer';
 
       secExp.classList.add('hidden');
       secBal.classList.add('hidden');
       secSet.classList.add('hidden');
 
       if (tab === 'expenses') {
-        btnExp.className = 'flex-1 py-2 px-2.5 rounded-xl bg-indigo-600 text-white flex items-center justify-center gap-1.5 transition cursor-pointer';
+        btnExp.className = 'flex-1 min-w-0 py-2 px-2 rounded-xl bg-indigo-600 text-white flex items-center justify-center gap-1.5 transition cursor-pointer';
         secExp.classList.remove('hidden');
         if (fabAdd) fabAdd.classList.remove('hidden');
         renderOfflineExpenses(currentOfflineGroupId);
       } else if (tab === 'balances') {
-        btnBal.className = 'flex-1 py-2 px-2.5 rounded-xl bg-emerald-600 text-white flex items-center justify-center gap-1.5 transition cursor-pointer';
+        btnBal.className = 'flex-1 min-w-0 py-2 px-2 rounded-xl bg-emerald-600 text-white flex items-center justify-center gap-1.5 transition cursor-pointer';
         secBal.classList.remove('hidden');
         if (fabAdd) fabAdd.classList.add('hidden');
         renderOfflineBalances(currentOfflineGroupId);
       } else if (tab === 'settlements') {
-        btnSet.className = 'flex-1 py-2 px-2.5 rounded-xl bg-indigo-600 text-white flex items-center justify-center gap-1.5 transition cursor-pointer';
+        btnSet.className = 'flex-1 min-w-0 py-2 px-2 rounded-xl bg-indigo-600 text-white flex items-center justify-center gap-1.5 transition cursor-pointer';
         secSet.classList.remove('hidden');
         if (fabAdd) fabAdd.classList.add('hidden');
         renderOfflineSettlements(currentOfflineGroupId);
@@ -6409,12 +6513,13 @@
 
         const dateStr = exp.date ? new Date(exp.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'Recently';
 
+        const catMeta = getCategoryMeta(exp.category, exp.category_icon, exp.category_color);
         return `
           <div class="card-glass p-3.5 rounded-2xl border border-white/5 space-y-2 hover:border-white/10 transition">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-3 min-w-0">
-                <div class="w-10 h-10 rounded-xl flex items-center justify-center text-sm shrink-0" style="background-color: ${exp.category_color || '#4f46e5'}20; color: ${exp.category_color || '#6366f1'}; border: 1px solid ${exp.category_color || '#4f46e5'}40;">
-                  <i class="${exp.category_icon || 'fa-solid fa-receipt'}"></i>
+                <div class="w-10 h-10 rounded-xl flex items-center justify-center text-sm shrink-0" style="background-color: ${catMeta.color || '#4f46e5'}20; color: ${catMeta.color || '#6366f1'}; border: 1px solid ${catMeta.color || '#4f46e5'}40;">
+                  ${renderCategoryIconHtml(catMeta, 'text-sm')}
                 </div>
                 <div class="min-w-0">
                   <h4 class="font-bold text-white text-xs truncate">${escapeHtml(exp.title)}</h4>

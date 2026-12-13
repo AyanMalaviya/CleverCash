@@ -2,7 +2,9 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { PaperProvider } from 'react-native-paper';
 import ManageAccountsScreen from '../../src/screens/ManageAccountsScreen';
+import { router } from 'expo-router';
 import { getAccounts } from '../../src/database/services';
+import { APP_ROUTES } from '../../src/navigation/routes';
 
 jest.mock('../../src/database/services', () => ({
     getAccounts: jest.fn(),
@@ -15,11 +17,6 @@ jest.mock('../../src/database/services', () => ({
         affectedOtherAccountNames: [],
     })),
 }));
-
-jest.mock('react-native-keyboard-aware-scroll-view', () => {
-    const { ScrollView } = jest.requireActual('react-native');
-    return { KeyboardAwareScrollView: ScrollView };
-});
 
 jest.mock('react-native-gesture-handler', () => {
     const { View } = jest.requireActual('react-native');
@@ -126,5 +123,32 @@ describe('<ManageAccountsScreen /> EditAccountDialog cleanup', () => {
         expect(screen.queryByText(/Adjustment Note/i)).toBeNull();
         expect(screen.queryByText(/Current Balance/i)).toBeNull();
         expect(screen.getByText('Delete or Clear Account Data')).toBeOnTheScreen();
+
+        const editFixLink = screen.getByTestId('edit-account-fix-balance-link');
+        expect(editFixLink).toBeOnTheScreen();
+        await fireEvent.press(editFixLink);
+
+        expect(router.push).toHaveBeenCalledWith({
+            pathname: APP_ROUTES.BALANCE_FIX,
+            params: { accountId: '1' },
+        });
+    });
+
+    it('renders compact Fix Balances link on Manage Accounts screen and navigates when pressed', async () => {
+        await render(
+            <PaperProvider>
+                <ManageAccountsScreen />
+            </PaperProvider>
+        );
+
+        await waitFor(() => {
+            expect(screen.getByText('HDFC Bank')).toBeOnTheScreen();
+        });
+
+        const screenFixLink = screen.getByTestId('manage-accounts-fix-balance-link');
+        expect(screenFixLink).toBeOnTheScreen();
+        await fireEvent.press(screenFixLink);
+
+        expect(router.push).toHaveBeenCalledWith(APP_ROUTES.BALANCE_FIX);
     });
 });

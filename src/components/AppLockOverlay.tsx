@@ -1,10 +1,19 @@
 // src/components/AppLockOverlay.tsx
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
-    StyleSheet, Platform, View, TouchableOpacity,
-    AppState, KeyboardAvoidingView, ScrollView, TextInput as RNTextInput,
-    Image, Animated,
+    StyleSheet, View, TouchableOpacity,
+    AppState, ScrollView, TextInput as RNTextInput,
+    Image,
 } from 'react-native';
+import Animated, {
+    cancelAnimation,
+    useAnimatedStyle,
+    useSharedValue,
+    withSequence,
+    withSpring,
+    withTiming,
+} from 'react-native-reanimated';
+import { KeyboardModalContainer } from './ui';
 import { Text, Surface } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -34,28 +43,43 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
     const isAuthenticatingRef = useRef(false);
     const wasInBackgroundRef = useRef(AppState.currentState === 'background');
 
-    // Animations for combined emblem and feedback (React 19 compliant)
-    const [shakeAnim] = useState(() => new Animated.Value(0));
-    const [scaleAnim] = useState(() => new Animated.Value(0.92));
-    const [fadeAnim] = useState(() => new Animated.Value(0));
+    // UI-thread Reanimated animations for emblem and shake feedback
+    const shakeX = useSharedValue(0);
+    const scaleSV = useSharedValue(0.92);
+    const fadeSV = useSharedValue(0);
 
     const triggerShake = useCallback(() => {
-        Animated.sequence([
-            Animated.timing(shakeAnim, { toValue: -12, duration: 50, useNativeDriver: true }),
-            Animated.timing(shakeAnim, { toValue: 12, duration: 50, useNativeDriver: true }),
-            Animated.timing(shakeAnim, { toValue: -8, duration: 50, useNativeDriver: true }),
-            Animated.timing(shakeAnim, { toValue: 8, duration: 50, useNativeDriver: true }),
-            Animated.timing(shakeAnim, { toValue: -4, duration: 50, useNativeDriver: true }),
-            Animated.timing(shakeAnim, { toValue: 0, duration: 50, useNativeDriver: true }),
-        ]).start();
-    }, [shakeAnim]);
+        cancelAnimation(shakeX);
+        shakeX.set(
+            withSequence(
+                withTiming(-12, { duration: 50 }),
+                withTiming(12, { duration: 50 }),
+                withTiming(-8, { duration: 50 }),
+                withTiming(8, { duration: 50 }),
+                withTiming(-4, { duration: 50 }),
+                withTiming(0, { duration: 50 }),
+            )
+        );
+    }, [shakeX]);
 
     useEffect(() => {
-        Animated.parallel([
-            Animated.spring(scaleAnim, { toValue: 1, friction: 6, tension: 40, useNativeDriver: true }),
-            Animated.timing(fadeAnim, { toValue: 1, duration: 250, useNativeDriver: true }),
-        ]).start();
-    }, [fadeAnim, scaleAnim]);
+        scaleSV.value = withSpring(1, { damping: 14, stiffness: 180 });
+        fadeSV.value = withTiming(1, { duration: 250 });
+        return () => {
+            cancelAnimation(scaleSV);
+            cancelAnimation(fadeSV);
+            cancelAnimation(shakeX);
+        };
+    }, [fadeSV, scaleSV, shakeX]);
+
+    const emblemAnimatedStyle = useAnimatedStyle(() => ({
+        opacity: fadeSV.value,
+        transform: [{ translateX: shakeX.value }, { scale: scaleSV.value }],
+    }));
+
+    const dotsAnimatedStyle = useAnimatedStyle(() => ({
+        transform: [{ translateX: shakeX.value }],
+    }));
 
     // Trigger biometric authentication cleanly with race-condition guards
     const handleBiometric = useCallback(async () => {
@@ -188,10 +212,7 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
 
     return (
         <Surface style={[styles.container, { backgroundColor: colors.background }]}>
-            <KeyboardAvoidingView
-                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-                style={{ flex: 1 }}
-            >
+            <KeyboardModalContainer active={true}>
                 <ScrollView
                     contentContainerStyle={[
                         styles.scrollContent,
@@ -208,10 +229,7 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
                     <Animated.View
                         style={[
                             styles.emblemContainer,
-                            {
-                                opacity: fadeAnim,
-                                transform: [{ translateX: shakeAnim }, { scale: scaleAnim }],
-                            },
+                            emblemAnimatedStyle,
                         ]}
                     >
                         {/* Soft Outer Halo */}
@@ -271,7 +289,7 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
                     </Text>
 
                     {/* Modern 6-Dot PIN Visual Indicator */}
-                    <Animated.View style={{ transform: [{ translateX: shakeAnim }] }}>
+                    <Animated.View style={dotsAnimatedStyle}>
                         <TouchableOpacity
                             activeOpacity={0.8}
                             onPress={handleFocusPin}
@@ -356,7 +374,7 @@ export default function AppLockOverlay({ onUnlock }: AppLockOverlayProps) {
                         </Text>
                     </TouchableOpacity>
                 </ScrollView>
-            </KeyboardAvoidingView>
+            </KeyboardModalContainer>
         </Surface>
     );
 }

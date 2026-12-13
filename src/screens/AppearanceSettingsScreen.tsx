@@ -175,7 +175,7 @@ export default function AppearanceSettingsScreen() {
                     style={styles.settingItemRow}
                     onPress={() => setThemeMode('LIGHT')}
                 >
-                    <AppIcon3D name="sun" size="small" customIcon="white-balance-sunny" customGradient={['#fbbf24', '#f59e0b', '#d97706']} />
+                    <AppIcon3D name="tune" size="small" customIcon="white-balance-sunny" customGradient={['#fbbf24', '#f59e0b', '#d97706']} />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
                         <Text style={styles.settingTitle}>{t('appearance.lightTheme')}</Text>
                         <Text style={styles.settingSubtitle}>Crisp & clean light surface</Text>
@@ -193,7 +193,7 @@ export default function AppearanceSettingsScreen() {
                     style={styles.settingItemRow}
                     onPress={() => setThemeMode('DARK')}
                 >
-                    <AppIcon3D name="moon" size="small" customIcon="moon-waning-crescent" customGradient={['#818cf8', '#6366f1', '#4338ca']} />
+                    <AppIcon3D name="tune" size="small" customIcon="moon-waning-crescent" customGradient={['#818cf8', '#6366f1', '#4338ca']} />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
                         <Text style={styles.settingTitle}>{t('appearance.darkTheme')}</Text>
                         <Text style={styles.settingSubtitle}>Deep navy dark mode</Text>
@@ -211,7 +211,7 @@ export default function AppearanceSettingsScreen() {
                     style={styles.settingItemRow}
                     onPress={() => setThemeMode('MIDNIGHT')}
                 >
-                    <AppIcon3D name="circle-slice-8" size="small" customIcon="circle-slice-8" customGradient={['#27272a', '#18181b', '#09090b']} />
+                    <AppIcon3D name="tune" size="small" customIcon="circle-slice-8" customGradient={['#27272a', '#18181b', '#09090b']} />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
                         <Text style={styles.settingTitle}>{t('appearance.oledTheme')}</Text>
                         <Text style={styles.settingSubtitle}>Pure black battery-saver theme</Text>

@@ -590,7 +590,7 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                         value={customStart}
                         mode="date"
                         display="default"
-                        onChange={(e, date) => {
+                        onChange={(_e, date) => {
                             setShowStartPicker(false);
                             if (date) setCustomStart(date);
                         }}
@@ -602,7 +602,7 @@ export const ExportStatementModal: React.FC<ExportStatementModalProps> = ({
                         value={customEnd}
                         mode="date"
                         display="default"
-                        onChange={(e, date) => {
+                        onChange={(_e, date) => {
                             setShowEndPicker(false);
                             if (date) setCustomEnd(date);
                         }}

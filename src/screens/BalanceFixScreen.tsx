@@ -11,7 +11,6 @@ import {
     Modal,
     Pressable,
     RefreshControl,
-    KeyboardAvoidingView,
     TextInput,
     useWindowDimensions,
 } from 'react-native';
@@ -25,6 +24,7 @@ import {
 } from 'react-native-paper';
 import { NativeDateTimePicker } from '../components/ui/NativeDateTimePicker';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { APP_ROUTES } from '../navigation/routes';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
@@ -47,7 +47,7 @@ import {
 import { computeTxBalanceMap, parseTxDate, round2, txAffectsBalance } from '../utils/balanceTimeline';
 import { formatTxDateTime, loadStoredTimezone } from '../utils/dateUtils';
 import { AppIcon3D } from '../components/AppIcon3D';
-import { GlassSheenOverlay, getGlassCardStyle } from '../components/ui';
+import { GlassSheenOverlay, KeyboardModalContainer, RelatedScreenLink, getGlassCardStyle } from '../components/ui';
 import { useAsyncAction } from '../hooks/useAsyncAction';
 import { showActionFeedback } from '../services/FeedbackToastService';
 import {
@@ -698,6 +698,14 @@ export default function BalanceFixScreen() {
                     <Text style={[styles.emptyDesc, { color: colors.textSecondary }]}>
                         Create an account first to view its balance timeline and manual adjustments.
                     </Text>
+                    <RelatedScreenLink
+                        testID="balance-fix-empty-add-account-link"
+                        icon="bank-plus"
+                        prompt="Need to create an account?"
+                        actionLabel="Add Account"
+                        onPress={() => router.push(APP_ROUTES.ADD_ACCOUNT)}
+                        style={{ marginTop: 10, width: '100%' }}
+                    />
                 </View>
             ) : (
                 <ScrollView
@@ -937,12 +945,20 @@ export default function BalanceFixScreen() {
                             })}
                         </View>
                     )}
+
+                    <RelatedScreenLink
+                        testID="balance-fix-manage-accounts-link"
+                        icon="bank-outline"
+                        prompt="Need to rename, reorder, or delete?"
+                        actionLabel="Manage Accounts"
+                        onPress={() => router.push(APP_ROUTES.MANAGE_ACCOUNTS)}
+                    />
                 </ScrollView>
             )}
 
             {/* Point-in-Time Fix Bottom Sheet */}
             <Modal visible={showPointSheet} animationType="slide" transparent onRequestClose={() => setShowPointSheet(false)}>
-                <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalRoot}>
+                <KeyboardModalContainer active={showPointSheet} style={styles.modalRoot}>
                     <Pressable style={styles.backdrop} onPress={() => setShowPointSheet(false)} />
                     <View style={[styles.sheet, { backgroundColor: colors.card, borderColor: colors.border, paddingBottom: Math.max(insets.bottom, 16) }]}>
                         <View style={styles.handleBar} />
@@ -956,7 +972,7 @@ export default function BalanceFixScreen() {
                         <ScrollView
                             showsVerticalScrollIndicator={false}
                             keyboardShouldPersistTaps="handled"
-                            style={{ maxHeight: Math.min(540, windowHeight * 0.72) }}
+                            style={{ maxHeight: Math.min(540, windowHeight * 0.72), flexShrink: 1 }}
                             contentContainerStyle={{ gap: 12, paddingBottom: 8 }}
                         >
                             {/* Point Anchor Type */}
@@ -1151,12 +1167,12 @@ export default function BalanceFixScreen() {
                             </Button>
                         </ScrollView>
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardModalContainer>
             </Modal>
 
             {/* Edit Manual Adjustment Bottom Sheet */}
             <Modal visible={editingAdj !== null} animationType="slide" transparent onRequestClose={() => setEditingAdj(null)}>
-                <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalRoot}>
+                <KeyboardModalContainer active={editingAdj !== null} style={styles.modalRoot}>
                     <Pressable style={styles.backdrop} onPress={() => setEditingAdj(null)} />
                     <View style={[styles.sheet, { backgroundColor: colors.card, borderColor: colors.border, paddingBottom: Math.max(insets.bottom, 16) }]}>
                         <View style={styles.handleBar} />
@@ -1167,7 +1183,11 @@ export default function BalanceFixScreen() {
                             </TouchableOpacity>
                         </View>
 
-                        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12, paddingBottom: 8 }}>
+                        <ScrollView
+                            showsVerticalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            contentContainerStyle={{ gap: 12, paddingBottom: 8 }}
+                        >
                             <View style={styles.sectionBox}>
                                 <Text style={styles.sectionLabel}>ADJUSTMENT AMOUNT & TIME</Text>
                                 <PaperInput
@@ -1241,12 +1261,12 @@ export default function BalanceFixScreen() {
                             </View>
                         </ScrollView>
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardModalContainer>
             </Modal>
 
             {/* Read-Only AI Balance Fix Advisor Bottom Sheet */}
             <Modal visible={showAiSheet} animationType="slide" transparent onRequestClose={() => !aiLoading && setShowAiSheet(false)}>
-                <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalRoot}>
+                <KeyboardModalContainer active={showAiSheet} style={styles.modalRoot}>
                     <Pressable style={styles.backdrop} onPress={() => !aiLoading && setShowAiSheet(false)} />
                     <View style={[styles.sheet, { backgroundColor: colors.card, borderColor: colors.border, paddingBottom: Math.max(insets.bottom, 16) }]}>
                         <View style={styles.handleBar} />
@@ -1286,7 +1306,7 @@ export default function BalanceFixScreen() {
                         <ScrollView
                             showsVerticalScrollIndicator={false}
                             keyboardShouldPersistTaps="handled"
-                            style={{ maxHeight: Math.min(520, windowHeight * 0.72) }}
+                            style={{ maxHeight: Math.min(520, windowHeight * 0.72), flexShrink: 1 }}
                             contentContainerStyle={{ gap: 12, paddingBottom: 8 }}
                         >
                             {/* Whole-App Context Verification Banner */}
@@ -1456,12 +1476,12 @@ export default function BalanceFixScreen() {
                             )}
                         </ScrollView>
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardModalContainer>
             </Modal>
 
             {/* Optional Gemini API Key Modal */}
             <Modal visible={aiKeyModalVisible} transparent animationType="fade" onRequestClose={() => !aiKeySaving && setAiKeyModalVisible(false)}>
-                <View style={styles.modalRootCenter}>
+                <KeyboardModalContainer active={aiKeyModalVisible} style={styles.modalRootCenter}>
                     <Pressable style={styles.backdrop} onPress={() => !aiKeySaving && setAiKeyModalVisible(false)} />
                     <View style={[styles.aiKeyDialog, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
@@ -1529,7 +1549,7 @@ export default function BalanceFixScreen() {
                             </Button>
                         </View>
                     </View>
-                </View>
+                </KeyboardModalContainer>
             </Modal>
 
             {showDatePicker && (

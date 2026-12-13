@@ -93,7 +93,7 @@ export const addAccount = async (name: string, type: AccountType, balance: numbe
             source: 'Add Account',
         });
         return result.lastInsertRowId;
-    } catch (error: any) {
+    } catch {
         throw new Error("The database is currently busy. Please wait a second and try again.");
     }
 };
@@ -102,7 +102,7 @@ export const getAccounts = async (): Promise<Account[]> => {
     try {
         const db = await openDatabase();
         return await db.getAllAsync<Account>('SELECT * FROM accounts');
-    } catch (error: any) { return []; }
+    } catch { return []; }
 };
 
 export const updateAccount = async (
@@ -1140,7 +1140,7 @@ export const getRecycleBinItems = async (): Promise<RecycleBinItem[]> => {
         return await db.getAllAsync<RecycleBinItem>(
             'SELECT * FROM recycle_bin ORDER BY deleted_at DESC'
         );
-    } catch (error) {
+    } catch {
         return [];
     }
 };
@@ -1384,7 +1384,7 @@ export const getTransactionsByAccount = async (accountId: number): Promise<Trans
             'SELECT * FROM transactions WHERE account_id = ? OR to_account_id = ? ORDER BY date DESC, id DESC', [accountId, accountId]
         );
         return sortTransactionsChronoDesc(rows);
-    } catch (error) { return []; }
+    } catch { return []; }
 };
 
 export const getAllTransactions = async (): Promise<Transaction[]> => {
@@ -1392,7 +1392,7 @@ export const getAllTransactions = async (): Promise<Transaction[]> => {
         const db = await openDatabase();
         const rows = await db.getAllAsync<Transaction>('SELECT * FROM transactions ORDER BY date DESC, id DESC');
         return sortTransactionsChronoDesc(rows);
-    } catch (error) { return []; }
+    } catch { return []; }
 };
 
 export const getTransactionById = async (id: number): Promise<Transaction | null> => {
@@ -1412,7 +1412,7 @@ export const getAiGeneratedTransactions = async (limit: number = 20): Promise<Tr
             'SELECT * FROM transactions WHERE is_ai_generated = 1 ORDER BY date DESC, id DESC LIMIT ?',
             [limit]
         );
-    } catch (error) { return []; }
+    } catch { return []; }
 };
 
 export const deleteAiGeneratedTransactions = async (specificIds?: number[]): Promise<number> => {
@@ -1441,7 +1441,7 @@ export const getCategories = async (): Promise<Category[]> => {
     try {
         const db = await openDatabase();
         return await db.getAllAsync<Category>('SELECT * FROM categories ORDER BY name ASC');
-    } catch (error) { return []; }
+    } catch { return []; }
 };
 
 export const CATEGORY_SORT_MODE_KEY = '@category_sort_mode';
@@ -1673,7 +1673,7 @@ export const getScheduledPayments = async (): Promise<ScheduledPayment[]> => {
             FROM scheduled_payments s
             ORDER BY s.next_due_date ASC
         `);
-    } catch (error) { return []; }
+    } catch { return []; }
 };
 
 export const getScheduledPaymentById = async (id: number): Promise<ScheduledPayment | null> => {
@@ -1702,7 +1702,7 @@ export const updateScheduledPayment = async (
     title: string,
     frequency: string,
     next_due_date: string,
-    end_date: string | null,
+    _end_date: string | null,
     is_active: number,
     category_id: number | null = null 
 ): Promise<void> => {
@@ -1826,7 +1826,7 @@ export const getPendingApprovals = async (onlyDueNow: boolean = true): Promise<P
             });
         }
         return all;
-    } catch (error) { return []; }
+    } catch { return []; }
 };
 
 export const approvePendingPayment = async (pendingId: number): Promise<void> => {

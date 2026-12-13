@@ -784,7 +784,7 @@ const exportCsvDocument = async (
 
 // ── Unified PDF Renderer via expo-print ──────────────────────────────────
 
-const exportAccountingPdf = async (fileName: string, cfg: PdfReportConfig): Promise<string> => {
+const exportAccountingPdf = async (_fileName: string, cfg: PdfReportConfig): Promise<string> => {
     const html = buildAccountingHtmlDocument(cfg);
     const { uri } = await Print.printToFileAsync({
         html,

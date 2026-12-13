@@ -10,7 +10,22 @@ jest.mock('../../src/database/db', () => ({
     openDatabase: jest.fn(async () => mockDb),
 }));
 
-import { calculateLocalGroupBalances, getLocalGroupExpenses } from '../../src/services/LocalSplitService';
+const mockAddTransaction = jest.fn(async () => 404);
+const mockDeleteTransaction = jest.fn(async () => {});
+const mockSyncGroupBalanceToLocalIou = jest.fn(async () => ({ amountAdded: 0 }));
+
+jest.mock('../../src/database/services', () => ({
+    addTransaction: (...args: any[]) => mockAddTransaction(...(args as [])),
+    deleteTransaction: (...args: any[]) => mockDeleteTransaction(...(args as [])),
+    syncGroupBalanceToLocalIou: (...args: any[]) => mockSyncGroupBalanceToLocalIou(...(args as [])),
+}));
+
+import {
+    calculateLocalGroupBalances,
+    closeLocalGroupAndExportToApp,
+    getLocalGroupExpenses,
+    recordLocalSettlement,
+} from '../../src/services/LocalSplitService';
 
 describe('LocalSplitService batched queries & integer debt simplification', () => {
     beforeEach(() => {
@@ -80,5 +95,134 @@ describe('LocalSplitService batched queries & integer debt simplification', () =
             expect.objectContaining({ fromMemberId: 3, toMemberId: 1, amount: 40.04 }),
             expect.objectContaining({ fromMemberId: 2, toMemberId: 1, amount: 30.03 }),
         ]);
+    });
+});
+
+describe('LocalSplitService personal account opt-out & close behavior', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockDb.withTransactionAsync.mockImplementation(async (cb: () => Promise<void>) => cb());
+    });
+
+    function mockOpenGroupBeforeClose() {
+        mockDb.getFirstAsync
+            // 1. group lookup
+            .mockResolvedValueOnce({ id: 5, name: 'Goa Trip', emoji: '🏖️', is_closed: 0 })
+            // 2. getLocalGroupUnimportedYourShare -> total_share
+            .mockResolvedValueOnce({ total_share: 1200 })
+            // 3. getLocalGroupUnimportedYourShare -> imported_share
+            .mockResolvedValueOnce({ imported_share: 0 })
+            // 4. calculateLocalGroupBalances -> is_closed check
+            .mockResolvedValueOnce({ is_closed: 0 });
+
+        mockDb.getAllAsync
+            // members
+            .mockResolvedValueOnce([
+                { id: 1, group_id: 5, name: 'You', is_you: 1 },
+                { id: 2, group_id: 5, name: 'Sam', is_you: 0 },
+            ])
+            // expenses (You paid 1200, Sam paid 1200 -> net 0 or You paid 2400 -> Sam owes You 1200)
+            .mockResolvedValueOnce([{ paid_by_member_id: 1, amount: 2400 }])
+            // splits
+            .mockResolvedValueOnce([
+                { member_id: 1, owed_amount: 1200 },
+                { member_id: 2, owed_amount: 1200 },
+            ])
+            // settlements
+            .mockResolvedValueOnce([]);
+    }
+
+    it('stores final_imported_share = 0 and final_imported_account_name = null when recordExpense is false', async () => {
+        mockOpenGroupBeforeClose();
+
+        const res = await closeLocalGroupAndExportToApp({
+            groupId: 5,
+            recordExpense: false,
+            accountId: 99,
+            accountName: 'HDFC Bank',
+            importUnsettledIous: false,
+        });
+
+        expect(mockAddTransaction).not.toHaveBeenCalled();
+        expect(mockSyncGroupBalanceToLocalIou).not.toHaveBeenCalled();
+        expect(res).toEqual({
+            groupId: 5,
+            finalShare: 0,
+            expenseTxId: null,
+            importedIousCount: 0,
+            iouDetails: [],
+        });
+
+        expect(mockDb.runAsync).toHaveBeenCalledTimes(1);
+        const [sql, params] = mockDb.runAsync.mock.calls[0];
+        expect(sql).toContain('UPDATE local_split_groups');
+        expect(params).toEqual([null, 0, null, 5]);
+    });
+
+    it('records consolidated personal expense and persists account metadata when recordExpense is true', async () => {
+        mockOpenGroupBeforeClose();
+
+        const res = await closeLocalGroupAndExportToApp({
+            groupId: 5,
+            recordExpense: true,
+            accountId: 12,
+            accountName: 'ICICI Savings',
+            categoryId: 3,
+            importUnsettledIous: false,
+        });
+
+        expect(mockAddTransaction).toHaveBeenCalledTimes(1);
+        expect(mockAddTransaction).toHaveBeenCalledWith(
+            1200,
+            'EXPENSE',
+            12,
+            'CleverSplit: Goa Trip',
+            3,
+            'Consolidated personal share from Goa Trip',
+            undefined,
+            expect.any(String)
+        );
+        expect(res.expenseTxId).toBe(404);
+        expect(res.finalShare).toBe(1200);
+
+        const [, params] = mockDb.runAsync.mock.calls[0];
+        expect(params).toEqual([404, 1200, 'ICICI Savings', 5]);
+    });
+
+    it('does not touch personal accounts when recordLocalSettlement is called without linkPersonalAccountId', async () => {
+        mockDb.runAsync.mockResolvedValueOnce({ lastInsertRowId: 77 });
+
+        const settlementId = await recordLocalSettlement(5, 1, 2, 500, 'UPI', 'Settled via UPI', null);
+
+        expect(settlementId).toBe(77);
+        expect(mockAddTransaction).not.toHaveBeenCalled();
+        expect(mockDb.runAsync).toHaveBeenCalledWith(
+            expect.stringContaining('INSERT INTO local_split_settlements'),
+            [5, 1, 2, 500, 'UPI', 'Settled via UPI', null]
+        );
+    });
+
+    it('keeps bank accounts untouched even when recordExpense is false and importUnsettledIous is true', async () => {
+        mockOpenGroupBeforeClose();
+        mockSyncGroupBalanceToLocalIou.mockResolvedValueOnce({ amountAdded: 1200 });
+
+        const res = await closeLocalGroupAndExportToApp({
+            groupId: 5,
+            recordExpense: false,
+            accountId: 99,
+            accountName: 'HDFC Bank',
+            categoryId: 3,
+            importUnsettledIous: true,
+        });
+
+        expect(mockAddTransaction).not.toHaveBeenCalled();
+        expect(mockSyncGroupBalanceToLocalIou).toHaveBeenCalledTimes(1);
+        expect(res.expenseTxId).toBeNull();
+        expect(res.finalShare).toBe(0);
+        expect(res.importedIousCount).toBe(1);
+
+        const [sql, params] = mockDb.runAsync.mock.calls[0];
+        expect(sql).toContain('UPDATE local_split_groups');
+        expect(params).toEqual([null, 0, null, 5]);
     });
 });

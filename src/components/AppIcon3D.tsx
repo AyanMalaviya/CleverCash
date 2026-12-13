@@ -59,7 +59,6 @@ interface Icon3DProps {
   name: Icon3DName | string;
   size?: Icon3DSize;
   shape?: Icon3DShape;
-  badgeCount?: number;
   showModalIndicator?: boolean;
   style?: StyleProp<ViewStyle>;
   customGradient?: readonly [string, string, ...string[]];
@@ -358,7 +357,6 @@ export const AppIcon3D: React.FC<Icon3DProps> = ({
   name,
   size = 'medium',
   shape = 'squircle',
-  badgeCount,
   showModalIndicator = false,
   style,
   customGradient,

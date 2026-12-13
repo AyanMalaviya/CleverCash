@@ -6,10 +6,10 @@ import {
     Alert,
     FlatList,
     RefreshControl,
-    Animated,
     TouchableOpacity,
     Pressable,
 } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import {
     Text,
     FAB,
@@ -37,7 +37,7 @@ import {
 import { ScheduledPayment, Account } from '../types/database';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
-import { GlassSheenOverlay, getGlassCardStyle } from '../components/ui';
+import { GlassSheenOverlay, RelatedScreenLink, getGlassCardStyle } from '../components/ui';
 import { useCurrency } from '../context/CurrencyContext';
 import { SnoozePaymentModal, SnoozeTargetPayment } from '../components/SnoozePaymentModal';
 import {
@@ -147,17 +147,21 @@ interface SwipeRowProps {
 }
 
 const SwipeRow = React.memo(function SwipeRow({ children, onEdit, onDelete, colors }: SwipeRowProps) {
-    const [translateX] = useState(() => new Animated.Value(0));
+    const translateX = useSharedValue(0);
     const isOpen = useRef(false);
 
     const open = () => {
-        Animated.spring(translateX, { toValue: -ACTION_WIDTH, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
+        translateX.value = withSpring(-ACTION_WIDTH, { damping: 18, stiffness: 220 });
         isOpen.current = true;
     };
     const close = () => {
-        Animated.spring(translateX, { toValue: 0, useNativeDriver: true, speed: 20, bounciness: 4 }).start();
+        translateX.value = withSpring(0, { damping: 18, stiffness: 220 });
         isOpen.current = false;
     };
+
+    const rowAnimatedStyle = useAnimatedStyle(() => ({
+        transform: [{ translateX: translateX.value }],
+    }));
 
     const handlePress = () => {
         if (isOpen.current) { close(); } else { open(); }
@@ -178,7 +182,7 @@ const SwipeRow = React.memo(function SwipeRow({ children, onEdit, onDelete, colo
             </View>
 
             {/* Main content, slides left on tap */}
-            <Animated.View style={{ transform: [{ translateX }] }}>
+            <Animated.View style={rowAnimatedStyle}>
                 <Pressable
                     onPress={handlePress}
                     onLongPress={handlePress}
@@ -711,6 +715,11 @@ export default function ManageSchedulesScreen() {
                         style={[styles.tabItem, activeTab === tab && { borderBottomColor: colors.primary, borderBottomWidth: 2 }]}
                         onPress={() => setActiveTab(tab)}
                     >
+                        <MaterialCommunityIcons
+                            name={tab === 'upcoming' ? 'calendar-clock' : 'calendar-check-outline'}
+                            size={16}
+                            color={activeTab === tab ? colors.primary : colors.textSecondary}
+                        />
                         <Text style={[styles.tabText, { color: activeTab === tab ? colors.primary : colors.textSecondary }]}>
                             {tab === 'upcoming' ? 'Upcoming' : 'Completed'}
                         </Text>
@@ -730,6 +739,15 @@ export default function ManageSchedulesScreen() {
                     style={{ marginLeft: 'auto', marginRight: 0 }}
                 />
             </View>
+
+            <RelatedScreenLink
+                testID="manage-schedules-notifications-link"
+                icon="bell-cog-outline"
+                prompt="Alert timings & payday reminders?"
+                actionLabel="Notifications"
+                onPress={() => router.push(APP_ROUTES.NOTIFICATION_SETTINGS)}
+                style={{ marginHorizontal: 12, marginTop: 10 }}
+            />
 
             {/* ── List ── */}
             <FlatList

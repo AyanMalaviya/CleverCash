@@ -2,7 +2,7 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { View, StyleSheet, Alert, Keyboard, Platform, TouchableOpacity, RefreshControl, useWindowDimensions } from 'react-native';
 import { Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, ActivityIndicator } from 'react-native-paper';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -26,7 +26,7 @@ import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { isCustomIcon, saveCustomCategoryIcon } from '../utils/categoryIcon';
 import { CategoryIcon } from '../components/CategoryIcon';
-import { GlassSheenOverlay, getGlassCardStyle } from '../components/ui';
+import { GlassSheenOverlay, RelatedScreenLink, getGlassCardStyle } from '../components/ui';
 import { APP_ROUTES } from '../navigation/routes';
 import { useAsyncAction } from '../hooks/useAsyncAction';
 import { showActionFeedback } from '../services/FeedbackToastService';
@@ -488,6 +488,16 @@ export default function ManageCategoriesScreen() {
                 </View>
             </View>
 
+            {/* ── CATEGORY BUDGETS CROSS-LINK ── */}
+            <RelatedScreenLink
+                testID="manage-categories-budgets-link"
+                icon="chart-pie"
+                prompt="Looking to set spending limits?"
+                actionLabel="Category Budgets"
+                onPress={() => router.push(APP_ROUTES.MANAGE_BUDGETS)}
+                style={{ marginHorizontal: 16, marginBottom: 10 }}
+            />
+
             {/* ── DRAGGABLE CATEGORIES LIST ── */}
             <View style={styles.card}>
                 {categories.length === 0 ? (
@@ -528,8 +538,7 @@ export default function ManageCategoriesScreen() {
                         <KeyboardAwareScrollView
                             showsVerticalScrollIndicator={false}
                             keyboardShouldPersistTaps="handled"
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 25}
+                            bottomOffset={Platform.OS === 'ios' ? 28 : 24}
                             contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
                         >
                             <PaperInput 
@@ -581,6 +590,17 @@ export default function ManageCategoriesScreen() {
                                     )}
                                 </View>
                             </View>
+                            <RelatedScreenLink
+                                testID="edit-category-budgets-link"
+                                icon="chart-pie"
+                                prompt="Set a monthly cap for categories?"
+                                actionLabel="Manage Budgets"
+                                onPress={() => {
+                                    setIsDialogVisible(false);
+                                    router.push(APP_ROUTES.MANAGE_BUDGETS);
+                                }}
+                                style={{ marginTop: 14 }}
+                            />
                         </KeyboardAwareScrollView>
                     </Dialog.ScrollArea>
                     <Dialog.Actions>

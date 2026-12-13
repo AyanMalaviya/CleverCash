@@ -3,7 +3,8 @@ import React, { useState, useCallback, useMemo, useEffect, useRef } from "react"
 import { View, StyleSheet, ScrollView, Alert, RefreshControl, Image, TouchableOpacity, Modal, Pressable, BackHandler, ToastAndroid, Platform, TextInput, Linking, AppState, AppStateStatus, useWindowDimensions } from "react-native";
 import { Text, FAB, Button, List, Divider, IconButton, Chip, ActivityIndicator, TextInput as PaperInput } from "react-native-paper";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
-import { GlassSheenOverlay, NativeDateTimePicker, NativeSwitch, getGlassCardStyle } from '../components/ui';
+import { GlassSheenOverlay, KeyboardModalContainer, NativeDateTimePicker, NativeSwitch, getGlassCardStyle } from '../components/ui';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { APP_ROUTES, toRouteParams } from '../navigation/routes';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DraggableFlatList, { ScaleDecorator } from 'react-native-draggable-flatlist';
@@ -22,8 +23,6 @@ import {
     matchesAccountFilter,
     sortTransactionsChronoDesc,
     TxBalanceInfo,
-    round2,
-    txAffectsBalance,
 } from '../utils/balanceTimeline';
 import { Account, BalanceAdjustment, Transaction, Category, PendingApproval } from "../types/database";
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -806,7 +805,7 @@ export default function DashboardScreen() {
   const isFocused = useIsFocused();
   const localParams = useLocalSearchParams<{ _refresh?: string; openScanner?: string }>();
   const { colors, isDark, frostedGlass } = useAppTheme();
-  const { formatAmount, formatCompact, currencySymbol } = useCurrency();
+  const { formatAmount, currencySymbol } = useCurrency();
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
@@ -933,9 +932,10 @@ export default function DashboardScreen() {
 
   useEffect(() => {
       isMounted.current = true;
+      const timeouts = timeoutRefs.current;
       return () => {
           isMounted.current = false;
-          timeoutRefs.current.forEach(clearTimeout);
+          timeouts.forEach(clearTimeout);
       };
   }, []);
 
@@ -981,7 +981,7 @@ export default function DashboardScreen() {
       };
       const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress);
       return () => subscription.remove();
-    }, [])
+    }, [t])
   );
 
   useEffect(() => {
@@ -1031,7 +1031,7 @@ export default function DashboardScreen() {
       setBalanceDisplayMode(mode);
       try {
           await AsyncStorage.setItem('@transaction_balance_mode', mode);
-      } catch (e) {
+      } catch {
           // ignore
       }
   };
@@ -1235,7 +1235,7 @@ export default function DashboardScreen() {
                     if (indexB === -1) return -1;
                     return indexA - indexB;
                 });
-            } catch (e) {}
+            } catch {}
         }
 
         if (isMounted.current && seq === loadSeqRef.current) {
@@ -1544,7 +1544,7 @@ export default function DashboardScreen() {
                   `Payment reminder for "${snoozeTarget.title}" was delayed to ${newDate.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`
               );
           }
-      } catch (err) {
+      } catch {
           if (isMounted.current) Alert.alert("Error", "Could not delay payment reminder.");
       }
   };
@@ -1557,8 +1557,8 @@ export default function DashboardScreen() {
       return realAccounts.reduce((sum, a) => sum + a.balance, 0);
   }, [realAccounts]);
 
-  const { cashBalance, bankBalance, iouAccounts, creditBalance, totalYouOwe, totalTheyOwe } = useMemo(() => {
-      let cash = 0, bank = 0, credit = 0, youOwe = 0, theyOwe = 0;
+  const { cashBalance, bankBalance, iouAccounts, creditBalance } = useMemo(() => {
+      let cash = 0, bank = 0, credit = 0;
       const ious: Account[] = [];
       
       accounts.forEach(a => {
@@ -1567,13 +1567,11 @@ export default function DashboardScreen() {
           else if (a.type === 'CREDIT') credit += a.balance;
           else if (a.type === 'IOU') {
               if (a.balance !== 0) ious.push(a);
-              if (a.balance < 0) youOwe += Math.abs(a.balance);
-              if (a.balance > 0) theyOwe += a.balance;
           }
       });
       // Sort by highest amount (+ or -) descending
       ious.sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance));
-      return { cashBalance: cash, bankBalance: bank, iouAccounts: ious, creditBalance: credit, totalYouOwe: youOwe, totalTheyOwe: theyOwe };
+      return { cashBalance: cash, bankBalance: bank, iouAccounts: ious, creditBalance: credit };
   }, [accounts]);
 
   const { minDate, maxDate } = useMemo(() => {
@@ -1643,95 +1641,6 @@ export default function DashboardScreen() {
       }
       return '';
   }, [timeFilter, selectedDate]);
-
-  const { openingBalance, closingBalance } = useMemo(() => {
-      let currentFilterBal = 0;
-      accounts.forEach(a => {
-          if (accountFilter === 'ALL') {
-              if (a.type !== 'IOU') currentFilterBal += a.balance;
-          } else if (accountFilter.startsWith('ID:')) {
-              const filterId = parseInt(accountFilter.replace('ID:', ''), 10);
-              if (a.id === filterId) currentFilterBal += a.balance;
-          } else if (a.type === accountFilter) {
-              currentFilterBal += a.balance;
-          }
-      });
-
-      let startOfPeriod = new Date();
-      let endOfPeriod = new Date();
-      
-      if (timeFilter === 'DAY') {
-          startOfPeriod = new Date(selectedDate); startOfPeriod.setHours(0,0,0,0);
-          endOfPeriod = new Date(selectedDate); endOfPeriod.setHours(23,59,59,999);
-      } else if (timeFilter === 'WEEK') {
-          startOfPeriod = new Date(selectedDate.getTime() - 6 * 24 * 60 * 60 * 1000); startOfPeriod.setHours(0,0,0,0);
-          endOfPeriod = new Date(selectedDate); endOfPeriod.setHours(23,59,59,999);
-      } else if (timeFilter === 'MONTH') {
-          startOfPeriod = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1); startOfPeriod.setHours(0,0,0,0);
-          endOfPeriod = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0); endOfPeriod.setHours(23,59,59,999);
-      } else if (timeFilter === 'CUSTOM') {
-          startOfPeriod = new Date(customStart); startOfPeriod.setHours(0,0,0,0);
-          endOfPeriod = new Date(customEnd); endOfPeriod.setHours(23,59,59,999);
-      }
-
-      const matchesBalAccount = (accId: number | null | undefined): boolean => {
-          if (!accId) return false;
-          const acc = accountsMap.get(accId);
-          if (!acc) return false;
-          if (accountFilter === 'ALL') return acc.type !== 'IOU';
-          if (accountFilter.startsWith('ID:')) {
-              const filterId = parseInt(accountFilter.replace('ID:', ''), 10);
-              return acc.id === filterId;
-          }
-          return acc.type === accountFilter;
-      };
-
-      let futureImpact = 0;
-      let periodImpact = 0;
-      
-      transactions.forEach(t => {
-          if (!txAffectsBalance(t)) return;
-          const tDate = parseTxDate(t.date);
-          const amt = Math.abs(Number(t.amount) || 0);
-          const rawType = String(t.type || '').trim().toUpperCase();
-          let affectedBalance = 0;
-          const isFromFiltered = matchesBalAccount(t.account_id);
-          const isToFiltered = matchesBalAccount(t.to_account_id);
-
-          if ((rawType === 'INCOME' || rawType === 'CREDIT') && isFromFiltered) affectedBalance += amt;
-          if ((rawType === 'EXPENSE' || rawType === 'DEBIT') && isFromFiltered) affectedBalance -= amt;
-          if (rawType === 'TRANSFER') {
-              if (t.account_id === t.to_account_id) {
-                  if (isFromFiltered && accountsMap.get(t.account_id)?.type === 'IOU') affectedBalance += amt;
-              } else {
-                  if (isFromFiltered && !isToFiltered) affectedBalance -= amt;
-                  if (!isFromFiltered && isToFiltered) affectedBalance += amt;
-              }
-          }
-
-          if (tDate > endOfPeriod) {
-              futureImpact += affectedBalance;
-          } else if (tDate >= startOfPeriod && tDate <= endOfPeriod) {
-              periodImpact += affectedBalance;
-          }
-      });
-
-      balanceAdjustments.forEach(adj => {
-          if (!matchesBalAccount(adj.account_id)) return;
-          const aDate = parseTxDate(adj.date);
-          const delta = Number(adj.delta) || 0;
-          if (aDate > endOfPeriod) {
-              futureImpact += delta;
-          } else if (aDate >= startOfPeriod && aDate <= endOfPeriod) {
-              periodImpact += delta;
-          }
-      });
-
-      const closingBal = round2(currentFilterBal - futureImpact);
-      const openingBal = round2(closingBal - periodImpact);
-
-      return { openingBalance: openingBal, closingBalance: closingBal };
-  }, [accounts, transactions, balanceAdjustments, timeFilter, selectedDate, customStart, customEnd, accountFilter, accountsMap]);
 
   const filteredTransactions = useMemo(() => {
     const selYear = selectedDate.getFullYear();
@@ -2901,8 +2810,10 @@ export default function DashboardScreen() {
 
   return (
     <View style={styles.container}>
-      <ScrollView 
+      <KeyboardAwareScrollView
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        bottomOffset={28}
         refreshControl={ <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} /> }
       >
         
@@ -2919,7 +2830,7 @@ export default function DashboardScreen() {
         })}
 
         <View style={[styles.bottomPadding, { height: Math.max(insets.bottom, 16) + 80 }]} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
       
       <FAB 
         icon="plus" 
@@ -3308,6 +3219,7 @@ export default function DashboardScreen() {
       </Modal>
 
       {/* EDIT LAYOUT MODAL */}
+      {isEditingLayout && (
       <Modal visible={isEditingLayout} animationType="fade" transparent={true} onRequestClose={() => setIsEditingLayout(false)}>
         <GestureHandlerRootView style={{ flex: 1 }}>
             <Pressable style={styles.modalBackdrop} onPress={() => setIsEditingLayout(false)} />
@@ -3499,6 +3411,7 @@ export default function DashboardScreen() {
             </View>
         </GestureHandlerRootView>
       </Modal>
+      )}
 
       {/* ACCOUNT SETUP / ONBOARDING MODAL */}
       <Modal 
@@ -3511,6 +3424,7 @@ export default function DashboardScreen() {
             }
         }}
       >
+        <KeyboardModalContainer active={isAccountSetupModalVisible} style={{ justifyContent: 'flex-end' }}>
         <View style={styles.modalBackdrop} />
         <View style={[styles.bottomSheetContainer, { paddingBottom: Math.max(insets.bottom, 24) }]}>
             <View style={styles.modalHandleBar} />
@@ -3526,7 +3440,11 @@ export default function DashboardScreen() {
                 </Text>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Math.min(360, windowHeight * 0.48) }}>
+            <ScrollView
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                style={{ maxHeight: Math.min(360, windowHeight * 0.45), flexShrink: 1 }}
+            >
                 {/* OPTION 1: SINGLE PERSONAL ACCOUNT */}
                 <TouchableOpacity
                     activeOpacity={0.8}
@@ -3708,6 +3626,7 @@ export default function DashboardScreen() {
                 Confirm Setup
             </Button>
         </View>
+        </KeyboardModalContainer>
       </Modal>
 
       {/* ACCOUNT VIEW / DISPLAY MODE DROPDOWN MODAL */}

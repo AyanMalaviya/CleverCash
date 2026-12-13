@@ -4,8 +4,10 @@ import { View, StyleSheet, Alert, TouchableOpacity, Keyboard, Platform } from 'r
 import { TextInput, Button, Text, IconButton } from 'react-native-paper';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
+import { APP_ROUTES } from '../navigation/routes';
+import { RelatedScreenLink } from '../components/ui';
 import { addCategory } from '../database/services';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { KeyboardAwareScrollView, KeyboardToolbar } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -48,7 +50,7 @@ export default function AddCategoryScreen() {
     const { colors, isDark } = useAppTheme();
     const { t } = useLanguage();
     const insets = useSafeAreaInsets();
-    const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+    const styles = useMemo(() => createStyles(colors), [colors]);
 
     const [name, setName] = useState('');
     const [selectedIcon, setSelectedIcon] = useState(ICONS[0]);
@@ -63,9 +65,10 @@ export default function AddCategoryScreen() {
 
     useEffect(() => {
         isMounted.current = true;
+        const timeouts = timeoutRefs.current;
         return () => {
             isMounted.current = false;
-            timeoutRefs.current.forEach(clearTimeout);
+            timeouts.forEach(clearTimeout);
         };
     }, []);
 
@@ -143,13 +146,13 @@ export default function AddCategoryScreen() {
     const hasCustomIcon = isCustomIcon(selectedIcon);
 
     return (
-        <KeyboardAwareScrollView 
-            style={styles.container} 
-            contentContainerStyle={[styles.contentContainer, { paddingBottom: Math.max(insets.bottom, 24) + 40 }]}
-            keyboardShouldPersistTaps="handled"
-            enableOnAndroid={true}
-            extraScrollHeight={Platform.OS === 'ios' ? 20 : 60}
-        >
+        <>
+            <KeyboardAwareScrollView 
+                style={styles.container} 
+                contentContainerStyle={[styles.contentContainer, { paddingBottom: Math.max(insets.bottom, 24) + 64 }]}
+                keyboardShouldPersistTaps="handled"
+                bottomOffset={68}
+            >
             <TextInput
                 label={t('manageCategories.categoryNamePlaceholder')}
                 defaultValue=""
@@ -253,11 +256,21 @@ export default function AddCategoryScreen() {
             >
                 {isSaving ? t('common.saving') : t('manageCategories.saveCategory')}
             </Button>
-        </KeyboardAwareScrollView>
+            <RelatedScreenLink
+                testID="add-category-budgets-link"
+                icon="chart-pie"
+                prompt="Want a spending limit for it?"
+                actionLabel="Category Budgets"
+                onPress={() => router.push(APP_ROUTES.MANAGE_BUDGETS)}
+                style={{ marginTop: 14 }}
+            />
+            </KeyboardAwareScrollView>
+            {Platform.OS !== 'web' && <KeyboardToolbar insets={insets} />}
+        </>
     );
 }
 
-const createStyles = (colors: AppColors, isDark: boolean) => StyleSheet.create({
+const createStyles = (colors: AppColors) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
     contentContainer: { padding: 16 },
     input: { marginBottom: 16, backgroundColor: colors.surfaceVariant },

@@ -2,16 +2,16 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { 
     View, StyleSheet, ScrollView, RefreshControl, Alert, Keyboard, 
-    TouchableOpacity, Modal, Pressable, KeyboardAvoidingView, Platform 
+    TouchableOpacity, Modal, Pressable 
 } from 'react-native';
 import { 
     Card, Text, FAB, IconButton, 
     TextInput as PaperInput, Button, ActivityIndicator, ProgressBar 
 } from 'react-native-paper';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { APP_ROUTES } from '../navigation/routes';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 
 import { 
     getBudgetProgress, setCategoryBudget, deleteCategoryBudget, 
@@ -27,7 +27,7 @@ import { isBudgetAlertsEnabled, setBudgetAlertsEnabled } from '../services/Budge
 import { useAsyncAction } from '../hooks/useAsyncAction';
 import { showActionFeedback } from '../services/FeedbackToastService';
 import { AppIcon3D } from '../components/AppIcon3D';
-import { GlassSheenOverlay, getGlassCardStyle } from '../components/ui';
+import { GlassSheenOverlay, KeyboardModalContainer, RelatedScreenLink, getGlassCardStyle } from '../components/ui';
 
 const PERIOD_LABELS: Record<BudgetPeriod, { label: string; periodName: string; cycleName: string }> = {
     WEEKLY: { label: 'Weekly', periodName: 'Week', cycleName: 'This Week' },
@@ -48,6 +48,7 @@ const getStatusColor = (percentage: number, colors: AppColors): { color: string;
 };
 
 export default function ManageBudgetsScreen() {
+    const router = useRouter();
     const { colors, isDark, frostedGlass } = useAppTheme();
     const { formatAmount, formatCompact, currencySymbol } = useCurrency();
     const { t } = useLanguage();
@@ -591,6 +592,15 @@ export default function ManageBudgetsScreen() {
                         </View>
                     </View>
                 )}
+
+                <RelatedScreenLink
+                    testID="manage-budgets-categories-link"
+                    icon="shape-outline"
+                    prompt="Need to add or edit categories?"
+                    actionLabel="Manage Categories"
+                    onPress={() => router.push(APP_ROUTES.MANAGE_CATEGORIES)}
+                    style={{ marginTop: 4 }}
+                />
             </ScrollView>
 
             {/* ── FAB TO ADD BUDGET ── */}
@@ -610,17 +620,15 @@ export default function ManageBudgetsScreen() {
                 animationType="slide"
                 onRequestClose={() => !isBusy && setModalVisible(false)}
             >
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                <KeyboardModalContainer
+                    active={modalVisible}
                     style={styles.modalAvoidContainer}
                 >
                     <Pressable style={styles.modalBackdrop} onPress={() => !isBusy && setModalVisible(false)} />
                     <View style={[styles.modalContent, { backgroundColor: colors.surface, borderColor: colors.border, paddingBottom: Math.max(insets.bottom, 24) }]}>
-                        <KeyboardAwareScrollView
+                        <ScrollView
                             showsVerticalScrollIndicator={false}
                             keyboardShouldPersistTaps="handled"
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 25}
                             bounces={false}
                         >
                             <View style={styles.modalHeader}>
@@ -769,9 +777,9 @@ export default function ManageBudgetsScreen() {
                                     {isBusy ? t('common.saving') : editingBudget ? t('manageBudgets.editBudget') : t('manageBudgets.addBudget')}
                                 </Button>
                             </View>
-                        </KeyboardAwareScrollView>
+                        </ScrollView>
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardModalContainer>
             </Modal>
         </View>
     );

@@ -12,8 +12,6 @@ import {
     Alert,
     ActivityIndicator,
     Modal,
-    KeyboardAvoidingView,
-    Platform,
     TouchableWithoutFeedback,
     Keyboard,
 } from 'react-native';
@@ -39,11 +37,10 @@ import {
     clearIouHistoryKeepBalance 
 } from '../database/services';
 import { getUserUpiId } from '../services/AuthService';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { AppIcon3D } from '../components/AppIcon3D';
+import { KeyboardModalContainer, GlassSheenOverlay, getGlassCardStyle } from '../components/ui';
 import { UpiQrDisplayModal } from '../components/UpiQrDisplayModal';
 import { ExportStatementModal } from '../components/ExportStatementModal';
-import { GlassSheenOverlay, getGlassCardStyle } from '../components/ui';
 
 type LedgerFilter = 'ALL' | 'LENT' | 'BORROWED' | 'POCKET_MONEY' | 'SETTLED';
 
@@ -853,6 +850,11 @@ export default function PersonLedgerScreen() {
                             style={[styles.filterChip, filter === 'ALL' && styles.filterChipActive]}
                             onPress={() => setFilter('ALL')}
                         >
+                            <MaterialCommunityIcons
+                                name="format-list-bulleted"
+                                size={13}
+                                color={filter === 'ALL' ? colors.onPrimary : colors.textSecondary}
+                            />
                             <Text style={[styles.filterChipText, filter === 'ALL' && styles.filterChipTextActive]}>
                                 All ({transactions.length})
                             </Text>
@@ -862,6 +864,11 @@ export default function PersonLedgerScreen() {
                             style={[styles.filterChip, filter === 'LENT' && [styles.filterChipActive, { backgroundColor: colors.success, borderColor: colors.success }]]}
                             onPress={() => setFilter('LENT')}
                         >
+                            <MaterialCommunityIcons
+                                name="arrow-bottom-left"
+                                size={13}
+                                color={filter === 'LENT' ? '#ffffff' : colors.success}
+                            />
                             <Text style={[styles.filterChipText, filter === 'LENT' && styles.filterChipTextActive]}>
                                 Lent ({metrics.countLent})
                             </Text>
@@ -871,6 +878,11 @@ export default function PersonLedgerScreen() {
                             style={[styles.filterChip, filter === 'BORROWED' && [styles.filterChipActive, { backgroundColor: colors.error, borderColor: colors.error }]]}
                             onPress={() => setFilter('BORROWED')}
                         >
+                            <MaterialCommunityIcons
+                                name="arrow-top-right"
+                                size={13}
+                                color={filter === 'BORROWED' ? '#ffffff' : colors.error}
+                            />
                             <Text style={[styles.filterChipText, filter === 'BORROWED' && styles.filterChipTextActive]}>
                                 Borrowed ({metrics.countBorrowed})
                             </Text>
@@ -881,6 +893,11 @@ export default function PersonLedgerScreen() {
                                 style={[styles.filterChip, filter === 'POCKET_MONEY' && [styles.filterChipActive, { backgroundColor: '#8b5cf6', borderColor: '#8b5cf6' }]]}
                                 onPress={() => setFilter('POCKET_MONEY')}
                             >
+                                <MaterialCommunityIcons
+                                    name="cash-plus"
+                                    size={13}
+                                    color={filter === 'POCKET_MONEY' ? '#ffffff' : '#8b5cf6'}
+                                />
                                 <Text style={[styles.filterChipText, filter === 'POCKET_MONEY' && styles.filterChipTextActive]}>
                                     Income ({metrics.countPocketMoney})
                                 </Text>
@@ -891,6 +908,11 @@ export default function PersonLedgerScreen() {
                             style={[styles.filterChip, filter === 'SETTLED' && styles.filterChipActive]}
                             onPress={() => setFilter('SETTLED')}
                         >
+                            <MaterialCommunityIcons
+                                name="check-circle-outline"
+                                size={13}
+                                color={filter === 'SETTLED' ? colors.onPrimary : colors.textSecondary}
+                            />
                             <Text style={[styles.filterChipText, filter === 'SETTLED' && styles.filterChipTextActive]}>
                                 Settled
                             </Text>
@@ -1019,15 +1041,13 @@ export default function PersonLedgerScreen() {
                 onRequestClose={() => setPocketMoneyModalVisible(false)}
             >
                 <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-                    <View style={styles.modalOverlay}>
-                        <KeyboardAvoidingView
-                            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-                            style={styles.modalCard}
-                        >
-                            <KeyboardAwareScrollView
+                    <KeyboardModalContainer
+                        active={pocketMoneyModalVisible}
+                        style={styles.modalOverlay}
+                    >
+                        <View style={styles.modalCard}>
+                            <ScrollView
                                 showsVerticalScrollIndicator={false}
-                                enableOnAndroid={true}
-                                extraScrollHeight={Platform.OS === 'ios' ? 20 : 50}
                                 keyboardShouldPersistTaps="handled"
                                 bounces={false}
                             >
@@ -1118,9 +1138,9 @@ export default function PersonLedgerScreen() {
                                         {isSavingPocket ? 'Saving...' : 'Save'}
                                     </Button>
                                 </View>
-                            </KeyboardAwareScrollView>
-                        </KeyboardAvoidingView>
-                    </View>
+                            </ScrollView>
+                        </View>
+                    </KeyboardModalContainer>
                 </TouchableWithoutFeedback>
             </Modal>
 
@@ -1508,6 +1528,9 @@ const createStyles = (colors: AppColors, isDark: boolean, frostedGlass = true) =
         gap: 6,
     },
     filterChip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
         paddingHorizontal: 12,
         paddingVertical: 6,
         borderRadius: 20,

@@ -9,8 +9,10 @@ import {
     Linking,
     Alert,
     Modal,
+    Platform,
     Pressable,
 } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Text, Divider, Button, ActivityIndicator } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,7 +22,7 @@ import { useAsyncAction } from '../hooks/useAsyncAction';
 import { getLocalizedFaqSections, FaqSection, FaqQuestion, DetailedStep } from '../data/helpFaqData';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { AppIcon3D } from '../components/AppIcon3D';
-import { GlassSheenOverlay, getGlassCardStyle } from '../components/ui';
+import { GlassSheenOverlay, KeyboardModalContainer, getGlassCardStyle } from '../components/ui';
 import { APP_ROUTES } from '../navigation/routes';
 import {
     askGeminiHelp,
@@ -539,9 +541,10 @@ export default function HelpScreen() {
 
     return (
         <View style={styles.container}>
-            <ScrollView 
+            <KeyboardAwareScrollView 
                 showsVerticalScrollIndicator={false} 
                 keyboardShouldPersistTaps="handled"
+                bottomOffset={Platform.OS === 'ios' ? 24 : 36}
                 contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 24) + 40 }]}
             >
                 {/* ── Search Bar ── */}
@@ -922,7 +925,7 @@ export default function HelpScreen() {
                 </View>
 
                 <View style={{ height: 40 }} />
-            </ScrollView>
+            </KeyboardAwareScrollView>
 
             {/* ── Language Picker Modal in Help Centre ── */}
             <Modal
@@ -1009,8 +1012,9 @@ export default function HelpScreen() {
                 animationType="fade"
                 onRequestClose={() => { if (!isUpdatingKey) setKeyModalVisible(false); }}
             >
+                <KeyboardModalContainer active={keyModalVisible} style={{ justifyContent: 'flex-end' }}>
                 <Pressable style={styles.modalBackdrop} onPress={() => { if (!isUpdatingKey) setKeyModalVisible(false); }} />
-                <View style={[styles.langModalContent, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <View style={[styles.langModalContent, { position: 'relative', bottom: 0, left: 0, right: 0, marginHorizontal: 20, marginBottom: Math.max(insets.bottom, 24), backgroundColor: colors.surface, borderColor: colors.border }]}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10, gap: 8 }}>
                         <MaterialCommunityIcons name="key-variant" size={20} color={colors.primary} />
                         <Text style={[styles.langModalTitle, { color: colors.text }]}>
@@ -1066,6 +1070,7 @@ export default function HelpScreen() {
                         </Button>
                     </View>
                 </View>
+                </KeyboardModalContainer>
             </Modal>
         </View>
     );

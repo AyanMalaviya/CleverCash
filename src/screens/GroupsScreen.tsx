@@ -3,13 +3,12 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
     View, StyleSheet, ScrollView, TouchableOpacity, Alert, RefreshControl,
     Modal, Pressable, TextInput, Share, ToastAndroid, Platform, Image,
-    KeyboardAvoidingView, StatusBar, useWindowDimensions,
+    StatusBar, useWindowDimensions,
 } from 'react-native';
 import { Text, Card, FAB, Button, Divider, ActivityIndicator, IconButton, ProgressBar } from 'react-native-paper';
-import { GlassSheenOverlay, NativeSwitch, getGlassCardStyle } from '../components/ui';
+import { GlassSheenOverlay, NativeSwitch, KeyboardModalContainer, getGlassCardStyle } from '../components/ui';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { collection, getDocs } from '@react-native-firebase/firestore';
 import { getDb } from '../config/firebase';
@@ -53,7 +52,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useAsyncAction } from '../hooks/useAsyncAction';
 import { showActionFeedback } from '../services/FeedbackToastService';
 import { formatTxDateTime } from '../utils/dateUtils';
-import { formatWhatsAppExpenseShare, updateYourNameToAllGroups, updateYourUpiToAllGroups } from '../services/LocalSplitService';
+import { updateYourNameToAllGroups, updateYourUpiToAllGroups } from '../services/LocalSplitService';
 import { pickAndCompressReceipt } from '../services/ReceiptImageService';
 import {
     sanitizeText,
@@ -3020,27 +3019,6 @@ export default function GroupsScreen() {
         }
     };
 
-    // WhatsApp Share Handlers (Clean format, ZERO personal info)
-    const handleShareExpenseWhatsApp = async (exp: GroupExpense) => {
-        try {
-            const splitsData = exp.splits.map(s => ({
-                name: s.displayName,
-                amount: s.amount,
-                isPaid: s.isPaid,
-            }));
-            const text = formatWhatsAppExpenseShare(
-                selectedGroup?.name || 'Group',
-                exp.title,
-                exp.amount,
-                exp.paidByName,
-                currencySymbol,
-                splitsData,
-                exp.category
-            );
-            await Share.share({ message: text });
-        } catch { /* cancelled */ }
-    };
-
     const handleShareCloudSettlementWhatsApp = async () => {
         if (!selectedGroup) return;
         try {
@@ -3320,18 +3298,16 @@ export default function GroupsScreen() {
     // ─── Reusable Profile & Settings Modal ───────────────────────
     const renderProfileModal = () => (
         <Modal visible={showProfileUpiModal} animationType="fade" transparent onRequestClose={() => setShowProfileUpiModal(false)}>
-            <KeyboardAvoidingView
-                behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            <KeyboardModalContainer
+                active={showProfileUpiModal}
                 style={styles.centerModalAvoidContainer}
             >
                 <Pressable style={styles.modalBackdrop} onPress={() => setShowProfileUpiModal(false)} />
                 <View style={[styles.centerJoinCard, { maxHeight: '90%' }]}>
-                    <KeyboardAwareScrollView
+                    <ScrollView
                         showsVerticalScrollIndicator={false}
                         bounces={false}
                         keyboardShouldPersistTaps="handled"
-                        enableOnAndroid={true}
-                        extraScrollHeight={Platform.OS === 'ios' ? 30 : 60}
                     >
                         {/* Header: User Info & Close */}
                         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
@@ -3444,9 +3420,9 @@ export default function GroupsScreen() {
                                 Save Profile
                             </Button>
                         </View>
-                    </KeyboardAwareScrollView>
+                    </ScrollView>
                 </View>
-            </KeyboardAvoidingView>
+            </KeyboardModalContainer>
         </Modal>
     );
 
@@ -3774,7 +3750,7 @@ export default function GroupsScreen() {
                     <View style={styles.emptyCard}>
                         <GlassSheenOverlay borderRadius={16} variant="subtle" />
                         <View style={{ padding: 24, alignItems: 'center' }}>
-                            <AppIcon3D name="group" size="large" />
+                            <AppIcon3D name="groups" size="large" />
                             <Text variant="titleMedium" style={{ fontWeight: 'bold', color: colors.text, marginTop: 12, marginBottom: 6 }}>
                                 No Groups Yet
                             </Text>
@@ -3836,17 +3812,15 @@ export default function GroupsScreen() {
             {/* ─── CREATE GROUP MODAL ─── */}
             {/* ══════════════════════════════════════════════════════ */}
             <Modal visible={showCreateModal} animationType="slide" transparent onRequestClose={() => setShowCreateModal(false)}>
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                <KeyboardModalContainer
+                    active={showCreateModal}
                     style={styles.modalAvoidContainer}
                 >
                     <Pressable style={styles.modalBackdrop} onPress={() => setShowCreateModal(false)} />
                     <View style={[styles.bottomSheet, { paddingBottom: Math.max(insets.bottom, 24) }]}>
-                        <KeyboardAwareScrollView
+                        <ScrollView
                             showsVerticalScrollIndicator={false}
                             keyboardShouldPersistTaps="handled"
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 20}
                         >
                             <View style={styles.handleBar} />
                             <Text variant="titleMedium" style={styles.modalTitle}>Create Group</Text>
@@ -3903,17 +3877,17 @@ export default function GroupsScreen() {
                             >
                                 Create Group
                             </Button>
-                        </KeyboardAwareScrollView>
+                        </ScrollView>
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardModalContainer>
             </Modal>
 
             {/* ══════════════════════════════════════════════════════ */}
             {/* ─── JOIN GROUP MODAL ─── */}
             {/* ══════════════════════════════════════════════════════ */}
             <Modal visible={showJoinModal} animationType="fade" transparent onRequestClose={() => setShowJoinModal(false)}>
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                <KeyboardModalContainer
+                    active={showJoinModal}
                     style={styles.centerModalAvoidContainer}
                 >
                     <Pressable style={styles.modalBackdrop} onPress={() => setShowJoinModal(false)} />
@@ -3971,7 +3945,7 @@ export default function GroupsScreen() {
                             Join Group
                         </Button>
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardModalContainer>
             </Modal>
 
             {/* ══════════════════════════════════════════════════════ */}
@@ -4024,7 +3998,12 @@ export default function GroupsScreen() {
                                     size={16}
                                     color={detailTab === 'expenses' ? colors.primary : colors.textSecondary}
                                 />
-                                <Text style={[styles.tabBtnText, detailTab === 'expenses' && styles.tabBtnTextActive]}>
+                                <Text
+                                    style={[styles.tabBtnText, { flexShrink: 1 }, detailTab === 'expenses' && styles.tabBtnTextActive]}
+                                    numberOfLines={1}
+                                    adjustsFontSizeToFit
+                                    minimumFontScale={0.8}
+                                >
                                     {t('groups.expenses')} ({pureExpenses.length})
                                 </Text>
                             </TouchableOpacity>
@@ -4038,7 +4017,12 @@ export default function GroupsScreen() {
                                     size={16}
                                     color={detailTab === 'balances' ? colors.primary : colors.textSecondary}
                                 />
-                                <Text style={[styles.tabBtnText, detailTab === 'balances' && styles.tabBtnTextActive]}>
+                                <Text
+                                    style={[styles.tabBtnText, { flexShrink: 1 }, detailTab === 'balances' && styles.tabBtnTextActive]}
+                                    numberOfLines={1}
+                                    adjustsFontSizeToFit
+                                    minimumFontScale={0.8}
+                                >
                                     {t('groups.balances')}
                                 </Text>
                             </TouchableOpacity>
@@ -4052,7 +4036,12 @@ export default function GroupsScreen() {
                                     size={16}
                                     color={detailTab === 'spending' ? colors.primary : colors.textSecondary}
                                 />
-                                <Text style={[styles.tabBtnText, detailTab === 'spending' && styles.tabBtnTextActive]}>
+                                <Text
+                                    style={[styles.tabBtnText, { flexShrink: 1 }, detailTab === 'spending' && styles.tabBtnTextActive]}
+                                    numberOfLines={1}
+                                    adjustsFontSizeToFit
+                                    minimumFontScale={0.8}
+                                >
                                     {t('analytics.spending')}
                                 </Text>
                             </TouchableOpacity>
@@ -5197,17 +5186,15 @@ export default function GroupsScreen() {
             {/* ─── ADD EXPENSE MODAL ─── */}
             {/* ══════════════════════════════════════════════════════ */}
             <Modal visible={showAddExpense} animationType="slide" transparent onRequestClose={() => { setShowAddExpense(false); setEditingExpense(null); }}>
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                <KeyboardModalContainer
+                    active={showAddExpense}
                     style={styles.modalAvoidContainer}
                 >
                     <Pressable style={styles.modalBackdrop} onPress={() => { setShowAddExpense(false); setEditingExpense(null); }} />
                     <View style={[styles.bottomSheetTall, { paddingBottom: Math.max(insets.bottom, 24) }]}>
-                        <KeyboardAwareScrollView
+                        <ScrollView
                             showsVerticalScrollIndicator={false}
                             keyboardShouldPersistTaps="handled"
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 20}
                             contentContainerStyle={{ paddingBottom: 24 }}
                         >
                             <View style={styles.handleBar} />
@@ -5523,9 +5510,9 @@ export default function GroupsScreen() {
                                 </View>
                             </Modal>
 
-                        </KeyboardAwareScrollView>
+                        </ScrollView>
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardModalContainer>
             </Modal>
 
             {/* ══════════════════════════════════════════════════════ */}
@@ -5801,9 +5788,10 @@ export default function GroupsScreen() {
                 transparent
                 onRequestClose={() => setShowBanModal(false)}
             >
+                <KeyboardModalContainer active={showBanModal} style={styles.centerModalAvoidContainer}>
                 <Pressable style={styles.modalBackdrop} onPress={() => setShowBanModal(false)} />
                 <View style={styles.centerModal}>
-                    <KeyboardAwareScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" enableOnAndroid={true} extraScrollHeight={Platform.OS === 'ios' ? 20 : 50} bounces={false}>
+                    <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" bounces={false}>
                     {selectedMemberForAction && (
                         <>
                             <View style={{ alignItems: 'center', marginBottom: 14 }}>
@@ -5858,8 +5846,9 @@ export default function GroupsScreen() {
                             </View>
                         </>
                     )}
-                    </KeyboardAwareScrollView>
+                    </ScrollView>
                 </View>
+                </KeyboardModalContainer>
             </Modal>
 
             {/* ══════════════════════════════════════════════════════ */}
@@ -5871,8 +5860,8 @@ export default function GroupsScreen() {
                 transparent
                 onRequestClose={() => setShowAdminSettingsModal(false)}
             >
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                <KeyboardModalContainer
+                    active={showAdminSettingsModal}
                     style={styles.modalAvoidContainer}
                 >
                     <Pressable style={styles.modalBackdrop} onPress={() => setShowAdminSettingsModal(false)} />
@@ -6021,23 +6010,21 @@ export default function GroupsScreen() {
                             </Button>
                         </ScrollView>
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardModalContainer>
             </Modal>
             {/* ══════════════════════════════════════════════════════ */}
             {/* ─── RECORD SETTLEMENT MODAL ─── */}
             {/* ══════════════════════════════════════════════════════ */}
             <Modal visible={showSettleModal} animationType="slide" transparent onRequestClose={() => setShowSettleModal(false)}>
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                <KeyboardModalContainer
+                    active={showSettleModal}
                     style={styles.modalAvoidContainer}
                 >
                     <Pressable style={styles.modalBackdrop} onPress={() => setShowSettleModal(false)} />
                     <View style={[styles.bottomSheet, { paddingBottom: Math.max(insets.bottom, 24) }]}>
-                        <KeyboardAwareScrollView
+                        <ScrollView
                             showsVerticalScrollIndicator={false}
                             keyboardShouldPersistTaps="handled"
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 20}
                         >
                             <View style={styles.handleBar} />
                             <Text variant="titleMedium" style={styles.modalTitle}>Record Settlement</Text>
@@ -6233,26 +6220,24 @@ export default function GroupsScreen() {
                             >
                                 Confirm Settlement
                             </Button>
-                        </KeyboardAwareScrollView>
+                        </ScrollView>
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardModalContainer>
             </Modal>
 
             {/* ══════════════════════════════════════════════════════ */}
             {/* ─── ADD TO PERSONAL EXPENSES MODAL ─── */}
             {/* ══════════════════════════════════════════════════════ */}
             <Modal visible={showAddToPersonalModal} animationType="slide" transparent onRequestClose={() => setShowAddToPersonalModal(false)}>
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                <KeyboardModalContainer
+                    active={showAddToPersonalModal}
                     style={styles.modalAvoidContainer}
                 >
                     <Pressable style={styles.modalBackdrop} onPress={() => setShowAddToPersonalModal(false)} />
                     <View style={[styles.bottomSheetTall, { paddingBottom: Math.max(insets.bottom, 24) }]}>
-                        <KeyboardAwareScrollView
+                        <ScrollView
                             showsVerticalScrollIndicator={false}
                             keyboardShouldPersistTaps="handled"
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 20}
                             contentContainerStyle={{ paddingBottom: 24 }}
                         >
                             <View style={styles.handleBar} />
@@ -6379,9 +6364,9 @@ export default function GroupsScreen() {
                             >
                                 Save to Personal Expenses
                             </Button>
-                        </KeyboardAwareScrollView>
+                        </ScrollView>
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardModalContainer>
             </Modal>
 
             {/* ══════════════════════════════════════════════════════ */}
@@ -6391,17 +6376,15 @@ export default function GroupsScreen() {
             {/* ─── ADMIN DELETE GROUP TO RECYCLE BIN MODAL ─── */}
             {/* ══════════════════════════════════════════════════════ */}
             <Modal visible={showAdminDeleteModal} animationType="slide" transparent onRequestClose={() => !isDeletingGroup && setShowAdminDeleteModal(false)}>
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                <KeyboardModalContainer
+                    active={showAdminDeleteModal}
                     style={styles.modalAvoidContainer}
                 >
                     <Pressable style={styles.modalBackdrop} onPress={() => !isDeletingGroup && setShowAdminDeleteModal(false)} />
                     <View style={[styles.bottomSheet, { paddingBottom: Math.max(insets.bottom, 24) }]}>
-                        <KeyboardAwareScrollView
+                        <ScrollView
                             showsVerticalScrollIndicator={false}
                             keyboardShouldPersistTaps="handled"
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 40 : 20}
                         >
                             <View style={styles.handleBar} />
 
@@ -6468,17 +6451,17 @@ export default function GroupsScreen() {
                                     Move to Bin
                                 </Button>
                             </View>
-                        </KeyboardAwareScrollView>
+                        </ScrollView>
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardModalContainer>
             </Modal>
 
             {/* ══════════════════════════════════════════════════════ */}
             {/* ─── DEBT BREAKDOWN MODAL (YOU OWE / YOU'RE OWED) ─── */}
             {/* ══════════════════════════════════════════════════════ */}
             <Modal visible={showDebtBreakdownModal} animationType="slide" transparent onRequestClose={() => setShowDebtBreakdownModal(false)}>
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                <KeyboardModalContainer
+                    active={showDebtBreakdownModal}
                     style={styles.modalAvoidContainer}
                 >
                     <Pressable style={styles.modalBackdrop} onPress={() => setShowDebtBreakdownModal(false)} />
@@ -6707,15 +6690,15 @@ export default function GroupsScreen() {
                             })()}
                         </ScrollView>
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardModalContainer>
             </Modal>
 
             {/* ══════════════════════════════════════════════════════ */}
             {/* ─── GROUP RECYCLE BIN MODAL (15 DAYS RETENTION) ─── */}
             {/* ══════════════════════════════════════════════════════ */}
             <Modal visible={showRecycleBinModal} animationType="slide" transparent onRequestClose={() => setShowRecycleBinModal(false)}>
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                <KeyboardModalContainer
+                    active={showRecycleBinModal}
                     style={styles.modalAvoidContainer}
                 >
                     <Pressable style={styles.modalBackdrop} onPress={() => setShowRecycleBinModal(false)} />
@@ -6831,7 +6814,7 @@ export default function GroupsScreen() {
                             </ScrollView>
                         )}
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardModalContainer>
             </Modal>
 
             {/* ══════════════════════════════════════════════════════ */}
@@ -6918,8 +6901,8 @@ export default function GroupsScreen() {
                     if (!isSubmittingReport) setShowReportModal(false);
                 }}
             >
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                <KeyboardModalContainer
+                    active={showReportModal}
                     style={styles.centerModalAvoidContainer}
                 >
                     <Pressable
@@ -6929,7 +6912,7 @@ export default function GroupsScreen() {
                         }}
                     />
                     <View style={styles.centerJoinCard}>
-                        <KeyboardAwareScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" enableOnAndroid={true} extraScrollHeight={Platform.OS === 'ios' ? 20 : 50} bounces={false}>
+                        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" bounces={false}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
                             <View style={{
                                 width: 38,
@@ -7019,9 +7002,9 @@ export default function GroupsScreen() {
                                 Report & Hide
                             </Button>
                         </View>
-                        </KeyboardAwareScrollView>
+                        </ScrollView>
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardModalContainer>
             </Modal>
 
             {/* Online Split UPI QR Code Display Modal */}

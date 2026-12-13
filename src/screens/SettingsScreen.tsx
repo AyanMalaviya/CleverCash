@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { StyleSheet, View, ScrollView, TouchableOpacity, Alert, Linking, Image, Platform, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { APP_ROUTES } from '../navigation/routes';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Text, Dialog, Portal, Button, TextInput as PaperInput } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -315,8 +315,7 @@ export default function SettingsScreen() {
 
     return (
         <KeyboardAwareScrollView
-            enableOnAndroid={true}
-            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+            bottomOffset={Platform.OS === 'ios' ? 20 : 32}
             style={styles.container}
             contentContainerStyle={[styles.contentContainer, { paddingBottom: insets.bottom + 40 }]}
             showsVerticalScrollIndicator={false}
@@ -719,8 +718,7 @@ export default function SettingsScreen() {
                     <Dialog.Title style={styles.dialogTitle}>{t('settings.primaryUpiId')}</Dialog.Title>
                     <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            bottomOffset={Platform.OS === 'ios' ? 20 : 32}
                             keyboardShouldPersistTaps="handled"
                             showsVerticalScrollIndicator={false}
                             contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}

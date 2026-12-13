@@ -18,7 +18,7 @@
           "client_type": 1,
           "android_info": {
             "package_name": "com.ayanmalaviya.CleverCash",
-            "certificate_hash": ""
+            "certificate_hash": "992fc6094e0defdc0d9a9f128ef4fde5d5544230"
           }
         },
         {
@@ -50,7 +50,7 @@
           "client_type": 1,
           "android_info": {
             "package_name": "com.ayanmalaviya.CleverCash.prod",
-            "certificate_hash": ""
+            "certificate_hash": "5cf6d58c92ed76550538e6218d637a5d1e0c3077"
           }
         },
         {

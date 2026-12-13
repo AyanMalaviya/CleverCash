@@ -8,13 +8,6 @@ jest.mock('../../src/database/services', () => ({
     addAccount: jest.fn(),
 }));
 
-jest.mock('react-native-keyboard-aware-scroll-view', () => {
-    const { ScrollView } = require('react-native');
-    return {
-        KeyboardAwareScrollView: ScrollView,
-    };
-});
-
 jest.mock('../../src/context/ThemeContext', () => ({
     useAppTheme: () => ({
         isDark: false,

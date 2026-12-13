@@ -4,6 +4,7 @@ import * as SQLite from 'expo-sqlite';
 import { readAsStringAsync, writeAsStringAsync, deleteAsync, documentDirectory, EncodingType, makeDirectoryAsync, getInfoAsync, readDirectoryAsync } from 'expo-file-system/legacy';
 import { checkpointDatabaseWal, DB_NAME, resetDatabaseConnection, initializeDatabase } from '../database/db';
 import { setupDefaultCategories } from '../database/defaultCategories';
+import { runChunkedIdleWork } from '../utils/idleTask';
 
 export const ensureAbsoluteUri = (path: string): string => {
     if (!path) return '';
@@ -105,8 +106,9 @@ export const createBackupPayload = async (): Promise<string> => {
         if (dirInfo.exists && dirInfo.isDirectory) {
             const files = await readDirectoryAsync(iconsDir);
             const normalizedIconsDir = iconsDir.endsWith('/') ? iconsDir : `${iconsDir}/`;
-            await Promise.all(
-                files.map(async (file) => {
+            await runChunkedIdleWork(
+                files,
+                async (file) => {
                     try {
                         const filePath = ensureAbsoluteUri(`${normalizedIconsDir}${file}`);
                         const contentBase64 = await readAsStringAsync(filePath, { encoding: EncodingType.Base64 });
@@ -114,7 +116,8 @@ export const createBackupPayload = async (): Promise<string> => {
                     } catch (readErr) {
                         console.warn(`Failed reading asset ${file}:`, readErr);
                     }
-                })
+                },
+                { maxItemsPerSlice: 5, timeout: 1000 }
             );
         }
     } catch {
@@ -220,8 +223,9 @@ export const restoreBackupPayload = async (
             // directory already exists
         }
         const normalizedIconsDir = iconsDir.endsWith('/') ? iconsDir : `${iconsDir}/`;
-        await Promise.all(
-            Object.entries(assetsToRestore).map(async ([fileName, base64Content]) => {
+        await runChunkedIdleWork(
+            Object.entries(assetsToRestore),
+            async ([fileName, base64Content]) => {
                 if (!fileName || fileName.includes('..') || fileName.includes('/') || fileName.includes('\\')) {
                     return;
                 }
@@ -232,7 +236,8 @@ export const restoreBackupPayload = async (
                 } catch (aErr) {
                     console.warn(`Failed restoring asset ${fileName}:`, aErr);
                 }
-            })
+            },
+            { maxItemsPerSlice: 5, timeout: 1000 }
         );
     }
 

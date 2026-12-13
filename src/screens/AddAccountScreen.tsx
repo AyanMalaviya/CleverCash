@@ -2,12 +2,13 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { StyleSheet, Alert, Keyboard, Platform, View, TouchableOpacity } from 'react-native';
 import { TextInput, Button, Text } from 'react-native-paper';
-import { NativeSegmentedControl } from '../components/ui';
+import { NativeSegmentedControl, RelatedScreenLink } from '../components/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { APP_ROUTES } from '../navigation/routes';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { addAccount } from '../database/services';
 import { AccountType } from '../types/database';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { KeyboardAwareScrollView, KeyboardToolbar } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -39,10 +40,11 @@ export default function AddAccountScreen({ navigation, route }: any = {}) {
 
     useEffect(() => {
         isMounted.current = true;
+        const timeouts = timeoutRefs.current;
         return () => {
             isMounted.current = false;
             // Cleanup all pending timeouts when screen unmounts
-            timeoutRefs.current.forEach(clearTimeout);
+            timeouts.forEach(clearTimeout);
         };
     }, []);
 
@@ -107,13 +109,13 @@ export default function AddAccountScreen({ navigation, route }: any = {}) {
     };
 
     return (
-        <KeyboardAwareScrollView 
-            style={styles.container}
-            contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 40 }}
-            keyboardShouldPersistTaps="handled"
-            enableOnAndroid={true}
-            extraScrollHeight={Platform.OS === 'ios' ? 20 : 60}
-        >
+        <>
+            <KeyboardAwareScrollView 
+                style={styles.container}
+                contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 64 }}
+                keyboardShouldPersistTaps="handled"
+                bottomOffset={68}
+            >
             <NativeSegmentedControl
                 value={type}
                 onValueChange={setType}
@@ -247,7 +249,17 @@ export default function AddAccountScreen({ navigation, route }: any = {}) {
             >
                 {isSaving ? t('common.loading') : t('manageAccounts.addAccount')}
             </Button>
-        </KeyboardAwareScrollView>
+            <RelatedScreenLink
+                testID="add-account-fix-balance-link"
+                icon="scale-balance"
+                prompt="Updating an existing balance?"
+                actionLabel="Fix Balances"
+                onPress={() => router.push(APP_ROUTES.BALANCE_FIX)}
+                style={{ marginTop: 14 }}
+            />
+            </KeyboardAwareScrollView>
+            {Platform.OS !== 'web' && <KeyboardToolbar insets={insets} />}
+        </>
     );
 }
 

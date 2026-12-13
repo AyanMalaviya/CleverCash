@@ -14,11 +14,10 @@ import {
 } from 'react-native';
 import { Text, IconButton, ActivityIndicator } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppTheme, AppColors } from '../context/ThemeContext';
-import { GlassSheenOverlay, getGlassCardStyle } from './ui';
+import { GlassSheenOverlay, KeyboardModalContainer, getGlassCardStyle } from './ui';
 import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { Account, Category } from '../types/database';
@@ -484,6 +483,7 @@ export const PayViaUpiModal: React.FC<PayViaUpiModalProps> = ({
                     if (!isProcessingUpi) onCloseUpi();
                 }}
             >
+                <KeyboardModalContainer active={visible} style={{ justifyContent: 'flex-end' }}>
                 <Pressable
                     style={styles.modalBackdrop}
                     onPress={() => {
@@ -519,11 +519,9 @@ export const PayViaUpiModal: React.FC<PayViaUpiModalProps> = ({
                         />
                     </View>
 
-                    <KeyboardAwareScrollView
+                    <ScrollView
                         showsVerticalScrollIndicator={false}
                         keyboardShouldPersistTaps="handled"
-                        enableOnAndroid={true}
-                        extraScrollHeight={Platform.OS === 'ios' ? 30 : 60}
                         contentContainerStyle={{ paddingBottom: 24 }}
                     >
                         {/* TOP SCAN QR SHORTCUT */}
@@ -925,8 +923,9 @@ export const PayViaUpiModal: React.FC<PayViaUpiModalProps> = ({
                                 ))}
                             </ScrollView>
                         </View>
-                    </KeyboardAwareScrollView>
+                    </ScrollView>
                 </View>
+                </KeyboardModalContainer>
             </Modal>
 
             <UpiQrScannerModal

@@ -21,8 +21,9 @@ import {
     Checkbox,
 } from 'react-native-paper';
 import { NativeDateTimePicker } from '../components/ui/NativeDateTimePicker';
-import { GlassSheenOverlay, getGlassCardStyle } from '../components/ui';
+import { GlassSheenOverlay, RelatedScreenLink, getGlassCardStyle } from '../components/ui';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { APP_ROUTES } from '../navigation/routes';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
@@ -662,6 +663,14 @@ export default function RecycleBinScreen() {
                         {(['ALL', 'EXPENSE', 'INCOME', 'TRANSFER'] as TypeFilter[]).map((tf) => {
                             const active = typeFilter === tf;
                             const label = tf === 'ALL' ? 'All Types' : tf === 'EXPENSE' ? 'Expenses' : tf === 'INCOME' ? 'Income' : 'Transfers';
+                            const chipIcon =
+                                tf === 'ALL'
+                                    ? 'format-list-bulleted'
+                                    : tf === 'EXPENSE'
+                                        ? 'arrow-up-circle-outline'
+                                        : tf === 'INCOME'
+                                            ? 'arrow-down-circle-outline'
+                                            : 'swap-horizontal';
                             return (
                                 <TouchableOpacity
                                     key={tf}
@@ -675,6 +684,12 @@ export default function RecycleBinScreen() {
                                     ]}
                                     activeOpacity={0.75}
                                 >
+                                    <MaterialCommunityIcons
+                                        name={chipIcon}
+                                        size={13}
+                                        color={active ? '#fff' : colors.textSecondary}
+                                        style={{ marginRight: 4 }}
+                                    />
                                     <Text style={[styles.filterChipText, { color: active ? '#fff' : colors.textSecondary }]}>
                                         {label}
                                     </Text>
@@ -842,6 +857,14 @@ export default function RecycleBinScreen() {
                     <Text style={[styles.emptyDesc, { color: colors.textSecondary }]}>
                         When you delete transactions or transfers, they will be safely kept here without expiry until you restore or permanently delete them.
                     </Text>
+                    <RelatedScreenLink
+                        testID="recycle-bin-empty-fix-balance-link"
+                        icon="scale-balance"
+                        prompt="Looking for updating balance?"
+                        actionLabel="Fix Balances"
+                        onPress={() => router.push(APP_ROUTES.BALANCE_FIX)}
+                        style={{ marginTop: 6, width: '100%' }}
+                    />
                 </View>
             ) : filteredItems.length === 0 ? (
                 <View style={styles.centerContainer}>
@@ -1042,6 +1065,16 @@ export default function RecycleBinScreen() {
                             </TouchableOpacity>
                         );
                     }}
+                    ListFooterComponent={
+                        <RelatedScreenLink
+                            testID="recycle-bin-fix-balance-link"
+                            icon="scale-balance"
+                            prompt="Need to adjust an account balance?"
+                            actionLabel="Fix Balances"
+                            onPress={() => router.push(APP_ROUTES.BALANCE_FIX)}
+                            style={{ marginTop: 4 }}
+                        />
+                    }
                 />
             )}
 

@@ -1,7 +1,7 @@
 // src/screens/SecuritySettingsScreen.tsx
 import React, { useState, useEffect, useRef } from 'react';
 import { StyleSheet, View, TouchableOpacity, Alert, Platform } from 'react-native';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Text, Dialog, Portal, Button, TextInput as PaperInput, Divider } from 'react-native-paper';
 import { GlassSheenOverlay, NativeSwitch, getGlassCardStyle } from '../components/ui';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -164,8 +164,7 @@ export default function SecuritySettingsScreen() {
 
     return (
         <KeyboardAwareScrollView 
-            enableOnAndroid={true}
-            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+            bottomOffset={Platform.OS === 'ios' ? 20 : 32}
             style={styles.container}
             contentContainerStyle={[styles.contentContainer, { paddingBottom: insets.bottom + 40 }]}
             keyboardShouldPersistTaps="handled"
@@ -298,8 +297,7 @@ export default function SecuritySettingsScreen() {
                     <Dialog.Title style={styles.dialogTitle}>Set Security PIN</Dialog.Title>
                     <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            bottomOffset={Platform.OS === 'ios' ? 20 : 32}
                             keyboardShouldPersistTaps="handled"
                             showsVerticalScrollIndicator={false}
                             contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
@@ -356,8 +354,7 @@ export default function SecuritySettingsScreen() {
                     <Dialog.Title style={styles.dialogTitle}>Change Security PIN</Dialog.Title>
                     <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            bottomOffset={Platform.OS === 'ios' ? 20 : 32}
                             keyboardShouldPersistTaps="handled"
                             showsVerticalScrollIndicator={false}
                             contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
@@ -424,8 +421,7 @@ export default function SecuritySettingsScreen() {
                     <Dialog.Title style={styles.dialogTitle}>Enter Current PIN</Dialog.Title>
                     <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            bottomOffset={Platform.OS === 'ios' ? 20 : 32}
                             keyboardShouldPersistTaps="handled"
                             showsVerticalScrollIndicator={false}
                             contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}

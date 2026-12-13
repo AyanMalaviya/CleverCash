@@ -909,7 +909,7 @@ export const closeLocalGroupAndExportToApp = async (
     }
 
     // 1. Calculate unimported fair share (excludes expenses already linked/imported to personal finances)
-    const { totalShare, unimportedShare } = await getLocalGroupUnimportedYourShare(groupId);
+    const { unimportedShare } = await getLocalGroupUnimportedYourShare(groupId);
 
     // 2. Calculate simplified unsettled debts right before closing (ignoreClosed = true)
     const { simplifiedDebts } = await calculateLocalGroupBalances(groupId, true);
@@ -974,6 +974,10 @@ export const closeLocalGroupAndExportToApp = async (
         }
     }
 
+    const recordedTxId = expenseTxId;
+    const recordedShare = recordedTxId ? netBankExpenseAmount : 0;
+    const recordedAccountName = recordedTxId ? chosenAccName : null;
+
     // 6. Mark group as permanently closed, locking changes and setting active balance to 0
     await db.runAsync(
         `UPDATE local_split_groups
@@ -984,13 +988,13 @@ export const closeLocalGroupAndExportToApp = async (
              final_imported_account_name = ?,
              updated_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
-        [expenseTxId, totalShare, chosenAccName, groupId]
+        [recordedTxId, recordedShare, recordedAccountName, groupId]
     );
 
     return {
         groupId,
-        finalShare: totalShare,
-        expenseTxId,
+        finalShare: recordedShare,
+        expenseTxId: recordedTxId,
         importedIousCount: iouDetails.length,
         iouDetails,
     };

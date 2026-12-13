@@ -3,7 +3,7 @@ import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react'
 import { View, StyleSheet, Alert, Keyboard, Image, TouchableOpacity, Modal, Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { TextInput, Button, Text, Chip, HelperText, IconButton, Card, Divider, ActivityIndicator } from 'react-native-paper';
-import { GlassSheenOverlay, NativeDateTimePicker, NativeSegmentedControl, NativeSwitch, getGlassCardStyle } from '../components/ui';
+import { GlassSheenOverlay, NativeDateTimePicker, NativeSegmentedControl, NativeSwitch, RelatedScreenLink, getGlassCardStyle } from '../components/ui';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -11,7 +11,7 @@ import { addTransaction, updateTransaction, getAccounts, getCategoriesOrdered, g
 import { Account, TransactionType, Category, CategorySortMode, Transaction } from '../types/database';
 import { APP_ROUTES, navigateToScreen, toRouteParams } from '../navigation/routes';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { KeyboardAwareScrollView, KeyboardToolbar } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -127,9 +127,10 @@ export default function AddTransactionScreen() {
 
     useEffect(() => {
         isMounted.current = true;
+        const timeouts = timeoutRefs.current;
         return () => {
             isMounted.current = false;
-            timeoutRefs.current.forEach(clearTimeout);
+            timeouts.forEach(clearTimeout);
         };
     }, []);
 
@@ -542,14 +543,14 @@ export default function AddTransactionScreen() {
     }
 
     return (
-        <KeyboardAwareScrollView 
-            style={styles.container} 
-            contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 40 }}
-            showsVerticalScrollIndicator={false} 
-            keyboardShouldPersistTaps="handled"
-            enableOnAndroid={true} 
-            extraScrollHeight={Platform.OS === 'ios' ? 20 : 60} 
-        >
+        <>
+            <KeyboardAwareScrollView 
+                style={styles.container} 
+                contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 64 }}
+                showsVerticalScrollIndicator={false} 
+                keyboardShouldPersistTaps="handled"
+                bottomOffset={68}
+            >
             
             <View style={{ marginBottom: 20, marginTop: 4 }}>
                 <NativeSegmentedControl
@@ -680,7 +681,7 @@ export default function AddTransactionScreen() {
             {showDatePicker && (
                 <NativeDateTimePicker 
                     value={date} mode="date" display="default" 
-                    onValueChange={(event, selectedDate) => { 
+                    onValueChange={(_event, selectedDate) => { 
                         setShowDatePicker(false); 
                         if (selectedDate) {
                             const newDate = new Date(selectedDate);
@@ -1289,6 +1290,16 @@ export default function AddTransactionScreen() {
             >
                 {isSaving ? t('common.loading') : editingTx ? t('addTransaction.saveTransaction') : isIouMode ? 'Record IOU' : t('addTransaction.saveTransaction')}
             </Button>
+            {!editingTx && !isIouMode && (
+                <RelatedScreenLink
+                    testID="add-transaction-schedule-link"
+                    icon="calendar-clock"
+                    prompt="Repeating bill or monthly salary?"
+                    actionLabel="Schedule Payment"
+                    onPress={() => router.push(APP_ROUTES.ADD_SCHEDULE)}
+                    style={{ marginTop: 12 }}
+                />
+            )}
             
             <View style={{ height: 60 }} />
 
@@ -1326,7 +1337,9 @@ export default function AddTransactionScreen() {
                     }
                 }}
             />
-        </KeyboardAwareScrollView>
+            </KeyboardAwareScrollView>
+            {Platform.OS !== 'web' && <KeyboardToolbar insets={insets} />}
+        </>
     );
 }
 

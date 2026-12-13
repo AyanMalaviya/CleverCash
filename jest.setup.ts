@@ -357,3 +357,12 @@ jest.mock('expo-audio', () => ({
         remove: jest.fn(),
     })),
 }));
+
+jest.mock('react-native-keyboard-controller', () =>
+    require('react-native-keyboard-controller/jest')
+);
+
+const reanimated = require('react-native-reanimated');
+if (typeof reanimated?.setUpTests === 'function') {
+    reanimated.setUpTests();
+}

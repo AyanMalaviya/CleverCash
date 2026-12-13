@@ -2,7 +2,7 @@
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { View, StyleSheet, Alert, Keyboard, TouchableOpacity, Platform, RefreshControl } from 'react-native';
 import { Text, FAB, IconButton, Divider, Dialog, Portal, TextInput as PaperInput, Button, ActivityIndicator } from 'react-native-paper';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useFocusEffect, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import DraggableFlatList, { ScaleDecorator } from 'react-native-draggable-flatlist';
@@ -21,18 +21,19 @@ import { useCurrency } from '../context/CurrencyContext';
 import { useLanguage } from '../context/LanguageContext';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { ExportStatementModal } from '../components/ExportStatementModal';
-import { GlassSheenOverlay, NativeSegmentedControl, NativeSwitch, getGlassCardStyle } from '../components/ui';
+import { GlassSheenOverlay, NativeSegmentedControl, NativeSwitch, RelatedScreenLink, getGlassCardStyle } from '../components/ui';
 import { APP_ROUTES } from '../navigation/routes';
 import { showActionFeedback } from '../services/FeedbackToastService';
 
 const EditAccountDialog = React.memo(function EditAccountDialog({ 
-    visible, account, onDismiss, onSave, onDeleteRequest 
+    visible, account, onDismiss, onSave, onDeleteRequest, onFixBalance 
 }: { 
     visible: boolean, 
     account: Account | null, 
     onDismiss: () => void, 
     onSave: (name: string, type: AccountType) => Promise<void>,
-    onDeleteRequest?: (account: Account) => void
+    onDeleteRequest?: (account: Account) => void,
+    onFixBalance?: (account: Account) => void
 }) {
     const { colors, isDark } = useAppTheme();
     const { t } = useLanguage();
@@ -70,8 +71,7 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
                     <KeyboardAwareScrollView
                         showsVerticalScrollIndicator={false}
                         keyboardShouldPersistTaps="handled"
-                        enableOnAndroid={true}
-                        extraScrollHeight={Platform.OS === 'ios' ? 40 : 25}
+                        bottomOffset={Platform.OS === 'ios' ? 28 : 24}
                         contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
                     >
                         <NativeSegmentedControl
@@ -98,6 +98,19 @@ const EditAccountDialog = React.memo(function EditAccountDialog({
                             outlineColor={colors.border}
                             activeOutlineColor={colors.primary}
                         />
+                        {account && (
+                            <RelatedScreenLink
+                                testID="edit-account-fix-balance-link"
+                                icon="scale-balance"
+                                prompt="Looking for updating balance?"
+                                actionLabel="Fix Balances"
+                                onPress={() => {
+                                    onDismiss();
+                                    onFixBalance?.(account);
+                                }}
+                                style={{ marginBottom: 6 }}
+                            />
+                        )}
                         {account && onDeleteRequest && (
                             <Button 
                                 mode="text" 
@@ -558,6 +571,17 @@ export default function ManageAccountsScreen() {
                 </View>
             </View>
 
+            {accounts.length > 0 && (
+                <RelatedScreenLink
+                    testID="manage-accounts-fix-balance-link"
+                    icon="scale-balance"
+                    prompt="Looking for updating balance?"
+                    actionLabel="Fix Balances"
+                    onPress={() => router.push(APP_ROUTES.BALANCE_FIX)}
+                    style={{ marginHorizontal: 16, marginBottom: 10 }}
+                />
+            )}
+
             <View style={styles.card}>
                 <GlassSheenOverlay borderRadius={20} variant="subtle" />
                 {accounts.length === 0 ? (
@@ -594,6 +618,9 @@ export default function ManageAccountsScreen() {
                     onDeleteRequest={(acc) => {
                         setAccountToDelete(acc);
                         setIsDeleteDialogOpen(true);
+                    }}
+                    onFixBalance={(acc) => {
+                        router.push({ pathname: APP_ROUTES.BALANCE_FIX, params: { accountId: String(acc.id) } });
                     }}
                 />
             )}

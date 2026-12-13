@@ -8,7 +8,7 @@ import * as QuickActions from 'expo-quick-actions';
 import { captureTelemetryError } from '../config/posthog';
 import { useAuth } from '../context/AuthContext';
 import { useDatabase } from '../context/DatabaseContext';
-import { getScheduledPayments, processScheduledPayments, setupDefaultCategories } from '../database/services';
+import { getScheduledPayments, processScheduledPayments } from '../database/services';
 import { APP_ROUTES, navigateToScreen } from '../navigation/routes';
 import { checkAndRunAutoBackup } from '../services/AutoBackupService';
 import { formatCurrencyAmount } from '../services/CurrencyService';
@@ -32,6 +32,7 @@ import {
 import { disablePrivacyMode, enablePrivacyMode, initializeSecuritySettings, isAppLockEnabled } from '../services/SecurityLockService';
 import { setupThemedAlert } from '../services/ThemedAlertService';
 import { checkAppUpdate } from '../services/UpdateService';
+import { cancelIdleTask, IdleTaskHandle, runIdleQueue, scheduleIdleTask } from '../utils/idleTask';
 import AppLockOverlay from './AppLockOverlay';
 import { AppStartupLoadingScreen } from './AppStartupLoadingScreen';
 
@@ -106,11 +107,41 @@ export class RootErrorBoundary extends Component<RootErrorBoundaryProps, RootErr
     }
 }
 
-export function RootHarness({ children }: { children: ReactNode }) {
-    const { isDbReady, error } = useDatabase();
+export function RootHarness({
+    children,
+    fontsReady = true,
+}: {
+    children: ReactNode;
+    fontsReady?: boolean;
+}) {
+    const {
+        isDbReady,
+        error,
+        initProgress = 0.25,
+        initStageText = 'Securing your offline vault...',
+        retryInit,
+    } = useDatabase();
     const { user } = useAuth();
     const [isLocked, setIsLocked] = useState(false);
+    const [bootBarComplete, setBootBarComplete] = useState(false);
     const processedNotificationResponses = useRef<Set<string>>(new Set());
+
+    const readyForApp = isDbReady && fontsReady && !error;
+
+    useEffect(() => {
+        if (!readyForApp) {
+            return;
+        }
+        const timer = setTimeout(() => {
+            setBootBarComplete(true);
+        }, 450);
+        return () => clearTimeout(timer);
+    }, [readyForApp]);
+
+    const handleRetryBoot = () => {
+        setBootBarComplete(false);
+        retryInit();
+    };
 
     useEffect(() => {
         if (!user?.uid) return;
@@ -179,10 +210,18 @@ export function RootHarness({ children }: { children: ReactNode }) {
     useEffect(() => {
         if (!isDbReady) return;
 
-        checkAppUpdate(false);
-        setupDefaultCategories();
         initializeSecuritySettings();
-        checkAndRunAutoBackup();
+        const cancelStartupIdleQueue = runIdleQueue(
+            [
+                () => checkAppUpdate(false),
+                () => checkAndRunAutoBackup(),
+            ],
+            { timeout: 1500 }
+        );
+
+        let resumeIdleHandle: IdleTaskHandle | null = null;
+        let shortcutsIdleHandle: IdleTaskHandle | null = null;
+        let notifSetupIdleHandle: IdleTaskHandle | null = null;
 
         const checkInitialLock = async () => {
             const enabled = await isAppLockEnabled();
@@ -204,16 +243,19 @@ export function RootHarness({ children }: { children: ReactNode }) {
                     await enablePrivacyMode();
                 }
             } else if (nextAppState === 'active') {
-                checkAndRunAutoBackup();
-                processScheduledPayments()
-                    .then(() => syncScheduledPaymentNotifications())
-                    .catch(() => {});
                 const enabled = await isAppLockEnabled();
                 if (enabled) {
                     await enablePrivacyMode();
                 } else {
                     await disablePrivacyMode();
                 }
+                cancelIdleTask(resumeIdleHandle);
+                resumeIdleHandle = scheduleIdleTask(() => {
+                    checkAndRunAutoBackup();
+                    processScheduledPayments()
+                        .then(() => syncScheduledPaymentNotifications())
+                        .catch(() => {});
+                }, { timeout: 1500 });
             }
         });
 
@@ -278,7 +320,9 @@ export function RootHarness({ children }: { children: ReactNode }) {
             }
         };
 
-        setupNotifications();
+        notifSetupIdleHandle = scheduleIdleTask(() => {
+            setupNotifications();
+        }, { timeout: 1200 });
 
         const handleIncomingNotificationResponse = async (response: Notifications.NotificationResponse) => {
             if (!response || !response.notification) return;
@@ -509,7 +553,9 @@ export function RootHarness({ children }: { children: ReactNode }) {
                 // Silently ignore if not supported or restricted by system
             }
         };
-        setupHomeScreenShortcuts();
+        shortcutsIdleHandle = scheduleIdleTask(() => {
+            setupHomeScreenShortcuts();
+        }, { timeout: 2000 });
 
         const handleLauncherAction = (action: QuickActions.Action | null | undefined) => {
             if (!action) return;
@@ -536,6 +582,10 @@ export function RootHarness({ children }: { children: ReactNode }) {
         const quickActionSub = QuickActions.addListener(handleLauncherAction);
 
         return () => {
+            cancelStartupIdleQueue();
+            cancelIdleTask(resumeIdleHandle);
+            cancelIdleTask(shortcutsIdleHandle);
+            cancelIdleTask(notifSetupIdleHandle);
             receivedListener.remove();
             responseListener.remove();
             appStateSubscription.remove();
@@ -543,8 +593,22 @@ export function RootHarness({ children }: { children: ReactNode }) {
         };
     }, [isDbReady]);
 
-    if (error || !isDbReady) {
-        return <AppStartupLoadingScreen error={error} />;
+    if (error || !isDbReady || !fontsReady || !bootBarComplete) {
+        const readyToReveal = isDbReady && fontsReady && !error;
+        const progress = readyToReveal ? 1 : isDbReady && !fontsReady ? Math.max(initProgress, 0.88) : initProgress;
+        const statusText = readyToReveal
+            ? 'Ready!'
+            : isDbReady && !fontsReady
+                ? 'Loading icons & interface...'
+                : initStageText;
+        return (
+            <AppStartupLoadingScreen
+                error={error}
+                onRetry={handleRetryBoot}
+                progress={progress}
+                statusText={statusText}
+            />
+        );
     }
 
     return (

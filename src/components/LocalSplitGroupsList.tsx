@@ -2,12 +2,12 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     View, StyleSheet, ScrollView, TouchableOpacity, Alert,
-    Modal, TextInput, Platform, ToastAndroid, KeyboardAvoidingView,
+    Modal, TextInput, Platform, ToastAndroid,
     Share, Pressable, Image, useWindowDimensions,
 } from 'react-native';
 import { Text, FAB, Button, IconButton, ActivityIndicator, Card } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { KeyboardModalContainer } from './ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -26,6 +26,7 @@ import { executeUpiPayment, handleUpiFailureRecovery } from '../services/UpiServ
 import { UpiQrDisplayModal } from './UpiQrDisplayModal';
 import { useAuth } from '../context/AuthContext';
 import { syncGroupBalanceToLocalIou, syncMultipleGroupBalancesToLocalIou } from '../database/services';
+import { getClosedGroupListCardSubtitle } from '../utils/cleverSplitCloseSummary';
 
 const POPULAR_EMOJIS = ['🏖️', '🍕', '🏠', '🚗', '✈️', '💼', '🍻', '☕', '🎬', '🧗', '🎉', '⚽', '🍔', '🎁', '🛒', '👥'];
 
@@ -316,7 +317,7 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
         );
     };
 
-    const handleImportAllAggregatedDebtsToIou = async (debts: AggregatedLocalDebtItem[], type: 'owe' | 'owed') => {
+    const handleImportAllAggregatedDebtsToIou = async (debts: AggregatedLocalDebtItem[]) => {
         if (!debts.length) return;
         Alert.alert(
             'Import All to IOU Accounts',
@@ -484,7 +485,7 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                                         )}
                                     </View>
                                     <Text style={styles.groupCardSubtitle}>
-                                        {g.is_closed === 1 ? 'Settled & Closed in CleverCash' : `${g.member_count} members • Total: ${formatAmount(g.total_spent || 0)}`}
+                                        {g.is_closed === 1 ? getClosedGroupListCardSubtitle(g) : `${g.member_count} members • Total: ${formatAmount(g.total_spent || 0)}`}
                                     </Text>
                                 </View>
                                 <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
@@ -492,7 +493,7 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                                         <View style={[styles.badgePill, { backgroundColor: isDark ? '#1e293b' : '#f1f5f9' }]}>
                                             <MaterialCommunityIcons name="check-decagram" size={13} color="#10b981" />
                                             <Text style={[styles.badgePillText, { color: '#10b981' }]}>
-                                                Settled (₹0.00)
+                                                Settled ({formatAmount(0)})
                                             </Text>
                                         </View>
                                     ) : net > 0.01 ? (
@@ -539,8 +540,8 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                 transparent
                 onRequestClose={() => setShowCreateModal(false)}
             >
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                <KeyboardModalContainer
+                    active={showCreateModal}
                     style={styles.modalOverlay}
                 >
                     <View style={styles.modalContent}>
@@ -549,11 +550,9 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                             <IconButton icon="close" size={22} onPress={() => setShowCreateModal(false)} />
                         </View>
 
-                        <KeyboardAwareScrollView
+                        <ScrollView
                             showsVerticalScrollIndicator={false}
                             keyboardShouldPersistTaps="handled"
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 30 : 60}
                         >
                             {/* Group Name */}
                             <Text style={styles.fieldLabel}>GROUP / TRIP NAME</Text>
@@ -658,9 +657,9 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                             >
                                 Create Group
                             </Button>
-                        </KeyboardAwareScrollView>
+                        </ScrollView>
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardModalContainer>
             </Modal>
 
             {/* ══════════════════════════════════════════════════════ */}
@@ -672,8 +671,8 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                 transparent
                 onRequestClose={() => setShowDebtBreakdownModal(false)}
             >
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                <KeyboardModalContainer
+                    active={showDebtBreakdownModal}
                     style={styles.modalAvoidContainer}
                 >
                     <Pressable style={styles.modalBackdrop} onPress={() => setShowDebtBreakdownModal(false)} />
@@ -753,7 +752,7 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                                             </View>
                                             <TouchableOpacity
                                                 style={[styles.quickImportPill, { backgroundColor: debtBreakdownType === 'owe' ? colors.error : '#10b981' }]}
-                                                onPress={() => handleImportAllAggregatedDebtsToIou(filteredDebts, debtBreakdownType)}
+                                                onPress={() => handleImportAllAggregatedDebtsToIou(filteredDebts)}
                                                 activeOpacity={0.8}
                                             >
                                                 <MaterialCommunityIcons name="account-arrow-right-outline" size={14} color="#ffffff" />
@@ -891,7 +890,7 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                             })()}
                         </ScrollView>
                     </View>
-                </KeyboardAvoidingView>
+                </KeyboardModalContainer>
             </Modal>
 
             {/* ══════════════════════════════════════════════════════ */}

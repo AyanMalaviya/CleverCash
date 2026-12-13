@@ -7,10 +7,16 @@ import {
   TouchableOpacity,
   StyleSheet,
   Pressable,
-  Animated,
   useWindowDimensions,
   ScrollView,
 } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAppTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -54,34 +60,36 @@ export const ThemedAlertModal: React.FC = () => {
     return rawText;
   };
   const [alertData, setAlertData] = useState<ThemedAlertData | null>(null);
-  const [fadeAnim] = useState(new Animated.Value(0));
-  const [scaleAnim] = useState(new Animated.Value(0.92));
+  const fadeSV = useSharedValue(0);
+  const scaleSV = useSharedValue(0.92);
 
   useEffect(() => {
     const unsubscribe = subscribeToThemedAlerts((data) => {
       setAlertData(data);
+      cancelAnimation(fadeSV);
+      cancelAnimation(scaleSV);
       if (data) {
-        Animated.parallel([
-          Animated.timing(fadeAnim, {
-            toValue: 1,
-            duration: 180,
-            useNativeDriver: true,
-          }),
-          Animated.spring(scaleAnim, {
-            toValue: 1,
-            friction: 8,
-            tension: 50,
-            useNativeDriver: true,
-          }),
-        ]).start();
+        fadeSV.value = 0;
+        scaleSV.value = 0.92;
+        fadeSV.value = withTiming(1, { duration: 180 });
+        scaleSV.value = withSpring(1, { damping: 16, stiffness: 240, mass: 0.85 });
       } else {
-        fadeAnim.setValue(0);
-        scaleAnim.setValue(0.92);
+        fadeSV.value = 0;
+        scaleSV.value = 0.92;
       }
     });
 
-    return () => unsubscribe();
-  }, [fadeAnim, scaleAnim]);
+    return () => {
+      cancelAnimation(fadeSV);
+      cancelAnimation(scaleSV);
+      unsubscribe();
+    };
+  }, [fadeSV, scaleSV]);
+
+  const dialogAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: fadeSV.value,
+    transform: [{ scale: scaleSV.value }],
+  }));
 
   if (!alertData) return null;
 
@@ -255,9 +263,8 @@ export const ThemedAlertModal: React.FC = () => {
                   : isDark
                   ? 'rgba(255, 255, 255, 0.12)'
                   : '#e2e8f0',
-              opacity: fadeAnim,
-              transform: [{ scale: scaleAnim }],
             },
+            dialogAnimatedStyle,
           ]}
         >
           {/* Contextual Icon Header */}

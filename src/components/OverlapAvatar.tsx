@@ -19,7 +19,6 @@ interface OverlapAvatarProps {
 export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
   category,
   isIou = false,
-  iouType = 'THEY_PAID',
   size = 'small',
   fallbackIcon,
   fallbackColor,

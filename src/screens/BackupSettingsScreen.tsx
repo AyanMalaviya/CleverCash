@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { StyleSheet, View, TouchableOpacity, Alert, ActivityIndicator, Platform, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Text, Dialog, Portal, Button, TextInput as PaperInput, Divider, Checkbox, IconButton } from 'react-native-paper';
 import { GlassSheenOverlay, NativeRadio, NativeSwitch, getGlassCardStyle } from '../components/ui';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -740,8 +740,7 @@ export default function BackupSettingsScreen() {
 
     return (
         <KeyboardAwareScrollView
-            enableOnAndroid={true}
-            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+            bottomOffset={Platform.OS === 'ios' ? 20 : 32}
             style={styles.container}
             contentContainerStyle={[styles.contentContainer, { paddingBottom: insets.bottom + 40 }]}
             keyboardShouldPersistTaps="handled"
@@ -1012,8 +1011,7 @@ export default function BackupSettingsScreen() {
                     <Dialog.Title style={styles.dialogTitle}>Encrypt Backup File</Dialog.Title>
                     <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            bottomOffset={Platform.OS === 'ios' ? 20 : 32}
                             keyboardShouldPersistTaps="handled"
                             showsVerticalScrollIndicator={false}
                             contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
@@ -1057,8 +1055,7 @@ export default function BackupSettingsScreen() {
                     <Dialog.Title style={styles.dialogTitle}>Decrypt & Restore</Dialog.Title>
                     <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            bottomOffset={Platform.OS === 'ios' ? 20 : 32}
                             keyboardShouldPersistTaps="handled"
                             showsVerticalScrollIndicator={false}
                             contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
@@ -1091,8 +1088,7 @@ export default function BackupSettingsScreen() {
                     <Dialog.Title style={styles.dialogTitle}>Cloud Restore Password</Dialog.Title>
                     <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            bottomOffset={Platform.OS === 'ios' ? 20 : 32}
                             keyboardShouldPersistTaps="handled"
                             showsVerticalScrollIndicator={false}
                             contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
@@ -1172,8 +1168,7 @@ export default function BackupSettingsScreen() {
 
                     <Dialog.ScrollArea style={{ maxHeight: Math.min(340, windowHeight * 0.48), paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            bottomOffset={Platform.OS === 'ios' ? 20 : 32}
                             showsVerticalScrollIndicator={false}
                         >
                             {availableCloudBackups.map(b => {
@@ -1268,8 +1263,7 @@ export default function BackupSettingsScreen() {
                     <Dialog.Title style={styles.dialogTitle}>Backup Frequency</Dialog.Title>
                     <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            bottomOffset={Platform.OS === 'ios' ? 20 : 32}
                             keyboardShouldPersistTaps="handled"
                             showsVerticalScrollIndicator={false}
                             contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
@@ -1383,8 +1377,7 @@ export default function BackupSettingsScreen() {
                     <Dialog.Title style={styles.dialogTitle}>Cloud Retention Days</Dialog.Title>
                     <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            bottomOffset={Platform.OS === 'ios' ? 20 : 32}
                             keyboardShouldPersistTaps="handled"
                             showsVerticalScrollIndicator={false}
                             contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
@@ -1423,8 +1416,7 @@ export default function BackupSettingsScreen() {
                     <Dialog.Title style={styles.dialogTitle}>Auto-Backup Password</Dialog.Title>
                     <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            bottomOffset={Platform.OS === 'ios' ? 20 : 32}
                             keyboardShouldPersistTaps="handled"
                             showsVerticalScrollIndicator={false}
                             contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
@@ -1478,8 +1470,7 @@ export default function BackupSettingsScreen() {
                     <Dialog.Title style={[styles.dialogTitle, { color: colors.error }]}>Confirm Full Data Wipe</Dialog.Title>
                     <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            bottomOffset={Platform.OS === 'ios' ? 20 : 32}
                             keyboardShouldPersistTaps="handled"
                             showsVerticalScrollIndicator={false}
                             contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}
@@ -1517,8 +1508,7 @@ export default function BackupSettingsScreen() {
                     </Dialog.Title>
                     <Dialog.ScrollArea style={{ paddingHorizontal: 0 }}>
                         <KeyboardAwareScrollView
-                            enableOnAndroid={true}
-                            extraScrollHeight={Platform.OS === 'ios' ? 20 : 40}
+                            bottomOffset={Platform.OS === 'ios' ? 20 : 32}
                             keyboardShouldPersistTaps="handled"
                             showsVerticalScrollIndicator={false}
                             contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 12 }}

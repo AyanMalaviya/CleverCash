@@ -2,13 +2,13 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { View, StyleSheet, Alert, Keyboard, TouchableOpacity, Platform } from 'react-native';
 import { TextInput, Button, Text, Chip, HelperText, Card, ActivityIndicator } from 'react-native-paper';
-import { GlassSheenOverlay, NativeDateTimePicker, NativeSegmentedControl, NativeSwitch, getGlassCardStyle } from '../components/ui';
+import { GlassSheenOverlay, NativeDateTimePicker, NativeSegmentedControl, NativeSwitch, RelatedScreenLink, getGlassCardStyle } from '../components/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { getAccounts, addTransfer, updateTransfer, parseTxDate, getTransactionById } from '../database/services';
 import { Account, Transaction } from '../types/database';
 import { APP_ROUTES, navigateToScreen, toRouteParams } from '../navigation/routes';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { KeyboardAwareScrollView, KeyboardToolbar } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -82,10 +82,11 @@ export default function AddTransferScreen() {
 
     useEffect(() => {
         isMounted.current = true;
+        const timeouts = timeoutRefs.current;
         return () => {
             isMounted.current = false;
             // Cleanup all pending timeouts when screen unmounts
-            timeoutRefs.current.forEach(clearTimeout);
+            timeouts.forEach(clearTimeout);
         };
     }, []);
 
@@ -387,14 +388,14 @@ export default function AddTransferScreen() {
     }
 
     return (
-        <KeyboardAwareScrollView 
-            style={styles.container} 
-            contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 40 }}
-            showsVerticalScrollIndicator={false} 
-            keyboardShouldPersistTaps="handled"
-            enableOnAndroid={true}
-            extraScrollHeight={Platform.OS === 'ios' ? 20 : 60}
-        >
+        <>
+            <KeyboardAwareScrollView 
+                style={styles.container} 
+                contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 64 }}
+                showsVerticalScrollIndicator={false} 
+                keyboardShouldPersistTaps="handled"
+                bottomOffset={68}
+            >
             {!editingTransfer && !isFromIouMode && !isToIouMode && !paramFromAccountId && !paramToAccountId && (
                 <View style={{ marginBottom: 20, marginTop: 4 }}>
                     <NativeSegmentedControl
@@ -525,7 +526,7 @@ export default function AddTransferScreen() {
             {showDatePicker && (
                 <NativeDateTimePicker 
                     value={date} mode="date" display="default" 
-                    onValueChange={(event, selectedDate) => { 
+                    onValueChange={(_event, selectedDate) => { 
                         setShowDatePicker(false); 
                         if (selectedDate) {
                             const newDate = new Date(selectedDate);
@@ -773,9 +774,21 @@ export default function AddTransferScreen() {
                         : (editingTransfer ? t('transfer.transferFunds') : t('transfer.transferFunds'))
                 )}
             </Button>
+            {!editingTransfer && (
+                <RelatedScreenLink
+                    testID="add-transfer-fix-balance-link"
+                    icon="scale-balance"
+                    prompt="Fixing a wrong balance instead?"
+                    actionLabel="Fix Balances"
+                    onPress={() => router.push(APP_ROUTES.BALANCE_FIX)}
+                    style={{ marginTop: 12 }}
+                />
+            )}
             
             <View style={{ height: Math.max(insets.bottom, 16) + 40 }} />
-        </KeyboardAwareScrollView>
+            </KeyboardAwareScrollView>
+            {Platform.OS !== 'web' && <KeyboardToolbar insets={insets} />}
+        </>
     );
 }
 

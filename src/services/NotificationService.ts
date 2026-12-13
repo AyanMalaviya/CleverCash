@@ -3,6 +3,7 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { formatCurrencyAmount } from './CurrencyService';
+import { runChunkedIdleWork } from '../utils/idleTask';
 import {
     getScheduledPayments,
     processScheduledPayments,
@@ -409,18 +410,22 @@ export const syncScheduledPaymentNotifications = async (): Promise<ScheduledSync
                     .map((p) => [p.id, p])
             );
 
-            // Cancel all existing SCHEDULED_PAYMENT notifications cleanly before re-arming exact occurrences
-            for (const notif of existingScheduled) {
+            // Cancel all existing SCHEDULED_PAYMENT notifications in idle-scheduled chunks
+            const toCancel = existingScheduled.filter((notif) => {
                 const data = notif.content.data as Record<string, unknown> | undefined;
-                const isPaymentNotif =
+                return (
                     notif.identifier.startsWith(SCHEDULED_PAYMENT_PREFIX) ||
                     notif.identifier.startsWith(DELAYED_PENDING_PREFIX) ||
-                    data?.type === 'SCHEDULED_PAYMENT';
-
-                if (isPaymentNotif) {
+                    data?.type === 'SCHEDULED_PAYMENT'
+                );
+            });
+            await runChunkedIdleWork(
+                toCancel,
+                async (notif) => {
                     await Notifications.cancelScheduledNotificationAsync(notif.identifier).catch(() => {});
-                }
-            }
+                },
+                { maxItemsPerSlice: 12, timeout: 1000 }
+            );
 
             // Budget cap to stay well beneath Android's concurrent AlarmManager limit
             const perScheduleCap = activeSchedules.length > 0
@@ -429,6 +434,13 @@ export const syncScheduledPaymentNotifications = async (): Promise<ScheduledSync
 
             let totalAlarms = 0;
             const nowMs = Date.now();
+            const pendingPayloads: {
+                identifier: string;
+                body: string;
+                data: Record<string, unknown>;
+                date: Date;
+                logContext: string;
+            }[] = [];
 
             for (const sched of activeSchedules) {
                 const freq = (sched.frequency || 'ONCE').toUpperCase() as
@@ -451,31 +463,18 @@ export const syncScheduledPaymentNotifications = async (): Promise<ScheduledSync
                     });
 
                     for (let i = 0; i < dates.length; i++) {
-                        try {
-                            await Notifications.scheduleNotificationAsync({
-                                identifier: `${SCHEDULED_PAYMENT_PREFIX}${sched.id}_${i}`,
-                                content: {
-                                    title: 'Payment Due! 💸',
-                                    body: `Do you want to process ${sched.title} for ${formatCurrencyAmount(sched.amount)}?`,
-                                    sound: true,
-                                    categoryIdentifier: 'PAYMENT_ACTION',
-                                    data: payload,
-                                },
-                                trigger: {
-                                    type: Notifications.SchedulableTriggerInputTypes.DATE,
-                                    date: dates[i],
-                                    channelId: 'payment-alarms',
-                                },
-                            });
-                            totalAlarms += 1;
-                        } catch (err) {
-                            console.warn('[NotificationService] Sync schedule occurrence error:', sched.id, err);
-                        }
+                        pendingPayloads.push({
+                            identifier: `${SCHEDULED_PAYMENT_PREFIX}${sched.id}_${i}`,
+                            body: `Do you want to process ${sched.title} for ${formatCurrencyAmount(sched.amount)}?`,
+                            data: payload,
+                            date: dates[i],
+                            logContext: `Sync schedule occurrence error: ${sched.id}`,
+                        });
                     }
                 }
             }
 
-            // Schedule any future snoozed pending approvals whose due_date > now
+            // Include any future snoozed pending approvals whose due_date > now
             for (const pending of futurePendingMap.values()) {
                 const dueDate = parseTxDate(pending.due_date);
                 if (!isNaN(dueDate.getTime()) && dueDate.getTime() > nowMs + 2000) {
@@ -486,28 +485,42 @@ export const syncScheduledPaymentNotifications = async (): Promise<ScheduledSync
                         categoryId: pending.category_id,
                         paymentType: pending.type,
                     });
+                    pendingPayloads.push({
+                        identifier: `${DELAYED_PENDING_PREFIX}id_${pending.id}`,
+                        body: `Don't forget to process ${pending.title} for ${formatCurrencyAmount(pending.amount)}!`,
+                        data: payload,
+                        date: dueDate,
+                        logContext: `Sync snoozed pending error: ${pending.id}`,
+                    });
+                }
+            }
+
+            await runChunkedIdleWork(
+                pendingPayloads,
+                async (item) => {
                     try {
                         await Notifications.scheduleNotificationAsync({
-                            identifier: `${DELAYED_PENDING_PREFIX}id_${pending.id}`,
+                            identifier: item.identifier,
                             content: {
                                 title: 'Payment Due! 💸',
-                                body: `Don't forget to process ${pending.title} for ${formatCurrencyAmount(pending.amount)}!`,
+                                body: item.body,
                                 sound: true,
                                 categoryIdentifier: 'PAYMENT_ACTION',
-                                data: payload,
+                                data: item.data,
                             },
                             trigger: {
                                 type: Notifications.SchedulableTriggerInputTypes.DATE,
-                                date: dueDate,
+                                date: item.date,
                                 channelId: 'payment-alarms',
                             },
                         });
                         totalAlarms += 1;
                     } catch (err) {
-                        console.warn('[NotificationService] Sync snoozed pending error:', pending.id, err);
+                        console.warn(`[NotificationService] ${item.logContext}`, err);
                     }
-                }
-            }
+                },
+                { maxItemsPerSlice: 8, timeout: 1000 }
+            );
 
             return {
                 permissionGranted: true,
