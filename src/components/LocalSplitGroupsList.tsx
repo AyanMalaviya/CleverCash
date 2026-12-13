@@ -25,8 +25,10 @@ import { getUserUpiId } from '../services/AuthService';
 import { executeUpiPayment, handleUpiFailureRecovery } from '../services/UpiService';
 import { UpiQrDisplayModal } from './UpiQrDisplayModal';
 import { useAuth } from '../context/AuthContext';
-import { syncGroupBalanceToLocalIou, syncMultipleGroupBalancesToLocalIou } from '../database/services';
+import { getAccounts, syncGroupBalanceToLocalIou, syncMultipleGroupBalancesToLocalIou } from '../database/services';
+import { Account } from '../types/database';
 import { getClosedGroupListCardSubtitle } from '../utils/cleverSplitCloseSummary';
+import { ImportIouDebtItem, ImportIouModal } from './ImportIouModal';
 
 const POPULAR_EMOJIS = ['🏖️', '🍕', '🏠', '🚗', '✈️', '💼', '🍻', '☕', '🎬', '🧗', '🎉', '⚽', '🍔', '🎁', '🛒', '👥'];
 
@@ -49,6 +51,12 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
 
     // Aggregated debts breakdown state
     const [allAggregatedDebts, setAllAggregatedDebts] = useState<AggregatedLocalDebtItem[]>([]);
+    const [personalAccounts, setPersonalAccounts] = useState<Account[]>([]);
+    const [importIouModalState, setImportIouModalState] = useState<{
+        visible: boolean;
+        debts: ImportIouDebtItem[];
+        groupName: string;
+    }>({ visible: false, debts: [], groupName: 'CleverSplit' });
     const [showDebtBreakdownModal, setShowDebtBreakdownModal] = useState(false);
     const [debtBreakdownType, setDebtBreakdownType] = useState<'owe' | 'owed'>('owe');
 
@@ -92,8 +100,12 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
         try {
             const data = await getLocalGroups();
             setGroups(data);
-            const { debts } = await getAllLocalAggregatedDebts();
+            const [{ debts }, accs] = await Promise.all([
+                getAllLocalAggregatedDebts(),
+                getAccounts(),
+            ]);
             setAllAggregatedDebts(debts);
+            setPersonalAccounts(accs.filter(a => a.type !== 'IOU'));
         } catch (e) {
             console.warn('Failed to load local split groups:', e);
         } finally {
@@ -282,6 +294,15 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
 
     const handleImportSingleAggregatedDebtToIou = async (item: AggregatedLocalDebtItem) => {
         const direction = item.direction === 'OWED_TO_YOU' ? 'THEY_OWE_YOU' : 'YOU_OWE_THEM';
+        if (personalAccounts.length > 0 && direction === 'THEY_OWE_YOU') {
+            setImportIouModalState({
+                visible: true,
+                debts: [{ personName: item.otherMemberName, amount: item.amount, direction }],
+                groupName: item.groupName,
+            });
+            return;
+        }
+
         const directionText = item.direction === 'OWED_TO_YOU' ? `${item.otherMemberName} owes you` : `You owe ${item.otherMemberName}`;
 
         Alert.alert(
@@ -319,6 +340,21 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
 
     const handleImportAllAggregatedDebtsToIou = async (debts: AggregatedLocalDebtItem[]) => {
         if (!debts.length) return;
+        const items: ImportIouDebtItem[] = debts.map(d => ({
+            personName: d.otherMemberName,
+            amount: d.amount,
+            direction: d.direction === 'OWED_TO_YOU' ? 'THEY_OWE_YOU' : 'YOU_OWE_THEM',
+        }));
+
+        if (personalAccounts.length > 0 && items.some(i => i.direction === 'THEY_OWE_YOU')) {
+            setImportIouModalState({
+                visible: true,
+                debts: items,
+                groupName: 'CleverSplit (All Groups)',
+            });
+            return;
+        }
+
         Alert.alert(
             'Import All to IOU Accounts',
             `Import all ${debts.length} pending debt(s) into CleverCash IOU Accounts?\n\nYour balances with friends will be synced into your personal IOU accounts in the main app.`,
@@ -328,11 +364,6 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                     text: 'Import All',
                     onPress: async () => {
                         try {
-                            const items = debts.map(d => ({
-                                personName: d.otherMemberName,
-                                amount: d.amount,
-                                direction: d.direction === 'OWED_TO_YOU' ? ('THEY_OWE_YOU' as const) : ('YOU_OWE_THEM' as const),
-                            }));
                             const res = await syncMultipleGroupBalancesToLocalIou(items, 'CleverSplit (All Groups)');
                             Alert.alert(
                                 'IOUs Imported',
@@ -346,6 +377,48 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                 },
             ]
         );
+    };
+
+    const handleConfirmImportAggregatedIou = async (sourceAccountId: number | null) => {
+        const { debts, groupName: targetGroup } = importIouModalState;
+        if (!debts.length) {
+            setImportIouModalState(prev => ({ ...prev, visible: false }));
+            return;
+        }
+        try {
+            if (debts.length === 1) {
+                const d = debts[0];
+                const res = await syncGroupBalanceToLocalIou(
+                    d.personName,
+                    d.amount,
+                    d.direction,
+                    targetGroup,
+                    d.direction === 'THEY_OWE_YOU' ? sourceAccountId : null
+                );
+                setImportIouModalState(prev => ({ ...prev, visible: false }));
+                if (res.amountAdded === 0) {
+                    if (Platform.OS === 'android') {
+                        ToastAndroid.show(`${d.personName}'s IOU is already up to date! ✓`, ToastAndroid.SHORT);
+                    } else {
+                        Alert.alert('Already Synced', `${d.personName}'s IOU account in CleverCash is already up to date.`);
+                    }
+                } else if (Platform.OS === 'android') {
+                    ToastAndroid.show(`Imported to ${d.personName}'s IOU account! ✅`, ToastAndroid.SHORT);
+                } else {
+                    Alert.alert('Imported to IOU', `${d.personName}'s IOU account in CleverCash has been updated.`);
+                }
+            } else {
+                const res = await syncMultipleGroupBalancesToLocalIou(debts, targetGroup, sourceAccountId);
+                setImportIouModalState(prev => ({ ...prev, visible: false }));
+                Alert.alert(
+                    'IOUs Imported',
+                    `Successfully imported ${res.length} balance(s) into CleverCash IOU Accounts! 🎉`
+                );
+            }
+            await loadGroups();
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to import debt.');
+        }
     };
 
     // If a group is currently opened, display its full detail view
@@ -907,6 +980,15 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                     setUpiIdInput(newUpi);
                 }}
                 onOpenProfile={onOpenProfile}
+            />
+
+            <ImportIouModal
+                visible={importIouModalState.visible}
+                debts={importIouModalState.debts}
+                personalAccounts={personalAccounts}
+                groupName={importIouModalState.groupName}
+                onClose={() => setImportIouModalState(prev => ({ ...prev, visible: false }))}
+                onConfirm={handleConfirmImportAggregatedIou}
             />
         </View>
     );

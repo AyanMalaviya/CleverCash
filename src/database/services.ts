@@ -2144,18 +2144,24 @@ export interface GroupIouSyncResult {
     newBalance: number;
     direction: 'THEY_OWE_YOU' | 'YOU_OWE_THEM';
     amountAdded: number;
+    transactionId?: number | null;
 }
 
 export const syncGroupBalanceToLocalIou = async (
     personName: string,
     amount: number,
     direction: 'THEY_OWE_YOU' | 'YOU_OWE_THEM',
-    groupName: string
+    groupName: string,
+    sourceAccountId?: number | null
 ): Promise<GroupIouSyncResult> => {
     if (!personName || isNaN(amount) || amount <= 0) {
         throw new Error('Invalid person name or amount for IOU sync.');
     }
     const safeAmount = Math.round(amount * 100) / 100;
+    const cleanSourceAccountId =
+        direction === 'THEY_OWE_YOU' && sourceAccountId && sourceAccountId > 0
+            ? Number(sourceAccountId)
+            : null;
     const db = await openDatabase();
     await db.execAsync('BEGIN TRANSACTION;');
     try {
@@ -2199,9 +2205,11 @@ export const syncGroupBalanceToLocalIou = async (
             [accountId, accountId, `%Synced from Group: ${groupName}%`]
         );
 
+        let syncTxId: number | null = null;
         if (existingSyncTxs.length > 0) {
             // Self-heal: If previous runs created duplicate entries, remove all extras
             const primaryTx = existingSyncTxs[0];
+            syncTxId = primaryTx.id;
             for (let i = 1; i < existingSyncTxs.length; i++) {
                 await db.runAsync('DELETE FROM transactions WHERE id = ?;', [existingSyncTxs[i].id]);
             }
@@ -2211,8 +2219,20 @@ export const syncGroupBalanceToLocalIou = async (
                 ? 'YOU_OWE_THEM'
                 : 'THEY_OWE_YOU';
             const oldDelta = oldDirection === 'THEY_OWE_YOU' ? oldAmount : -oldAmount;
+            const prevSourceAccountId =
+                primaryTx.type === 'TRANSFER' &&
+                primaryTx.to_account_id === accountId &&
+                primaryTx.account_id &&
+                primaryTx.account_id !== accountId
+                    ? primaryTx.account_id
+                    : null;
 
-            if (oldAmount === safeAmount && oldDirection === direction && existingSyncTxs.length === 1) {
+            const alreadyMatchesSource =
+                direction === 'YOU_OWE_THEM' ||
+                !cleanSourceAccountId ||
+                prevSourceAccountId === cleanSourceAccountId;
+
+            if (oldAmount === safeAmount && oldDirection === direction && existingSyncTxs.length === 1 && alreadyMatchesSource) {
                 // Exactly matches, already synced! Do not duplicate balance or transactions!
                 await db.execAsync('COMMIT;');
                 return {
@@ -2222,10 +2242,26 @@ export const syncGroupBalanceToLocalIou = async (
                     newBalance: prevBal,
                     direction,
                     amountAdded: 0,
+                    transactionId: syncTxId,
                 };
             }
 
-            // Adjust balance: remove oldDelta and apply targetDelta
+            // If updating only direction/amount and caller didn't supply sourceAccountId, preserve any existing bank link
+            const resolvedSourceAccountId =
+                direction === 'THEY_OWE_YOU'
+                    ? (cleanSourceAccountId ?? prevSourceAccountId)
+                    : null;
+
+            // Reverse prior real bank/cash deduction if one existed
+            if (prevSourceAccountId) {
+                await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?;', [oldAmount, prevSourceAccountId]);
+            }
+            // Apply new bank/cash deduction when transferring loan principal from personal account
+            if (direction === 'THEY_OWE_YOU' && resolvedSourceAccountId) {
+                await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?;', [safeAmount, resolvedSourceAccountId]);
+            }
+
+            // Adjust IOU balance: remove oldDelta and apply targetDelta
             newBal = parseFloat((prevBal - oldDelta + targetDelta).toFixed(2));
             await db.runAsync('UPDATE accounts SET balance = ? WHERE id = ?;', [newBal, accountId]);
             if (Math.abs(newBal - prevBal) > 0.001) {
@@ -2245,11 +2281,12 @@ export const syncGroupBalanceToLocalIou = async (
 
             // Update primary transaction with correct amount, type and direction
             if (direction === 'THEY_OWE_YOU') {
+                const txFromId = resolvedSourceAccountId ?? accountId;
                 await db.runAsync(
                     `UPDATE transactions 
                      SET amount = ?, type = 'TRANSFER', account_id = ?, to_account_id = ?, title = ?, notes = ?, date = ?
                      WHERE id = ?;`,
-                    [safeAmount, accountId, accountId, title, note, nowIso, primaryTx.id]
+                    [safeAmount, txFromId, accountId, title, note, nowIso, primaryTx.id]
                 );
             } else {
                 await db.runAsync(
@@ -2277,19 +2314,50 @@ export const syncGroupBalanceToLocalIou = async (
             });
 
             if (direction === 'THEY_OWE_YOU') {
-                // Money lent to friend: recorded as TRANSFER into friend's IOU account
-                await db.runAsync(
-                    `INSERT INTO transactions (amount, type, account_id, to_account_id, category_id, title, notes, image_uri, date)
-                     VALUES (?, 'TRANSFER', ?, ?, NULL, ?, ?, NULL, ?);`,
-                    [safeAmount, accountId, accountId, title, note, nowIso]
-                );
+                if (cleanSourceAccountId) {
+                    // Money lent from personal account to friend's IOU account
+                    await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?;', [safeAmount, cleanSourceAccountId]);
+                    const srcRow = await db.getFirstAsync<{ name: string; balance: number }>(
+                        'SELECT name, balance FROM accounts WHERE id = ?;',
+                        [cleanSourceAccountId]
+                    );
+                    if (srcRow) {
+                        await insertActivityLogWithDb(db, {
+                            category: 'BALANCE',
+                            action: 'GROUP_IOU_SOURCE_DEDUCTED',
+                            title: `Lent ${safeAmount} to ${cleanName}`,
+                            details: `Transferred from "${srcRow.name}" for CleverSplit group "${groupName}".`,
+                            accountId: cleanSourceAccountId,
+                            accountName: srcRow.name,
+                            previousValue: String(round2(srcRow.balance + safeAmount)),
+                            newValue: String(srcRow.balance),
+                            delta: round2(-safeAmount),
+                            source: 'CleverSplit Sync',
+                        });
+                    }
+                    const insRes = await db.runAsync(
+                        `INSERT INTO transactions (amount, type, account_id, to_account_id, category_id, title, notes, image_uri, date)
+                         VALUES (?, 'TRANSFER', ?, ?, NULL, ?, ?, NULL, ?);`,
+                        [safeAmount, cleanSourceAccountId, accountId, title, note, nowIso]
+                    );
+                    syncTxId = insRes.lastInsertRowId;
+                } else {
+                    // Standalone IOU ledger sync (no personal bank/cash deduction)
+                    const insRes = await db.runAsync(
+                        `INSERT INTO transactions (amount, type, account_id, to_account_id, category_id, title, notes, image_uri, date)
+                         VALUES (?, 'TRANSFER', ?, ?, NULL, ?, ?, NULL, ?);`,
+                        [safeAmount, accountId, accountId, title, note, nowIso]
+                    );
+                    syncTxId = insRes.lastInsertRowId;
+                }
             } else {
                 // You owe friend: recorded as EXPENSE on the friend's IOU account
-                await db.runAsync(
+                const insRes = await db.runAsync(
                     `INSERT INTO transactions (amount, type, account_id, to_account_id, category_id, title, notes, image_uri, date)
                      VALUES (?, 'EXPENSE', ?, NULL, NULL, ?, ?, NULL, ?);`,
                     [safeAmount, accountId, title, note, nowIso]
                 );
+                syncTxId = insRes.lastInsertRowId;
             }
         }
 
@@ -2303,6 +2371,7 @@ export const syncGroupBalanceToLocalIou = async (
             newBalance: newBal,
             direction,
             amountAdded: safeAmount,
+            transactionId: syncTxId,
         };
     } catch (error) {
         await db.execAsync('ROLLBACK;');
@@ -2315,13 +2384,25 @@ export const syncMultipleGroupBalancesToLocalIou = async (
         personName: string;
         amount: number;
         direction: 'THEY_OWE_YOU' | 'YOU_OWE_THEM';
+        sourceAccountId?: number | null;
     }[],
-    groupName: string
+    groupName: string,
+    defaultSourceAccountId?: number | null
 ): Promise<GroupIouSyncResult[]> => {
     const results: GroupIouSyncResult[] = [];
     for (const item of items) {
         if (item.amount > 0 && item.personName) {
-            const res = await syncGroupBalanceToLocalIou(item.personName, item.amount, item.direction, groupName);
+            const resolvedSource =
+                item.direction === 'THEY_OWE_YOU'
+                    ? (item.sourceAccountId ?? defaultSourceAccountId ?? null)
+                    : null;
+            const res = await syncGroupBalanceToLocalIou(
+                item.personName,
+                item.amount,
+                item.direction,
+                groupName,
+                resolvedSource
+            );
             results.push(res);
         }
     }

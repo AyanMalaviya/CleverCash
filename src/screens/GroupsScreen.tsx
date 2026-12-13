@@ -16,6 +16,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { isCustomIcon, compressCategoryIconForFirestore } from '../utils/categoryIcon';
 import { LocalSplitGroupsList } from '../components/LocalSplitGroupsList';
+import { ImportIouDebtItem, ImportIouModal } from '../components/ImportIouModal';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { UpiQrDisplayModal } from '../components/UpiQrDisplayModal';
 
@@ -1674,6 +1675,11 @@ export default function GroupsScreen() {
 
     // Personal expenses sync modal
     const [showAddToPersonalModal, setShowAddToPersonalModal] = useState(false);
+    const [cloudImportIouModal, setCloudImportIouModal] = useState<{
+        visible: boolean;
+        debts: ImportIouDebtItem[];
+        groupName: string;
+    }>({ visible: false, debts: [], groupName: 'Cloud Groups' });
     const [personalAccounts, setPersonalAccounts] = useState<Account[]>([]);
     const [personalCategories, setPersonalCategories] = useState<Category[]>([]);
     const [personalExpenseTitle, setPersonalExpenseTitle] = useState('');
@@ -2095,12 +2101,81 @@ export default function GroupsScreen() {
         }
     };
 
+    const openCloudImportIouModal = async (debts: ImportIouDebtItem[], groupName: string) => {
+        let accs = personalAccounts;
+        if (accs.length === 0) {
+            try {
+                const dbAccs = await getAccounts();
+                const spendable = dbAccs.filter(a => a.type !== 'IOU');
+                accs = spendable;
+                setPersonalAccounts(spendable);
+            } catch {
+                // ignore
+            }
+        }
+        if (accs.length > 0 && debts.some(d => d.direction === 'THEY_OWE_YOU')) {
+            setCloudImportIouModal({ visible: true, debts, groupName });
+            return true;
+        }
+        return false;
+    };
+
+    const handleConfirmCloudImportIou = async (sourceAccountId: number | null) => {
+        const { debts, groupName: targetGroup } = cloudImportIouModal;
+        if (!debts.length) {
+            setCloudImportIouModal(prev => ({ ...prev, visible: false }));
+            return;
+        }
+        await runGroupAction(
+            async () => {
+                try {
+                    if (debts.length === 1) {
+                        const d = debts[0];
+                        const res = await syncGroupBalanceToLocalIou(
+                            d.personName,
+                            d.amount,
+                            d.direction,
+                            targetGroup,
+                            d.direction === 'THEY_OWE_YOU' ? sourceAccountId : null
+                        );
+                        if (isMounted.current) {
+                            setCloudImportIouModal(prev => ({ ...prev, visible: false }));
+                            if (res.amountAdded === 0) {
+                                toast(`${d.personName}'s IOU is already up to date! ✓`);
+                            } else {
+                                toast(`Imported to ${d.personName}'s IOU account! ✅`);
+                            }
+                        }
+                    } else {
+                        const res = await syncMultipleGroupBalancesToLocalIou(debts, targetGroup, sourceAccountId);
+                        if (isMounted.current) {
+                            setCloudImportIouModal(prev => ({ ...prev, visible: false }));
+                            Alert.alert(
+                                'IOUs Imported',
+                                `Successfully imported ${res.length} balance(s) into CleverCash IOU Accounts! 🎉`
+                            );
+                        }
+                    }
+                } catch (e: any) {
+                    if (isMounted.current) Alert.alert('Error', e.message || 'Failed to import debt.');
+                }
+            },
+            { busyMessage: debts.length === 1 ? 'Importing to IOU...' : 'Importing balances...' }
+        );
+    };
+
     const handleImportSingleCloudDebtToIou = async (item: AggregatedDebtItem) => {
         if (isGroupActionBusy) {
             showActionFeedback('Action already in progress...');
             return;
         }
         const direction = item.direction === 'OWED_TO_YOU' ? 'THEY_OWE_YOU' : 'YOU_OWE_THEM';
+        const opened = await openCloudImportIouModal(
+            [{ personName: item.otherName, amount: item.amount, direction }],
+            item.groupName
+        );
+        if (opened) return;
+
         const directionText = item.direction === 'OWED_TO_YOU' ? `${item.otherName} owes you` : `You owe ${item.otherName}`;
 
         Alert.alert(
@@ -2138,6 +2213,14 @@ export default function GroupsScreen() {
             showActionFeedback('Import already in progress...');
             return;
         }
+        const items: ImportIouDebtItem[] = debts.map(d => ({
+            personName: d.otherName,
+            amount: d.amount,
+            direction: d.direction === 'OWED_TO_YOU' ? 'THEY_OWE_YOU' : 'YOU_OWE_THEM',
+        }));
+        const opened = await openCloudImportIouModal(items, 'Cloud Groups');
+        if (opened) return;
+
         Alert.alert(
             'Import All to IOU Accounts',
             `Import all ${debts.length} pending cloud balance(s) into CleverCash IOU Accounts?\n\nBalances with your group members will be synced into your personal IOU ledgers.`,
@@ -2149,11 +2232,6 @@ export default function GroupsScreen() {
                         runGroupAction(
                             async () => {
                                 try {
-                                    const items = debts.map(d => ({
-                                        personName: d.otherName,
-                                        amount: d.amount,
-                                        direction: d.direction === 'OWED_TO_YOU' ? ('THEY_OWE_YOU' as const) : ('YOU_OWE_THEM' as const),
-                                    }));
                                     const res = await syncMultipleGroupBalancesToLocalIou(items, 'Cloud Groups');
                                     if (isMounted.current) {
                                         Alert.alert(
@@ -4402,9 +4480,14 @@ export default function GroupsScreen() {
                                                         {(isYouPaying || isYouReceiving) && (
                                                             <TouchableOpacity
                                                                 style={[styles.debtSecondaryBtn, { marginTop: 6, borderColor: '#6366f1' }]}
-                                                                onPress={() => {
+                                                                onPress={async () => {
                                                                     const personName = isYouReceiving ? bal.fromName : bal.toName;
                                                                     const direction = isYouReceiving ? 'THEY_OWE_YOU' : 'YOU_OWE_THEM';
+                                                                    const opened = await openCloudImportIouModal(
+                                                                        [{ personName, amount: bal.amount, direction }],
+                                                                        selectedGroup?.name || 'Cloud Group'
+                                                                    );
+                                                                    if (opened) return;
                                                                     Alert.alert(
                                                                         'Import to IOU Accounts',
                                                                         `Import "${isYouReceiving ? `${personName} owes you` : `You owe ${personName}`} ${formatCurrency(bal.amount)}" into CleverCash IOU Accounts?`,
@@ -5114,24 +5197,45 @@ export default function GroupsScreen() {
                                     </Card>
                                 </View>
 
-                                {/* Option to Add My Share to Personal Expenses */}
+                                {/* Option to Add My Share / Full Bill to Personal Expenses */}
                                 {mySplitDetail && mySplitDetail.amount > 0 && !expDetail.isSettlement && (
-                                    <Button
-                                        mode="contained-tonal"
-                                        icon="wallet-plus"
-                                        style={{ marginBottom: 14, borderRadius: 12 }}
-                                        textColor={colors.primary}
-                                        onPress={() => {
-                                            openAddToPersonalModal({
-                                                title: `${expDetail.title} (${selectedGroup?.name || 'Group'})`,
-                                                amount: mySplitDetail.amount,
-                                                categoryName: expDetail.category,
-                                                note: `My share of "${expDetail.title}" in ${selectedGroup?.name || 'Group'}. Paid by ${expDetail.paidByName}.`,
-                                            });
-                                        }}
-                                    >
-                                        Add My Share ({formatAmount(mySplitDetail.amount, { forcedDecimals: 2 })}) to Personal Expenses
-                                    </Button>
+                                    <View style={{ gap: 8, marginBottom: 14 }}>
+                                        {isMyExpDetail && expDetail.amount > mySplitDetail.amount && (
+                                            <Button
+                                                mode="contained"
+                                                icon="wallet-plus"
+                                                buttonColor={isDark ? '#6366f1' : colors.primary}
+                                                textColor="#ffffff"
+                                                style={{ borderRadius: 12 }}
+                                                onPress={() => {
+                                                    openAddToPersonalModal({
+                                                        title: `${expDetail.title} (${selectedGroup?.name || 'Group'})`,
+                                                        amount: expDetail.amount,
+                                                        categoryName: expDetail.category,
+                                                        note: `Full bill paid for "${expDetail.title}" in ${selectedGroup?.name || 'Group'}.`,
+                                                    });
+                                                }}
+                                            >
+                                                Import Full Bill Paid ({formatAmount(expDetail.amount, { forcedDecimals: 2 })})
+                                            </Button>
+                                        )}
+                                        <Button
+                                            mode="contained-tonal"
+                                            icon="wallet-plus-outline"
+                                            style={{ borderRadius: 12 }}
+                                            textColor={colors.primary}
+                                            onPress={() => {
+                                                openAddToPersonalModal({
+                                                    title: `${expDetail.title} (${selectedGroup?.name || 'Group'})`,
+                                                    amount: mySplitDetail.amount,
+                                                    categoryName: expDetail.category,
+                                                    note: `My share of "${expDetail.title}" in ${selectedGroup?.name || 'Group'}. Paid by ${expDetail.paidByName}.`,
+                                                });
+                                            }}
+                                        >
+                                            Add My Share ({formatAmount(mySplitDetail.amount, { forcedDecimals: 2 })}) to Personal Expenses
+                                        </Button>
+                                    </View>
                                 )}
 
                                 {/* Bottom Action Buttons */}
@@ -7020,6 +7124,15 @@ export default function GroupsScreen() {
                     setMyUpiId(newUpi);
                 }}
                 onOpenProfile={() => openProfileModal()}
+            />
+
+            <ImportIouModal
+                visible={cloudImportIouModal.visible}
+                debts={cloudImportIouModal.debts}
+                personalAccounts={personalAccounts}
+                groupName={cloudImportIouModal.groupName}
+                onClose={() => setCloudImportIouModal(prev => ({ ...prev, visible: false }))}
+                onConfirm={handleConfirmCloudImportIou}
             />
         </View>
     );

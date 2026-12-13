@@ -84,7 +84,7 @@
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "build:apk": "expo prebuild --platform android --no-install && cd android && gradlew.bat assembleRelease && cd .. && node scripts/copy-release-apk.js",
-    "build:apk:dev": "node scripts/build-apk-profile.js dev",
+    "build:apk:dev": "npx eas-cli@latest build --platform android --profile development",
     "build:apk:preview": "node scripts/build-apk-profile.js preview",
     "upload:r2": "node scripts/upload-to-r2.js"
   },

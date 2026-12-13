@@ -30,7 +30,9 @@ import {
     closeLocalGroupAndExportToApp,
     linkLocalExpenseToPersonalTx,
     unlinkLocalExpenseFromPersonalTx,
+    getGroupAlreadyLinkedExpenseOutflow,
 } from '../services/LocalSplitService';
+import { roundMoney } from '../utils/moneyMath';
 import {
     getAccounts, getCategories,
     addTransaction,
@@ -40,12 +42,14 @@ import { Account, Category } from '../types/database';
 import { executeUpiPayment, handleUpiFailureRecovery } from '../services/UpiService';
 import {
     buildCloseGroupCompletionMessage,
+    computeCloseGroupAccountPlan,
     getClosedGroupArchiveCardSubtitle,
     getClosedGroupBannerSubtitle,
     getCloseGroupCompletionAlertTitle,
     getCloseGroupConfirmButtonLabel,
     getCloseGroupModalAccountSubtitle,
 } from '../utils/cleverSplitCloseSummary';
+import { ImportIouDebtItem, ImportIouModal } from './ImportIouModal';
 
 
 export const formatMemberLabel = (name?: string | null, isYou?: boolean | number): string => {
@@ -96,10 +100,17 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
     const [yourShareAmount, setYourShareAmount] = useState<number>(0);
     const [unimportedShareAmount, setUnimportedShareAmount] = useState<number>(0);
     const [alreadyImportedShareAmount, setAlreadyImportedShareAmount] = useState<number>(0);
+    const [alreadyLinkedExpenseOutflowAmount, setAlreadyLinkedExpenseOutflowAmount] = useState<number>(0);
+    const [linkedSettlementOutflowAmount, setLinkedSettlementOutflowAmount] = useState<number>(0);
+    const [linkedSettlementInflowAmount, setLinkedSettlementInflowAmount] = useState<number>(0);
     const [closeRecordExpense, setCloseRecordExpense] = useState(true);
     const [closeAccountId, setCloseAccountId] = useState<number | null>(null);
     const [closeCategoryId, setCloseCategoryId] = useState<number | null>(null);
     const [closeImportIous, setCloseImportIous] = useState(true);
+    const [importIouModalState, setImportIouModalState] = useState<{
+        visible: boolean;
+        debts: ImportIouDebtItem[];
+    }>({ visible: false, debts: [] });
 
     // Individual expense import modal state
     const [importExpenseModal, setImportExpenseModal] = useState<{
@@ -159,6 +170,18 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
             setYourBalance(calcResult.yourBalance);
             setMemberBalances(calcResult.memberBalances);
             setSimplifiedDebts(calcResult.simplifiedDebts);
+            setLinkedSettlementOutflowAmount(calcResult.linkedSettlementOutflow || 0);
+            setLinkedSettlementInflowAmount(calcResult.linkedSettlementInflow || 0);
+            if (
+                calcResult.linkedExpenseIds &&
+                calcResult.linkedExpenseIds.length > 0 &&
+                typeof getGroupAlreadyLinkedExpenseOutflow === 'function'
+            ) {
+                const outflow = await getGroupAlreadyLinkedExpenseOutflow(calcResult.linkedExpenseIds, 0);
+                setAlreadyLinkedExpenseOutflowAmount(outflow);
+            } else {
+                setAlreadyLinkedExpenseOutflowAmount(0);
+            }
 
             const accs = await getAccounts();
             const spendableAccs = accs.filter(a => a.type !== 'IOU');
@@ -326,6 +349,23 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
             setUnimportedShareAmount(shareInfo.unimportedShare);
             setAlreadyImportedShareAmount(shareInfo.alreadyImportedShare);
 
+            const preCloseCalc = await calculateLocalGroupBalances(groupId, true);
+            setLinkedSettlementOutflowAmount(preCloseCalc.linkedSettlementOutflow || 0);
+            setLinkedSettlementInflowAmount(preCloseCalc.linkedSettlementInflow || 0);
+            if (
+                preCloseCalc.linkedExpenseIds &&
+                preCloseCalc.linkedExpenseIds.length > 0 &&
+                typeof getGroupAlreadyLinkedExpenseOutflow === 'function'
+            ) {
+                const outflow = await getGroupAlreadyLinkedExpenseOutflow(
+                    preCloseCalc.linkedExpenseIds,
+                    shareInfo.alreadyImportedShare
+                );
+                setAlreadyLinkedExpenseOutflowAmount(outflow);
+            } else {
+                setAlreadyLinkedExpenseOutflowAmount(shareInfo.alreadyImportedShare);
+            }
+
             if (!closeAccountId && personalAccounts.length > 0) {
                 setCloseAccountId(personalAccounts[0].id);
             }
@@ -343,38 +383,80 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
         }
     };
 
-    // Calculate debts where "You" owe friends (captured as IOU expenses if closeImportIous is on)
+    // Calculate debts where "You" owe friends vs "Friends" owe You
     const debtsYouOweInCloseModal = useMemo(
         () => simplifiedDebts.filter(d => d.fromIsYou && !d.toIsYou && d.amount > 0.01),
         [simplifiedDebts]
     );
     const totalYouOweInCloseModal = useMemo(
-        () => debtsYouOweInCloseModal.reduce((sum, d) => sum + d.amount, 0),
+        () => roundMoney(debtsYouOweInCloseModal.reduce((sum, d) => sum + d.amount, 0)),
         [debtsYouOweInCloseModal]
     );
-    const netBankExpenseAmountInCloseModal = useMemo(() => {
-        if (closeImportIous) {
-            return Math.max(0, Math.round((unimportedShareAmount - totalYouOweInCloseModal) * 100) / 100);
-        }
-        return unimportedShareAmount;
-    }, [closeImportIous, unimportedShareAmount, totalYouOweInCloseModal]);
+    const debtsTheyOweInCloseModal = useMemo(
+        () => simplifiedDebts.filter(d => d.toIsYou && !d.fromIsYou && d.amount > 0.01),
+        [simplifiedDebts]
+    );
+    const totalTheyOweInCloseModal = useMemo(
+        () => roundMoney(debtsTheyOweInCloseModal.reduce((sum, d) => sum + d.amount, 0)),
+        [debtsTheyOweInCloseModal]
+    );
+    const closePlanPreview = useMemo(
+        () =>
+            computeCloseGroupAccountPlan({
+                recordExpense: closeRecordExpense,
+                importUnsettledIous: closeImportIous,
+                totalShare: yourShareAmount,
+                alreadyImportedShare: alreadyImportedShareAmount,
+                unimportedShare: unimportedShareAmount,
+                yourBalance,
+                totalYouOwe: totalYouOweInCloseModal,
+                totalTheyOwe: totalTheyOweInCloseModal,
+                alreadyLinkedExpenseOutflow: alreadyLinkedExpenseOutflowAmount || alreadyImportedShareAmount,
+                linkedSettlementOutflow: linkedSettlementOutflowAmount,
+                linkedSettlementInflow: linkedSettlementInflowAmount,
+            }),
+        [
+            closeRecordExpense,
+            closeImportIous,
+            yourShareAmount,
+            alreadyImportedShareAmount,
+            unimportedShareAmount,
+            yourBalance,
+            totalYouOweInCloseModal,
+            totalTheyOweInCloseModal,
+            alreadyLinkedExpenseOutflowAmount,
+            linkedSettlementOutflowAmount,
+            linkedSettlementInflowAmount,
+        ]
+    );
+    const netBankExpenseAmountInCloseModal = closePlanPreview.bankExpenseAmount;
+    const hasPersonalAccountImpactInCloseModal =
+        netBankExpenseAmountInCloseModal > 0 ||
+        closePlanPreview.lentBankOutflow > 0 ||
+        Math.abs(closePlanPreview.reimbursementAdjustment) > 0.01;
+    const shouldShowAccountSectionInCloseModal =
+        personalAccounts.length > 0 &&
+        (unimportedShareAmount > 0 ||
+            (closeImportIous && totalTheyOweInCloseModal > 0) ||
+            Math.abs(closePlanPreview.reimbursementAdjustment) > 0.01);
 
     // Confirm Closing Group & Moving to CleverCash
     const handleConfirmCloseGroup = async () => {
-        if (closeRecordExpense && netBankExpenseAmountInCloseModal > 0 && !closeAccountId) {
-            Alert.alert('Select Account', 'Please choose an account to record your trip expense.');
+        const willRecordBankExpense = closeRecordExpense && hasPersonalAccountImpactInCloseModal;
+        if (willRecordBankExpense && !closeAccountId) {
+            Alert.alert('Select Account', 'Please choose an account to record your group balances.');
             return;
         }
         setIsClosingGroup(true);
         try {
             const chosenAcc = personalAccounts.find(a => a.id === closeAccountId);
-            const willRecordBankExpense = closeRecordExpense && netBankExpenseAmountInCloseModal > 0 && Boolean(closeAccountId);
+            const activeBankExport = willRecordBankExpense && Boolean(closeAccountId);
             const result = await closeLocalGroupAndExportToApp({
                 groupId,
-                recordExpense: willRecordBankExpense,
-                accountId: willRecordBankExpense ? (closeAccountId || undefined) : undefined,
-                accountName: willRecordBankExpense ? chosenAcc?.name : undefined,
-                categoryId: willRecordBankExpense ? (closeCategoryId || undefined) : undefined,
+                recordExpense: activeBankExport,
+                accountId: activeBankExport ? (closeAccountId || undefined) : undefined,
+                accountName: activeBankExport ? chosenAcc?.name : undefined,
+                categoryId: activeBankExport ? (closeCategoryId || undefined) : undefined,
                 importUnsettledIous: closeImportIous,
             });
 
@@ -384,6 +466,9 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
             const msg = buildCloseGroupCompletionMessage({
                 expenseTxId: result.expenseTxId ?? null,
                 recordedBankAmount: result.finalShare,
+                bankExpenseAmount: result.breakdown?.bankExpenseAmount,
+                lentBankAmount: result.breakdown?.lentBankAmount,
+                reimbursementAdjustment: result.breakdown?.reimbursementAdjustment,
                 accountName: result.expenseTxId ? chosenAcc?.name : null,
                 importedIousCount: result.importedIousCount,
                 importIousSelected: closeImportIous,
@@ -409,15 +494,16 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
             return member?.is_you === 1;
         });
         const shareAmt = youSplit ? youSplit.owed_amount : (exp.amount / Math.max(exp.splits?.length || 1, 1));
+        const isPaidByYou = Boolean(youMember && exp.paid_by_member_id === youMember.id);
         const matchedCat = personalCategories.find(c => c.name.toLowerCase() === (exp.category || '').toLowerCase());
 
         setImportExpenseModal({
             visible: true,
             expense: exp,
-            mode: 'SHARE_ONLY',
+            mode: isPaidByYou ? 'FULL_AMOUNT' : 'SHARE_ONLY',
             accountId: personalAccounts[0]?.id || null,
             categoryId: matchedCat ? matchedCat.id : (personalCategories[0]?.id || null),
-            amount: shareAmt > 0 ? shareAmt.toFixed(2) : exp.amount.toFixed(2),
+            amount: isPaidByYou ? exp.amount.toFixed(2) : (shareAmt > 0 ? shareAmt.toFixed(2) : exp.amount.toFixed(2)),
             title: `CleverSplit: ${exp.title}`,
             notes: `Imported from ${group?.name || 'group'} • ${exp.paid_by_member_name ? `Paid by ${exp.paid_by_member_name}` : ''}`.trim(),
         });
@@ -495,6 +581,21 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
         const isReceiving = debt.toIsYou;
         const personName = isReceiving ? debt.fromMemberName : debt.toMemberName;
         const direction = isReceiving ? 'THEY_OWE_YOU' : 'YOU_OWE_THEM';
+        if (personalAccounts.length > 0 && direction === 'THEY_OWE_YOU') {
+            if (typeof getLocalGroupUnimportedYourShare === 'function') {
+                try {
+                    const shareInfo = await getLocalGroupUnimportedYourShare(groupId);
+                    setUnimportedShareAmount(shareInfo.unimportedShare);
+                } catch {
+                    // ignore
+                }
+            }
+            setImportIouModalState({
+                visible: true,
+                debts: [{ personName, amount: debt.amount, direction }],
+            });
+            return;
+        }
         const directionText = isReceiving ? `${personName} owes you` : `You owe ${personName}`;
 
         Alert.alert(
@@ -537,6 +638,27 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
             Alert.alert('All Settled', 'There are no pending debts involving you in this group.');
             return;
         }
+        const mappedDebts: ImportIouDebtItem[] = yourDebts.map(d => ({
+            personName: d.toIsYou ? d.fromMemberName : d.toMemberName,
+            amount: d.amount,
+            direction: d.toIsYou ? 'THEY_OWE_YOU' : 'YOU_OWE_THEM',
+        }));
+
+        if (personalAccounts.length > 0 && mappedDebts.some(d => d.direction === 'THEY_OWE_YOU')) {
+            if (typeof getLocalGroupUnimportedYourShare === 'function') {
+                try {
+                    const shareInfo = await getLocalGroupUnimportedYourShare(groupId);
+                    setUnimportedShareAmount(shareInfo.unimportedShare);
+                } catch {
+                    // ignore
+                }
+            }
+            setImportIouModalState({
+                visible: true,
+                debts: mappedDebts,
+            });
+            return;
+        }
 
         Alert.alert(
             'Import All to IOU Accounts',
@@ -547,12 +669,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                     text: 'Import All',
                     onPress: async () => {
                         try {
-                            const items = yourDebts.map(d => ({
-                                personName: d.toIsYou ? d.fromMemberName : d.toMemberName,
-                                amount: d.amount,
-                                direction: d.toIsYou ? ('THEY_OWE_YOU' as const) : ('YOU_OWE_THEM' as const),
-                            }));
-                            const res = await syncMultipleGroupBalancesToLocalIou(items, group?.name || 'CleverSplit');
+                            const res = await syncMultipleGroupBalancesToLocalIou(mappedDebts, group?.name || 'CleverSplit');
                             Alert.alert(
                                 'IOUs Imported',
                                 `Successfully imported ${res.length} balance(s) to CleverCash IOU Accounts! 🎉`
@@ -565,6 +682,46 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                 },
             ]
         );
+    };
+
+    const handleConfirmImportIouModal = async (sourceAccountId: number | null) => {
+        const debtsToImport = importIouModalState.debts;
+        if (!debtsToImport.length) {
+            setImportIouModalState({ visible: false, debts: [] });
+            return;
+        }
+        const grpName = group?.name || 'CleverSplit';
+        try {
+            if (debtsToImport.length === 1) {
+                const d = debtsToImport[0];
+                const res = await syncGroupBalanceToLocalIou(
+                    d.personName,
+                    d.amount,
+                    d.direction,
+                    grpName,
+                    d.direction === 'THEY_OWE_YOU' ? sourceAccountId : null
+                );
+                setImportIouModalState({ visible: false, debts: [] });
+                if (res.amountAdded === 0) {
+                    if (Platform.OS === 'android') {
+                        ToastAndroid.show(`${d.personName}'s IOU is already synced and up to date! ✓`, ToastAndroid.SHORT);
+                    } else {
+                        Alert.alert('Already Synced', `${d.personName}'s IOU account in CleverCash is already up to date.`);
+                    }
+                } else if (Platform.OS === 'android') {
+                    ToastAndroid.show(`Imported to ${d.personName}'s IOU account! ✅`, ToastAndroid.SHORT);
+                } else {
+                    Alert.alert('Imported to IOU', `${d.personName}'s IOU account in CleverCash has been updated.`);
+                }
+            } else {
+                const res = await syncMultipleGroupBalancesToLocalIou(debtsToImport, grpName, sourceAccountId);
+                setImportIouModalState({ visible: false, debts: [] });
+                Alert.alert('IOUs Imported', `Successfully synced ${res.length} balance(s) into CleverCash! 🎉`);
+            }
+            await loadGroupData();
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to import IOUs.');
+        }
     };
 
     // Delete Expense with confirmation
@@ -1131,6 +1288,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                 onClose={() => setShowAddExpenseModal(false)}
                 groupId={groupId}
                 members={members}
+                personalAccounts={personalAccounts}
                 personalCategories={personalCategories}
                 onExpenseAdded={loadGroupData}
             />
@@ -1351,19 +1509,23 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                 )}
                             </View>
 
-                            {/* Section 1: Export Personal Expense */}
-                            {unimportedShareAmount > 0 && personalAccounts.length > 0 && (
+                            {/* Section 1: Export Personal Expense & Lent IOU Transfers */}
+                            {shouldShowAccountSectionInCloseModal && (
                                 <View style={[styles.personalIntegrationCard, { marginTop: 14 }]}>
                                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                                         <View style={{ flex: 1, paddingRight: 10 }}>
                                             <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }}>
-                                                Record Share as Expense
+                                                {closePlanPreview.lentBankOutflow > 0 || Math.abs(closePlanPreview.reimbursementAdjustment) > 0.01
+                                                    ? 'Sync Group Payments with Account'
+                                                    : 'Record Share as Expense'}
                                             </Text>
                                             <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
                                                 {getCloseGroupModalAccountSubtitle({
                                                     closeRecordExpense,
                                                     netBankExpenseAmount: netBankExpenseAmountInCloseModal,
                                                     unimportedShareAmount,
+                                                    totalLentBankOutflow: closePlanPreview.lentBankOutflow,
+                                                    reimbursementAdjustment: closePlanPreview.reimbursementAdjustment,
                                                     formatAmount,
                                                 })}
                                             </Text>
@@ -1372,7 +1534,7 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                             value={closeRecordExpense}
                                             onValueChange={setCloseRecordExpense}
                                             color={colors.primary}
-                                            disabled={isClosingGroup || netBankExpenseAmountInCloseModal <= 0}
+                                            disabled={isClosingGroup || !hasPersonalAccountImpactInCloseModal}
                                             testID="close-record-expense-switch"
                                         />
                                     </View>
@@ -1385,7 +1547,17 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                         </View>
                                     )}
 
-                                    {closeRecordExpense && netBankExpenseAmountInCloseModal > 0 && (
+                                    {closeRecordExpense && (closePlanPreview.lentBankOutflow > 0.01 || Math.abs(closePlanPreview.reimbursementAdjustment) > 0.01) && (
+                                        <View style={{ marginTop: 8, padding: 8, borderRadius: 8, backgroundColor: isDark ? '#1a1a24' : '#f1f5f9' }}>
+                                            <Text style={{ fontSize: 11, color: colors.textSecondary, lineHeight: 15 }}>
+                                                💡 {closePlanPreview.lentBankOutflow > 0.01
+                                                    ? `Includes ${formatAmount(closePlanPreview.lentBankOutflow)} transferred to friend IOU account(s) so what you paid is properly deducted until they settle.`
+                                                    : `Reconciles ${formatAmount(Math.abs(closePlanPreview.reimbursementAdjustment))} with previously linked group transactions.`}
+                                            </Text>
+                                        </View>
+                                    )}
+
+                                    {closeRecordExpense && hasPersonalAccountImpactInCloseModal && (
                                         <View style={{ marginTop: 12 }}>
                                             <Text style={styles.inputLabel}>CHOOSE ACCOUNT</Text>
                                             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
@@ -1504,6 +1676,8 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                 {getCloseGroupConfirmButtonLabel({
                                     recordExpense: closeRecordExpense,
                                     netBankExpenseAmount: netBankExpenseAmountInCloseModal,
+                                    lentBankOutflow: closePlanPreview.lentBankOutflow,
+                                    reimbursementAdjustment: closePlanPreview.reimbursementAdjustment,
                                     importUnsettledIous: closeImportIous,
                                     unsettledDebtsCount: simplifiedDebts.filter(d => d.fromIsYou || d.toIsYou).length,
                                 })}
@@ -1593,10 +1767,17 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                                                     fontWeight: '800',
                                                     color: importExpenseModal.mode === 'FULL_AMOUNT' ? '#ffffff' : colors.text,
                                                 }}>
-                                                    Full Bill ({formatAmount(exp.amount)})
+                                                    Full Bill Paid ({formatAmount(exp.amount)})
                                                 </Text>
                                             </TouchableOpacity>
                                         </View>
+                                        {youMember && exp.paid_by_member_id === youMember.id && (
+                                            <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: -8, marginBottom: 12 }}>
+                                                {importExpenseModal.mode === 'FULL_AMOUNT'
+                                                    ? `Deducts the full ${formatAmount(exp.amount)} you paid from your account; group close will reconcile repayments.`
+                                                    : `Records only your ${formatAmount(yourShare)} consumed share right now.`}
+                                            </Text>
+                                        )}
 
                                         <Text style={styles.inputLabel}>AMOUNT ({currencySymbol})</Text>
                                         <TextInput
@@ -1679,6 +1860,18 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                     </View>
                 </KeyboardModalContainer>
             </Modal>
+
+            <ImportIouModal
+                visible={importIouModalState.visible}
+                debts={importIouModalState.debts}
+                personalAccounts={personalAccounts}
+                groupName={group?.name || 'CleverSplit'}
+                defaultAccountId={closeAccountId || personalAccounts[0]?.id || null}
+                unimportedShareHint={unimportedShareAmount}
+                onOpenExportShare={handleOpenCloseGroupModal}
+                onClose={() => setImportIouModalState({ visible: false, debts: [] })}
+                onConfirm={handleConfirmImportIouModal}
+            />
         </View>
     );
 };
@@ -1689,6 +1882,7 @@ interface AddExpenseModalProps {
     onClose: () => void;
     groupId: number;
     members: LocalSplitMember[];
+    personalAccounts: Account[];
     personalCategories: Category[];
     onExpenseAdded: () => void;
     reloadMembers?: () => Promise<void>;
@@ -1705,6 +1899,7 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     onClose,
     groupId,
     members,
+    personalAccounts,
     personalCategories,
     onExpenseAdded,
     reloadMembers,
@@ -1731,6 +1926,17 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     const [inlineFriendName, setInlineFriendName] = useState('');
     const [inlineFriendUpi, setInlineFriendUpi] = useState('');
     const [isAddingInlineFriend, setIsAddingInlineFriend] = useState(false);
+
+    // Optional personal account deduction when You paid
+    const [deductPersonalAccount, setDeductPersonalAccount] = useState(false);
+    const [selectedPersonalAccId, setSelectedPersonalAccId] = useState<number | null>(
+        personalAccounts[0]?.id || null
+    );
+    const [personalDeductMode, setPersonalDeductMode] = useState<'FULL_AMOUNT' | 'SHARE_ONLY'>('FULL_AMOUNT');
+
+    const youMemberInModal = useMemo(() => members.find(m => m.is_you === 1), [members]);
+    const isPayerYou = Boolean(youMemberInModal && paidByMemberId === youMemberInModal.id);
+    const activePersonalAccountId = selectedPersonalAccId || personalAccounts[0]?.id || null;
 
     const handleSaveInlineFriend = async () => {
         const cleanName = inlineFriendName.trim();
@@ -1844,6 +2050,10 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
 
         try {
             const resolvedMeta = getCategoryMeta(category, categoryIcon, categoryColor);
+            const matchedPersonalCat = personalCategories.find(
+                c => c.name.toLowerCase() === (category || '').toLowerCase()
+            );
+            const shouldLinkPersonal = Boolean(deductPersonalAccount && isPayerYou && activePersonalAccountId);
             await addLocalExpense({
                 groupId,
                 title: title.trim(),
@@ -1854,6 +2064,10 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                 paidByMemberId,
                 splitType,
                 splits: computedSplits,
+                linkPersonalTransaction: shouldLinkPersonal,
+                personalAccountId: shouldLinkPersonal ? activePersonalAccountId || undefined : undefined,
+                personalLinkMode: shouldLinkPersonal ? personalDeductMode : undefined,
+                personalCategoryId: matchedPersonalCat?.id || personalCategories[0]?.id,
             });
 
             setTitle('');
@@ -1861,6 +2075,8 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
             setCategory('Food & Dining');
             setCategoryIcon(defaultCatMeta.icon);
             setCategoryColor(defaultCatMeta.color);
+            setDeductPersonalAccount(false);
+            setPersonalDeductMode('FULL_AMOUNT');
             onClose();
             onExpenseAdded();
             if (Platform.OS === 'android') ToastAndroid.show('Expense logged! 💸', ToastAndroid.SHORT);
@@ -2116,6 +2332,83 @@ const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
                                 );
                             })}
                         </View>
+
+                        {isPayerYou && personalAccounts.length > 0 && (
+                            <View style={styles.personalIntegrationCard}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                                    <View style={{ flex: 1, paddingRight: 10 }}>
+                                        <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }}>
+                                            Deduct from Personal Account
+                                        </Text>
+                                        <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
+                                            {deductPersonalAccount
+                                                ? personalDeductMode === 'FULL_AMOUNT'
+                                                    ? 'Deducts full bill you paid from your account'
+                                                    : 'Deducts only your personal share from your account'
+                                                : 'Personal bank & cash accounts will NOT be affected'}
+                                        </Text>
+                                    </View>
+                                    <NativeSwitch
+                                        testID="add-expense-affect-account-switch"
+                                        value={deductPersonalAccount}
+                                        onValueChange={setDeductPersonalAccount}
+                                        color={colors.primary}
+                                    />
+                                </View>
+
+                                {deductPersonalAccount && (
+                                    <View style={{ marginTop: 12 }}>
+                                        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                                            <TouchableOpacity
+                                                onPress={() => setPersonalDeductMode('FULL_AMOUNT')}
+                                                style={[
+                                                    styles.splitTypeBtn,
+                                                    personalDeductMode === 'FULL_AMOUNT' && { backgroundColor: colors.primary },
+                                                ]}
+                                            >
+                                                <Text style={[styles.splitTypeBtnText, personalDeductMode === 'FULL_AMOUNT' ? { color: '#ffffff' } : { color: colors.text }]}>
+                                                    Full Bill Paid
+                                                </Text>
+                                            </TouchableOpacity>
+                                            <TouchableOpacity
+                                                onPress={() => setPersonalDeductMode('SHARE_ONLY')}
+                                                style={[
+                                                    styles.splitTypeBtn,
+                                                    personalDeductMode === 'SHARE_ONLY' && { backgroundColor: colors.primary },
+                                                ]}
+                                            >
+                                                <Text style={[styles.splitTypeBtnText, personalDeductMode === 'SHARE_ONLY' ? { color: '#ffffff' } : { color: colors.text }]}>
+                                                    My Share Only
+                                                </Text>
+                                            </TouchableOpacity>
+                                        </View>
+
+                                        <Text style={styles.inputLabel}>PAY FROM ACCOUNT</Text>
+                                        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                                            <View style={{ flexDirection: 'row', gap: 8 }}>
+                                                {personalAccounts.map(acc => (
+                                                    <TouchableOpacity
+                                                        key={acc.id}
+                                                        onPress={() => setSelectedPersonalAccId(acc.id)}
+                                                        style={[
+                                                            styles.accPill,
+                                                            activePersonalAccountId === acc.id && { backgroundColor: '#6366f1', borderColor: '#6366f1' },
+                                                        ]}
+                                                    >
+                                                        <Text style={[
+                                                            styles.accPillText,
+                                                            activePersonalAccountId === acc.id ? { color: '#ffffff', fontWeight: '800' } : { color: colors.text },
+                                                        ]}>
+                                                            {acc.name}
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                ))}
+                                            </View>
+                                        </ScrollView>
+                                    </View>
+                                )}
+                            </View>
+                        )}
 
                         <Button
                             mode="contained"

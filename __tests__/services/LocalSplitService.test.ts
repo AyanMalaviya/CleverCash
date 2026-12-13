@@ -225,4 +225,138 @@ describe('LocalSplitService personal account opt-out & close behavior', () => {
         expect(sql).toContain('UPDATE local_split_groups');
         expect(params).toEqual([null, 0, null, 5]);
     });
+
+    it('deducts share + unsettled friend IOU transfer (₹1,000 total) when user paid 2000 for 4, got 500 from 2 friends, 1 remains', async () => {
+        mockDb.getFirstAsync
+            .mockResolvedValueOnce({ id: 9, name: 'Team Dinner', emoji: '🍕', is_closed: 0 })
+            .mockResolvedValueOnce({ total_share: 500 })
+            .mockResolvedValueOnce({ imported_share: 0 })
+            .mockResolvedValueOnce({ is_closed: 0 });
+
+        mockDb.getAllAsync
+            .mockResolvedValueOnce([
+                { id: 1, group_id: 9, name: 'You', is_you: 1 },
+                { id: 2, group_id: 9, name: 'Amit', is_you: 0 },
+                { id: 3, group_id: 9, name: 'Neha', is_you: 0 },
+                { id: 4, group_id: 9, name: 'Rohan', is_you: 0 },
+            ])
+            .mockResolvedValueOnce([{ paid_by_member_id: 1, amount: 2000, linked_transaction_id: null }])
+            .mockResolvedValueOnce([
+                { member_id: 1, owed_amount: 500 },
+                { member_id: 2, owed_amount: 500 },
+                { member_id: 3, owed_amount: 500 },
+                { member_id: 4, owed_amount: 500 },
+            ])
+            .mockResolvedValueOnce([
+                { payer_member_id: 2, payee_member_id: 1, amount: 500, linked_transaction_id: null },
+                { payer_member_id: 3, payee_member_id: 1, amount: 500, linked_transaction_id: null },
+            ]);
+
+        mockSyncGroupBalanceToLocalIou.mockResolvedValueOnce({ amountAdded: 500, transactionId: 808 } as any);
+
+        const res = await closeLocalGroupAndExportToApp({
+            groupId: 9,
+            recordExpense: true,
+            accountId: 12,
+            accountName: 'HDFC Bank',
+            categoryId: 3,
+            importUnsettledIous: true,
+        });
+
+        expect(mockAddTransaction).toHaveBeenCalledTimes(1);
+        expect(mockAddTransaction).toHaveBeenCalledWith(
+            500,
+            'EXPENSE',
+            12,
+            'CleverSplit: Team Dinner',
+            3,
+            'Consolidated personal share from Team Dinner',
+            undefined,
+            expect.any(String)
+        );
+        expect(mockSyncGroupBalanceToLocalIou).toHaveBeenCalledWith(
+            'Rohan',
+            500,
+            'THEY_OWE_YOU',
+            'Team Dinner',
+            12
+        );
+        expect(res.breakdown).toEqual({
+            bankExpenseAmount: 500,
+            lentBankAmount: 500,
+            reimbursementAdjustment: 0,
+            netBankDeducted: 1000,
+        });
+        expect(res.finalShare).toBe(1000);
+    });
+
+    it('reconciles the full ₹2,000 outflow when both ₹500 friend settlements were linked directly to Bank', async () => {
+        mockDb.getFirstAsync
+            .mockResolvedValueOnce({ id: 9, name: 'Team Dinner', emoji: '🍕', is_closed: 0 })
+            .mockResolvedValueOnce({ total_share: 500 })
+            .mockResolvedValueOnce({ imported_share: 0 })
+            .mockResolvedValueOnce({ is_closed: 0 });
+
+        mockDb.getAllAsync
+            .mockResolvedValueOnce([
+                { id: 1, group_id: 9, name: 'You', is_you: 1 },
+                { id: 2, group_id: 9, name: 'Amit', is_you: 0 },
+                { id: 3, group_id: 9, name: 'Neha', is_you: 0 },
+                { id: 4, group_id: 9, name: 'Rohan', is_you: 0 },
+            ])
+            .mockResolvedValueOnce([{ paid_by_member_id: 1, amount: 2000, linked_transaction_id: null }])
+            .mockResolvedValueOnce([
+                { member_id: 1, owed_amount: 500 },
+                { member_id: 2, owed_amount: 500 },
+                { member_id: 3, owed_amount: 500 },
+                { member_id: 4, owed_amount: 500 },
+            ])
+            .mockResolvedValueOnce([
+                { payer_member_id: 2, payee_member_id: 1, amount: 500, linked_transaction_id: 91 },
+                { payer_member_id: 3, payee_member_id: 1, amount: 500, linked_transaction_id: 92 },
+            ]);
+
+        mockSyncGroupBalanceToLocalIou.mockResolvedValueOnce({ amountAdded: 500, transactionId: 808 } as any);
+
+        const res = await closeLocalGroupAndExportToApp({
+            groupId: 9,
+            recordExpense: true,
+            accountId: 12,
+            accountName: 'HDFC Bank',
+            categoryId: 3,
+            importUnsettledIous: true,
+        });
+
+        expect(mockAddTransaction).toHaveBeenCalledTimes(2);
+        expect(mockAddTransaction).toHaveBeenNthCalledWith(
+            1,
+            500,
+            'EXPENSE',
+            12,
+            'CleverSplit: Team Dinner',
+            3,
+            'Consolidated personal share from Team Dinner',
+            undefined,
+            expect.any(String)
+        );
+        expect(mockAddTransaction).toHaveBeenNthCalledWith(
+            2,
+            1000,
+            'EXPENSE',
+            12,
+            'CleverSplit: Team Dinner (Group Bill Paid)',
+            3,
+            'Bill paid for reimbursed friends in Team Dinner',
+            undefined,
+            expect.any(String)
+        );
+        expect(mockSyncGroupBalanceToLocalIou).toHaveBeenCalledWith(
+            'Rohan',
+            500,
+            'THEY_OWE_YOU',
+            'Team Dinner',
+            12
+        );
+        expect(res.breakdown?.netBankDeducted).toBe(2000);
+    });
 });

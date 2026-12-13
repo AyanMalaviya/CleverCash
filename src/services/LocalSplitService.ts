@@ -1,6 +1,7 @@
 // src/services/LocalSplitService.ts
 import { openDatabase } from '../database/db';
 import { addTransaction, deleteTransaction, syncGroupBalanceToLocalIou } from '../database/services';
+import { computeCloseGroupAccountPlan } from '../utils/cleverSplitCloseSummary';
 import { fromMinorUnits, roundMoney, toMinorUnits } from '../utils/moneyMath';
 
 // ─── Interfaces ───────────────────────────────────────────────────
@@ -363,6 +364,7 @@ export const addLocalExpense = async (input: AddExpenseInput): Promise<number> =
         groupId, title, amount, category, date,
         paidByMemberId, splitType, splits, notes, receiptUri,
         categoryIcon, categoryColor,
+        linkPersonalTransaction, personalAccountId, personalLinkMode, personalCategoryId,
     } = input;
 
     // Check if group is closed
@@ -406,6 +408,37 @@ export const addLocalExpense = async (input: AddExpenseInput): Promise<number> =
         // Update group timestamp
         await db.runAsync(`UPDATE local_split_groups SET updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [groupId]);
     });
+
+    // Optional Personal Finance Integration (runs outside withTransactionAsync because addTransaction manages its own transaction)
+    if (linkPersonalTransaction && personalAccountId && expenseId > 0) {
+        const youMember = await db.getFirstAsync<{ id: number }>(
+            `SELECT id FROM local_split_members WHERE group_id = ? AND is_you = 1 LIMIT 1`,
+            [groupId]
+        );
+        const youShare = youMember
+            ? roundMoney(
+                  splits
+                      .filter((s) => s.memberId === youMember.id)
+                      .reduce((sum, s) => sum + (s.amount || 0), 0)
+              )
+            : 0;
+        const shouldDeductFull =
+            personalLinkMode === 'FULL_AMOUNT' && youMember && paidByMemberId === youMember.id;
+        const txAmount = shouldDeductFull ? cleanAmount : youShare;
+        if (txAmount > 0) {
+            const txId = await addTransaction(
+                txAmount,
+                'EXPENSE',
+                personalAccountId,
+                `CleverSplit: ${title.trim()}`,
+                personalCategoryId || undefined,
+                notes?.trim() || `Imported from CleverSplit (${shouldDeductFull ? 'Full bill paid' : 'My share'})`,
+                receiptUri || undefined,
+                txDate
+            );
+            await linkLocalExpenseToPersonalTx(expenseId, txId);
+        }
+    }
 
     return expenseId;
 };
@@ -623,6 +656,9 @@ export interface GroupBalanceCalculationResult {
     isClosed?: boolean;
     finalShare?: number;
     closedAt?: string | null;
+    linkedExpenseIds?: number[];
+    linkedSettlementOutflow?: number;
+    linkedSettlementInflow?: number;
 }
 
 export const calculateLocalGroupBalances = async (
@@ -666,18 +702,26 @@ export const calculateLocalGroupBalances = async (
     }
 
     // 1. Calculate expense payments (individual rows summed in minor units for exactness)
-    const expenseRows = await db.getAllAsync<{ paid_by_member_id: number; amount: number }>(
-        `SELECT paid_by_member_id, amount
+    const expenseRows = await db.getAllAsync<{
+        paid_by_member_id: number;
+        amount: number;
+        linked_transaction_id?: number | null;
+    }>(
+        `SELECT paid_by_member_id, amount, linked_transaction_id
          FROM local_split_expenses
          WHERE group_id = ?`,
         [groupId]
     );
     let totalGroupSpentMinor = 0;
+    const linkedExpenseIds: number[] = [];
     for (const r of expenseRows) {
         const amtMinor = toMinorUnits(r.amount);
         const item = balanceMap.get(r.paid_by_member_id);
         if (item) {
             item.paidExpensesMinor += amtMinor;
+        }
+        if (r.linked_transaction_id && r.linked_transaction_id > 0) {
+            linkedExpenseIds.push(r.linked_transaction_id);
         }
         totalGroupSpentMinor += amtMinor;
     }
@@ -698,19 +742,36 @@ export const calculateLocalGroupBalances = async (
     }
 
     // 3. Calculate settlements paid and received
-    const settlements = await db.getAllAsync<{ payer_member_id: number; payee_member_id: number; amount: number }>(
-        `SELECT payer_member_id, payee_member_id, amount
+    const settlements = await db.getAllAsync<{
+        payer_member_id: number;
+        payee_member_id: number;
+        amount: number;
+        linked_transaction_id?: number | null;
+    }>(
+        `SELECT payer_member_id, payee_member_id, amount, linked_transaction_id
          FROM local_split_settlements
          WHERE group_id = ?`,
         [groupId]
     );
+    let linkedSettlementOutflowMinor = 0;
+    let linkedSettlementInflowMinor = 0;
     for (const s of settlements) {
         const settlementMinor = toMinorUnits(s.amount);
         const payer = balanceMap.get(s.payer_member_id);
-        if (payer) payer.paidSettlementsMinor += settlementMinor;
+        if (payer) {
+            payer.paidSettlementsMinor += settlementMinor;
+            if (payer.member.is_you === 1 && s.linked_transaction_id && s.linked_transaction_id > 0) {
+                linkedSettlementOutflowMinor += settlementMinor;
+            }
+        }
 
         const payee = balanceMap.get(s.payee_member_id);
-        if (payee) payee.receivedSettlementsMinor += settlementMinor;
+        if (payee) {
+            payee.receivedSettlementsMinor += settlementMinor;
+            if (payee.member.is_you === 1 && s.linked_transaction_id && s.linked_transaction_id > 0) {
+                linkedSettlementInflowMinor += settlementMinor;
+            }
+        }
     }
 
     // 4. Compute Net Balance for each member in integer minor units
@@ -808,6 +869,9 @@ export const calculateLocalGroupBalances = async (
         memberBalances,
         simplifiedDebts,
         isClosed: false,
+        linkedExpenseIds,
+        linkedSettlementOutflow: fromMinorUnits(linkedSettlementOutflowMinor),
+        linkedSettlementInflow: fromMinorUnits(linkedSettlementInflowMinor),
     };
 };
 
@@ -875,19 +939,48 @@ export interface CloseGroupOptions {
     importUnsettledIous: boolean;
 }
 
+export interface CloseGroupResultBreakdown {
+    bankExpenseAmount: number;
+    lentBankAmount: number;
+    reimbursementAdjustment: number;
+    netBankDeducted: number;
+}
+
 export interface CloseGroupResult {
     groupId: number;
     finalShare: number;
     expenseTxId?: number | null;
     importedIousCount: number;
     iouDetails: { personName: string; amount: number; direction: 'THEY_OWE_YOU' | 'YOU_OWE_THEM' }[];
+    breakdown?: CloseGroupResultBreakdown;
 }
+
+export const getGroupAlreadyLinkedExpenseOutflow = async (
+    linkedExpenseIds: readonly number[],
+    fallbackAlreadyImportedShare: number
+): Promise<number> => {
+    if (!linkedExpenseIds.length) {
+        return fallbackAlreadyImportedShare;
+    }
+    const db = await openDatabase();
+    const placeholders = linkedExpenseIds.map(() => '?').join(',');
+    const row = await db.getFirstAsync<{ total_outflow: number | null }>(
+        `SELECT COALESCE(SUM(amount), 0) as total_outflow
+         FROM transactions
+         WHERE id IN (${placeholders})`,
+        [...linkedExpenseIds]
+    );
+    if (row && typeof row.total_outflow === 'number') {
+        return roundMoney(row.total_outflow);
+    }
+    return fallbackAlreadyImportedShare;
+};
 
 /**
  * Finalizes and closes a CleverSplit group:
- * 1. Exports your remaining fair share as a consolidated Expense transaction in CleverCash (if selected).
- *    Note: Debts where "You owe Friend" are already recorded as IOU expenses in CleverCash; they are
- *    deducted from the direct bank expense so your share is NEVER charged twice!
+ * 1. Computes your consumed share + unpaid peer IOU loans + reimbursement reconciliation so personal
+ *    bank/cash balances reflect exact net cash paid out when `recordExpense` is enabled.
+ *    Note: When `recordExpense` is false, personal bank/cash accounts remain completely untouched.
  * 2. Imports any remaining unsettled debts involving "You" into CleverCash IOU Accounts (if selected).
  * 3. Permanently locks the group (is_closed = 1), setting active balance to 0 and preventing duplicate imports or recurrent IOUs.
  */
@@ -909,26 +1002,45 @@ export const closeLocalGroupAndExportToApp = async (
     }
 
     // 1. Calculate unimported fair share (excludes expenses already linked/imported to personal finances)
-    const { unimportedShare } = await getLocalGroupUnimportedYourShare(groupId);
+    const { totalShare, alreadyImportedShare, unimportedShare } = await getLocalGroupUnimportedYourShare(groupId);
 
     // 2. Calculate simplified unsettled debts right before closing (ignoreClosed = true)
-    const { simplifiedDebts } = await calculateLocalGroupBalances(groupId, true);
+    const {
+        simplifiedDebts,
+        yourBalance,
+        linkedExpenseIds = [],
+        linkedSettlementOutflow = 0,
+        linkedSettlementInflow = 0,
+    } = await calculateLocalGroupBalances(groupId, true);
 
-    // 3. Debts where "You owe Friend":
-    // When imported into CleverCash IOU accounts, these are recorded as IOU EXPENSES.
-    // To prevent double-exporting this share, deduct them from the direct bank expense:
     const debtsYouOwe = simplifiedDebts.filter(d => d.fromIsYou && !d.toIsYou && d.amount > 0.01);
-    const totalYouOwe = debtsYouOwe.reduce((sum, d) => sum + d.amount, 0);
+    const totalYouOwe = roundMoney(debtsYouOwe.reduce((sum, d) => sum + d.amount, 0));
+    const debtsTheyOwe = simplifiedDebts.filter(d => d.toIsYou && !d.fromIsYou && d.amount > 0.01);
+    const totalTheyOwe = roundMoney(debtsTheyOwe.reduce((sum, d) => sum + d.amount, 0));
 
-    const netBankExpenseAmount = importUnsettledIous
-        ? Math.max(0, Math.round((unimportedShare - totalYouOwe) * 100) / 100)
-        : unimportedShare;
+    const alreadyLinkedExpenseOutflow = linkedExpenseIds.length > 0
+        ? await getGroupAlreadyLinkedExpenseOutflow(linkedExpenseIds, alreadyImportedShare)
+        : alreadyImportedShare;
+
+    const plan = computeCloseGroupAccountPlan({
+        recordExpense: Boolean(recordExpense && accountId),
+        importUnsettledIous,
+        totalShare,
+        alreadyImportedShare,
+        unimportedShare,
+        yourBalance,
+        totalYouOwe,
+        totalTheyOwe,
+        alreadyLinkedExpenseOutflow,
+        linkedSettlementOutflow,
+        linkedSettlementInflow,
+    });
 
     let expenseTxId: number | null = null;
+    let firstBankSyncTxId: number | null = null;
     let chosenAccName = accountName || null;
 
-    // 4. Record one consolidated personal expense if selected and netBankExpenseAmount > 0
-    if (recordExpense && accountId && netBankExpenseAmount > 0) {
+    if (recordExpense && accountId && (plan.bankExpenseAmount > 0 || plan.lentBankOutflow > 0 || Math.abs(plan.reimbursementAdjustment) > 0.005)) {
         if (!chosenAccName) {
             const acc = await db.getFirstAsync<{ name: string }>(
                 `SELECT name FROM accounts WHERE id = ?`,
@@ -936,9 +1048,12 @@ export const closeLocalGroupAndExportToApp = async (
             );
             chosenAccName = acc?.name || 'Account';
         }
+    }
 
+    // 3. Record one consolidated personal expense for your fair share if positive
+    if (recordExpense && accountId && plan.bankExpenseAmount > 0) {
         expenseTxId = await addTransaction(
-            netBankExpenseAmount,
+            plan.bankExpenseAmount,
             'EXPENSE',
             accountId,
             `CleverSplit: ${group.name}`,
@@ -949,21 +1064,38 @@ export const closeLocalGroupAndExportToApp = async (
         );
     }
 
-    // 5. Import any unsettled peer balances involving You into CleverCash IOU accounts
+    // 4. Import unsettled peer balances involving You into CleverCash IOU accounts
+    //    When `THEY_OWE_YOU` is synced and `recordExpense` is active, fund the loan from `accountId`
+    //    unless already covered by an individual Full Bill expense import!
     const iouDetails: { personName: string; amount: number; direction: 'THEY_OWE_YOU' | 'YOU_OWE_THEM' }[] = [];
+    let remainingIouBankBudget = plan.iouBankTransferBudget;
+    let actualLentFromBank = 0;
 
     if (importUnsettledIous) {
         for (const debt of simplifiedDebts) {
             if (debt.toIsYou && !debt.fromIsYou && debt.amount > 0.01) {
-                // Friend owes You!
-                await syncGroupBalanceToLocalIou(debt.fromMemberName, debt.amount, 'THEY_OWE_YOU', group.name);
+                let sourceAccForDebt: number | undefined = undefined;
+                if (recordExpense && accountId && remainingIouBankBudget >= debt.amount - 0.005) {
+                    sourceAccForDebt = accountId;
+                    remainingIouBankBudget = Math.max(0, roundMoney(remainingIouBankBudget - debt.amount));
+                    actualLentFromBank = roundMoney(actualLentFromBank + debt.amount);
+                }
+                const syncRes = await syncGroupBalanceToLocalIou(
+                    debt.fromMemberName,
+                    debt.amount,
+                    'THEY_OWE_YOU',
+                    group.name,
+                    sourceAccForDebt
+                );
+                if (sourceAccForDebt && !firstBankSyncTxId && syncRes?.transactionId) {
+                    firstBankSyncTxId = syncRes.transactionId;
+                }
                 iouDetails.push({
                     personName: debt.fromMemberName,
                     amount: debt.amount,
                     direction: 'THEY_OWE_YOU',
                 });
             } else if (debt.fromIsYou && !debt.toIsYou && debt.amount > 0.01) {
-                // You owe Friend!
                 await syncGroupBalanceToLocalIou(debt.toMemberName, debt.amount, 'YOU_OWE_THEM', group.name);
                 iouDetails.push({
                     personName: debt.toMemberName,
@@ -974,8 +1106,49 @@ export const closeLocalGroupAndExportToApp = async (
         }
     }
 
-    const recordedTxId = expenseTxId;
-    const recordedShare = recordedTxId ? netBankExpenseAmount : 0;
+    // 5. Reconcile any unrecorded bill principal (e.g. mid-way settlements linked directly into bank
+    //    before the group bill was deducted, or unlinked reimbursements after a Full Bill import)
+    let actualAdjustment = 0;
+    if (recordExpense && accountId) {
+        const expectedBankNetDelta = plan.totalNetBankDeduction;
+        const appliedSoFar = roundMoney(plan.bankExpenseAmount + actualLentFromBank);
+        const remainingAdjustment = roundMoney(expectedBankNetDelta - appliedSoFar);
+
+        if (remainingAdjustment > 0.005) {
+            const adjId = await addTransaction(
+                remainingAdjustment,
+                'EXPENSE',
+                accountId,
+                `CleverSplit: ${group.name} (Group Bill Paid)`,
+                categoryId || undefined,
+                `Bill paid for reimbursed friends in ${group.name}`,
+                undefined,
+                new Date().toISOString()
+            );
+            if (!expenseTxId) expenseTxId = adjId;
+            actualAdjustment = remainingAdjustment;
+        } else if (remainingAdjustment < -0.005) {
+            const creditAmt = Math.abs(remainingAdjustment);
+            const adjId = await addTransaction(
+                creditAmt,
+                'INCOME',
+                accountId,
+                `CleverSplit: ${group.name} (Reimbursements)`,
+                categoryId || undefined,
+                `Friend repayments received in ${group.name}`,
+                undefined,
+                new Date().toISOString()
+            );
+            if (!expenseTxId) expenseTxId = adjId;
+            actualAdjustment = remainingAdjustment;
+        }
+    }
+
+    const netBankDeducted = recordExpense && accountId
+        ? roundMoney(plan.bankExpenseAmount + actualLentFromBank + actualAdjustment)
+        : 0;
+    const recordedTxId = recordExpense && accountId ? (expenseTxId ?? firstBankSyncTxId) : null;
+    const recordedShare = recordedTxId ? netBankDeducted : 0;
     const recordedAccountName = recordedTxId ? chosenAccName : null;
 
     // 6. Mark group as permanently closed, locking changes and setting active balance to 0
@@ -991,13 +1164,22 @@ export const closeLocalGroupAndExportToApp = async (
         [recordedTxId, recordedShare, recordedAccountName, groupId]
     );
 
-    return {
+    const result: CloseGroupResult = {
         groupId,
         finalShare: recordedShare,
         expenseTxId: recordedTxId,
         importedIousCount: iouDetails.length,
         iouDetails,
     };
+    if (recordedTxId !== null) {
+        result.breakdown = {
+            bankExpenseAmount: recordExpense && accountId ? plan.bankExpenseAmount : 0,
+            lentBankAmount: actualLentFromBank,
+            reimbursementAdjustment: actualAdjustment,
+            netBankDeducted,
+        };
+    }
+    return result;
 };
 
 // ─── UPI & Sharing Helpers ────────────────────────────────────────
