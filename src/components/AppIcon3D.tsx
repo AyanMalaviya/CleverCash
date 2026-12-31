@@ -353,7 +353,7 @@ const getSizeDimension = (size: Icon3DSize): { dim: number; iconSize: number; ra
   }
 };
 
-export const AppIcon3D: React.FC<Icon3DProps> = ({
+export const AppIcon3D: React.FC<Icon3DProps> = React.memo(function AppIcon3D({
   name,
   size = 'medium',
   shape = 'squircle',
@@ -364,7 +364,7 @@ export const AppIcon3D: React.FC<Icon3DProps> = ({
   customIcon,
   customGlyphColor,
   overrideTheme,
-}) => {
+}: Icon3DProps) {
   const { isDark, iconTheme: globalIconTheme } = useAppTheme();
   const activeTheme: IconTheme = overrideTheme || globalIconTheme || 'MODERN_CLEAN';
 
@@ -585,7 +585,7 @@ export const AppIcon3D: React.FC<Icon3DProps> = ({
       </LinearGradient>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   outerContainer: {

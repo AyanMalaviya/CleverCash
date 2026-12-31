@@ -1,29 +1,27 @@
 // src/services/NotificationService.ts
 import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
+import * as IntentLauncher from 'expo-intent-launcher';
+import * as Application from 'expo-application';
+import { Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { formatCurrencyAmount } from './CurrencyService';
 import { runChunkedIdleWork } from '../utils/idleTask';
 import {
     getScheduledPayments,
-    processScheduledPayments,
     getPendingApprovals,
-    approvePendingPayment,
+    approveScheduledPaymentFromNotification,
+    skipScheduledPaymentFromNotification,
     snoozePendingApproval,
     delayScheduledPayment,
-    addTransaction,
     parseTxDate,
 } from '../database/services';
-import { openDatabase } from '../database/db';
-import { triggerAutoBackupAfterTransaction } from './AutoBackupService';
-import { ScheduledPayment } from '../types/database';
+import { initializeDatabase } from '../database/db';
 import {
     logActivity,
     logNotificationAlert,
     markNotificationsResolvedByPayment,
 } from './ActivityLogService';
 import {
-    advanceScheduleDate,
     buildUpcomingScheduleDates,
     getDaysInMonth,
 } from '../utils/scheduleDate';
@@ -38,6 +36,9 @@ export interface PaymentNotificationMetadata {
     accountId?: number;
     categoryId?: number | null;
     paymentType?: 'INCOME' | 'EXPENSE';
+    dueDate?: string;
+    isImmediateGrace?: boolean;
+    graceTriggerAt?: number;
 }
 
 export interface ScheduledSyncResult {
@@ -61,6 +62,9 @@ const buildCleanPaymentPayload = (
         accountId?: number;
         categoryId?: number | null;
         paymentType?: 'INCOME' | 'EXPENSE';
+        dueDate?: string;
+        isImmediateGrace?: boolean;
+        graceTriggerAt?: number;
     }
 ): PaymentNotificationMetadata => {
     const payload: PaymentNotificationMetadata = {
@@ -74,6 +78,13 @@ const buildCleanPaymentPayload = (
     if (extraData?.accountId !== undefined) payload.accountId = extraData.accountId;
     if (extraData?.categoryId !== undefined && extraData.categoryId !== null) {
         payload.categoryId = extraData.categoryId;
+    }
+    if (extraData?.dueDate) payload.dueDate = extraData.dueDate;
+    if (extraData?.isImmediateGrace) {
+        payload.isImmediateGrace = true;
+        if (extraData.graceTriggerAt !== undefined) {
+            payload.graceTriggerAt = extraData.graceTriggerAt;
+        }
     }
     return payload;
 };
@@ -94,8 +105,8 @@ const getDefaultOccurrenceCount = (frequency: string): number => {
 };
 
 // 1. REGISTER CHANNELS AND BUTTONS
-export const setupNotificationCategories = async (): Promise<void> => {
-    if (categoriesInitPromise) {
+export const setupNotificationCategories = async (force: boolean = false): Promise<void> => {
+    if (!force && categoriesInitPromise) {
         return categoriesInitPromise;
     }
 
@@ -148,12 +159,17 @@ export const setupNotificationCategories = async (): Promise<void> => {
                 {
                     identifier: 'ACCEPT',
                     buttonTitle: 'Pay Now ✅',
-                    options: { opensAppToForeground: true },
+                    options: { opensAppToForeground: false },
                 },
                 {
                     identifier: 'DELAY_1H',
                     buttonTitle: 'Remind in 1 Hour ⏰',
-                    options: { opensAppToForeground: true },
+                    options: { opensAppToForeground: false },
+                },
+                {
+                    identifier: 'REJECT',
+                    buttonTitle: 'Skip ❌',
+                    options: { opensAppToForeground: false, isDestructive: true },
                 },
             ]);
 
@@ -251,16 +267,17 @@ export const schedulePaymentNotification = async (
         await cancelNotificationsForSchedule(extraData.scheduleId);
     }
 
-    const payload = buildCleanPaymentPayload(title, amount, extraData);
     const now = new Date();
     const limit = options?.occurrenceLimit ?? getDefaultOccurrenceCount(frequency);
 
     let triggerDates = buildUpcomingScheduleDates(date, frequency, limit, now.getTime());
+    let isImmediateGrace = false;
 
     // If user just created/saved a one-time reminder whose time slipped slightly into the past,
     // trigger it in 5 seconds; for recurring, keep exact chosen time-of-day on next cycle.
     if (triggerDates.length === 0 && options?.allowImmediatePastGrace && frequency === 'ONCE') {
         triggerDates = [new Date(now.getTime() + 5000)];
+        isImmediateGrace = true;
     }
 
     let firstIdentifier = '';
@@ -269,6 +286,11 @@ export const schedulePaymentNotification = async (
         const deterministicId = extraData?.scheduleId !== undefined
             ? `${SCHEDULED_PAYMENT_PREFIX}${extraData.scheduleId}_${i}`
             : undefined;
+        const occurrencePayload = buildCleanPaymentPayload(title, amount, {
+            ...extraData,
+            dueDate: triggerDate.toISOString(),
+            ...(isImmediateGrace ? { isImmediateGrace: true, graceTriggerAt: triggerDate.getTime() } : {}),
+        });
 
         try {
             const identifier = await Notifications.scheduleNotificationAsync({
@@ -278,7 +300,7 @@ export const schedulePaymentNotification = async (
                     body: `Do you want to process ${title} for ${formatCurrencyAmount(amount)}?`,
                     sound: true,
                     categoryIdentifier: 'PAYMENT_ACTION',
-                    data: payload,
+                    data: occurrencePayload,
                 },
                 trigger: {
                     type: Notifications.SchedulableTriggerInputTypes.DATE,
@@ -306,6 +328,7 @@ export const scheduleDelayNotification = async (
         accountId?: number;
         categoryId?: number | null;
         paymentType?: 'INCOME' | 'EXPENSE';
+        dueDate?: string;
     }
 ): Promise<string> => {
     await setupNotificationCategories();
@@ -316,7 +339,10 @@ export const scheduleDelayNotification = async (
     }
 
     const targetDate = new Date(Date.now() + Math.max(5000, delayMs));
-    const payload = buildCleanPaymentPayload(title, amount, extraData);
+    const payload = buildCleanPaymentPayload(title, amount, {
+        ...extraData,
+        dueDate: extraData?.dueDate || targetDate.toISOString(),
+    });
 
     if (extraData?.pendingId !== undefined) {
         await cancelNotificationsForPending(extraData.pendingId);
@@ -404,20 +430,38 @@ export const syncScheduledPaymentNotifications = async (): Promise<ScheduledSync
             ]);
 
             const activeSchedules = schedules.filter((s) => s.is_active === 1);
+            const activeScheduleIds = new Set(activeSchedules.map((s) => s.id));
+            const preservedGraceScheduleIds = new Set<number>();
+            const nowMs = Date.now();
             const futurePendingMap = new Map(
                 allPending
-                    .filter((p) => parseTxDate(p.due_date).getTime() > Date.now() + 2000)
+                    .filter((p) => parseTxDate(p.due_date).getTime() > nowMs + 2000)
                     .map((p) => [p.id, p])
             );
 
-            // Cancel all existing SCHEDULED_PAYMENT notifications in idle-scheduled chunks
+            // Cancel all existing SCHEDULED_PAYMENT notifications in idle-scheduled chunks,
+            // preserving any newly armed 5-second grace trigger that hasn't fired yet.
             const toCancel = existingScheduled.filter((notif) => {
                 const data = notif.content.data as Record<string, unknown> | undefined;
-                return (
+                const isManaged =
                     notif.identifier.startsWith(SCHEDULED_PAYMENT_PREFIX) ||
                     notif.identifier.startsWith(DELAYED_PENDING_PREFIX) ||
-                    data?.type === 'SCHEDULED_PAYMENT'
-                );
+                    data?.type === 'SCHEDULED_PAYMENT';
+                if (!isManaged) return false;
+
+                const schedId = Number(data?.scheduleId);
+                const graceAt = Number(data?.graceTriggerAt);
+                if (
+                    data?.isImmediateGrace &&
+                    !isNaN(schedId) &&
+                    activeScheduleIds.has(schedId) &&
+                    !isNaN(graceAt) &&
+                    graceAt > nowMs
+                ) {
+                    preservedGraceScheduleIds.add(schedId);
+                    return false;
+                }
+                return true;
             });
             await runChunkedIdleWork(
                 toCancel,
@@ -432,8 +476,7 @@ export const syncScheduledPaymentNotifications = async (): Promise<ScheduledSync
                 ? Math.max(1, Math.floor(200 / activeSchedules.length))
                 : 1;
 
-            let totalAlarms = 0;
-            const nowMs = Date.now();
+            let totalAlarms = preservedGraceScheduleIds.size;
             const pendingPayloads: {
                 identifier: string;
                 body: string;
@@ -443,6 +486,9 @@ export const syncScheduledPaymentNotifications = async (): Promise<ScheduledSync
             }[] = [];
 
             for (const sched of activeSchedules) {
+                if (preservedGraceScheduleIds.has(sched.id)) {
+                    continue;
+                }
                 const freq = (sched.frequency || 'ONCE').toUpperCase() as
                     | 'DAILY'
                     | 'WEEKLY'
@@ -455,19 +501,21 @@ export const syncScheduledPaymentNotifications = async (): Promise<ScheduledSync
                 // Check if nextDate is valid and in the future
                 if (!isNaN(nextDate.getTime())) {
                     const dates = buildUpcomingScheduleDates(nextDate, freq, desiredCount, nowMs);
-                    const payload = buildCleanPaymentPayload(sched.title, sched.amount, {
-                        scheduleId: sched.id,
-                        accountId: sched.account_id,
-                        categoryId: sched.category_id,
-                        paymentType: sched.type,
-                    });
 
                     for (let i = 0; i < dates.length; i++) {
+                        const occurrenceDate = dates[i];
+                        const occurrencePayload = buildCleanPaymentPayload(sched.title, sched.amount, {
+                            scheduleId: sched.id,
+                            accountId: sched.account_id,
+                            categoryId: sched.category_id,
+                            paymentType: sched.type,
+                            dueDate: occurrenceDate.toISOString(),
+                        });
                         pendingPayloads.push({
                             identifier: `${SCHEDULED_PAYMENT_PREFIX}${sched.id}_${i}`,
                             body: `Do you want to process ${sched.title} for ${formatCurrencyAmount(sched.amount)}?`,
-                            data: payload,
-                            date: dates[i],
+                            data: occurrencePayload,
+                            date: occurrenceDate,
                             logContext: `Sync schedule occurrence error: ${sched.id}`,
                         });
                     }
@@ -484,6 +532,7 @@ export const syncScheduledPaymentNotifications = async (): Promise<ScheduledSync
                         accountId: pending.account_id,
                         categoryId: pending.category_id,
                         paymentType: pending.type,
+                        dueDate: dueDate.toISOString(),
                     });
                     pendingPayloads.push({
                         identifier: `${DELAYED_PENDING_PREFIX}id_${pending.id}`,
@@ -558,123 +607,169 @@ export const getScheduledPaymentAlertCount = async (): Promise<number> => {
 };
 
 // 5. UNIFIED ACTION HANDLER FOR NOTIFICATION QUICK ACTIONS
+export interface PaymentNotificationActionResult {
+    success: boolean;
+    handled: boolean;
+    alreadyProcessed?: boolean;
+    message?: string;
+}
+
+const paymentActionInFlightMap = new Map<string, Promise<PaymentNotificationActionResult>>();
+
+const buildPaymentActionDedupeKey = (
+    action: string,
+    data: PaymentNotificationMetadata,
+    notificationId?: string
+): string => {
+    const scope =
+        notificationId ||
+        (data.pendingId !== undefined ? `pending_${data.pendingId}` : undefined) ||
+        (data.scheduleId !== undefined ? `sched_${data.scheduleId}` : undefined) ||
+        `${data.title}_${data.amount}`;
+    return `${action}:${scope}`;
+};
+
 export const handlePaymentNotificationAction = async (
     action: string,
     data: PaymentNotificationMetadata,
     notificationId?: string
-): Promise<{ success: boolean; handled: boolean; message?: string }> => {
+): Promise<PaymentNotificationActionResult> => {
     if (!data || data.type !== 'SCHEDULED_PAYMENT') {
         return { success: false, handled: false };
     }
 
-    if (notificationId) {
-        await Notifications.dismissNotificationAsync(notificationId).catch(() => {});
+    if (action !== 'ACCEPT' && action !== 'DELAY_1H' && action !== 'REJECT') {
+        return { success: false, handled: false };
     }
 
-    if (action === 'ACCEPT') {
-        try {
-            const db = await openDatabase();
-            await processScheduledPayments();
-            const pending = await getPendingApprovals(false);
+    const inFlightKey = buildPaymentActionDedupeKey(action, data, notificationId);
+    const existingPromise = paymentActionInFlightMap.get(inFlightKey);
+    if (existingPromise) {
+        return existingPromise;
+    }
 
-            let targetPending = data.pendingId ? pending.find((p) => p.id === data.pendingId) : null;
-            if (!targetPending && data.scheduleId) {
-                targetPending = pending.find((p) => p.schedule_id === data.scheduleId);
-            }
-            if (!targetPending) {
-                targetPending = pending.find(
-                    (p) => p.title === data.title && Math.abs(Number(p.amount) - Number(data.amount)) < 0.01
-                );
-            }
-
-            if (targetPending) {
-                await approvePendingPayment(targetPending.id);
-            } else if (data.scheduleId) {
-                // If schedule exists in scheduled_payments, process transaction and advance schedule
-                const sched = await db.getFirstAsync<ScheduledPayment>(
-                    'SELECT * FROM scheduled_payments WHERE id = ?',
-                    [data.scheduleId]
-                );
-                if (sched) {
-                    await db.execAsync('BEGIN TRANSACTION;');
-                    try {
-                        await db.runAsync(
-                            `INSERT INTO transactions (amount, type, account_id, category_id, title, notes, date) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-                            [sched.amount, sched.type, sched.account_id, sched.category_id ?? null, sched.title, 'Approved Scheduled Payment', new Date().toISOString()]
-                        );
-
-                        const balanceModifier = sched.type === 'EXPENSE' ? -sched.amount : sched.amount;
-                        await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [balanceModifier, sched.account_id]);
-
-                        if (sched.frequency === 'ONCE') {
-                            await db.runAsync('UPDATE scheduled_payments SET is_active = 0 WHERE id = ?', [sched.id]);
-                        } else {
-                            const start = parseTxDate(sched.next_due_date);
-                            const nextDate = advanceScheduleDate(start, sched.frequency, start.getDate());
-                            await db.runAsync('UPDATE scheduled_payments SET next_due_date = ? WHERE id = ?', [nextDate.toISOString(), sched.id]);
-                        }
-
-                        await db.runAsync('DELETE FROM pending_approvals WHERE schedule_id = ?', [sched.id]);
-                        await db.execAsync('COMMIT;');
-                        triggerAutoBackupAfterTransaction();
-                    } catch (err) {
-                        await db.execAsync('ROLLBACK;');
-                        throw err;
-                    }
-                } else if (data.accountId) {
-                    await addTransaction(
-                        Number(data.amount),
-                        data.paymentType || 'EXPENSE',
-                        Number(data.accountId),
-                        data.title,
-                        data.categoryId ?? null,
-                        'Approved via Scheduled Payment Notification',
-                        null,
-                        new Date().toISOString()
-                    );
-                }
-            } else if (data.accountId) {
-                // Direct fallback
-                await addTransaction(
-                    Number(data.amount),
-                    data.paymentType || 'EXPENSE',
-                    Number(data.accountId),
-                    data.title,
-                    data.categoryId ?? null,
-                    'Approved via Scheduled Payment Notification',
-                    null,
-                    new Date().toISOString()
-                );
-            }
-
-            // Re-sync OS alarms cleanly
-            await syncScheduledPaymentNotifications().catch(() => {});
-
-            // Post confirmation notification
-            await markNotificationsResolvedByPayment({
-                pendingId: data.pendingId,
-                scheduleId: data.scheduleId,
-                resolvedAction: 'PAID',
-            }).catch(() => {});
-
-            await Notifications.scheduleNotificationAsync({
-                content: {
-                    title: 'Payment Approved! ✅',
-                    body: `Your payment of ${formatCurrencyAmount(data.amount)} for ${data.title} was successfully processed.`,
-                    sound: false,
-                    data: { type: 'PAYMENT_APPROVED_CONFIRMATION' },
-                },
-                trigger: Platform.OS === 'android' ? { channelId: 'default' } : null,
-            }).catch(() => {});
-
-            return { success: true, handled: true, message: `Payment for ${data.title} approved.` };
-        } catch (error: any) {
-            console.error('[NotificationService] Quick action ACCEPT error:', error);
-            return { success: false, handled: true, message: error?.message };
+    const task = (async (): Promise<PaymentNotificationActionResult> => {
+        if (notificationId) {
+            await Notifications.dismissNotificationAsync(notificationId).catch(() => {});
         }
-    }
 
-    if (action === 'DELAY_1H') {
+        if (typeof initializeDatabase === 'function') {
+            await initializeDatabase();
+        }
+
+        const dueDate = typeof data.dueDate === 'string' && data.dueDate ? data.dueDate : undefined;
+
+        if (action === 'ACCEPT') {
+            try {
+                const outcome = await approveScheduledPaymentFromNotification({
+                    pendingId: data.pendingId !== undefined ? Number(data.pendingId) : undefined,
+                    scheduleId: data.scheduleId !== undefined ? Number(data.scheduleId) : undefined,
+                    accountId: data.accountId !== undefined ? Number(data.accountId) : undefined,
+                    categoryId: data.categoryId ?? null,
+                    title: data.title,
+                    amount: Number(data.amount),
+                    paymentType: data.paymentType,
+                    dueDate,
+                });
+
+                // Re-sync OS alarms cleanly
+                await syncScheduledPaymentNotifications().catch(() => {});
+
+                await markNotificationsResolvedByPayment({
+                    pendingId: outcome.pendingId ?? data.pendingId,
+                    scheduleId: outcome.scheduleId ?? data.scheduleId,
+                    resolvedAction: 'PAID',
+                }).catch(() => {});
+
+                if (outcome.status === 'ALREADY_PROCESSED') {
+                    return {
+                        success: true,
+                        handled: true,
+                        alreadyProcessed: true,
+                        message: `Payment for ${outcome.title || data.title} was already processed.`,
+                    };
+                }
+
+                await Notifications.scheduleNotificationAsync({
+                    content: {
+                        title: 'Payment Approved! ✅',
+                        body: `Your payment of ${formatCurrencyAmount(outcome.amount)} for ${outcome.title} was successfully processed.`,
+                        sound: false,
+                        data: { type: 'PAYMENT_APPROVED_CONFIRMATION' },
+                    },
+                    trigger: Platform.OS === 'android' ? { channelId: 'default' } : null,
+                }).catch(() => {});
+
+                return {
+                    success: true,
+                    handled: true,
+                    message: `Payment for ${outcome.title} approved.`,
+                };
+            } catch (error: any) {
+                console.error('[NotificationService] Quick action ACCEPT error:', error);
+                return {
+                    success: false,
+                    handled: true,
+                    message: error?.message || 'Unable to process scheduled payment.',
+                };
+            }
+        }
+
+        if (action === 'REJECT') {
+            try {
+                const outcome = await skipScheduledPaymentFromNotification({
+                    pendingId: data.pendingId !== undefined ? Number(data.pendingId) : undefined,
+                    scheduleId: data.scheduleId !== undefined ? Number(data.scheduleId) : undefined,
+                    accountId: data.accountId !== undefined ? Number(data.accountId) : undefined,
+                    categoryId: data.categoryId ?? null,
+                    title: data.title,
+                    amount: Number(data.amount),
+                    paymentType: data.paymentType,
+                    dueDate,
+                });
+
+                await syncScheduledPaymentNotifications().catch(() => {});
+
+                await markNotificationsResolvedByPayment({
+                    pendingId: outcome.pendingId ?? data.pendingId,
+                    scheduleId: outcome.scheduleId ?? data.scheduleId,
+                    resolvedAction: 'SKIPPED',
+                }).catch(() => {});
+
+                if (outcome.status === 'ALREADY_PROCESSED') {
+                    return {
+                        success: true,
+                        handled: true,
+                        alreadyProcessed: true,
+                        message: `Payment for ${outcome.title || data.title} was already resolved.`,
+                    };
+                }
+
+                await Notifications.scheduleNotificationAsync({
+                    content: {
+                        title: 'Payment Skipped ⏭️',
+                        body: `Skipped due occurrence of ${outcome.title} (${formatCurrencyAmount(outcome.amount)}).`,
+                        sound: false,
+                        data: { type: 'PAYMENT_SKIPPED_CONFIRMATION' },
+                    },
+                    trigger: Platform.OS === 'android' ? { channelId: 'default' } : null,
+                }).catch(() => {});
+
+                return {
+                    success: true,
+                    handled: true,
+                    message: `Payment for ${outcome.title} skipped.`,
+                };
+            } catch (error: any) {
+                console.error('[NotificationService] Quick action REJECT error:', error);
+                return {
+                    success: false,
+                    handled: true,
+                    message: error?.message || 'Unable to skip scheduled payment.',
+                };
+            }
+        }
+
         try {
             const delayMs = 60 * 60 * 1000;
             const newDueDate = new Date(Date.now() + delayMs).toISOString();
@@ -702,6 +797,7 @@ export const handlePaymentNotificationAction = async (
                 accountId: data.accountId,
                 categoryId: data.categoryId,
                 paymentType: data.paymentType,
+                dueDate: newDueDate,
             });
             await markNotificationsResolvedByPayment({
                 pendingId: data.pendingId,
@@ -712,11 +808,53 @@ export const handlePaymentNotificationAction = async (
             return { success: true, handled: true, message: `Payment reminder for ${data.title} delayed by 1 hour.` };
         } catch (error: any) {
             console.error('[NotificationService] Quick action DELAY_1H error:', error);
-            return { success: false, handled: true, message: error?.message };
+            return { success: false, handled: true, message: error?.message || 'Unable to snooze reminder.' };
         }
+    })().finally(() => {
+        paymentActionInFlightMap.delete(inFlightKey);
+    });
+
+    paymentActionInFlightMap.set(inFlightKey, task);
+    return task;
+};
+
+/**
+ * Opens Android system notification, exact alarm, or battery-optimization settings
+ * with a clean fallback to generic app settings on unsupported OEMs/platforms.
+ */
+export const openAndroidNotificationReliabilitySettings = async (
+    target: 'notifications' | 'alarms' | 'battery'
+): Promise<void> => {
+    if (Platform.OS !== 'android') {
+        await Linking.openSettings().catch(() => {});
+        return;
     }
 
-    return { success: false, handled: false };
+    const pkg = Application.applicationId || 'com.ayanmalaviya.CleverCash';
+    try {
+        if (target === 'alarms') {
+            await IntentLauncher.startActivityAsync(
+                IntentLauncher.ActivityAction.REQUEST_SCHEDULE_EXACT_ALARM,
+                { data: `package:${pkg}` }
+            );
+            return;
+        }
+        if (target === 'battery') {
+            await IntentLauncher.startActivityAsync(
+                IntentLauncher.ActivityAction.IGNORE_BATTERY_OPTIMIZATION_SETTINGS
+            );
+            return;
+        }
+        await IntentLauncher.startActivityAsync(
+            IntentLauncher.ActivityAction.APP_NOTIFICATION_SETTINGS,
+            { extra: { 'android.provider.extra.APP_PACKAGE': pkg } }
+        );
+    } catch {
+        await IntentLauncher.startActivityAsync(
+            IntentLauncher.ActivityAction.APPLICATION_DETAILS_SETTINGS,
+            { data: `package:${pkg}` }
+        ).catch(() => Linking.openSettings().catch(() => {}));
+    }
 };
 
 export const cancelAllNotifications = async () => {

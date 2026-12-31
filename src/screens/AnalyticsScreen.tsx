@@ -1,5 +1,5 @@
 // src/screens/AnalyticsScreen.tsx
-import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useMemo, useEffect, useRef, useDeferredValue } from 'react';
 import { View, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, Modal, Pressable, TextInput, useWindowDimensions } from 'react-native';
 import { Text, Card, Divider, List, Button, Chip, ActivityIndicator, ProgressBar } from 'react-native-paper';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -920,6 +920,7 @@ interface AnalyticsTxRowProps {
   dateLabel?: string;
   showDivider: boolean;
   isPeakDay?: boolean;
+  styles?: ReturnType<typeof createAnalyticsStyles>;
 }
 
 const AnalyticsTxRow = React.memo(function AnalyticsTxRow({
@@ -933,10 +934,11 @@ const AnalyticsTxRow = React.memo(function AnalyticsTxRow({
   dateLabel,
   showDivider,
   isPeakDay = false,
+  styles: providedStyles,
 }: AnalyticsTxRowProps) {
   const { colors, isDark } = useAppTheme();
   const { formatAmount } = useCurrency();
-  const styles = useMemo(() => createAnalyticsStyles(colors, isDark), [colors, isDark]);
+  const styles = useMemo(() => providedStyles || createAnalyticsStyles(colors, isDark), [providedStyles, colors, isDark]);
 
   const isIou = fromAcc?.type === 'IOU';
   const isTheyPaidForMe = isIou && (t.type === 'EXPENSE' || t.type === 'INCOME');
@@ -1046,6 +1048,7 @@ export default function AnalyticsScreen() {
     const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<number | null>(null);
     const [expandedCategoryId, setExpandedCategoryId] = useState<number | null>(null);
     const [categorySearchQuery, setCategorySearchQuery] = useState('');
+    const deferredCategorySearchQuery = useDeferredValue(categorySearchQuery);
     const [categorySearchKey, setCategorySearchKey] = useState(0);
     const [lastMonthSavingsInfo, setLastMonthSavingsInfo] = useState<{
         hasData: boolean;
@@ -1999,6 +2002,7 @@ export default function AnalyticsScreen() {
             let latestTxDateMs = 0;
             let latestTxDateStr = '';
 
+            const txsWithMs: { tx: Transaction; ms: number }[] = [];
             group.txs.forEach(t => {
                 if (!maxTx || Math.abs(t.amount) > Math.abs(maxTx.amount)) {
                     maxTx = t;
@@ -2007,15 +2011,15 @@ export default function AnalyticsScreen() {
                     latestTxId = t.id;
                 }
                 const dMs = parseTxDate(t.date).getTime();
+                txsWithMs.push({ tx: t, ms: dMs });
                 if (dMs > latestTxDateMs) {
                     latestTxDateMs = dMs;
                     latestTxDateStr = t.date;
                 }
             });
 
-            const sortedTxs = [...group.txs].sort((a, b) => {
-                return parseTxDate(b.date).getTime() - parseTxDate(a.date).getTime();
-            });
+            txsWithMs.sort((a, b) => b.ms - a.ms);
+            const sortedTxs = txsWithMs.map((entry) => entry.tx);
 
             return {
                 catId: group.catId,
@@ -2035,7 +2039,7 @@ export default function AnalyticsScreen() {
         });
 
         // Search query filtering
-        const query = categorySearchQuery.trim().toLowerCase();
+        const query = deferredCategorySearchQuery.trim().toLowerCase();
         if (query) {
             items = items.filter(item => {
                 const nameMatches = item.name.toLowerCase().includes(query);
@@ -2082,7 +2086,7 @@ export default function AnalyticsScreen() {
             highestCategory,
             allCategoryPills,
         };
-    }, [categoryTransactions, categoryType, categoriesMap, isDark, categorySearchQuery, selectedCategoryFilter, categorySortBy, categorySortDirection]);
+    }, [categoryTransactions, categoryType, categoriesMap, isDark, deferredCategorySearchQuery, selectedCategoryFilter, categorySortBy, categorySortDirection]);
 
     const categoryTxCounts = useMemo(() => {
         let expenses = 0;
@@ -2472,6 +2476,7 @@ export default function AnalyticsScreen() {
                                 accountFilter={accountFilter}
                                 showDivider={idx < peakDayInfo.transactions.length - 1}
                                 isPeakDay={true}
+                                styles={styles}
                             />
                         ))}
                     </Card.Content>
@@ -2521,6 +2526,7 @@ export default function AnalyticsScreen() {
                                 dateLabel={getDateSeparatorLabel(t.date)}
                                 showDivider={index < topExpenses.length - 1}
                                 isPeakDay={false}
+                                styles={styles}
                             />
                         ))
                     )}

@@ -21,6 +21,7 @@ import {
     setupNotificationCategories,
     syncScheduledPaymentNotifications,
 } from '../services/NotificationService';
+import { registerBackgroundNotificationTask } from '../services/NotificationBackgroundTask';
 import {
     dismissQuickActionNotification,
     isQuickActionsEnabled,
@@ -127,6 +128,10 @@ export function RootHarness({
     const processedNotificationResponses = useRef<Set<string>>(new Set());
 
     const readyForApp = isDbReady && fontsReady && !error;
+    const isUiMounted = readyForApp && bootBarComplete;
+    const isUiMountedRef = useRef(false);
+    const pendingNotificationResponseRef = useRef<Notifications.NotificationResponse | null>(null);
+    const responseHandlerRef = useRef<((response: Notifications.NotificationResponse) => Promise<void>) | null>(null);
 
     useEffect(() => {
         if (!readyForApp) {
@@ -137,6 +142,31 @@ export function RootHarness({
         }, 450);
         return () => clearTimeout(timer);
     }, [readyForApp]);
+
+    useEffect(() => {
+        isUiMountedRef.current = isUiMounted;
+        if (!isUiMounted) {
+            return;
+        }
+        const handler = responseHandlerRef.current;
+        if (!handler) {
+            return;
+        }
+        const queued = pendingNotificationResponseRef.current;
+        if (queued) {
+            pendingNotificationResponseRef.current = null;
+            void handler(queued);
+            return;
+        }
+        Notifications.getLastNotificationResponseAsync()
+            .then((response) => {
+                if (response && isUiMountedRef.current) {
+                    return responseHandlerRef.current?.(response);
+                }
+                return undefined;
+            })
+            .catch(() => {});
+    }, [isUiMounted]);
 
     const handleRetryBoot = () => {
         setBootBarComplete(false);
@@ -210,7 +240,6 @@ export function RootHarness({
     useEffect(() => {
         if (!isDbReady) return;
 
-        initializeSecuritySettings();
         const cancelStartupIdleQueue = runIdleQueue(
             [
                 () => checkAppUpdate(false),
@@ -224,6 +253,11 @@ export function RootHarness({
         let notifSetupIdleHandle: IdleTaskHandle | null = null;
 
         const checkInitialLock = async () => {
+            const initResult = await initializeSecuritySettings() as unknown;
+            if (typeof initResult === 'boolean') {
+                setIsLocked(initResult);
+                return;
+            }
             const enabled = await isAppLockEnabled();
             if (enabled) {
                 setIsLocked(true);
@@ -261,6 +295,7 @@ export function RootHarness({
 
         const setupNotifications = async () => {
             try {
+                await registerBackgroundNotificationTask();
                 await setupNotificationCategories();
                 await setupQuickActionCategories();
 
@@ -289,6 +324,8 @@ export function RootHarness({
                     scheduleMonthlySalaryReminder().catch((salaryErr) => {
                         console.warn('[App] Monthly salary reminder setup error:', salaryErr);
                     });
+                } else {
+                    processScheduledPayments().catch(() => {});
                 }
 
                 if (finalStatus !== 'granted') {
@@ -327,6 +364,11 @@ export function RootHarness({
         const handleIncomingNotificationResponse = async (response: Notifications.NotificationResponse) => {
             if (!response || !response.notification) return;
 
+            if (!isUiMountedRef.current) {
+                pendingNotificationResponseRef.current = response;
+                return;
+            }
+
             const responseId = response.notification.request.identifier;
             const action = response.actionIdentifier;
             const data = response.notification.request.content.data as Record<string, any> | undefined;
@@ -340,6 +382,8 @@ export function RootHarness({
                 const first = processedNotificationResponses.current.values().next().value;
                 if (first) processedNotificationResponses.current.delete(first);
             }
+
+            Notifications.clearLastNotificationResponseAsync?.().catch(() => {});
 
             if (data?.activityLogId) {
                 markNotificationRead(Number(data.activityLogId)).catch(() => {});
@@ -423,12 +467,27 @@ export function RootHarness({
                 return;
             }
 
-            if (action === 'ACCEPT' || action === 'DELAY_1H' || data?.type === 'SCHEDULED_PAYMENT') {
-                if ((action === 'ACCEPT' || action === 'DELAY_1H') && data) {
+            if (action === 'ACCEPT' || action === 'DELAY_1H' || action === 'REJECT' || data?.type === 'SCHEDULED_PAYMENT') {
+                if ((action === 'ACCEPT' || action === 'DELAY_1H' || action === 'REJECT') && data) {
                     const result = await handlePaymentNotificationAction(action, data as any, responseId);
                     if (result.handled && result.success) {
                         if (action === 'ACCEPT') {
-                            Alert.alert('Payment Logged! ✅', `Your payment for ${data.title ?? 'scheduled payment'} was successfully processed.`);
+                            if (result.alreadyProcessed) {
+                                Alert.alert(
+                                    'Already Logged ✓',
+                                    result.message || `Payment for ${data.title ?? 'scheduled payment'} was already processed.`
+                                );
+                            } else {
+                                Alert.alert(
+                                    'Payment Logged! ✅',
+                                    `Your payment for ${data.title ?? 'scheduled payment'} was successfully processed.`
+                                );
+                            }
+                        } else if (action === 'REJECT') {
+                            Alert.alert(
+                                'Payment Skipped ⏭️',
+                                result.message || `Skipped scheduled occurrence for ${data.title ?? 'scheduled payment'}.`
+                            );
                         } else if (action === 'DELAY_1H') {
                             Alert.alert('Reminder Snoozed ⏰', `We will remind you about ${data.title ?? 'scheduled payment'} in 1 hour.`);
                         }
@@ -444,18 +503,30 @@ export function RootHarness({
             }
         };
 
-        Notifications.getLastNotificationResponseAsync().then((response) => {
-            if (response) {
-                handleIncomingNotificationResponse(response);
-            }
-        });
+        responseHandlerRef.current = handleIncomingNotificationResponse;
+
+        if (isUiMountedRef.current) {
+            Notifications.getLastNotificationResponseAsync()
+                .then((response) => {
+                    if (response && isUiMountedRef.current) {
+                        return handleIncomingNotificationResponse(response);
+                    }
+                    return undefined;
+                })
+                .catch(() => {});
+        }
 
         const receivedListener = Notifications.addNotificationReceivedListener((notification) => {
             const content = notification?.request?.content;
             const data = (content?.data as Record<string, any> | undefined) || {};
             const notifType = data.type;
 
-            if (notifType === 'QUICK_ACTION_SHORTCUT' || notifType === 'PAYMENT_APPROVED_CONFIRMATION') {
+            if (
+                notifType === 'QUICK_ACTION_SHORTCUT' ||
+                notifType === 'PAYMENT_APPROVED_CONFIRMATION' ||
+                notifType === 'PAYMENT_SKIPPED_CONFIRMATION' ||
+                notifType === 'NOTIFICATION_SNOOZE_CONFIRMATION'
+            ) {
                 return;
             }
 
@@ -481,6 +552,7 @@ export function RootHarness({
                         paymentType: data.paymentType || 'EXPENSE',
                         accountId: data.accountId,
                         categoryId: data.categoryId ?? null,
+                        dueDate: data.dueDate ?? new Date().toISOString(),
                     },
                 }).catch(() => {});
                 return;
@@ -582,6 +654,7 @@ export function RootHarness({
         const quickActionSub = QuickActions.addListener(handleLauncherAction);
 
         return () => {
+            responseHandlerRef.current = null;
             cancelStartupIdleQueue();
             cancelIdleTask(resumeIdleHandle);
             cancelIdleTask(shortcutsIdleHandle);

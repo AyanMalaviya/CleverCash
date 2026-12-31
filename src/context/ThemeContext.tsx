@@ -367,11 +367,11 @@ const ICON_THEME_STORAGE_KEY = '@app_icon_theme';
 const FROSTED_GLASS_STORAGE_KEY = '@app_frosted_glass';
 
 const ThemeContext = createContext<ThemeContextType>({
-    themeMode: 'DARK',
+    themeMode: 'MIDNIGHT',
     isDark: true,
-    colors: darkColors,
-    paperTheme: paperDarkTheme,
-    navTheme: navDarkTheme,
+    colors: midnightColors,
+    paperTheme: paperMidnightTheme,
+    navTheme: navMidnightTheme,
     setThemeMode: async () => {},
     iconTheme: 'MODERN_CLEAN',
     setIconTheme: async () => {},
@@ -382,10 +382,8 @@ const ThemeContext = createContext<ThemeContextType>({
 
 export const ThemeProvider = ({ children }: { children: ReactNode }) => {
     const systemColorScheme = useColorScheme();
-    // Default initial state: DARK mode / black background to prevent any white flash on launch
-    const [themeMode, setThemeModeState] = useState<ThemeMode>(() =>
-        systemColorScheme === 'light' ? 'LIGHT' : 'DARK'
-    );
+    // Default initial state: MIDNIGHT (pure black OLED) + MODERN_CLEAN icons + edge frosted glass
+    const [themeMode, setThemeModeState] = useState<ThemeMode>('MIDNIGHT');
     const [iconTheme, setIconThemeState] = useState<IconTheme>('MODERN_CLEAN');
     const [frostedGlass, setFrostedGlassState] = useState<boolean>(true);
     const [isThemeLoaded, setIsThemeLoaded] = useState(false);
@@ -402,8 +400,6 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
                 if (!isActive) return;
                 if (saved === 'LIGHT' || saved === 'DARK' || saved === 'MIDNIGHT' || saved === 'SYSTEM') {
                     setThemeModeState(saved);
-                } else if (systemColorScheme) {
-                    setThemeModeState(systemColorScheme === 'dark' ? 'DARK' : 'LIGHT');
                 }
                 if (savedIcon && ['MODERN_CLEAN', 'VIBRANT_3D', 'MONOCHROME', 'NEON_CYBER', 'PASTEL_SOFT'].includes(savedIcon)) {
                     setIconThemeState(savedIcon as IconTheme);
@@ -423,7 +419,6 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
         return () => {
             isActive = false;
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const setThemeMode = React.useCallback(async (mode: ThemeMode) => {

@@ -67,7 +67,7 @@ const CATEGORY_NAME_TO_ICON: Record<string, string> = {
     '🤝': 'handshake-outline',
 };
 
-export default function CategoryIcon({
+export const CategoryIcon = React.memo(function CategoryIcon({
     icon,
     size = 20,
     color = '#fff',
@@ -119,6 +119,6 @@ export default function CategoryIcon({
             style={style as StyleProp<TextStyle>}
         />
     );
-}
+});
 
-export { CategoryIcon };
+export default CategoryIcon;

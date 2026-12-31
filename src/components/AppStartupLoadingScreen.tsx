@@ -88,7 +88,7 @@ export const AppStartupLoadingScreen: React.FC<AppStartupLoadingScreenProps> = (
   }));
 
   const progressAnimatedStyle = useAnimatedStyle(() => ({
-    width: `${progressSV.value * 100}%`,
+    transform: [{ scaleX: progressSV.value }],
   }));
 
   const isOled = themeMode === 'MIDNIGHT';
@@ -304,8 +304,10 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   progressBarFill: {
+    width: '100%',
     height: '100%',
     borderRadius: 999,
+    transformOrigin: 'left',
   },
   statusRow: {
     flexDirection: 'row',

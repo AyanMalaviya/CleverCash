@@ -91,17 +91,49 @@ jest.mock('expo-local-authentication', () => ({
 }));
 
 jest.mock('expo-application', () => ({
-    nativeApplicationVersion: '1.2.0',
-    nativeBuildVersion: '15',
+    nativeApplicationVersion: '1.2.1',
+    nativeBuildVersion: '16',
+    applicationId: 'com.ayanmalaviya.CleverCash',
+}));
+
+jest.mock('expo-task-manager', () => ({
+    defineTask: jest.fn(),
+    isTaskDefined: jest.fn(() => false),
+    isAvailableAsync: jest.fn(async () => false),
+    isTaskRegisteredAsync: jest.fn(async () => false),
+    unregisterTaskAsync: jest.fn(async () => {}),
+}));
+
+jest.mock('expo-intent-launcher', () => ({
+    ActivityAction: {
+        APP_NOTIFICATION_SETTINGS: 'android.settings.APP_NOTIFICATION_SETTINGS',
+        REQUEST_SCHEDULE_EXACT_ALARM: 'android.settings.REQUEST_SCHEDULE_EXACT_ALARM',
+        IGNORE_BATTERY_OPTIMIZATION_SETTINGS: 'android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS',
+        APPLICATION_DETAILS_SETTINGS: 'android.settings.APPLICATION_DETAILS_SETTINGS',
+    },
+    startActivityAsync: jest.fn(async () => ({ resultCode: -1 })),
 }));
 
 jest.mock('expo-notifications', () => ({
     setNotificationHandler: jest.fn(),
     setNotificationCategoryAsync: jest.fn(async () => {}),
+    setNotificationChannelAsync: jest.fn(async () => {}),
     scheduleNotificationAsync: jest.fn(async () => 'mock-notif-id'),
     cancelScheduledNotificationAsync: jest.fn(async () => {}),
     getAllScheduledNotificationsAsync: jest.fn(async () => []),
     dismissNotificationAsync: jest.fn(async () => {}),
+    getPermissionsAsync: jest.fn(async () => ({ status: 'denied' })),
+    requestPermissionsAsync: jest.fn(async () => ({ status: 'denied' })),
+    getLastNotificationResponseAsync: jest.fn(async () => null),
+    clearLastNotificationResponseAsync: jest.fn(async () => {}),
+    addNotificationReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+    addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+    registerTaskAsync: jest.fn(async () => null),
+    unregisterTaskAsync: jest.fn(async () => null),
+    BackgroundNotificationTaskResult: { NewData: 0, NoData: 1, Failed: 2 },
+    AndroidImportance: { MIN: 1, LOW: 2, DEFAULT: 3, HIGH: 4, MAX: 5 },
+    AndroidNotificationVisibility: { PUBLIC: 1, PRIVATE: 0, SECRET: -1 },
+    SchedulableTriggerInputTypes: { DATE: 'date', TIME_INTERVAL: 'timeInterval', CALENDAR: 'calendar' },
 }));
 
 jest.mock('expo-file-system/legacy', () => ({

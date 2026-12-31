@@ -1,9 +1,12 @@
 import React from 'react';
-import { render, screen, fireEvent, act } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react-native';
+import { Alert, Text } from 'react-native';
 import { PaperProvider } from 'react-native-paper';
+import * as Notifications from 'expo-notifications';
+import { router } from 'expo-router';
 import { AppStartupLoadingScreen } from '../../src/components/AppStartupLoadingScreen';
 import { RootHarness } from '../../src/components/RootBootstrap';
+import { handlePaymentNotificationAction } from '../../src/services/NotificationService';
 
 jest.mock('../../src/config/posthog', () => ({
     posthog: null,
@@ -20,6 +23,7 @@ jest.mock('expo-notifications', () => ({
     getPermissionsAsync: jest.fn(async () => ({ status: 'denied' })),
     requestPermissionsAsync: jest.fn(async () => ({ status: 'denied' })),
     getLastNotificationResponseAsync: jest.fn(async () => null),
+    clearLastNotificationResponseAsync: jest.fn(async () => {}),
     addNotificationReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
     addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
@@ -198,5 +202,75 @@ describe('<AppStartupLoadingScreen /> & RootHarness boot progress bar', () => {
         });
 
         expect(screen.getByTestId('app-main-content')).toBeOnTheScreen();
+    });
+
+    it('waits until splash boot finishes before processing cold-start ACCEPT notification and clears stale response', async () => {
+        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+        (handlePaymentNotificationAction as jest.Mock).mockResolvedValueOnce({
+            success: true,
+            handled: true,
+            message: 'Payment for Rent approved.',
+        });
+        (Notifications.getLastNotificationResponseAsync as jest.Mock).mockResolvedValueOnce({
+            actionIdentifier: 'ACCEPT',
+            notification: {
+                request: {
+                    identifier: 'scheduled_payment_7_0',
+                    content: {
+                        data: {
+                            type: 'SCHEDULED_PAYMENT',
+                            scheduleId: 7,
+                            accountId: 1,
+                            title: 'Rent',
+                            amount: 15000,
+                            paymentType: 'EXPENSE',
+                        },
+                    },
+                },
+            },
+        });
+
+        mockUseDatabase.mockReturnValue({
+            isDbReady: true,
+            error: null,
+            initProgress: 0.92,
+            initStageText: 'Finalizing interface...',
+            retryInit: jest.fn(),
+        });
+
+        await render(
+            <PaperProvider>
+                <RootHarness fontsReady={true}>
+                    <Text testID="app-main-content">Dashboard Ready</Text>
+                </RootHarness>
+            </PaperProvider>
+        );
+
+        // During the 450ms boot bar reveal, router is not mounted yet — action stays deferred
+        expect(handlePaymentNotificationAction).not.toHaveBeenCalled();
+        expect(router.replace).not.toHaveBeenCalled();
+
+        await act(async () => {
+            jest.advanceTimersByTime(500);
+        });
+
+        await waitFor(() => {
+            expect(handlePaymentNotificationAction).toHaveBeenCalledWith(
+                'ACCEPT',
+                expect.objectContaining({
+                    type: 'SCHEDULED_PAYMENT',
+                    scheduleId: 7,
+                    title: 'Rent',
+                }),
+                'scheduled_payment_7_0'
+            );
+            expect((Notifications as any).clearLastNotificationResponseAsync).toHaveBeenCalledTimes(1);
+            expect(alertSpy).toHaveBeenCalledWith('Payment Logged! ✅', expect.stringContaining('Rent'));
+            expect(router.replace).toHaveBeenCalledWith(
+                expect.objectContaining({ pathname: '/' })
+            );
+        });
+
+        alertSpy.mockRestore();
     });
 });

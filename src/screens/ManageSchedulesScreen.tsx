@@ -204,10 +204,10 @@ interface ScheduleCardProps {
     isDark: boolean;
     frostedGlass: boolean;
     formatAmount: (n: number) => string;
-    onEdit: () => void;
-    onDelete: () => void;
-    onTogglePause: () => void;
-    onDelay: () => void;
+    onEdit: (item: ScheduledPayment) => void;
+    onDelete: (id: number, title: string) => void;
+    onTogglePause: (item: ScheduledPayment) => void;
+    onDelay: (item: ScheduledPayment) => void;
 }
 
 const ScheduleCard = React.memo(function ScheduleCard({ item, account, colors, isDark, frostedGlass, formatAmount, onEdit, onDelete, onTogglePause, onDelay }: ScheduleCardProps) {
@@ -220,9 +220,13 @@ const ScheduleCard = React.memo(function ScheduleCard({ item, account, colors, i
         () => getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 16, elevated: 'medium' }),
         [colors, isDark, frostedGlass]
     );
+    const handleEditPress = useCallback(() => onEdit(item), [onEdit, item]);
+    const handleDeletePress = useCallback(() => onDelete(item.id, item.title), [onDelete, item.id, item.title]);
+    const handleDelayPress = useCallback(() => onDelay(item), [onDelay, item]);
+    const handleTogglePress = useCallback(() => onTogglePause(item), [onTogglePause, item]);
 
     return (
-        <SwipeRow onEdit={onEdit} onDelete={onDelete} colors={colors}>
+        <SwipeRow onEdit={handleEditPress} onDelete={handleDeletePress} colors={colors}>
             <Surface style={[styles.card, cardGlassStyle, { opacity: isPaused ? 0.65 : 1 }]}>
                 <GlassSheenOverlay borderRadius={16} variant="subtle" />
                 {/* Left accent bar */}
@@ -310,7 +314,7 @@ const ScheduleCard = React.memo(function ScheduleCard({ item, account, colors, i
                 <View style={styles.cardActionsCol}>
                     <TouchableOpacity
                         style={styles.actionIconBtn}
-                        onPress={onDelay}
+                        onPress={handleDelayPress}
                         accessibilityLabel="Delay or reschedule payment"
                     >
                         <MaterialCommunityIcons
@@ -321,7 +325,7 @@ const ScheduleCard = React.memo(function ScheduleCard({ item, account, colors, i
                     </TouchableOpacity>
                     <TouchableOpacity
                         style={styles.actionIconBtn}
-                        onPress={onTogglePause}
+                        onPress={handleTogglePress}
                         accessibilityLabel={isPaused ? "Resume schedule" : "Pause schedule"}
                     >
                         <MaterialCommunityIcons
@@ -345,8 +349,8 @@ interface CompletedCardProps {
     isDark: boolean;
     frostedGlass: boolean;
     formatAmount: (n: number) => string;
-    onDelete: () => void;
-    onDelay?: () => void;
+    onDelete: (id: number, title: string) => void;
+    onDelay?: (item: ScheduledPayment) => void;
 }
 
 const CompletedCard = React.memo(function CompletedCard({ item, account, colors, isDark, frostedGlass, formatAmount, onDelete, onDelay }: CompletedCardProps) {
@@ -355,6 +359,8 @@ const CompletedCard = React.memo(function CompletedCard({ item, account, colors,
         () => getGlassCardStyle(colors, isDark, frostedGlass, { borderRadius: 16, elevated: 'low' }),
         [colors, isDark, frostedGlass]
     );
+    const handleDelayPress = useCallback(() => onDelay?.(item), [onDelay, item]);
+    const handleDeletePress = useCallback(() => onDelete(item.id, item.title), [onDelete, item.id, item.title]);
 
     return (
         <Surface style={[styles.card, styles.completedCard, cardGlassStyle]}>
@@ -391,7 +397,7 @@ const CompletedCard = React.memo(function CompletedCard({ item, account, colors,
                 {onDelay && (
                     <TouchableOpacity
                         style={styles.actionIconBtn}
-                        onPress={onDelay}
+                        onPress={handleDelayPress}
                         accessibilityLabel="Reschedule payment"
                     >
                         <MaterialCommunityIcons
@@ -401,7 +407,7 @@ const CompletedCard = React.memo(function CompletedCard({ item, account, colors,
                         />
                     </TouchableOpacity>
                 )}
-                <TouchableOpacity onPress={onDelete} style={styles.actionIconBtn} accessibilityLabel="Delete schedule">
+                <TouchableOpacity onPress={handleDeletePress} style={styles.actionIconBtn} accessibilityLabel="Delete schedule">
                     <MaterialCommunityIcons name="trash-can-outline" size={20} color={colors.error} />
                 </TouchableOpacity>
             </View>
@@ -673,10 +679,10 @@ export default function ManageSchedulesScreen() {
                     isDark={isDark}
                     frostedGlass={frostedGlass}
                     formatAmount={formatAmount}
-                    onEdit={() => handleEdit(item)}
-                    onDelete={() => handleDelete(item.id, item.title)}
-                    onTogglePause={() => handleTogglePause(item)}
-                    onDelay={() => handleOpenDelay(item)}
+                    onEdit={handleEdit}
+                    onDelete={handleDelete}
+                    onTogglePause={handleTogglePause}
+                    onDelay={handleOpenDelay}
                 />
             ) : (
                 <CompletedCard
@@ -686,8 +692,8 @@ export default function ManageSchedulesScreen() {
                     isDark={isDark}
                     frostedGlass={frostedGlass}
                     formatAmount={formatAmount}
-                    onDelete={() => handleDelete(item.id, item.title)}
-                    onDelay={() => handleOpenDelay(item)}
+                    onDelete={handleDelete}
+                    onDelay={handleOpenDelay}
                 />
             );
         },
@@ -794,7 +800,7 @@ export default function ManageSchedulesScreen() {
                     {[
                         { icon: 'calendar-clock', title: 'Upcoming', desc: 'Active recurring payments. Swipe left or tap to edit/delete. Tap the pause icon to suspend without deleting.' },
                         { icon: 'calendar-check-outline', title: 'Completed', desc: 'One-time or manually paused schedules. You can delete them from here.' },
-                        { icon: 'bell-ring-outline', title: 'Notifications', desc: 'You\'ll receive a notification before each due payment.' },
+                        { icon: 'bell-ring-outline', title: 'Notification Actions', desc: 'Tap Pay Now, Remind in 1h, or Skip straight from the shade — actions run in background without opening the app. Keep Exact Alarms & Unrestricted Battery enabled in Notification Settings.' },
                     ].map(tip => (
                         <View key={tip.icon} style={styles.helpRow}>
                             <MaterialCommunityIcons name={tip.icon as any} size={22} color={colors.primary} />

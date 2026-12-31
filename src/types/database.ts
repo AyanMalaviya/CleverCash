@@ -85,6 +85,7 @@ export interface ScheduledPayment {
     frequency: FrequencyType;
     next_due_date: string;
     is_active: number; 
+    last_resolved_due_date?: string | null;
     pending_due_date?: string | null;
 }
 

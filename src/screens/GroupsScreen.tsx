@@ -1306,15 +1306,17 @@ const createGroupsStyles = (colors: AppColors, isDark: boolean, frostedGlass = t
 interface GroupCardItemProps {
   group: Group;
   onPress: (group: Group) => void;
+  styles?: ReturnType<typeof createGroupsStyles>;
 }
 
-const GroupCardItem = React.memo(function GroupCardItem({ group, onPress }: GroupCardItemProps) {
+const GroupCardItem = React.memo(function GroupCardItem({ group, onPress, styles: providedStyles }: GroupCardItemProps) {
   const { colors, isDark, frostedGlass } = useAppTheme();
   const { formatAmount } = useCurrency();
-  const styles = useMemo(() => createGroupsStyles(colors, isDark, frostedGlass), [colors, isDark, frostedGlass]);
+  const styles = useMemo(() => providedStyles || createGroupsStyles(colors, isDark, frostedGlass), [providedStyles, colors, isDark, frostedGlass]);
+  const handlePress = useCallback(() => onPress(group), [onPress, group]);
 
   return (
-    <TouchableOpacity activeOpacity={0.7} onPress={() => onPress(group)}>
+    <TouchableOpacity activeOpacity={0.7} onPress={handlePress}>
       <View style={styles.groupCard}>
         <GlassSheenOverlay borderRadius={16} variant="subtle" />
         <View style={styles.groupCardInner}>
@@ -1341,6 +1343,7 @@ interface GroupExpenseItemProps {
   onPress: (expense: GroupExpense) => void;
   onLongPress: (expense: GroupExpense) => void;
   formatDate: (timestamp: number) => string;
+  styles?: ReturnType<typeof createGroupsStyles>;
 }
 
 const GroupExpenseItem = React.memo(function GroupExpenseItem({
@@ -1350,22 +1353,25 @@ const GroupExpenseItem = React.memo(function GroupExpenseItem({
   onPress,
   onLongPress,
   formatDate,
+  styles: providedStyles,
 }: GroupExpenseItemProps) {
   const { colors, isDark, frostedGlass } = useAppTheme();
   const { formatAmount } = useCurrency();
-  const styles = useMemo(() => createGroupsStyles(colors, isDark, frostedGlass), [colors, isDark, frostedGlass]);
+  const styles = useMemo(() => providedStyles || createGroupsStyles(colors, isDark, frostedGlass), [providedStyles, colors, isDark, frostedGlass]);
 
   const catMeta = getCategoryMeta(expense.category, expense.categoryIcon, expense.categoryColor);
   const isMyExpense = expense.paidBy === currentUserId;
   const mySplit = expense.splits.find((s) => s.uid === currentUserId);
   const iOweSomething = !isMyExpense && mySplit && !mySplit.isPaid;
+  const handlePress = useCallback(() => onPress(expense), [onPress, expense]);
+  const handleLongPress = useCallback(() => (isMyExpense ? onLongPress(expense) : undefined), [isMyExpense, onLongPress, expense]);
 
   return (
     <View key={expense.id}>
       <TouchableOpacity
         activeOpacity={0.7}
-        onPress={() => onPress(expense)}
-        onLongPress={() => (isMyExpense ? onLongPress(expense) : undefined)}
+        onPress={handlePress}
+        onLongPress={handleLongPress}
         style={styles.expenseItem}
       >
         <View
@@ -2047,14 +2053,20 @@ export default function GroupsScreen() {
                         note: 'CleverCash Settlement',
                     });
                     if (!res.launched) {
-                        Alert.alert('Cannot Open UPI', 'No UPI payment app found. Please ensure Google Pay, PhonePe, Paytm, or PayZapp is installed.');
+                        Alert.alert('Cannot Open UPI', 'No UPI payment app found. Please ensure Google Pay, PhonePe, Paytm, PayZapp, or BHIM is installed.');
                     } else if (res.status === 'FAILURE') {
                         await handleUpiFailureRecovery({
                             upiId,
                             payeeName,
                             amount,
                             note: 'CleverCash Settlement',
+                            alreadyOmittedAmount: Boolean(res.omittedUnsignedAmount),
                         });
+                    } else if (res.omittedUnsignedAmount && amount > 0 && Platform.OS === 'android') {
+                        ToastAndroid.show(
+                            `Recipient ready — enter ₹${amount.toFixed(2)} in UPI app (safe P2P mode).`,
+                            ToastAndroid.LONG
+                        );
                     }
                 } catch (e: any) {
                     Alert.alert('UPI Error', e.message || 'Failed to open UPI app.');
@@ -3868,6 +3880,7 @@ export default function GroupsScreen() {
                                 key={group.id}
                                 group={group}
                                 onPress={openGroupDetail}
+                                styles={styles}
                             />
                         ))}
                     </View>
@@ -4182,6 +4195,7 @@ export default function GroupsScreen() {
                                                     onPress={openExpenseDetail}
                                                     onLongPress={handleDeleteExpense}
                                                     formatDate={formatDate}
+                                                    styles={styles}
                                                 />
                                             ))}
                                         </View>

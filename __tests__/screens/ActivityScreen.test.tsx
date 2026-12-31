@@ -287,4 +287,53 @@ describe('<ActivityScreen /> RNTL tests', () => {
 
         alertSpy.mockRestore();
     });
+
+    it('allows skipping an unresolved PAYMENT_DUE notification from Activity inbox', async () => {
+        (getAccounts as jest.Mock).mockResolvedValue([]);
+        (getActivityLogs as jest.Mock).mockResolvedValue([
+            {
+                id: 201,
+                category: 'NOTIFICATION',
+                action: 'PAYMENT_DUE',
+                title: 'Payment Due: Gym',
+                details: 'Due today',
+                is_read: 0,
+                metadata: JSON.stringify({
+                    type: 'SCHEDULED_PAYMENT',
+                    scheduleId: 14,
+                    pendingId: 33,
+                    title: 'Gym',
+                    amount: 1200,
+                    accountId: 1,
+                    paymentType: 'EXPENSE',
+                    dueDate: '2026-12-14T09:00:00.000Z',
+                }),
+                created_at: '2026-12-14T09:00:00.000Z',
+            },
+        ]);
+        const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+
+        await render(
+            <PaperProvider>
+                <ActivityScreen />
+            </PaperProvider>
+        );
+
+        await fireEvent.press(await screen.findByTestId('notifications-tab-btn'));
+        await fireEvent.press(await screen.findByText('Skip'));
+
+        await waitFor(() => {
+            expect(handlePaymentNotificationAction).toHaveBeenCalledWith(
+                'REJECT',
+                expect.objectContaining({
+                    scheduleId: 14,
+                    pendingId: 33,
+                    dueDate: '2026-12-14T09:00:00.000Z',
+                })
+            );
+            expect(resolveNotificationAction).toHaveBeenCalledWith(201, 'SKIPPED', true);
+        });
+
+        alertSpy.mockRestore();
+    });
 });

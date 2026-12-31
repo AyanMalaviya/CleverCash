@@ -1,5 +1,5 @@
 // src/screens/IouAccountsScreen.tsx
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, useDeferredValue } from 'react';
 import {
     View,
     Text,
@@ -195,6 +195,7 @@ export default function IouAccountsScreen() {
     // Filters and search
     const [activeFilter, setActiveFilter] = useState<IouFilter>('ALL');
     const [searchQuery, setSearchQuery] = useState('');
+    const deferredSearchQuery = useDeferredValue(searchQuery);
     const [searchKey, setSearchKey] = useState(0);
     const [sortBy, setSortBy] = useState<SortOption>('AMOUNT_DESC');
 
@@ -306,10 +307,10 @@ export default function IouAccountsScreen() {
 
     // ── Filtered & Sorted IOU Accounts ───────────────────────────────────
     const filteredAccounts = useMemo(() => {
+        const q = deferredSearchQuery.toLowerCase().trim();
         let result = accounts.filter(acc => {
             // Search query filter
-            if (searchQuery.trim().length > 0) {
-                const q = searchQuery.toLowerCase().trim();
+            if (q.length > 0) {
                 if (!acc.name.toLowerCase().includes(q)) return false;
             }
 
@@ -331,7 +332,7 @@ export default function IouAccountsScreen() {
         });
 
         return result;
-    }, [accounts, searchQuery, activeFilter, sortBy]);
+    }, [accounts, deferredSearchQuery, activeFilter, sortBy]);
 
     // ── Quick Settlement Handler ─────────────────────────────────────────
     const handleSettle = useCallback((account: Account) => {

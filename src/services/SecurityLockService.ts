@@ -161,14 +161,15 @@ export const disablePrivacyMode = async (): Promise<void> => {
     }
 };
 
-// Initializes privacy mode on app startup based on lock status
-export const initializeSecuritySettings = async (): Promise<void> => {
+// Initializes privacy mode on app startup based on lock status and returns whether lock is active
+export const initializeSecuritySettings = async (): Promise<boolean> => {
     const isLocked = await isAppLockEnabled();
     if (isLocked) {
         await enablePrivacyMode();
     } else {
         await disablePrivacyMode();
     }
+    return isLocked;
 };
 
 // Saves a salted PBKDF2-SHA256 digest of the 6-digit PIN and enables privacy mode (blocks screenshots)

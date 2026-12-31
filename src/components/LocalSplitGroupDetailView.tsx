@@ -297,14 +297,20 @@ export const LocalSplitGroupDetailView: React.FC<LocalSplitGroupDetailViewProps>
                 note,
             });
             if (!res.launched) {
-                Alert.alert('Cannot Open UPI', 'No UPI payment app found. Please ensure Google Pay, PhonePe, Paytm, or PayZapp is installed.');
+                Alert.alert('Cannot Open UPI', 'No UPI payment app found. Please ensure Google Pay, PhonePe, Paytm, PayZapp, or BHIM is installed.');
             } else if (res.status === 'FAILURE') {
                 await handleUpiFailureRecovery({
                     upiId: debt.toUpiId,
                     payeeName: debt.toMemberName,
                     amount: debt.amount,
                     note,
+                    alreadyOmittedAmount: Boolean(res.omittedUnsignedAmount),
                 });
+            } else if (res.omittedUnsignedAmount && debt.amount > 0 && Platform.OS === 'android') {
+                ToastAndroid.show(
+                    `Recipient ready — enter ₹${debt.amount.toFixed(2)} in UPI app (safe P2P mode).`,
+                    ToastAndroid.LONG
+                );
             }
         } catch (e) {
             console.warn('UPI app launch error:', e);

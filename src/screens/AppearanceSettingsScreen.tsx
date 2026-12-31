@@ -155,34 +155,16 @@ export default function AppearanceSettingsScreen() {
                 <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.settingItemRow}
-                    onPress={() => setThemeMode('SYSTEM')}
+                    onPress={() => setThemeMode('MIDNIGHT')}
                 >
-                    <AppIcon3D name="tune" size="small" />
+                    <AppIcon3D name="tune" size="small" customIcon="circle-slice-8" customGradient={['#27272a', '#18181b', '#09090b']} />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
-                        <Text style={styles.settingTitle}>{t('appearance.systemTheme')}</Text>
-                        <Text style={styles.settingSubtitle}>Match your device appearance</Text>
+                        <Text style={styles.settingTitle}>{t('appearance.oledTheme')} (Default)</Text>
+                        <Text style={styles.settingSubtitle}>Pure black battery-saver theme</Text>
                     </View>
                     <NativeRadio
-                        selected={themeMode === 'SYSTEM'}
-                        onPress={() => setThemeMode('SYSTEM')}
-                    />
-                </TouchableOpacity>
-
-                <Divider style={styles.divider} />
-
-                <TouchableOpacity
-                    activeOpacity={0.7}
-                    style={styles.settingItemRow}
-                    onPress={() => setThemeMode('LIGHT')}
-                >
-                    <AppIcon3D name="tune" size="small" customIcon="white-balance-sunny" customGradient={['#fbbf24', '#f59e0b', '#d97706']} />
-                    <View style={{ flex: 1, marginHorizontal: 12 }}>
-                        <Text style={styles.settingTitle}>{t('appearance.lightTheme')}</Text>
-                        <Text style={styles.settingSubtitle}>Crisp & clean light surface</Text>
-                    </View>
-                    <NativeRadio
-                        selected={themeMode === 'LIGHT'}
-                        onPress={() => setThemeMode('LIGHT')}
+                        selected={themeMode === 'MIDNIGHT'}
+                        onPress={() => setThemeMode('MIDNIGHT')}
                     />
                 </TouchableOpacity>
 
@@ -209,16 +191,34 @@ export default function AppearanceSettingsScreen() {
                 <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.settingItemRow}
-                    onPress={() => setThemeMode('MIDNIGHT')}
+                    onPress={() => setThemeMode('LIGHT')}
                 >
-                    <AppIcon3D name="tune" size="small" customIcon="circle-slice-8" customGradient={['#27272a', '#18181b', '#09090b']} />
+                    <AppIcon3D name="tune" size="small" customIcon="white-balance-sunny" customGradient={['#fbbf24', '#f59e0b', '#d97706']} />
                     <View style={{ flex: 1, marginHorizontal: 12 }}>
-                        <Text style={styles.settingTitle}>{t('appearance.oledTheme')}</Text>
-                        <Text style={styles.settingSubtitle}>Pure black battery-saver theme</Text>
+                        <Text style={styles.settingTitle}>{t('appearance.lightTheme')}</Text>
+                        <Text style={styles.settingSubtitle}>Crisp & clean light surface</Text>
                     </View>
                     <NativeRadio
-                        selected={themeMode === 'MIDNIGHT'}
-                        onPress={() => setThemeMode('MIDNIGHT')}
+                        selected={themeMode === 'LIGHT'}
+                        onPress={() => setThemeMode('LIGHT')}
+                    />
+                </TouchableOpacity>
+
+                <Divider style={styles.divider} />
+
+                <TouchableOpacity
+                    activeOpacity={0.7}
+                    style={styles.settingItemRow}
+                    onPress={() => setThemeMode('SYSTEM')}
+                >
+                    <AppIcon3D name="tune" size="small" />
+                    <View style={{ flex: 1, marginHorizontal: 12 }}>
+                        <Text style={styles.settingTitle}>{t('appearance.systemTheme')}</Text>
+                        <Text style={styles.settingSubtitle}>Match your device appearance</Text>
+                    </View>
+                    <NativeRadio
+                        selected={themeMode === 'SYSTEM'}
+                        onPress={() => setThemeMode('SYSTEM')}
                     />
                 </TouchableOpacity>
             </View>
@@ -269,6 +269,24 @@ export default function AppearanceSettingsScreen() {
                 <TouchableOpacity
                     activeOpacity={0.7}
                     style={styles.settingItemRow}
+                    onPress={() => setIconTheme('MODERN_CLEAN')}
+                >
+                    <AppIcon3D name="sparkles" size="small" overrideTheme="MODERN_CLEAN" />
+                    <View style={{ flex: 1, marginHorizontal: 12 }}>
+                        <Text style={styles.settingTitle}>{t('appearance.modernClean')} (Default)</Text>
+                        <Text style={styles.settingSubtitle}>Modern minimalist fintech aesthetic</Text>
+                    </View>
+                    <NativeRadio
+                        selected={iconTheme === 'MODERN_CLEAN'}
+                        onPress={() => setIconTheme('MODERN_CLEAN')}
+                    />
+                </TouchableOpacity>
+
+                <Divider style={styles.divider} />
+
+                <TouchableOpacity
+                    activeOpacity={0.7}
+                    style={styles.settingItemRow}
                     onPress={() => setIconTheme('VIBRANT_3D')}
                 >
                     <AppIcon3D name="sparkles" size="small" overrideTheme="VIBRANT_3D" />
@@ -279,24 +297,6 @@ export default function AppearanceSettingsScreen() {
                     <NativeRadio
                         selected={iconTheme === 'VIBRANT_3D'}
                         onPress={() => setIconTheme('VIBRANT_3D')}
-                    />
-                </TouchableOpacity>
-
-                <Divider style={styles.divider} />
-
-                <TouchableOpacity
-                    activeOpacity={0.7}
-                    style={styles.settingItemRow}
-                    onPress={() => setIconTheme('MODERN_CLEAN')}
-                >
-                    <AppIcon3D name="sparkles" size="small" overrideTheme="MODERN_CLEAN" />
-                    <View style={{ flex: 1, marginHorizontal: 12 }}>
-                        <Text style={styles.settingTitle}>{t('appearance.modernClean')}</Text>
-                        <Text style={styles.settingSubtitle}>Modern minimalist fintech aesthetic</Text>
-                    </View>
-                    <NativeRadio
-                        selected={iconTheme === 'MODERN_CLEAN'}
-                        onPress={() => setIconTheme('MODERN_CLEAN')}
                     />
                 </TouchableOpacity>
 

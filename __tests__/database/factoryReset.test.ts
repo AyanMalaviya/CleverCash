@@ -37,10 +37,15 @@ describe('database schema self-heal & factory reset lifecycle', () => {
         await initializeDatabase();
 
         const executedSql = mockDb.execAsync.mock.calls.map((c) => String(c[0])).join('\n');
+        expect(executedSql).toContain('PRAGMA temp_store = MEMORY;');
+        expect(executedSql).toContain('PRAGMA cache_size = -4000;');
         expect(executedSql).toContain('CREATE TABLE IF NOT EXISTS scheduled_payments');
         expect(executedSql).toContain('CREATE TABLE IF NOT EXISTS recycle_bin');
+        expect(executedSql).toContain('CREATE INDEX IF NOT EXISTS idx_scheduled_payments_active_due');
+        expect(executedSql).toContain('CREATE INDEX IF NOT EXISTS idx_local_split_expenses_group_date');
         expect(executedSql).toContain('PRAGMA user_version = 1;');
         expect(executedSql).toContain('PRAGMA user_version = 2;');
+        expect(executedSql).toContain('PRAGMA user_version = 5;');
     });
 
     it('factoryResetDatabase drops all tables, resets user_version, reinitializes schema, and emits all', async () => {

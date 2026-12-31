@@ -13,10 +13,9 @@ import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import {
     LocalSplitGroup,
-    getLocalGroups,
     createLocalGroup,
     recordLocalSettlement,
-    getAllLocalAggregatedDebts,
+    getLocalSplitDashboardData,
     AggregatedLocalDebtItem,
     updateYourUpiToAllGroups,
 } from '../services/LocalSplitService';
@@ -98,13 +97,12 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
 
     const loadGroups = useCallback(async () => {
         try {
-            const data = await getLocalGroups();
-            setGroups(data);
-            const [{ debts }, accs] = await Promise.all([
-                getAllLocalAggregatedDebts(),
+            const [overview, accs] = await Promise.all([
+                getLocalSplitDashboardData(),
                 getAccounts(),
             ]);
-            setAllAggregatedDebts(debts);
+            setGroups(overview.groups);
+            setAllAggregatedDebts(overview.debts);
             setPersonalAccounts(accs.filter(a => a.type !== 'IOU'));
         } catch (e) {
             console.warn('Failed to load local split groups:', e);
@@ -209,14 +207,20 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                 note,
             });
             if (!res.launched) {
-                Alert.alert('Cannot Open UPI', 'No UPI payment app found. Please ensure Google Pay, PhonePe, Paytm, or PayZapp is installed.');
+                Alert.alert('Cannot Open UPI', 'No UPI payment app found. Please ensure Google Pay, PhonePe, Paytm, PayZapp, or BHIM is installed.');
             } else if (res.status === 'FAILURE') {
                 await handleUpiFailureRecovery({
                     upiId: item.otherUpiId,
                     payeeName: item.otherMemberName,
                     amount: item.amount,
                     note,
+                    alreadyOmittedAmount: Boolean(res.omittedUnsignedAmount),
                 });
+            } else if (res.omittedUnsignedAmount && item.amount > 0 && Platform.OS === 'android') {
+                ToastAndroid.show(
+                    `Recipient ready — enter ₹${item.amount.toFixed(2)} in UPI app (safe P2P mode).`,
+                    ToastAndroid.LONG
+                );
             }
         } catch (e: any) {
             Alert.alert('Payment Error', e.message || 'Failed to open UPI payment app.');

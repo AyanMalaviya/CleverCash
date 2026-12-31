@@ -63,6 +63,8 @@ export const POPULAR_UPI_HANDLES = [
     '@oksbi',
     '@paytm',
     '@ybl',
+    '@ibl',
+    '@axl',
     '@upi',
 ];
 
@@ -72,10 +74,18 @@ export const UPI_APPS: UpiAppOption[] = [
     { id: 'phonepe', name: 'PhonePe', icon: 'cellphone-wireless', packageName: 'com.phonepe.app' },
     { id: 'paytm', name: 'Paytm', icon: 'wallet-outline', packageName: 'net.one97.paytm' },
     { id: 'payzapp', name: 'PayZapp', icon: 'bank', packageName: 'com.hdfcbank.payzapp' },
+    { id: 'bhim', name: 'BHIM', icon: 'shield-check-outline', packageName: 'in.org.npci.upiapp' },
 ];
 
 export interface BuildUpiUrlOptions {
     omitAmount?: boolean;
+    /**
+     * When true, includes `am=` even on unsigned P2P intent URIs.
+     * Defaults to false so GPay, PayZapp, PhonePe, Paytm, and BHIM do not reject
+     * unsigned P2P intent amounts under NPCI risk rules. Signed merchant QRs
+     * (`scannedQr.hasSignature`) always preserve their verified payload verbatim.
+     */
+    prefillUnsignedAmount?: boolean;
     scannedQr?: ParsedUpiData | null;
 }
 
@@ -83,6 +93,7 @@ export interface UpiLaunchPayload {
     url: string;
     usedOriginalSignedQr: boolean;
     signedAmountNotPrefilled: boolean;
+    omittedUnsignedAmount: boolean;
 }
 
 export type UpiResultStatus =
@@ -101,6 +112,7 @@ export interface UpiExecutionResult {
     response?: string | null;
     usedOriginalSignedQr?: boolean;
     signedAmountNotPrefilled?: boolean;
+    omittedUnsignedAmount?: boolean;
 }
 
 /**
@@ -146,22 +158,49 @@ const extractRawQueryParams = (queryString: string): Record<string, string> => {
     return map;
 };
 
+const isLikelyUpiIntentScheme = (lower: string): boolean =>
+    lower.startsWith('upi://pay') ||
+    lower.startsWith('tez://upi/pay') ||
+    lower.startsWith('gpay://upi/pay') ||
+    lower.startsWith('phonepe://pay') ||
+    lower.startsWith('paytmmp://pay') ||
+    lower.startsWith('payzapp://pay') ||
+    lower.startsWith('bhim://pay');
+
+const normalizeSignedUpiUriScheme = (trimmed: string, queryString: string): string => {
+    const lower = trimmed.toLowerCase();
+    if (lower.startsWith('upi://pay')) {
+        return `upi://pay${trimmed.slice('upi://pay'.length)}`;
+    }
+    if (lower.startsWith('upi://')) {
+        return `upi://${trimmed.slice('upi://'.length)}`;
+    }
+    return `upi://pay?${queryString}`;
+};
+
 /**
  * Parses any QR code data (BharatPe, Paytm, PhonePe, GPay Business, standard NPCI QR, or plain VPA).
- * Preserves merchant metadata & Base64 signatures intact without turning '+' into spaces.
+ * Preserves merchant metadata & Base64 signatures intact without turning '+' into spaces,
+ * while normalizing uppercase URI schemes (e.g. `UPI://PAY?...`) so Android intent filters match cleanly.
  */
 export const parseUpiQrCode = (qrData: string): ParsedUpiData | null => {
     if (!qrData) return null;
     const trimmed = qrData.trim();
     const lower = trimmed.toLowerCase();
 
-    if (lower.startsWith('upi://pay') || lower.includes('pa=')) {
+    if (isLikelyUpiIntentScheme(lower) || lower.includes('pa=')) {
         const qIdx = trimmed.indexOf('?');
         const queryString = qIdx !== -1 ? trimmed.slice(qIdx + 1) : trimmed;
         const rawMap = extractRawQueryParams(queryString);
 
         if (rawMap.pa) {
-            const pa = safeDecodeParam(rawMap.pa, false).trim();
+            const pa = safeDecodeParam(rawMap.pa, false).trim().replace(/\s+/g, '');
+            // Guard against non-UPI web URLs that happen to contain `?pa=foo`
+            if (!isLikelyUpiIntentScheme(lower) && !pa.includes('@')) {
+                return null;
+            }
+            if (!pa) return null;
+
             const pn = rawMap.pn ? safeDecodeParam(rawMap.pn, true).trim() : undefined;
             const amStr = rawMap.am ? safeDecodeParam(rawMap.am, false).trim() : '';
             const tn = rawMap.tn ? safeDecodeParam(rawMap.tn, true).trim() : undefined;
@@ -178,9 +217,7 @@ export const parseUpiQrCode = (qrData: string): ParsedUpiData | null => {
             const purpose = rawMap.purpose ? safeDecodeParam(rawMap.purpose, false).trim() : undefined;
             const sign = rawMap.sign ? rawMap.sign.trim() : undefined;
 
-            const normalizedRaw = lower.startsWith('upi://')
-                ? trimmed
-                : `upi://pay?${queryString}`;
+            const normalizedRaw = normalizeSignedUpiUriScheme(trimmed, queryString);
 
             return {
                 upiId: pa,
@@ -204,7 +241,13 @@ export const parseUpiQrCode = (qrData: string): ParsedUpiData | null => {
         }
     }
 
-    if (trimmed.includes('@') && !trimmed.includes(' ') && !trimmed.includes('/') && trimmed.length < 100) {
+    if (
+        trimmed.includes('@') &&
+        !trimmed.includes(' ') &&
+        !trimmed.includes('/') &&
+        trimmed.length < 100 &&
+        /^[a-zA-Z0-9.\-_]{1,256}@[a-zA-Z0-9]{2,64}$/.test(trimmed)
+    ) {
         return {
             upiId: trimmed,
             raw: trimmed,
@@ -216,10 +259,12 @@ export const parseUpiQrCode = (qrData: string): ParsedUpiData | null => {
 
 /**
  * Constructs an NPCI-compliant UPI payment deep link.
- * - Preserves cryptographically signed merchant QRs verbatim so GPay & PayZapp signature checks pass.
- * - Preserves unsigned static merchant QRs' merchant tags (mc, aid, orgid) with amount added.
- * - Uses clean P2P URI without bogus mode=02 or synthetic tr= flags that cause GPay/PayZapp rejections.
- * - Omits am when amount <= 0 or omitAmount=true, and keeps '@' unencoded in pa.
+ * - Preserves cryptographically signed merchant QRs verbatim so GPay, PhonePe, Paytm, PayZapp & BHIM signature checks pass.
+ * - Never sends unsigned merchant verification tags (`aid`, `orgid`, `ver`, `purpose`, `mode`, `tr`) without `sign=`,
+ *   preventing PSP tampering/signature rejections when static or edited QRs are launched.
+ * - By default (`prefillUnsignedAmount !== true`), omits `am=` on unsigned P2P links so personal VPA payments
+ *   never get rejected on PIN submission due to NPCI P2P intent amount limits.
+ * - Keeps '@' unencoded in `pa` and uses `%20` (via `encodeURIComponent`) for `pn`/`tn`.
  */
 export const buildUpiLaunchPayload = (
     upiId: string,
@@ -229,7 +274,9 @@ export const buildUpiLaunchPayload = (
     options?: BuildUpiUrlOptions
 ): UpiLaunchPayload => {
     const cleanUpi = (upiId || '').replace(/\s+/g, '');
-    const omitAmount = Boolean(options?.omitAmount) || !amount || isNaN(amount) || amount <= 0;
+    const validAmount = typeof amount === 'number' && !isNaN(amount) && amount > 0 ? amount : 0;
+    const requestedAmount = validAmount > 0 && !options?.omitAmount;
+    const prefillUnsignedAmount = Boolean(options?.prefillUnsignedAmount) && requestedAmount;
     const scannedQr = options?.scannedQr;
 
     const qrMatchesPayee = Boolean(
@@ -242,34 +289,32 @@ export const buildUpiLaunchPayload = (
         if (scannedQr.hasSignature && scannedQr.raw.toLowerCase().startsWith('upi://pay')) {
             const sameAmount =
                 typeof scannedQr.amount === 'number' &&
-                !omitAmount &&
-                Math.abs(scannedQr.amount - amount) < 0.01;
+                requestedAmount &&
+                Math.abs(scannedQr.amount - validAmount) < 0.01;
             const qrHadNoFixedAmount = scannedQr.amount === undefined;
 
             if (sameAmount || qrHadNoFixedAmount) {
                 return {
                     url: scannedQr.raw,
                     usedOriginalSignedQr: true,
-                    signedAmountNotPrefilled: qrHadNoFixedAmount && !omitAmount,
+                    signedAmountNotPrefilled: qrHadNoFixedAmount && requestedAmount,
+                    omittedUnsignedAmount: false,
                 };
             }
         }
 
-        if (scannedQr.hasMerchantMeta) {
-            const cleanPn = encodeURIComponent(sanitizeUpiText(name || scannedQr.name, 'Merchant', 50));
-            const cleanTn = encodeURIComponent(sanitizeUpiText(note || scannedQr.note, 'Payment', 50));
-            const parts: string[] = [`pa=${cleanUpi}`, `pn=${cleanPn}`];
-
-            if (scannedQr.mc) parts.push(`mc=${encodeURIComponent(scannedQr.mc)}`);
-            if (scannedQr.aid) parts.push(`aid=${encodeURIComponent(scannedQr.aid)}`);
-            if (scannedQr.orgid) parts.push(`orgid=${encodeURIComponent(scannedQr.orgid)}`);
-            if (scannedQr.ver) parts.push(`ver=${encodeURIComponent(scannedQr.ver)}`);
-            if (scannedQr.purpose) parts.push(`purpose=${encodeURIComponent(scannedQr.purpose)}`);
-            if (scannedQr.mode && scannedQr.mode !== '02' && scannedQr.mode !== '05') {
-                parts.push(`mode=${encodeURIComponent(scannedQr.mode)}`);
-            }
-            if (!omitAmount) {
-                parts.push(`am=${amount.toFixed(2)}`);
+        // For unsigned merchant QRs (or fixed-amount signed QRs whose amount was overridden),
+        // never emit unverified aid/orgid/ver/purpose/mode/tr without a matching cryptographic sign=.
+        // Retain a valid 4-digit P2M MCC (mc !== '0000') only when present.
+        const cleanMc = scannedQr.mc && /^\d{4}$/.test(scannedQr.mc) && scannedQr.mc !== '0000'
+            ? scannedQr.mc
+            : undefined;
+        if (cleanMc) {
+            const cleanPn = encodeURIComponent(sanitizeUpiText(name || scannedQr.name, 'Merchant', 40));
+            const cleanTn = encodeURIComponent(sanitizeUpiText(note || scannedQr.note, 'Payment', 40));
+            const parts: string[] = [`pa=${cleanUpi}`, `pn=${cleanPn}`, `mc=${encodeURIComponent(cleanMc)}`];
+            if (prefillUnsignedAmount) {
+                parts.push(`am=${validAmount.toFixed(2)}`);
             }
             parts.push(`cu=${encodeURIComponent(scannedQr.currency || 'INR')}`);
             parts.push(`tn=${cleanTn}`);
@@ -278,16 +323,17 @@ export const buildUpiLaunchPayload = (
                 url: `upi://pay?${parts.join('&')}`,
                 usedOriginalSignedQr: false,
                 signedAmountNotPrefilled: false,
+                omittedUnsignedAmount: requestedAmount && !prefillUnsignedAmount,
             };
         }
     }
 
-    const cleanName = encodeURIComponent(sanitizeUpiText(name, cleanUpi.split('@')[0] || 'Payee', 50));
-    const cleanNote = encodeURIComponent(sanitizeUpiText(note, 'Payment', 50));
+    const cleanName = encodeURIComponent(sanitizeUpiText(name, cleanUpi.split('@')[0] || 'Payee', 40));
+    const cleanNote = encodeURIComponent(sanitizeUpiText(note, 'Payment', 40));
 
     const params: string[] = [`pa=${cleanUpi}`, `pn=${cleanName}`];
-    if (!omitAmount) {
-        params.push(`am=${amount.toFixed(2)}`);
+    if (prefillUnsignedAmount) {
+        params.push(`am=${validAmount.toFixed(2)}`);
     }
     params.push('cu=INR');
     params.push(`tn=${cleanNote}`);
@@ -296,6 +342,7 @@ export const buildUpiLaunchPayload = (
         url: `upi://pay?${params.join('&')}`,
         usedOriginalSignedQr: false,
         signedAmountNotPrefilled: false,
+        omittedUnsignedAmount: requestedAmount && !prefillUnsignedAmount,
     };
 };
 
@@ -532,26 +579,35 @@ export const launchUpiAppDirect = async (appId: UpiAppId): Promise<boolean> => {
 };
 
 const mapNativeStatus = (nativeStatus?: string): UpiResultStatus => {
-    switch (nativeStatus) {
-        case 'SUCCESS':
-            return 'SUCCESS';
-        case 'FAILURE':
-            return 'FAILURE';
-        case 'SUBMITTED':
-            return 'SUBMITTED';
-        case 'CANCELLED':
-        case 'SUPERSEDED':
-            return 'CANCELLED';
-        case 'OK':
-            return 'OK';
-        case 'APP_NOT_FOUND':
-            return 'UNSUPPORTED';
-        case 'ERROR':
-        case 'NO_ACTIVITY':
-            return 'ERROR';
-        default:
-            return 'OPENED_UNKNOWN';
+    const normalized = (nativeStatus || '').trim().toUpperCase();
+    if (!normalized) return 'OPENED_UNKNOWN';
+    if (normalized === 'SUCCESS' || normalized === 'COMPLETED' || normalized === 'APPROVED') {
+        return 'SUCCESS';
     }
+    if (
+        normalized === 'FAILURE' ||
+        normalized.includes('FAIL') ||
+        normalized.includes('DECLIN') ||
+        normalized.includes('REJECT') ||
+        normalized.includes('DENIED') ||
+        normalized.includes('EXCEED') ||
+        normalized.includes('BLOCK') ||
+        normalized === 'INVALID' ||
+        normalized === 'TIMEOUT' ||
+        normalized === 'EXPIRED'
+    ) {
+        return 'FAILURE';
+    }
+    if (normalized === 'SUBMITTED' || normalized.includes('PEND') || normalized.includes('PROCESS')) {
+        return 'SUBMITTED';
+    }
+    if (normalized === 'CANCELLED' || normalized === 'SUPERSEDED' || normalized.includes('CANCEL')) {
+        return 'CANCELLED';
+    }
+    if (normalized === 'OK') return 'OK';
+    if (normalized === 'APP_NOT_FOUND') return 'UNSUPPORTED';
+    if (normalized === 'ERROR' || normalized === 'NO_ACTIVITY') return 'ERROR';
+    return 'OPENED_UNKNOWN';
 };
 
 /**
@@ -644,14 +700,37 @@ export const executeUpiPayment = async (params: {
     note?: string;
     targetApp?: UpiAppId;
     omitAmount?: boolean;
+    prefillUnsignedAmount?: boolean;
     scannedQr?: ParsedUpiData | null;
 }): Promise<UpiExecutionResult> => {
+    const cleanUpi = (params.upiId || '').replace(/\s+/g, '');
+
+    // Numeric UPI numbers (8-10 digits without @handle) fail Android `upi://pay?pa=...` intent parsers
+    // in PayZapp/BHIM/GPay; copy to clipboard and launch the app cleanly for in-app search instead.
+    if (cleanUpi && !cleanUpi.includes('@') && /^[0-9]{8,10}$/.test(cleanUpi)) {
+        try {
+            await Clipboard.setStringAsync(cleanUpi);
+        } catch {
+            // Ignore clipboard errors
+        }
+        const opened = await launchUpiAppDirect(params.targetApp || 'generic');
+        return {
+            launched: opened,
+            status: opened ? 'OPENED_UNKNOWN' : 'UNSUPPORTED',
+            omittedUnsignedAmount: true,
+        };
+    }
+
     const payload = buildUpiLaunchPayload(
-        params.upiId,
+        cleanUpi,
         params.name,
         params.amount,
         params.note,
-        { omitAmount: params.omitAmount, scannedQr: params.scannedQr }
+        {
+            omitAmount: params.omitAmount,
+            prefillUnsignedAmount: params.prefillUnsignedAmount,
+            scannedQr: params.scannedQr,
+        }
     );
 
     const execRes = await launchUpiUriWithFallback(payload.url, params.targetApp || 'generic');
@@ -659,6 +738,7 @@ export const executeUpiPayment = async (params: {
         ...execRes,
         usedOriginalSignedQr: payload.usedOriginalSignedQr,
         signedAmountNotPrefilled: payload.signedAmountNotPrefilled,
+        omittedUnsignedAmount: payload.omittedUnsignedAmount,
     };
 };
 
@@ -680,14 +760,16 @@ export const launchUpiPaymentWithApp = async (
         note,
         targetApp,
         omitAmount: options?.omitAmount,
+        prefillUnsignedAmount: options?.prefillUnsignedAmount,
         scannedQr: options?.scannedQr,
     });
     return res.launched;
 };
 
 /**
- * Reusable recovery alert shown when Google Pay, PayZapp, or another UPI app returns FAILURE
- * (commonly caused by NPCI P2P risk policies blocking pre-filled amounts for personal VPAs).
+ * Reusable recovery alert shown when Google Pay, PayZapp, or another UPI app returns FAILURE.
+ * - If pre-filled `am=` caused an NPCI P2P policy block, offers 1-tap retry without amount.
+ * - If amount was already omitted, guides the user on bank/24h limits and offers manual launch.
  */
 export const handleUpiFailureRecovery = async (params: {
     upiId: string;
@@ -695,6 +777,7 @@ export const handleUpiFailureRecovery = async (params: {
     amount: number;
     note?: string;
     targetApp?: UpiAppId;
+    alreadyOmittedAmount?: boolean;
     onBeforeRetryWithoutAmount?: () => Promise<void> | void;
 }): Promise<void> => {
     const cleanUpi = (params.upiId || '').trim();
@@ -706,9 +789,26 @@ export const handleUpiFailureRecovery = async (params: {
         }
     }
 
+    if (params.alreadyOmittedAmount) {
+        Alert.alert(
+            'UPI Payment Not Completed',
+            `Your UPI app reported a decline or bank/daily limit check (common causes: ₹1L daily cap, 20-txn limit, or ₹5,000 24h limit on a new SIM/account).\n\nUPI ID (${cleanUpi || 'copied'}) has been copied so you can pay inside your preferred app or try another bank account.`,
+            [
+                {
+                    text: 'Open App Manually',
+                    onPress: async () => {
+                        await launchUpiAppDirect(params.targetApp || 'generic');
+                    },
+                },
+                { text: 'OK', style: 'cancel' },
+            ]
+        );
+        return;
+    }
+
     Alert.alert(
         'UPI Payment Declined / Error',
-        `Google Pay & PayZapp sometimes block pre-filled amounts when sending to personal UPI IDs (security/limit policy).\n\nUPI ID (${cleanUpi || 'copied'}) has been copied. Try opening without a preset amount, then enter ₹${(params.amount || 0).toFixed(2)} inside the app.`,
+        `Google Pay, PayZapp, and PhonePe sometimes block pre-filled amounts when sending to personal UPI IDs under NPCI P2P risk policy.\n\nUPI ID (${cleanUpi || 'copied'}) has been copied. Retry without a preset amount, then enter ₹${(params.amount || 0).toFixed(2)} inside the app.`,
         [
             {
                 text: 'Retry Without Amount',

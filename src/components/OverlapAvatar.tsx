@@ -16,7 +16,7 @@ interface OverlapAvatarProps {
   style?: StyleProp<ViewStyle>;
 }
 
-export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
+export const OverlapAvatar: React.FC<OverlapAvatarProps> = React.memo(function OverlapAvatar({
   category,
   isIou = false,
   size = 'small',
@@ -24,7 +24,7 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
   fallbackColor,
   fallbackBgColor,
   style,
-}) => {
+}: OverlapAvatarProps) {
   const { colors, isDark, iconTheme } = useAppTheme();
 
   const isLarge = size === 'large';
@@ -196,7 +196,7 @@ export const OverlapAvatar: React.FC<OverlapAvatarProps> = ({
       />
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   // Small Overlap Styles (List rows)

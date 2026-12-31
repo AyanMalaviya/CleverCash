@@ -12,14 +12,14 @@ export interface UpiLogoProps {
   imageStyle?: ImageStyle;
 }
 
-export const UpiLogo: React.FC<UpiLogoProps> = ({
+export const UpiLogo: React.FC<UpiLogoProps> = React.memo(function UpiLogo({
   size = 'medium',
   showText = true,
   textColor,
   variant = 'full',
   style,
   imageStyle,
-}) => {
+}: UpiLogoProps) {
   const { colors, isDark } = useAppTheme();
 
   const height = typeof size === 'number' 
@@ -92,7 +92,7 @@ export const UpiLogo: React.FC<UpiLogoProps> = ({
   }
 
   return content;
-};
+});
 
 const styles = StyleSheet.create({
   container: {

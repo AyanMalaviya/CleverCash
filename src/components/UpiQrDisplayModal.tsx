@@ -12,7 +12,7 @@ import QRCode from 'react-native-qrcode-svg';
 import * as Clipboard from 'expo-clipboard';
 import { useAppTheme } from '../context/ThemeContext';
 import { buildUpiQrString } from '../services/LocalSplitService';
-import { launchUpiUriWithFallback, handleUpiFailureRecovery } from '../services/UpiService';
+import { buildUpiLaunchPayload, executeUpiPayment, handleUpiFailureRecovery } from '../services/UpiService';
 import { UpiLogo } from './UpiLogo';
 
 export interface UpiQrDisplayModalProps {
@@ -87,10 +87,16 @@ export const UpiQrDisplayModal: React.FC<UpiQrDisplayModalProps> = ({
             return;
         }
         try {
+            const safeLink = buildUpiLaunchPayload(
+                effectiveUpi,
+                payeeName || 'CleverSplit',
+                parsedAmount,
+                groupName ? `${groupName} Settlement` : 'CleverSplit Settlement'
+            ).url;
             const amtText = parsedAmount > 0 ? ` ${currencySymbol}${parsedAmount.toFixed(2)}` : '';
             await Share.share({
                 title: 'Pay via UPI',
-                message: `Pay${amtText} to ${payeeName} via UPI:\nUPI ID: ${effectiveUpi}\n\nPayment Link:\n${qrValue}`,
+                message: `Pay${amtText} to ${payeeName} via UPI:\nUPI ID: ${effectiveUpi}\n\nPayment Link:\n${safeLink}`,
             });
         } catch (e) {
             console.warn('Share error:', e);
@@ -103,8 +109,14 @@ export const UpiQrDisplayModal: React.FC<UpiQrDisplayModalProps> = ({
             return;
         }
         try {
+            const safeLink = buildUpiLaunchPayload(
+                effectiveUpi,
+                payeeName || 'CleverSplit',
+                parsedAmount,
+                groupName ? `${groupName} Settlement` : 'CleverSplit Settlement'
+            ).url;
             const amtText = parsedAmount > 0 ? ` *${currencySymbol}${parsedAmount.toFixed(2)}*` : '';
-            const message = `*Payment Request from ${payeeName}* 💳\nPlease transfer${amtText} for *${groupName || 'Settlement'}* via UPI:\n\n*UPI ID:* \`${effectiveUpi}\`\n\n*1-Tap Pay Link:* ${qrValue}\n\n_Generated via CleverCash_`;
+            const message = `*Payment Request from ${payeeName}* 💳\nPlease transfer${amtText} for *${groupName || 'Settlement'}* via UPI:\n\n*UPI ID:* \`${effectiveUpi}\`\n\n*1-Tap Pay Link:* ${safeLink}\n\n_Generated via CleverCash_`;
             const waUrl = `whatsapp://send?text=${encodeURIComponent(message)}`;
             const canOpen = await Linking.canOpenURL(waUrl).catch(() => false);
             if (canOpen) {
@@ -123,8 +135,14 @@ export const UpiQrDisplayModal: React.FC<UpiQrDisplayModalProps> = ({
             Alert.alert('UPI ID Required', 'Please enter a UPI ID first to launch UPI apps.');
             return;
         }
+        const note = groupName ? `${groupName} Settlement` : 'CleverSplit Settlement';
         try {
-            const res = await launchUpiUriWithFallback(qrValue, 'generic');
+            const res = await executeUpiPayment({
+                upiId: effectiveUpi,
+                name: payeeName || 'CleverSplit',
+                amount: parsedAmount,
+                note,
+            });
             if (!res.launched) {
                 Alert.alert('Cannot Open UPI', 'No compatible UPI payment app found on this device.');
             } else if (res.status === 'FAILURE') {
@@ -132,8 +150,14 @@ export const UpiQrDisplayModal: React.FC<UpiQrDisplayModalProps> = ({
                     upiId: effectiveUpi,
                     payeeName: payeeName || 'CleverSplit',
                     amount: parsedAmount,
-                    note: groupName ? `${groupName} Settlement` : 'CleverSplit Settlement',
+                    note,
+                    alreadyOmittedAmount: Boolean(res.omittedUnsignedAmount),
                 });
+            } else if (res.omittedUnsignedAmount && parsedAmount > 0 && Platform.OS === 'android') {
+                ToastAndroid.show(
+                    `Recipient ready — enter ₹${parsedAmount.toFixed(2)} in UPI app (safe P2P mode).`,
+                    ToastAndroid.LONG
+                );
             }
         } catch (e) {
             console.warn('UPI app launch error:', e);

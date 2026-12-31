@@ -16,7 +16,7 @@ module.exports = ({ config }) => {
   return {
     ...config,
     name: isDevelopment ? 'CleverCash Dev' : config.name || 'CleverCash',
-    version: config.version || '1.2.0',
+    version: config.version || '1.2.1',
     android: {
       ...config.android,
       package: androidPackage,

@@ -24,6 +24,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { checkAppUpdate, VersionInfo } from '../services/UpdateService';
 import { AppIcon3D, Icon3DName } from './AppIcon3D';
 import { APP_ROUTES } from '../navigation/routes';
+import { cancelIdleTask, scheduleIdleTask } from '../utils/idleTask';
 import { GlassSheenOverlay, getGlassCardStyle } from './ui';
 
 const LazyExportStatementModal = React.lazy(() =>
@@ -106,13 +107,20 @@ export function DrawerContent(props: DrawerContentComponentProps) {
     );
 
     useEffect(() => {
-        checkAppUpdate(false)
-            .then((res) => {
-                if (res.updateAvailable) {
-                    setAvailableUpdate(res.info || { latestVersion: 'OTA', downloadUrl: '', releaseNotes: 'Quick improvements are ready to apply' });
-                }
-            })
-            .catch(() => {});
+        let active = true;
+        const handle = scheduleIdleTask(() => {
+            checkAppUpdate(false)
+                .then((res) => {
+                    if (active && res.updateAvailable) {
+                        setAvailableUpdate(res.info || { latestVersion: 'OTA', downloadUrl: '', releaseNotes: 'Quick improvements are ready to apply' });
+                    }
+                })
+                .catch(() => {});
+        }, { timeout: 2500 });
+        return () => {
+            active = false;
+            cancelIdleTask(handle);
+        };
     }, []);
 
     const navigateFromDrawer = (href: Href) => {

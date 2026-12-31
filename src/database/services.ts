@@ -1,5 +1,7 @@
 // src/database/services.ts
+import type * as SQLite from 'expo-sqlite';
 import { initializeDatabase, openDatabase, resetDatabaseConnection } from './db';
+import { runSerializedDbTransaction } from './dbTransaction';
 import { setupDefaultCategories } from './defaultCategories';
 import { 
     Account, BalanceAdjustment, Transaction, AccountType, TransactionType, Category, CategorySortMode,
@@ -50,6 +52,32 @@ const deleteOldImageSafely = async (imageUri: string | null) => {
     } catch (e) {
         console.warn("Failed to clean up old image file:", e);
     }
+};
+
+const assertAccountExistsWithDb = async (
+    db: SQLite.SQLiteDatabase,
+    accountId: number,
+    errorMessage = 'The selected account no longer exists.'
+): Promise<Account> => {
+    const account = await db.getFirstAsync<Account>('SELECT * FROM accounts WHERE id = ?', [accountId]);
+    if (!account) {
+        throw new Error(errorMessage);
+    }
+    return account;
+};
+
+const resolveValidCategoryIdWithDb = async (
+    db: SQLite.SQLiteDatabase,
+    categoryId?: number | null
+): Promise<number | null> => {
+    if (!categoryId || isNaN(Number(categoryId))) {
+        return null;
+    }
+    const category = await db.getFirstAsync<{ id: number }>(
+        'SELECT id FROM categories WHERE id = ?',
+        [Number(categoryId)]
+    );
+    return category ? category.id : null;
 };
 
 // ==========================================
@@ -145,15 +173,13 @@ export const updateAccount = async (
         return;
     }
 
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+    await runSerializedDbTransaction(async (db) => {
         const existing = await db.getFirstAsync<Account>('SELECT * FROM accounts WHERE id = ?', [id]);
         if (!existing) {
             await db.runAsync(
                 'UPDATE accounts SET name = ?, type = ?, balance = ? WHERE id = ?',
                 [cleanName, cleanType, safeBalance, id]
             );
-            await db.execAsync('COMMIT;');
             return;
         }
 
@@ -257,14 +283,9 @@ export const updateAccount = async (
                 });
             }
         }
-
-        await db.execAsync('COMMIT;');
-        emitLedgerChange(['transactions', 'accounts']);
-        triggerAutoBackupAfterTransaction();
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
-    }
+    });
+    emitLedgerChange(['transactions', 'accounts']);
+    triggerAutoBackupAfterTransaction();
 };
 
 export interface AccountDeletionInfo {
@@ -317,9 +338,7 @@ export const getAccountDeletionInfo = async (id: number): Promise<AccountDeletio
 
 export const deleteAccount = async (id: number, rollbackOtherAccounts: boolean = false): Promise<void> => {
     if (!id || isNaN(id)) throw new Error("Invalid account ID.");
-    const db = await openDatabase();
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+    await runSerializedDbTransaction(async (db) => {
         const accountRow = await db.getFirstAsync<Account>('SELECT * FROM accounts WHERE id = ?', [id]);
         const txs = await db.getAllAsync<Transaction>('SELECT * FROM transactions WHERE account_id = ? OR to_account_id = ?', [id, id]);
         for (const tx of txs) {
@@ -359,13 +378,9 @@ export const deleteAccount = async (id: number, rollbackOtherAccounts: boolean =
                 source: 'Manage Accounts',
             });
         }
-        await db.execAsync('COMMIT;');
-        emitLedgerChange(['transactions', 'accounts']);
-        triggerAutoBackupAfterTransaction();
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
-    }
+    });
+    emitLedgerChange(['transactions', 'accounts']);
+    triggerAutoBackupAfterTransaction();
 };
 
 export const addDirectIncomeTransaction = async (
@@ -378,34 +393,29 @@ export const addDirectIncomeTransaction = async (
     date?: string | null
 ): Promise<number> => {
     if (!personAccountId || !targetAccountId) throw new Error("Select both the person and your receiving account.");
-    const db = await openDatabase();
     const safeAmount = isNaN(amount) ? 0 : Number(amount);
     const finalDate = date || new Date().toISOString();
 
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+    const insertId = await runSerializedDbTransaction(async (db) => {
+        await assertAccountExistsWithDb(db, Number(targetAccountId), 'The receiving account no longer exists.');
+        const validCategoryId = await resolveValidCategoryIdWithDb(db, categoryId);
         const result = await db.runAsync(
             "INSERT INTO transactions (amount, type, account_id, to_account_id, category_id, title, notes, date) VALUES (?, 'INCOME', ?, ?, ?, ?, ?, ?)",
-            [safeAmount, Number(targetAccountId), Number(personAccountId), categoryId ? Number(categoryId) : null, title?.trim() || 'Income Received', notes?.trim() || null, finalDate]
+            [safeAmount, Number(targetAccountId), Number(personAccountId), validCategoryId, title?.trim() || 'Income Received', notes?.trim() || null, finalDate]
         );
         await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [safeAmount, Number(targetAccountId)]);
-        await db.execAsync('COMMIT;');
-        emitLedgerChange(['transactions', 'accounts']);
-        triggerAutoBackupAfterTransaction();
         return result.lastInsertRowId;
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
-    }
+    });
+    emitLedgerChange(['transactions', 'accounts']);
+    triggerAutoBackupAfterTransaction();
+    return insertId;
 };
 
 export const addPocketMoneyTransaction = addDirectIncomeTransaction;
 
 export const clearAccountTransactions = async (id: number, rollbackOtherAccounts: boolean = false): Promise<void> => {
     if (!id || isNaN(id)) throw new Error("Invalid account ID.");
-    const db = await openDatabase();
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+    await runSerializedDbTransaction(async (db) => {
         const accountRow = await db.getFirstAsync<Account>('SELECT * FROM accounts WHERE id = ?', [id]);
         const txs = await db.getAllAsync<Transaction>('SELECT * FROM transactions WHERE account_id = ? OR to_account_id = ?', [id, id]);
         for (const tx of txs) {
@@ -443,13 +453,9 @@ export const clearAccountTransactions = async (id: number, rollbackOtherAccounts
                 source: 'Manage Accounts',
             });
         }
-        await db.execAsync('COMMIT;');
-        emitLedgerChange(['transactions', 'accounts']);
-        triggerAutoBackupAfterTransaction();
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
-    }
+    });
+    emitLedgerChange(['transactions', 'accounts']);
+    triggerAutoBackupAfterTransaction();
 };
 
 export interface SelectedAccountsSummary {
@@ -540,16 +546,13 @@ export const purgeSelectedAccounts = async (
     if (!accountIds || accountIds.length === 0) {
         return { affectedAccountsCount: 0, deletedTransactionsCount: 0 };
     }
-    const db = await openDatabase();
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+    const result = await runSerializedDbTransaction(async (db) => {
         const placeholders = accountIds.map(() => '?').join(',');
         const accounts = await db.getAllAsync<Account>(
             `SELECT * FROM accounts WHERE id IN (${placeholders})`,
             accountIds
         );
         if (accounts.length === 0) {
-            await db.execAsync('COMMIT;');
             return { affectedAccountsCount: 0, deletedTransactionsCount: 0 };
         }
 
@@ -609,14 +612,13 @@ export const purgeSelectedAccounts = async (
             });
         }
 
-        await db.execAsync('COMMIT;');
+        return { affectedAccountsCount: accounts.length, deletedTransactionsCount: txs.length };
+    });
+    if (result.affectedAccountsCount > 0) {
         emitLedgerChange(['transactions', 'accounts']);
         triggerAutoBackupAfterTransaction();
-        return { affectedAccountsCount: accounts.length, deletedTransactionsCount: txs.length };
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
     }
+    return result;
 };
 
 export const purgeAccountsByType = async (
@@ -653,45 +655,42 @@ export const addTransaction = async (
     amount: number, type: TransactionType, accountId: number, title: string, categoryId?: number | null, notes?: string | null, imageUri?: string | null, date?: string | null, isAiGenerated: number = 0, affectsBalance: boolean = true
 ): Promise<number> => {
     if (!accountId || isNaN(accountId)) throw new Error("No valid account selected.");
-    const db = await openDatabase();
     const safeAmount = isNaN(amount) ? 0 : Number(amount);
     const finalDate = date || new Date().toISOString();
     const affectsFlag = affectsBalance ? 1 : 0;
-    
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+
+    const { insertId, validCategoryId } = await runSerializedDbTransaction(async (db) => {
+        await assertAccountExistsWithDb(db, Number(accountId), 'Selected account no longer exists.');
+        const cleanCategoryId = await resolveValidCategoryIdWithDb(db, categoryId);
         const result = await db.runAsync(
             `INSERT INTO transactions (amount, type, account_id, category_id, title, notes, image_uri, date, is_ai_generated, affects_balance) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [safeAmount, type ?? 'EXPENSE', Number(accountId), categoryId ? Number(categoryId) : null, title?.trim() || 'Untitled', notes?.trim() || null, imageUri || null, finalDate, isAiGenerated ? 1 : 0, affectsFlag]
+            [safeAmount, type ?? 'EXPENSE', Number(accountId), cleanCategoryId, title?.trim() || 'Untitled', notes?.trim() || null, imageUri || null, finalDate, isAiGenerated ? 1 : 0, affectsFlag]
         );
         if (affectsBalance) {
             const balanceModifier = type === 'EXPENSE' ? -safeAmount : safeAmount;
             await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [balanceModifier, Number(accountId)]);
         }
-        await db.execAsync('COMMIT;');
-        emitLedgerChange(['transactions', 'accounts']);
-        triggerAutoBackupAfterTransaction();
-        if (type === 'EXPENSE' && categoryId) {
-            checkAndNotifyBudgetCrossing(categoryId).catch(() => {});
-        }
-        return result.lastInsertRowId;
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
+        return { insertId: result.lastInsertRowId, validCategoryId: cleanCategoryId };
+    });
+    emitLedgerChange(['transactions', 'accounts']);
+    triggerAutoBackupAfterTransaction();
+    if (type === 'EXPENSE' && validCategoryId) {
+        checkAndNotifyBudgetCrossing(validCategoryId).catch(() => {});
     }
+    return insertId;
 };
 
 export const addTransfer = async (
     amount: number, fromAccountId: number, toAccountId: number, title: string, notes?: string | null, date?: string | null, affectsBalance: boolean = true
 ): Promise<number> => {
     if (!fromAccountId || !toAccountId || fromAccountId === toAccountId) throw new Error("Invalid accounts.");
-    const db = await openDatabase();
     const safeAmount = isNaN(amount) ? 0 : Number(amount);
     const finalDate = date || new Date().toISOString();
     const affectsFlag = affectsBalance ? 1 : 0;
-    
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+
+    const insertId = await runSerializedDbTransaction(async (db) => {
+        await assertAccountExistsWithDb(db, Number(fromAccountId), 'Source account no longer exists.');
+        await assertAccountExistsWithDb(db, Number(toAccountId), 'Destination account no longer exists.');
         const result = await db.runAsync(
             `INSERT INTO transactions (amount, type, account_id, to_account_id, title, notes, date, affects_balance) VALUES (?, 'TRANSFER', ?, ?, ?, ?, ?, ?)`,
             [safeAmount, fromAccountId, toAccountId, title?.trim() || 'Transfer', notes?.trim() || null, finalDate, affectsFlag]
@@ -700,14 +699,11 @@ export const addTransfer = async (
             await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [safeAmount, fromAccountId]);
             await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [safeAmount, toAccountId]);
         }
-        await db.execAsync('COMMIT;');
-        emitLedgerChange(['transactions', 'accounts']);
-        triggerAutoBackupAfterTransaction();
         return result.lastInsertRowId;
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
-    }
+    });
+    emitLedgerChange(['transactions', 'accounts']);
+    triggerAutoBackupAfterTransaction();
+    return insertId;
 };
 
 // ==========================================
@@ -733,39 +729,33 @@ export const addIouTransaction = async (
     categoryId?: number | null
 ): Promise<number> => {
     if (!iouAccountId || isNaN(iouAccountId)) throw new Error("No valid IOU person selected.");
-    const db = await openDatabase();
     const safeAmount = isNaN(amount) ? 0 : Number(amount);
     const finalDate = date || new Date().toISOString();
 
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+    const insertId = await runSerializedDbTransaction(async (db) => {
+        const validCategoryId = await resolveValidCategoryIdWithDb(db, categoryId);
         if (iouType === 'I_PAID') {
             // I paid for them: money left my account, they now owe me
             if (!sourceAccountId) throw new Error("Select which of your accounts you paid from.");
             const result = await db.runAsync(
                 `INSERT INTO transactions (amount, type, account_id, to_account_id, category_id, title, notes, image_uri, date) VALUES (?, 'TRANSFER', ?, ?, ?, ?, ?, ?, ?)`,
-                [safeAmount, sourceAccountId, iouAccountId, categoryId ? Number(categoryId) : null, title?.trim() || 'IOU Payment', notes?.trim() || null, imageUri || null, finalDate]
+                [safeAmount, sourceAccountId, iouAccountId, validCategoryId, title?.trim() || 'IOU Payment', notes?.trim() || null, imageUri || null, finalDate]
             );
             await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [safeAmount, sourceAccountId]);
             await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [safeAmount, iouAccountId]);
-            await db.execAsync('COMMIT;');
-            triggerAutoBackupAfterTransaction();
             return result.lastInsertRowId;
         } else {
             // They paid for me: my money untouched, I now owe them (IOU goes negative), recorded with expense category
             const result = await db.runAsync(
                 `INSERT INTO transactions (amount, type, account_id, category_id, title, notes, image_uri, date) VALUES (?, 'EXPENSE', ?, ?, ?, ?, ?, ?)`,
-                [safeAmount, iouAccountId, categoryId ? Number(categoryId) : null, title?.trim() || 'IOU Debt', notes?.trim() || null, imageUri || null, finalDate]
+                [safeAmount, iouAccountId, validCategoryId, title?.trim() || 'IOU Debt', notes?.trim() || null, imageUri || null, finalDate]
             );
             await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [safeAmount, iouAccountId]);
-            await db.execAsync('COMMIT;');
-            triggerAutoBackupAfterTransaction();
             return result.lastInsertRowId;
         }
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
-    }
+    });
+    triggerAutoBackupAfterTransaction();
+    return insertId;
 };
 
 export const updateIouTransaction = async (
@@ -781,12 +771,10 @@ export const updateIouTransaction = async (
     categoryId?: number | null
 ): Promise<void> => {
     if (!id || !iouAccountId) throw new Error("Invalid transaction or IOU person.");
-    const db = await openDatabase();
     const safeAmount = isNaN(amount) ? 0 : Number(amount);
     const finalDate = date || new Date().toISOString();
 
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+    await runSerializedDbTransaction(async (db) => {
         const oldTx = await db.getFirstAsync<Transaction>('SELECT * FROM transactions WHERE id = ?', [id]);
         if (!oldTx) throw new Error("Transaction not found");
 
@@ -803,56 +791,50 @@ export const updateIouTransaction = async (
             await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [oldModifier, oldTx.account_id]);
         }
 
+        const validCategoryId = await resolveValidCategoryIdWithDb(db, categoryId);
         if (iouType === 'I_PAID') {
             if (!sourceAccountId) throw new Error("Select which account you paid from.");
             await db.runAsync(
                 'UPDATE transactions SET amount = ?, type = ?, account_id = ?, to_account_id = ?, category_id = ?, title = ?, date = ?, notes = ?, image_uri = ? WHERE id = ?',
-                [safeAmount, 'TRANSFER', sourceAccountId, iouAccountId, categoryId ? Number(categoryId) : null, title?.trim() || 'IOU Payment', finalDate, notes?.trim() || null, imageUri || null, id]
+                [safeAmount, 'TRANSFER', sourceAccountId, iouAccountId, validCategoryId, title?.trim() || 'IOU Payment', finalDate, notes?.trim() || null, imageUri || null, id]
             );
             await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [safeAmount, sourceAccountId]);
             await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [safeAmount, iouAccountId]);
         } else {
             await db.runAsync(
                 'UPDATE transactions SET amount = ?, type = ?, account_id = ?, to_account_id = NULL, category_id = ?, title = ?, date = ?, notes = ?, image_uri = ? WHERE id = ?',
-                [safeAmount, 'EXPENSE', iouAccountId, categoryId ? Number(categoryId) : null, title?.trim() || 'IOU Debt', finalDate, notes?.trim() || null, imageUri || null, id]
+                [safeAmount, 'EXPENSE', iouAccountId, validCategoryId, title?.trim() || 'IOU Debt', finalDate, notes?.trim() || null, imageUri || null, id]
             );
             await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [safeAmount, iouAccountId]);
         }
-
-        await db.execAsync('COMMIT;');
-        emitLedgerChange(['transactions', 'accounts']);
-        triggerAutoBackupAfterTransaction();
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
-    }
+    });
+    emitLedgerChange(['transactions', 'accounts']);
+    triggerAutoBackupAfterTransaction();
 };
 
 export const updateTransaction = async (
     id: number, newAmount: number, newType: TransactionType, newAccountId: number, title: string, date: string, newCategoryId?: number | null, imageUri?: string | null, notes?: string | null, affectsBalance: boolean = true
 ): Promise<void> => {
     if (!id || !newAccountId) throw new Error("Invalid ID.");
-    const db = await openDatabase();
     const safeAmount = isNaN(newAmount) ? 0 : Number(newAmount);
     const affectsFlag = affectsBalance ? 1 : 0;
-    
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
-        const oldTx = await db.getFirstAsync<Transaction>('SELECT * FROM transactions WHERE id = ?', [id]);
-        if (!oldTx) throw new Error("Transaction not found");
+
+    const { oldTx, validCategoryId } = await runSerializedDbTransaction(async (db) => {
+        const prevTx = await db.getFirstAsync<Transaction>('SELECT * FROM transactions WHERE id = ?', [id]);
+        if (!prevTx) throw new Error("Transaction not found");
 
         // --- STORAGE LEAK FIX: If image was changed or removed, delete the old file from disk! ---
-        if (oldTx.image_uri && oldTx.image_uri !== imageUri) {
-            await deleteOldImageSafely(oldTx.image_uri);
+        if (prevTx.image_uri && prevTx.image_uri !== imageUri) {
+            await deleteOldImageSafely(prevTx.image_uri);
         }
 
-        if (txAffectsBalance(oldTx)) {
-            if (oldTx.type === 'TRANSFER' && oldTx.to_account_id) {
-                await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [oldTx.amount, oldTx.account_id]); 
-                await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [oldTx.amount, oldTx.to_account_id]);
+        if (txAffectsBalance(prevTx)) {
+            if (prevTx.type === 'TRANSFER' && prevTx.to_account_id) {
+                await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [prevTx.amount, prevTx.account_id]); 
+                await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [prevTx.amount, prevTx.to_account_id]);
             } else {
-                const oldModifier = oldTx.type === 'EXPENSE' ? oldTx.amount : -oldTx.amount;
-                await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [oldModifier, oldTx.account_id]);
+                const oldModifier = prevTx.type === 'EXPENSE' ? prevTx.amount : -prevTx.amount;
+                await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [oldModifier, prevTx.account_id]);
             }
         }
 
@@ -863,21 +845,19 @@ export const updateTransaction = async (
             await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [newModifier, newAccountId]);
         }
 
+        const cleanCategoryId = await resolveValidCategoryIdWithDb(db, newCategoryId);
         // --- FIX: Explicitly set to_account_id = NULL so transfers edited to expense/income don't leave orphaned foreign accounts ---
         await db.runAsync(
             'UPDATE transactions SET amount = ?, type = ?, account_id = ?, to_account_id = NULL, category_id = ?, title = ?, date = ?, notes = ?, image_uri = ?, affects_balance = ? WHERE id = ?',
-            [safeAmount, newType, newAccountId, newCategoryId ? Number(newCategoryId) : null, title?.trim() || 'Untitled', date || new Date().toISOString(), notes?.trim() || null, imageUri || null, affectsFlag, id]
+            [safeAmount, newType, newAccountId, cleanCategoryId, title?.trim() || 'Untitled', date || new Date().toISOString(), notes?.trim() || null, imageUri || null, affectsFlag, id]
         );
-        await db.execAsync('COMMIT;');
-        emitLedgerChange(['transactions', 'accounts']);
-        triggerAutoBackupAfterTransaction();
-        const catToCheck = newCategoryId || oldTx.category_id;
-        if (catToCheck) {
-            checkAndNotifyBudgetCrossing(catToCheck).catch(() => {});
-        }
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
+        return { oldTx: prevTx, validCategoryId: cleanCategoryId };
+    });
+    emitLedgerChange(['transactions', 'accounts']);
+    triggerAutoBackupAfterTransaction();
+    const catToCheck = validCategoryId || oldTx.category_id;
+    if (catToCheck) {
+        checkAndNotifyBudgetCrossing(catToCheck).catch(() => {});
     }
 };
 
@@ -894,13 +874,11 @@ export const updateTransfer = async (
     if (!id || !from_account_id || !to_account_id || from_account_id === to_account_id) {
         throw new Error("Invalid transfer parameters. Both accounts must be selected and different.");
     }
-    const db = await openDatabase();
     const safeAmount = isNaN(amount) ? 0 : Number(amount);
     const finalDate = date || new Date().toISOString();
     const affectsFlag = affectsBalance ? 1 : 0;
 
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+    await runSerializedDbTransaction(async (db) => {
         const oldTx = await db.getFirstAsync<Transaction>('SELECT * FROM transactions WHERE id = ?', [id]);
         if (!oldTx) throw new Error("Transfer not found");
 
@@ -930,13 +908,9 @@ export const updateTransfer = async (
              WHERE id = ?`,
             [safeAmount, from_account_id, to_account_id, title?.trim() || 'Transfer', finalDate, notes?.trim() || null, affectsFlag, id]
         );
-        await db.execAsync('COMMIT;');
-        emitLedgerChange(['transactions', 'accounts']);
-        triggerAutoBackupAfterTransaction();
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
-    }
+    });
+    emitLedgerChange(['transactions', 'accounts']);
+    triggerAutoBackupAfterTransaction();
 };
 
 export const deleteTransaction = async (
@@ -945,9 +919,7 @@ export const deleteTransaction = async (
     revertBalance: boolean = true
 ): Promise<void> => {
     if (!id || isNaN(id)) throw new Error("Invalid ID.");
-    const db = await openDatabase();
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+    const deletedTx = await runSerializedDbTransaction(async (db) => {
         const tx = await db.getFirstAsync<Transaction>('SELECT * FROM transactions WHERE id = ?', [id]);
         if (tx) {
             const txAffected = txAffectsBalance(tx);
@@ -1020,15 +992,12 @@ export const deleteTransaction = async (
                 source: permanent ? 'Permanent Delete' : 'Recycle Bin',
             });
         }
-        await db.execAsync('COMMIT;');
-        emitLedgerChange(['transactions', 'accounts']);
-        triggerAutoBackupAfterTransaction();
-        if (tx && tx.category_id) {
-            checkAndNotifyBudgetCrossing(tx.category_id).catch(() => {});
-        }
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
+        return tx;
+    });
+    emitLedgerChange(['transactions', 'accounts']);
+    triggerAutoBackupAfterTransaction();
+    if (deletedTx && deletedTx.category_id) {
+        checkAndNotifyBudgetCrossing(deletedTx.category_id).catch(() => {});
     }
 };
 
@@ -1038,11 +1007,9 @@ export const deleteTransactions = async (
     revertBalance: boolean = true
 ): Promise<number> => {
     if (!ids || ids.length === 0) return 0;
-    const db = await openDatabase();
-    await db.execAsync('BEGIN TRANSACTION;');
-    let deletedCount = 0;
-    const affectedCategories = new Set<number>();
-    try {
+    const { deletedCount, affectedCategories } = await runSerializedDbTransaction(async (db) => {
+        let count = 0;
+        const cats = new Set<number>();
         for (const id of ids) {
             if (!id || isNaN(id)) continue;
             const tx = await db.getFirstAsync<Transaction>('SELECT * FROM transactions WHERE id = ?', [id]);
@@ -1113,21 +1080,18 @@ export const deleteTransactions = async (
                     delta: revertedDelta,
                     source: permanent ? 'Permanent Delete' : 'Recycle Bin',
                 });
-                deletedCount++;
-                if (tx.category_id) affectedCategories.add(tx.category_id);
+                count++;
+                if (tx.category_id) cats.add(tx.category_id);
             }
         }
-        await db.execAsync('COMMIT;');
-        emitLedgerChange(['transactions', 'accounts']);
-        triggerAutoBackupAfterTransaction();
-        affectedCategories.forEach(catId => {
-            checkAndNotifyBudgetCrossing(catId).catch(() => {});
-        });
-        return deletedCount;
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
-    }
+        return { deletedCount: count, affectedCategories: cats };
+    });
+    emitLedgerChange(['transactions', 'accounts']);
+    triggerAutoBackupAfterTransaction();
+    affectedCategories.forEach(catId => {
+        checkAndNotifyBudgetCrossing(catId).catch(() => {});
+    });
+    return deletedCount;
 };
 
 // ==========================================
@@ -1156,9 +1120,7 @@ export const getRecycleBinCount = async (): Promise<number> => {
 };
 
 export const restoreRecycleBinItem = async (binId: number): Promise<boolean> => {
-    const db = await openDatabase();
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+    const { restoredCategoryId } = await runSerializedDbTransaction(async (db) => {
         const item = await db.getFirstAsync<RecycleBinItem>('SELECT * FROM recycle_bin WHERE id = ?', [binId]);
         if (!item) throw new Error('Item not found in Recycle Bin.');
 
@@ -1222,26 +1184,22 @@ export const restoreRecycleBinItem = async (binId: number): Promise<boolean> => 
         }
 
         await db.runAsync('DELETE FROM recycle_bin WHERE id = ?', [binId]);
-        await db.execAsync('COMMIT;');
+        return { restoredCategoryId: targetCategoryId };
+    });
 
-        triggerAutoBackupAfterTransaction();
-        if (targetCategoryId) {
-            checkAndNotifyBudgetCrossing(targetCategoryId).catch(() => {});
-        }
-        return true;
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
+    emitLedgerChange(['transactions', 'accounts']);
+    triggerAutoBackupAfterTransaction();
+    if (restoredCategoryId) {
+        checkAndNotifyBudgetCrossing(restoredCategoryId).catch(() => {});
     }
+    return true;
 };
 
 export const restoreRecycleBinItems = async (binIds: number[]): Promise<number> => {
     if (!binIds || binIds.length === 0) return 0;
-    const db = await openDatabase();
-    await db.execAsync('BEGIN TRANSACTION;');
-    let restoredCount = 0;
-    const affectedCategories = new Set<number>();
-    try {
+    const { restoredCount, affectedCategories } = await runSerializedDbTransaction(async (db) => {
+        let count = 0;
+        const cats = new Set<number>();
         for (const binId of binIds) {
             const item = await db.getFirstAsync<RecycleBinItem>('SELECT * FROM recycle_bin WHERE id = ?', [binId]);
             if (!item) continue;
@@ -1304,20 +1262,17 @@ export const restoreRecycleBinItems = async (binIds: number[]): Promise<number> 
             }
 
             await db.runAsync('DELETE FROM recycle_bin WHERE id = ?', [binId]);
-            restoredCount++;
-            if (targetCategoryId) affectedCategories.add(targetCategoryId);
+            count++;
+            if (targetCategoryId) cats.add(targetCategoryId);
         }
-        await db.execAsync('COMMIT;');
-        emitLedgerChange(['transactions', 'accounts']);
-        triggerAutoBackupAfterTransaction();
-        affectedCategories.forEach(catId => {
-            checkAndNotifyBudgetCrossing(catId).catch(() => {});
-        });
-        return restoredCount;
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
-    }
+        return { restoredCount: count, affectedCategories: cats };
+    });
+    emitLedgerChange(['transactions', 'accounts']);
+    triggerAutoBackupAfterTransaction();
+    affectedCategories.forEach(catId => {
+        checkAndNotifyBudgetCrossing(catId).catch(() => {});
+    });
+    return restoredCount;
 };
 
 export const permanentlyDeleteRecycleBinItem = async (binId: number): Promise<void> => {
@@ -1336,10 +1291,8 @@ export const permanentlyDeleteRecycleBinItem = async (binId: number): Promise<vo
 
 export const permanentlyDeleteRecycleBinItems = async (binIds: number[]): Promise<number> => {
     if (!binIds || binIds.length === 0) return 0;
-    const db = await openDatabase();
-    await db.execAsync('BEGIN TRANSACTION;');
-    let deletedCount = 0;
-    try {
+    return runSerializedDbTransaction(async (db) => {
+        let deletedCount = 0;
         for (const binId of binIds) {
             const item = await db.getFirstAsync<RecycleBinItem>('SELECT * FROM recycle_bin WHERE id = ?', [binId]);
             if (item) {
@@ -1353,12 +1306,8 @@ export const permanentlyDeleteRecycleBinItems = async (binIds: number[]): Promis
                 deletedCount++;
             }
         }
-        await db.execAsync('COMMIT;');
         return deletedCount;
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
-    }
+    });
 };
 
 export const emptyRecycleBin = async (): Promise<number> => {
@@ -1605,18 +1554,12 @@ export const updateCategory = async (id: number, name: string, icon?: string | n
 
 export const deleteCategory = async (id: number): Promise<void> => {
     if (!id || isNaN(id)) throw new Error("Invalid ID.");
-    const db = await openDatabase();
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+    await runSerializedDbTransaction(async (db) => {
         await db.runAsync('UPDATE transactions SET category_id = NULL WHERE category_id = ?', [id]);
         await db.runAsync('UPDATE scheduled_payments SET category_id = NULL WHERE category_id = ?', [id]);
         await db.runAsync('UPDATE pending_approvals SET category_id = NULL WHERE category_id = ?', [id]);
         await db.runAsync('DELETE FROM categories WHERE id = ?', [id]);
-        await db.execAsync('COMMIT;');
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
-    }
+    });
 };
 
 // ==========================================
@@ -1632,24 +1575,26 @@ export const addScheduledPayment = async (
     next_due_date: string,
     category_id: number | null = null 
 ): Promise<number> => {
-    const db = await openDatabase();
-    const result = await db.runAsync(
-        `INSERT INTO scheduled_payments (amount, type, account_id, title, frequency, next_due_date, category_id) 
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [amount, type, account_id, title, frequency, next_due_date, category_id]
-    );
-    const accRow = await db.getFirstAsync<{ name: string }>('SELECT name FROM accounts WHERE id = ?', [account_id]);
-    await insertActivityLogWithDb(db, {
-        category: 'SCHEDULE',
-        action: 'SCHEDULE_CREATED',
-        title: `Created schedule "${title}"`,
-        details: `${type} (${frequency}) reminder set.`,
-        accountId: account_id,
-        accountName: accRow?.name || null,
-        newValue: String(amount),
-        source: 'Scheduled Payments',
+    return runSerializedDbTransaction(async (db) => {
+        const accRow = await assertAccountExistsWithDb(db, account_id, 'Selected account no longer exists.');
+        const validCategoryId = await resolveValidCategoryIdWithDb(db, category_id);
+        const result = await db.runAsync(
+            `INSERT INTO scheduled_payments (amount, type, account_id, title, frequency, next_due_date, category_id) 
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [amount, type, account_id, title, frequency, next_due_date, validCategoryId]
+        );
+        await insertActivityLogWithDb(db, {
+            category: 'SCHEDULE',
+            action: 'SCHEDULE_CREATED',
+            title: `Created schedule "${title}"`,
+            details: `${type} (${frequency}) reminder set.`,
+            accountId: account_id,
+            accountName: accRow?.name || null,
+            newValue: String(amount),
+            source: 'Scheduled Payments',
+        });
+        return result.lastInsertRowId;
     });
-    return result.lastInsertRowId;
 };
 
 export const getScheduledPayments = async (): Promise<ScheduledPayment[]> => {
@@ -1706,20 +1651,48 @@ export const updateScheduledPayment = async (
     is_active: number,
     category_id: number | null = null 
 ): Promise<void> => {
-    const db = await openDatabase();
-    await db.runAsync(
-        `UPDATE scheduled_payments 
-         SET amount = ?, type = ?, account_id = ?, title = ?, frequency = ?, next_due_date = ?, is_active = ?, category_id = ?
-         WHERE id = ?`,
-        [amount, type, account_id, title, frequency, next_due_date, is_active, category_id ?? null, id]
-    );
+    await runSerializedDbTransaction(async (db) => {
+        await assertAccountExistsWithDb(db, account_id, 'Selected account no longer exists.');
+        const validCategoryId = await resolveValidCategoryIdWithDb(db, category_id);
+        await db.runAsync(
+            `UPDATE scheduled_payments 
+             SET amount = ?, type = ?, account_id = ?, title = ?, frequency = ?, next_due_date = ?, is_active = ?, category_id = ?, last_resolved_due_date = NULL
+             WHERE id = ?`,
+            [amount, type, account_id, title, frequency, next_due_date, is_active, validCategoryId, id]
+        );
+    });
+};
+
+const getLaterIsoDate = (a?: string | null, b?: string | null): string | null => {
+    const msA = a ? parseTxDate(a).getTime() : NaN;
+    const msB = b ? parseTxDate(b).getTime() : NaN;
+    if (!isNaN(msA) && !isNaN(msB)) return msA >= msB ? a! : b!;
+    if (!isNaN(msA)) return a!;
+    if (!isNaN(msB)) return b!;
+    return null;
+};
+
+const isOccurrenceAlreadyResolved = (
+    sched: ScheduledPayment,
+    notificationDueDate?: string | null
+): boolean => {
+    if (sched.frequency === 'ONCE' && sched.is_active === 0) {
+        return true;
+    }
+    if (!notificationDueDate || !sched.last_resolved_due_date) {
+        return false;
+    }
+    const notifMs = parseTxDate(notificationDueDate).getTime();
+    const resolvedMs = parseTxDate(sched.last_resolved_due_date).getTime();
+    if (isNaN(notifMs) || isNaN(resolvedMs)) {
+        return notificationDueDate === sched.last_resolved_due_date;
+    }
+    return notifMs <= resolvedMs + 1000;
 };
 
 export const deleteScheduledPayment = async (id: number): Promise<void> => {
     if (!id || isNaN(id)) throw new Error("Invalid ID.");
-    const db = await openDatabase();
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+    await runSerializedDbTransaction(async (db) => {
         const sched = await db.getFirstAsync<ScheduledPayment>('SELECT * FROM scheduled_payments WHERE id = ?', [id]);
         await db.runAsync('DELETE FROM pending_approvals WHERE schedule_id = ?', [id]);
         await db.runAsync('DELETE FROM scheduled_payments WHERE id = ?', [id]);
@@ -1734,84 +1707,107 @@ export const deleteScheduledPayment = async (id: number): Promise<void> => {
                 source: 'Scheduled Payments',
             });
         }
-        await db.execAsync('COMMIT;');
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
-    }
+    });
 };
 
+let processScheduledInFlight: Promise<void> | null = null;
+
 export const processScheduledPayments = async (): Promise<void> => {
-    try {
-        const db = await openDatabase();
-        const now = new Date();
-        const dueSchedules = await db.getAllAsync<ScheduledPayment>(
-            'SELECT * FROM scheduled_payments WHERE is_active = 1 AND next_due_date <= ?', [now.toISOString()]
-        );
-
-        for (const schedule of dueSchedules) {
-            // Prevent duplicate pending entries for the same schedule
-            const existing = await db.getFirstAsync<PendingApproval>(
-                'SELECT id FROM pending_approvals WHERE schedule_id = ?',
-                [schedule.id]
-            );
-            if (existing) {
-                continue;
-            }
-
-            await db.execAsync('BEGIN TRANSACTION;');
-            try {
-                const insertRes = await db.runAsync(
-                    `INSERT INTO pending_approvals (schedule_id, title, amount, type, due_date, account_id, category_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-                    [schedule.id, schedule.title, schedule.amount, schedule.type, schedule.next_due_date, schedule.account_id, schedule.category_id ?? null]
-                );
-
-                // Do NOT mark ONCE schedules as inactive (completed) before the user accepts them.
-                // A one-time schedule is only marked completed once approved or skipped.
-                if (schedule.frequency !== 'ONCE') {
-                    const start = parseTxDate(schedule.next_due_date);
-                    const anchorDay = start.getDate();
-                    let nextDate = advanceScheduleDate(start, schedule.frequency, anchorDay);
-                    let guard = 0;
-                    while (nextDate.getTime() <= now.getTime() && guard < 600) {
-                        nextDate = advanceScheduleDate(nextDate, schedule.frequency, anchorDay);
-                        guard += 1;
-                    }
-                    await db.runAsync('UPDATE scheduled_payments SET next_due_date = ? WHERE id = ?', [nextDate.toISOString(), schedule.id]);
-                }
-
-                const dueDayKey = String(schedule.next_due_date || '').slice(0, 10);
-                await insertActivityLogWithDb(db, {
-                    category: 'NOTIFICATION',
-                    action: 'PAYMENT_DUE',
-                    title: `Payment Due: ${schedule.title}`,
-                    details: `Scheduled ${schedule.type === 'INCOME' ? 'income' : 'expense'} waiting for confirmation.`,
-                    accountId: schedule.account_id,
-                    delta: schedule.type === 'EXPENSE' ? -schedule.amount : schedule.amount,
-                    source: 'Scheduled Payment',
-                    isRead: false,
-                    dedupeKey: `payment_due_${schedule.id}_${dueDayKey}`,
-                    metadata: {
-                        type: 'SCHEDULED_PAYMENT',
-                        scheduleId: schedule.id,
-                        pendingId: insertRes.lastInsertRowId,
-                        title: schedule.title,
-                        amount: schedule.amount,
-                        paymentType: schedule.type,
-                        accountId: schedule.account_id,
-                        categoryId: schedule.category_id ?? null,
-                        dueDate: schedule.next_due_date,
-                    },
-                });
-                await db.execAsync('COMMIT;');
-            } catch (error) {
-                await db.execAsync('ROLLBACK;');
-                console.error("Failed to push schedule to inbox:", schedule.id, error);
-            }
-        }
-    } catch (error) {
-        console.warn('processScheduledPayments skipped safely:', error);
+    if (processScheduledInFlight) {
+        return processScheduledInFlight;
     }
+
+    processScheduledInFlight = (async () => {
+        try {
+            await runSerializedDbTransaction(async (db) => {
+                const now = new Date();
+                const nowMs = now.getTime();
+                const activeSchedules = await db.getAllAsync<ScheduledPayment>(
+                    'SELECT * FROM scheduled_payments WHERE is_active = 1'
+                );
+                const dueSchedules = activeSchedules.filter((s) => {
+                    const dueMs = parseTxDate(s.next_due_date).getTime();
+                    return !isNaN(dueMs) && dueMs <= nowMs;
+                });
+
+                for (const schedule of dueSchedules) {
+                    // Prevent duplicate pending entries for the same schedule
+                    const existing = await db.getFirstAsync<PendingApproval>(
+                        'SELECT id FROM pending_approvals WHERE schedule_id = ?',
+                        [schedule.id]
+                    );
+                    if (existing) {
+                        continue;
+                    }
+                    if (isOccurrenceAlreadyResolved(schedule, schedule.next_due_date)) {
+                        continue;
+                    }
+
+                    const accCheck = await db.getFirstAsync<{ id: number }>(
+                        'SELECT id FROM accounts WHERE id = ?',
+                        [schedule.account_id]
+                    );
+                    if (!accCheck) {
+                        continue;
+                    }
+                    const validCategoryId = await resolveValidCategoryIdWithDb(db, schedule.category_id);
+
+                    try {
+                        const insertRes = await db.runAsync(
+                            `INSERT INTO pending_approvals (schedule_id, title, amount, type, due_date, account_id, category_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                            [schedule.id, schedule.title, schedule.amount, schedule.type, schedule.next_due_date, schedule.account_id, validCategoryId]
+                        );
+
+                        // Do NOT mark ONCE schedules as inactive (completed) before the user accepts them.
+                        // A one-time schedule is only marked completed once approved or skipped.
+                        if (schedule.frequency !== 'ONCE') {
+                            const start = parseTxDate(schedule.next_due_date);
+                            const anchorDay = start.getDate();
+                            let nextDate = advanceScheduleDate(start, schedule.frequency, anchorDay);
+                            let guard = 0;
+                            while (nextDate.getTime() <= nowMs && guard < 600) {
+                                nextDate = advanceScheduleDate(nextDate, schedule.frequency, anchorDay);
+                                guard += 1;
+                            }
+                            await db.runAsync('UPDATE scheduled_payments SET next_due_date = ? WHERE id = ?', [nextDate.toISOString(), schedule.id]);
+                        }
+
+                        const dueDayKey = String(schedule.next_due_date || '').slice(0, 10);
+                        await insertActivityLogWithDb(db, {
+                            category: 'NOTIFICATION',
+                            action: 'PAYMENT_DUE',
+                            title: `Payment Due: ${schedule.title}`,
+                            details: `Scheduled ${schedule.type === 'INCOME' ? 'income' : 'expense'} waiting for confirmation.`,
+                            accountId: schedule.account_id,
+                            delta: schedule.type === 'EXPENSE' ? -schedule.amount : schedule.amount,
+                            source: 'Scheduled Payment',
+                            isRead: false,
+                            dedupeKey: `payment_due_${schedule.id}_${dueDayKey}`,
+                            metadata: {
+                                type: 'SCHEDULED_PAYMENT',
+                                scheduleId: schedule.id,
+                                pendingId: insertRes.lastInsertRowId,
+                                title: schedule.title,
+                                amount: schedule.amount,
+                                paymentType: schedule.type,
+                                accountId: schedule.account_id,
+                                categoryId: validCategoryId,
+                                dueDate: schedule.next_due_date,
+                            },
+                        });
+                    } catch (error) {
+                        console.error("Failed to push schedule to inbox:", schedule.id, error);
+                    }
+                }
+            });
+        } catch (error) {
+            console.warn('processScheduledPayments skipped safely:', error);
+        } finally {
+            processScheduledInFlight = null;
+        }
+    })();
+
+    return processScheduledInFlight;
 };
 
 export const getPendingApprovals = async (onlyDueNow: boolean = true): Promise<PendingApproval[]> => {
@@ -1830,15 +1826,20 @@ export const getPendingApprovals = async (onlyDueNow: boolean = true): Promise<P
 };
 
 export const approvePendingPayment = async (pendingId: number): Promise<void> => {
-    const db = await openDatabase();
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+    const result = await runSerializedDbTransaction(async (db) => {
         const pending = await db.getFirstAsync<PendingApproval>('SELECT * FROM pending_approvals WHERE id = ?', [pendingId]);
-        if (!pending) throw new Error("Pending payment not found");
+        if (!pending) throw new Error("Pending payment not found or already processed.");
+
+        await assertAccountExistsWithDb(
+            db,
+            pending.account_id,
+            'The account linked to this scheduled payment no longer exists. Please update or recreate the schedule.'
+        );
+        const validCategoryId = await resolveValidCategoryIdWithDb(db, pending.category_id);
 
         await db.runAsync(
             `INSERT INTO transactions (amount, type, account_id, category_id, title, notes, date) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-            [pending.amount, pending.type, pending.account_id, pending.category_id ?? null, pending.title, 'Approved Scheduled Payment', new Date().toISOString()]
+            [pending.amount, pending.type, pending.account_id, validCategoryId, pending.title, 'Approved Scheduled Payment', new Date().toISOString()]
         );
 
         const balanceModifier = pending.type === 'EXPENSE' ? -pending.amount : pending.amount;
@@ -1847,36 +1848,464 @@ export const approvePendingPayment = async (pendingId: number): Promise<void> =>
         // If this pending approval was for a ONCE schedule, now mark the schedule completed
         if (pending.schedule_id) {
             const sched = await db.getFirstAsync<ScheduledPayment>('SELECT * FROM scheduled_payments WHERE id = ?', [pending.schedule_id]);
-            if (sched && sched.frequency === 'ONCE') {
-                await db.runAsync('UPDATE scheduled_payments SET is_active = 0 WHERE id = ?', [sched.id]);
+            if (sched) {
+                const resolvedIso = getLaterIsoDate(sched.last_resolved_due_date, pending.due_date) || new Date().toISOString();
+                if (sched.frequency === 'ONCE') {
+                    await db.runAsync(
+                        'UPDATE scheduled_payments SET is_active = 0, last_resolved_due_date = ? WHERE id = ?',
+                        [resolvedIso, sched.id]
+                    );
+                } else {
+                    await db.runAsync(
+                        'UPDATE scheduled_payments SET last_resolved_due_date = ? WHERE id = ?',
+                        [resolvedIso, sched.id]
+                    );
+                }
             }
         }
 
         await db.runAsync('DELETE FROM pending_approvals WHERE id = ?', [pendingId]);
-        await db.execAsync('COMMIT;');
-        markNotificationsResolvedByPayment({
-            pendingId,
-            scheduleId: pending.schedule_id,
-            resolvedAction: 'PAID',
-        }).catch(() => {});
-        emitLedgerChange(['transactions', 'accounts']);
-        triggerAutoBackupAfterTransaction();
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
+        return { pending, validCategoryId };
+    });
+
+    markNotificationsResolvedByPayment({
+        pendingId,
+        scheduleId: result.pending.schedule_id,
+        resolvedAction: 'PAID',
+    }).catch(() => {});
+    emitLedgerChange(['transactions', 'accounts']);
+    triggerAutoBackupAfterTransaction();
+    if (result.pending.type === 'EXPENSE' && result.validCategoryId) {
+        checkAndNotifyBudgetCrossing(result.validCategoryId).catch(() => {});
     }
 };
 
-export const rejectPendingPayment = async (pendingId: number): Promise<void> => {
-    const db = await openDatabase();
-    const pending = await db.getFirstAsync<PendingApproval>('SELECT * FROM pending_approvals WHERE id = ?', [pendingId]);
-    if (pending && pending.schedule_id) {
-        const sched = await db.getFirstAsync<ScheduledPayment>('SELECT * FROM scheduled_payments WHERE id = ?', [pending.schedule_id]);
-        if (sched && sched.frequency === 'ONCE') {
-            await db.runAsync('UPDATE scheduled_payments SET is_active = 0 WHERE id = ?', [sched.id]);
+export interface NotificationPaymentAcceptParams {
+    pendingId?: number;
+    scheduleId?: number;
+    accountId?: number;
+    categoryId?: number | null;
+    title: string;
+    amount: number;
+    paymentType?: 'INCOME' | 'EXPENSE';
+    dueDate?: string;
+}
+
+export interface NotificationPaymentAcceptResult {
+    status: 'APPROVED' | 'ALREADY_PROCESSED';
+    title: string;
+    amount: number;
+    accountId: number;
+    categoryId: number | null;
+    paymentType: 'INCOME' | 'EXPENSE';
+    scheduleId?: number;
+    pendingId?: number;
+}
+
+export const approveScheduledPaymentFromNotification = async (
+    params: NotificationPaymentAcceptParams
+): Promise<NotificationPaymentAcceptResult> => {
+    await processScheduledPayments();
+
+    const outcome = await runSerializedDbTransaction<NotificationPaymentAcceptResult>(async (db) => {
+        const pendingRows = await db.getAllAsync<PendingApproval>(
+            'SELECT * FROM pending_approvals ORDER BY due_date ASC'
+        );
+
+        let targetPending =
+            params.pendingId !== undefined
+                ? pendingRows.find((p) => Number(p.id) === Number(params.pendingId))
+                : undefined;
+        if (!targetPending && params.scheduleId !== undefined) {
+            targetPending = pendingRows.find((p) => Number(p.schedule_id) === Number(params.scheduleId));
+        }
+        if (!targetPending) {
+            targetPending = pendingRows.find(
+                (p) =>
+                    p.title === params.title &&
+                    Math.abs(Number(p.amount) - Number(params.amount)) < 0.01
+            );
+        }
+
+        if (targetPending) {
+            await assertAccountExistsWithDb(
+                db,
+                targetPending.account_id,
+                'The account linked to this scheduled payment no longer exists. Please update or recreate the schedule.'
+            );
+            const validCategoryId = await resolveValidCategoryIdWithDb(db, targetPending.category_id);
+
+            await db.runAsync(
+                `INSERT INTO transactions (amount, type, account_id, category_id, title, notes, date) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    targetPending.amount,
+                    targetPending.type,
+                    targetPending.account_id,
+                    validCategoryId,
+                    targetPending.title,
+                    'Approved Scheduled Payment',
+                    new Date().toISOString(),
+                ]
+            );
+
+            const balanceModifier = targetPending.type === 'EXPENSE' ? -targetPending.amount : targetPending.amount;
+            await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [
+                balanceModifier,
+                targetPending.account_id,
+            ]);
+
+            if (targetPending.schedule_id) {
+                const sched = await db.getFirstAsync<ScheduledPayment>(
+                    'SELECT * FROM scheduled_payments WHERE id = ?',
+                    [targetPending.schedule_id]
+                );
+                if (sched) {
+                    const resolvedIso =
+                        getLaterIsoDate(
+                            sched.last_resolved_due_date,
+                            getLaterIsoDate(params.dueDate, targetPending.due_date)
+                        ) || new Date().toISOString();
+                    if (sched.frequency === 'ONCE') {
+                        await db.runAsync(
+                            'UPDATE scheduled_payments SET is_active = 0, last_resolved_due_date = ? WHERE id = ?',
+                            [resolvedIso, sched.id]
+                        );
+                    } else {
+                        await db.runAsync(
+                            'UPDATE scheduled_payments SET last_resolved_due_date = ? WHERE id = ?',
+                            [resolvedIso, sched.id]
+                        );
+                    }
+                }
+            }
+
+            await db.runAsync('DELETE FROM pending_approvals WHERE id = ?', [targetPending.id]);
+            return {
+                status: 'APPROVED',
+                title: targetPending.title,
+                amount: targetPending.amount,
+                accountId: targetPending.account_id,
+                categoryId: validCategoryId,
+                paymentType: targetPending.type,
+                scheduleId: targetPending.schedule_id ?? params.scheduleId,
+                pendingId: targetPending.id,
+            };
+        }
+
+        if (params.scheduleId !== undefined) {
+            const sched = await db.getFirstAsync<ScheduledPayment>(
+                'SELECT * FROM scheduled_payments WHERE id = ?',
+                [params.scheduleId]
+            );
+
+            if (sched) {
+                if (isOccurrenceAlreadyResolved(sched, params.dueDate)) {
+                    return {
+                        status: 'ALREADY_PROCESSED',
+                        title: sched.title,
+                        amount: sched.amount,
+                        accountId: sched.account_id,
+                        categoryId: sched.category_id ?? null,
+                        paymentType: sched.type,
+                        scheduleId: sched.id,
+                        pendingId: params.pendingId,
+                    };
+                }
+
+                await assertAccountExistsWithDb(
+                    db,
+                    sched.account_id,
+                    'The account linked to this scheduled payment no longer exists. Please update or recreate the schedule.'
+                );
+                const validCategoryId = await resolveValidCategoryIdWithDb(db, sched.category_id);
+
+                await db.runAsync(
+                    `INSERT INTO transactions (amount, type, account_id, category_id, title, notes, date) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                    [
+                        sched.amount,
+                        sched.type,
+                        sched.account_id,
+                        validCategoryId,
+                        sched.title,
+                        'Approved Scheduled Payment',
+                        new Date().toISOString(),
+                    ]
+                );
+
+                const balanceModifier = sched.type === 'EXPENSE' ? -sched.amount : sched.amount;
+                await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [
+                    balanceModifier,
+                    sched.account_id,
+                ]);
+
+                const resolvedIso =
+                    getLaterIsoDate(sched.last_resolved_due_date, params.dueDate || sched.next_due_date) ||
+                    new Date().toISOString();
+
+                if (sched.frequency === 'ONCE') {
+                    await db.runAsync(
+                        'UPDATE scheduled_payments SET is_active = 0, last_resolved_due_date = ? WHERE id = ?',
+                        [resolvedIso, sched.id]
+                    );
+                } else {
+                    const nowMs = Date.now();
+                    const start = parseTxDate(params.dueDate || sched.next_due_date);
+                    const anchorDay = isNaN(start.getTime()) ? new Date().getDate() : start.getDate();
+                    let nextDate = advanceScheduleDate(
+                        isNaN(start.getTime()) ? new Date() : start,
+                        sched.frequency,
+                        anchorDay
+                    );
+                    let guard = 0;
+                    while (nextDate.getTime() <= nowMs && guard < 600) {
+                        nextDate = advanceScheduleDate(nextDate, sched.frequency, anchorDay);
+                        guard += 1;
+                    }
+                    await db.runAsync(
+                        'UPDATE scheduled_payments SET next_due_date = ?, last_resolved_due_date = ? WHERE id = ?',
+                        [nextDate.toISOString(), resolvedIso, sched.id]
+                    );
+                }
+
+                await db.runAsync('DELETE FROM pending_approvals WHERE schedule_id = ?', [sched.id]);
+                return {
+                    status: 'APPROVED',
+                    title: sched.title,
+                    amount: sched.amount,
+                    accountId: sched.account_id,
+                    categoryId: validCategoryId,
+                    paymentType: sched.type,
+                    scheduleId: sched.id,
+                    pendingId: params.pendingId,
+                };
+            }
+        }
+
+        if (params.accountId !== undefined) {
+            await assertAccountExistsWithDb(
+                db,
+                Number(params.accountId),
+                'The account linked to this scheduled payment no longer exists. Please create a new schedule.'
+            );
+            const validCategoryId = await resolveValidCategoryIdWithDb(db, params.categoryId);
+            const paymentType = params.paymentType || 'EXPENSE';
+            const cleanAmount = isNaN(Number(params.amount)) ? 0 : Number(params.amount);
+
+            await db.runAsync(
+                `INSERT INTO transactions (amount, type, account_id, category_id, title, notes, date) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    cleanAmount,
+                    paymentType,
+                    Number(params.accountId),
+                    validCategoryId,
+                    params.title?.trim() || 'Scheduled Payment',
+                    'Approved via Scheduled Payment Notification',
+                    new Date().toISOString(),
+                ]
+            );
+
+            const balanceModifier = paymentType === 'EXPENSE' ? -cleanAmount : cleanAmount;
+            await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [
+                balanceModifier,
+                Number(params.accountId),
+            ]);
+
+            return {
+                status: 'APPROVED',
+                title: params.title,
+                amount: cleanAmount,
+                accountId: Number(params.accountId),
+                categoryId: validCategoryId,
+                paymentType,
+                scheduleId: params.scheduleId,
+                pendingId: params.pendingId,
+            };
+        }
+
+        throw new Error('This scheduled payment could not be found or was deleted.');
+    });
+
+    if (outcome.status === 'APPROVED') {
+        emitLedgerChange(['transactions', 'accounts']);
+        triggerAutoBackupAfterTransaction();
+        if (outcome.paymentType === 'EXPENSE' && outcome.categoryId) {
+            checkAndNotifyBudgetCrossing(outcome.categoryId).catch(() => {});
         }
     }
-    await db.runAsync('DELETE FROM pending_approvals WHERE id = ?', [pendingId]);
+
+    return outcome;
+};
+
+export interface NotificationPaymentSkipResult {
+    status: 'SKIPPED' | 'ALREADY_PROCESSED';
+    title: string;
+    amount: number;
+    scheduleId?: number;
+    pendingId?: number;
+}
+
+export const skipScheduledPaymentFromNotification = async (
+    params: NotificationPaymentAcceptParams
+): Promise<NotificationPaymentSkipResult> => {
+    await processScheduledPayments();
+
+    const outcome = await runSerializedDbTransaction<NotificationPaymentSkipResult>(async (db) => {
+        const pendingRows = await db.getAllAsync<PendingApproval>(
+            'SELECT * FROM pending_approvals ORDER BY due_date ASC'
+        );
+
+        let targetPending =
+            params.pendingId !== undefined
+                ? pendingRows.find((p) => Number(p.id) === Number(params.pendingId))
+                : undefined;
+        if (!targetPending && params.scheduleId !== undefined) {
+            targetPending = pendingRows.find((p) => Number(p.schedule_id) === Number(params.scheduleId));
+        }
+        if (!targetPending) {
+            targetPending = pendingRows.find(
+                (p) =>
+                    p.title === params.title &&
+                    Math.abs(Number(p.amount) - Number(params.amount)) < 0.01
+            );
+        }
+
+        if (targetPending) {
+            if (targetPending.schedule_id) {
+                const sched = await db.getFirstAsync<ScheduledPayment>(
+                    'SELECT * FROM scheduled_payments WHERE id = ?',
+                    [targetPending.schedule_id]
+                );
+                if (sched) {
+                    const resolvedIso =
+                        getLaterIsoDate(
+                            sched.last_resolved_due_date,
+                            getLaterIsoDate(params.dueDate, targetPending.due_date)
+                        ) || new Date().toISOString();
+                    if (sched.frequency === 'ONCE') {
+                        await db.runAsync(
+                            'UPDATE scheduled_payments SET is_active = 0, last_resolved_due_date = ? WHERE id = ?',
+                            [resolvedIso, sched.id]
+                        );
+                    } else {
+                        await db.runAsync(
+                            'UPDATE scheduled_payments SET last_resolved_due_date = ? WHERE id = ?',
+                            [resolvedIso, sched.id]
+                        );
+                    }
+                }
+            }
+            await db.runAsync('DELETE FROM pending_approvals WHERE id = ?', [targetPending.id]);
+            return {
+                status: 'SKIPPED',
+                title: targetPending.title,
+                amount: targetPending.amount,
+                scheduleId: targetPending.schedule_id ?? params.scheduleId,
+                pendingId: targetPending.id,
+            };
+        }
+
+        if (params.scheduleId !== undefined) {
+            const sched = await db.getFirstAsync<ScheduledPayment>(
+                'SELECT * FROM scheduled_payments WHERE id = ?',
+                [params.scheduleId]
+            );
+            if (!sched) {
+                return {
+                    status: 'ALREADY_PROCESSED',
+                    title: params.title,
+                    amount: Number(params.amount),
+                    scheduleId: params.scheduleId,
+                    pendingId: params.pendingId,
+                };
+            }
+
+            if (isOccurrenceAlreadyResolved(sched, params.dueDate)) {
+                return {
+                    status: 'ALREADY_PROCESSED',
+                    title: sched.title,
+                    amount: sched.amount,
+                    scheduleId: sched.id,
+                    pendingId: params.pendingId,
+                };
+            }
+
+            const resolvedIso =
+                getLaterIsoDate(sched.last_resolved_due_date, params.dueDate || sched.next_due_date) ||
+                new Date().toISOString();
+            if (sched.frequency === 'ONCE') {
+                await db.runAsync(
+                    'UPDATE scheduled_payments SET is_active = 0, last_resolved_due_date = ? WHERE id = ?',
+                    [resolvedIso, sched.id]
+                );
+            } else {
+                const nowMs = Date.now();
+                const start = parseTxDate(params.dueDate || sched.next_due_date);
+                const anchorDay = isNaN(start.getTime()) ? new Date().getDate() : start.getDate();
+                let nextDate = advanceScheduleDate(
+                    isNaN(start.getTime()) ? new Date() : start,
+                    sched.frequency,
+                    anchorDay
+                );
+                let guard = 0;
+                while (nextDate.getTime() <= nowMs && guard < 600) {
+                    nextDate = advanceScheduleDate(nextDate, sched.frequency, anchorDay);
+                    guard += 1;
+                }
+                await db.runAsync(
+                    'UPDATE scheduled_payments SET next_due_date = ?, last_resolved_due_date = ? WHERE id = ?',
+                    [nextDate.toISOString(), resolvedIso, sched.id]
+                );
+            }
+
+            await db.runAsync('DELETE FROM pending_approvals WHERE schedule_id = ?', [sched.id]);
+            return {
+                status: 'SKIPPED',
+                title: sched.title,
+                amount: sched.amount,
+                scheduleId: sched.id,
+                pendingId: params.pendingId,
+            };
+        }
+
+        return {
+            status: 'SKIPPED',
+            title: params.title,
+            amount: Number(params.amount),
+            scheduleId: params.scheduleId,
+            pendingId: params.pendingId,
+        };
+    });
+
+    if (outcome.status === 'SKIPPED') {
+        emitLedgerChange(['transactions', 'activity']);
+    }
+
+    return outcome;
+};
+
+export const rejectPendingPayment = async (pendingId: number): Promise<void> => {
+    const pending = await runSerializedDbTransaction(async (db) => {
+        const row = await db.getFirstAsync<PendingApproval>('SELECT * FROM pending_approvals WHERE id = ?', [pendingId]);
+        if (row && row.schedule_id) {
+            const sched = await db.getFirstAsync<ScheduledPayment>('SELECT * FROM scheduled_payments WHERE id = ?', [row.schedule_id]);
+            if (sched) {
+                const resolvedIso = getLaterIsoDate(sched.last_resolved_due_date, row.due_date) || new Date().toISOString();
+                if (sched.frequency === 'ONCE') {
+                    await db.runAsync(
+                        'UPDATE scheduled_payments SET is_active = 0, last_resolved_due_date = ? WHERE id = ?',
+                        [resolvedIso, sched.id]
+                    );
+                } else {
+                    await db.runAsync(
+                        'UPDATE scheduled_payments SET last_resolved_due_date = ? WHERE id = ?',
+                        [resolvedIso, sched.id]
+                    );
+                }
+            }
+        }
+        await db.runAsync('DELETE FROM pending_approvals WHERE id = ?', [pendingId]);
+        return row;
+    });
     if (pending) {
         markNotificationsResolvedByPayment({
             pendingId,
@@ -1887,16 +2316,19 @@ export const rejectPendingPayment = async (pendingId: number): Promise<void> => 
 };
 
 export const snoozePendingApproval = async (pendingId: number, newDueDate: string): Promise<PendingApproval | null> => {
-    const db = await openDatabase();
-    const pending = await db.getFirstAsync<PendingApproval>('SELECT * FROM pending_approvals WHERE id = ?', [pendingId]);
-    await db.runAsync('UPDATE pending_approvals SET due_date = ? WHERE id = ?', [newDueDate, pendingId]);
-    if (pending && pending.schedule_id) {
-        // Also update parent schedule's next_due_date and ensure it is active (not marked completed)
-        await db.runAsync(
-            'UPDATE scheduled_payments SET next_due_date = ?, is_active = 1 WHERE id = ?',
-            [newDueDate, pending.schedule_id]
-        );
-    }
+    const { pending, updated } = await runSerializedDbTransaction(async (db) => {
+        const row = await db.getFirstAsync<PendingApproval>('SELECT * FROM pending_approvals WHERE id = ?', [pendingId]);
+        await db.runAsync('UPDATE pending_approvals SET due_date = ? WHERE id = ?', [newDueDate, pendingId]);
+        if (row && row.schedule_id) {
+            // Also update parent schedule's next_due_date and ensure it is active (not marked completed)
+            await db.runAsync(
+                'UPDATE scheduled_payments SET next_due_date = ?, is_active = 1 WHERE id = ?',
+                [newDueDate, row.schedule_id]
+            );
+        }
+        const nextRow = await db.getFirstAsync<PendingApproval>('SELECT * FROM pending_approvals WHERE id = ?', [pendingId]);
+        return { pending: row, updated: nextRow ?? null };
+    });
     if (pending) {
         markNotificationsResolvedByPayment({
             pendingId,
@@ -1904,15 +2336,16 @@ export const snoozePendingApproval = async (pendingId: number, newDueDate: strin
             resolvedAction: 'SNOOZED_1H',
         }).catch(() => {});
     }
-    return await db.getFirstAsync<PendingApproval>('SELECT * FROM pending_approvals WHERE id = ?', [pendingId]);
+    return updated;
 };
 
 export const delayScheduledPayment = async (scheduleId: number, newDueDate: string): Promise<ScheduledPayment | null> => {
-    const db = await openDatabase();
-    await db.runAsync('UPDATE scheduled_payments SET next_due_date = ?, is_active = 1 WHERE id = ?', [newDueDate, scheduleId]);
-    // Also update any pending approvals associated with this schedule if present
-    await db.runAsync('UPDATE pending_approvals SET due_date = ? WHERE schedule_id = ?', [newDueDate, scheduleId]).catch(() => {});
-    return await db.getFirstAsync<ScheduledPayment>('SELECT * FROM scheduled_payments WHERE id = ?', [scheduleId]);
+    return runSerializedDbTransaction(async (db) => {
+        await db.runAsync('UPDATE scheduled_payments SET next_due_date = ?, is_active = 1 WHERE id = ?', [newDueDate, scheduleId]);
+        // Also update any pending approvals associated with this schedule if present
+        await db.runAsync('UPDATE pending_approvals SET due_date = ? WHERE schedule_id = ?', [newDueDate, scheduleId]).catch(() => {});
+        return (await db.getFirstAsync<ScheduledPayment>('SELECT * FROM scheduled_payments WHERE id = ?', [scheduleId])) ?? null;
+    });
 };
 
 // ==========================================
@@ -2034,7 +2467,21 @@ export const getBudgetProgress = async (
 ): Promise<{ summary: BudgetPeriodSummary; items: CategoryBudgetProgress[] }> => {
     try {
         const budgets = await getCategoryBudgets(period);
-        const allTxs = await getAllTransactions();
+        if (budgets.length === 0) {
+            return {
+                summary: {
+                    period,
+                    totalBudget: 0,
+                    totalSpent: 0,
+                    remaining: 0,
+                    percentage: 0,
+                    isOverBudget: false,
+                    budgetsCount: 0,
+                    overBudgetCount: 0,
+                },
+                items: [],
+            };
+        }
 
         // Calculate cycle boundaries
         let startDate: Date;
@@ -2058,15 +2505,25 @@ export const getBudgetProgress = async (
             endDate = new Date(currentYear, currentMonth + 1, 0, 23, 59, 59, 999);
         }
 
-        // Tally expense transactions for each category within cycle
+        // Query only budgeted expense rows (avoids loading notes/receipts/transfers and avoids sorting full history)
+        const db = await openDatabase();
+        const categoryIds = Array.from(new Set(budgets.map(b => b.category_id)));
+        const placeholders = categoryIds.map(() => '?').join(',');
+        const expenseRows = await db.getAllAsync<{ category_id: number; amount: number; date: string }>(
+            `SELECT category_id, amount, date
+             FROM transactions
+             WHERE category_id IN (${placeholders})
+               AND type IN ('EXPENSE', 'DEBIT', 'expense', 'debit')`,
+            categoryIds
+        );
+
+        const startMs = startDate.getTime();
+        const endMs = endDate.getTime();
         const spentByCategory: Record<number, number> = {};
-        for (const tx of allTxs) {
-            const rawType = String(tx.type || '').trim().toUpperCase();
-            if ((rawType === 'EXPENSE' || rawType === 'DEBIT') && tx.category_id) {
-                const txDate = parseTxDate(tx.date);
-                if (txDate >= startDate && txDate <= endDate) {
-                    spentByCategory[tx.category_id] = (spentByCategory[tx.category_id] || 0) + Math.abs(Number(tx.amount) || 0);
-                }
+        for (const tx of expenseRows) {
+            const txMs = parseTxDate(tx.date).getTime();
+            if (!isNaN(txMs) && txMs >= startMs && txMs <= endMs) {
+                spentByCategory[tx.category_id] = (spentByCategory[tx.category_id] || 0) + Math.abs(Number(tx.amount) || 0);
             }
         }
 
@@ -2162,9 +2619,7 @@ export const syncGroupBalanceToLocalIou = async (
         direction === 'THEY_OWE_YOU' && sourceAccountId && sourceAccountId > 0
             ? Number(sourceAccountId)
             : null;
-    const db = await openDatabase();
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+    const syncResult = await runSerializedDbTransaction<GroupIouSyncResult>(async (db) => {
         const cleanName = personName.trim();
         // Check if IOU account with this name already exists
         const existingAccs = await db.getAllAsync<Account>(
@@ -2361,9 +2816,6 @@ export const syncGroupBalanceToLocalIou = async (
             }
         }
 
-        await db.execAsync('COMMIT;');
-        emitLedgerChange(['transactions', 'accounts']);
-        triggerAutoBackupAfterTransaction();
         return {
             accountId,
             accountName: cleanName,
@@ -2373,10 +2825,10 @@ export const syncGroupBalanceToLocalIou = async (
             amountAdded: safeAmount,
             transactionId: syncTxId,
         };
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
-    }
+    });
+    emitLedgerChange(['transactions', 'accounts']);
+    triggerAutoBackupAfterTransaction();
+    return syncResult;
 };
 
 export const syncMultipleGroupBalancesToLocalIou = async (
@@ -2418,9 +2870,7 @@ export const clearIouTransactionsUpToSettlement = async (
     cutoffDate?: string
 ): Promise<{ count: number; cutoffDate: string | null }> => {
     if (!iouAccountId || isNaN(iouAccountId)) throw new Error("Invalid account ID.");
-    const db = await openDatabase();
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+    const res = await runSerializedDbTransaction(async (db) => {
         let finalCutoffDate = cutoffDate;
         if (!finalCutoffDate) {
             // Find the most recent settlement transaction for this IOU account
@@ -2432,7 +2882,6 @@ export const clearIouTransactionsUpToSettlement = async (
                 [iouAccountId, iouAccountId, iouAccountId]
             );
             if (!latestSettlement) {
-                await db.execAsync('ROLLBACK;');
                 return { count: 0, cutoffDate: null };
             }
             finalCutoffDate = latestSettlement.date;
@@ -2451,7 +2900,7 @@ export const clearIouTransactionsUpToSettlement = async (
             }
         }
 
-        const res = await db.runAsync(
+        const delRes = await db.runAsync(
             `DELETE FROM transactions 
              WHERE (account_id = ? OR to_account_id = ?) 
                AND date <= ?`,
@@ -2471,14 +2920,13 @@ export const clearIouTransactionsUpToSettlement = async (
 
         // Preserve current balance as the new opening balance baseline for this cleaned ledger
         await db.runAsync('UPDATE accounts SET initial_balance = balance WHERE id = ?', [iouAccountId]);
-        await db.execAsync('COMMIT;');
+        return { count: delRes.changes, cutoffDate: finalCutoffDate };
+    });
+    if (res.cutoffDate !== null) {
         emitLedgerChange(['transactions', 'accounts']);
         triggerAutoBackupAfterTransaction();
-        return { count: res.changes, cutoffDate: finalCutoffDate };
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
     }
+    return res;
 };
 
 /**
@@ -2486,9 +2934,7 @@ export const clearIouTransactionsUpToSettlement = async (
  */
 export const clearIouHistoryKeepBalance = async (iouAccountId: number): Promise<number> => {
     if (!iouAccountId || isNaN(iouAccountId)) throw new Error("Invalid account ID.");
-    const db = await openDatabase();
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+    const changes = await runSerializedDbTransaction(async (db) => {
         const txs = await db.getAllAsync<Transaction>(
             'SELECT * FROM transactions WHERE account_id = ? OR to_account_id = ?',
             [iouAccountId, iouAccountId]
@@ -2504,14 +2950,11 @@ export const clearIouHistoryKeepBalance = async (iouAccountId: number): Promise<
 
         // Preserve current balance as the new opening balance baseline for this cleaned ledger
         await db.runAsync('UPDATE accounts SET initial_balance = balance WHERE id = ?', [iouAccountId]);
-        await db.execAsync('COMMIT;');
-        emitLedgerChange(['transactions', 'accounts']);
-        triggerAutoBackupAfterTransaction();
         return res.changes;
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
-    }
+    });
+    emitLedgerChange(['transactions', 'accounts']);
+    triggerAutoBackupAfterTransaction();
+    return changes;
 };
 
 const computeAccountLedgerStats = (
@@ -2573,9 +3016,7 @@ export const updateBalanceAdjustment = async (
     updates: { delta?: number; date?: string; note?: string | null },
     propagateMode: AdjustmentPropagationMode = 'AFFECT_CURRENT_AND_LATER'
 ): Promise<void> => {
-    const db = await openDatabase();
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+    await runSerializedDbTransaction(async (db) => {
         const adj = await db.getFirstAsync<BalanceAdjustment>(
             'SELECT * FROM balance_adjustments WHERE id = ?',
             [adjId]
@@ -2639,23 +3080,16 @@ export const updateBalanceAdjustment = async (
             delta: propagateMode === 'AFFECT_CURRENT_AND_LATER' ? deltaChange : 0,
             source: 'Adjustments Editor',
         });
-
-        await db.execAsync('COMMIT;');
-        emitLedgerChange(['transactions', 'accounts']);
-        triggerAutoBackupAfterTransaction();
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
-    }
+    });
+    emitLedgerChange(['transactions', 'accounts']);
+    triggerAutoBackupAfterTransaction();
 };
 
 export const deleteBalanceAdjustment = async (
     adjId: number,
     propagateMode: AdjustmentPropagationMode = 'AFFECT_CURRENT_AND_LATER'
 ): Promise<void> => {
-    const db = await openDatabase();
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+    await runSerializedDbTransaction(async (db) => {
         const adj = await db.getFirstAsync<BalanceAdjustment>(
             'SELECT * FROM balance_adjustments WHERE id = ?',
             [adjId]
@@ -2710,14 +3144,9 @@ export const deleteBalanceAdjustment = async (
             delta: propagateMode === 'AFFECT_CURRENT_AND_LATER' ? round2(-oldDelta) : 0,
             source: 'Adjustments Editor',
         });
-
-        await db.execAsync('COMMIT;');
-        emitLedgerChange(['transactions', 'accounts']);
-        triggerAutoBackupAfterTransaction();
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
-    }
+    });
+    emitLedgerChange(['transactions', 'accounts']);
+    triggerAutoBackupAfterTransaction();
 };
 
 export type CalibrationAnchor =
@@ -2946,9 +3375,7 @@ export const calibrateAccountBalanceAtPoint = async (
     mode: CalibrationMode,
     customNote?: string | null
 ): Promise<CalibrationPreview> => {
-    const db = await openDatabase();
-    await db.execAsync('BEGIN TRANSACTION;');
-    try {
+    const plan = await runSerializedDbTransaction(async (db) => {
         const account = await db.getFirstAsync<Account>('SELECT * FROM accounts WHERE id = ?', [accountId]);
         if (!account) throw new Error('Account not found.');
 
@@ -2957,14 +3384,14 @@ export const calibrateAccountBalanceAtPoint = async (
             db.getAllAsync<BalanceAdjustment>('SELECT * FROM balance_adjustments WHERE account_id = ?', [accountId]),
         ]);
 
-        const plan = computeCalibrationPlan(account, txs, adjs, targetBalance, anchor, mode);
+        const computedPlan = computeCalibrationPlan(account, txs, adjs, targetBalance, anchor, mode);
 
-        if (plan.deletedAdjustmentIds.length > 0) {
-            const ph = plan.deletedAdjustmentIds.map(() => '?').join(',');
-            await db.runAsync(`DELETE FROM balance_adjustments WHERE id IN (${ph})`, plan.deletedAdjustmentIds);
+        if (computedPlan.deletedAdjustmentIds.length > 0) {
+            const ph = computedPlan.deletedAdjustmentIds.map(() => '?').join(',');
+            await db.runAsync(`DELETE FROM balance_adjustments WHERE id IN (${ph})`, computedPlan.deletedAdjustmentIds);
         }
 
-        if (plan.insertedAdjustment) {
+        if (computedPlan.insertedAdjustment) {
             const noteText = customNote?.trim() || (
                 mode === 'UP_TO_HERE_ONLY'
                     ? 'Point calibration (current balance preserved)'
@@ -2974,10 +3401,10 @@ export const calibrateAccountBalanceAtPoint = async (
                 'INSERT INTO balance_adjustments (account_id, previous_balance, new_balance, delta, date, note) VALUES (?, ?, ?, ?, ?, ?)',
                 [
                     accountId,
-                    plan.insertedAdjustment.previousBalance,
-                    plan.insertedAdjustment.newBalance,
-                    plan.insertedAdjustment.delta,
-                    plan.insertedAdjustment.date,
+                    computedPlan.insertedAdjustment.previousBalance,
+                    computedPlan.insertedAdjustment.newBalance,
+                    computedPlan.insertedAdjustment.delta,
+                    computedPlan.insertedAdjustment.date,
                     noteText,
                 ]
             );
@@ -2985,12 +3412,12 @@ export const calibrateAccountBalanceAtPoint = async (
 
         await db.runAsync(
             'UPDATE accounts SET balance = ?, initial_balance = ? WHERE id = ?',
-            [plan.liveBalanceAfter, plan.newInitialBalance, accountId]
+            [computedPlan.liveBalanceAfter, computedPlan.newInitialBalance, accountId]
         );
 
         const modeDescMap: Record<CalibrationMode, string> = {
             FROM_HERE_FORWARD: 'Updated from this point onward (older balances preserved).',
-            RESET_LATER_FROM_HERE: `Recalculated later balances cleanly from ${plan.targetBalance}${plan.deletedAdjustmentIds.length > 0 ? ` (cleared ${plan.deletedAdjustmentIds.length} manual adjustment(s))` : ''}.`,
+            RESET_LATER_FROM_HERE: `Recalculated later balances cleanly from ${computedPlan.targetBalance}${computedPlan.deletedAdjustmentIds.length > 0 ? ` (cleared ${computedPlan.deletedAdjustmentIds.length} manual adjustment(s))` : ''}.`,
             WHOLE_TIMELINE: 'Shifted entire account timeline (older, selected point & current balance).',
             UP_TO_HERE_ONLY: 'Adjusted up to this point only (current balance kept unchanged).',
         };
@@ -3002,18 +3429,15 @@ export const calibrateAccountBalanceAtPoint = async (
             details: modeDescMap[mode],
             accountId,
             accountName: account.name,
-            previousValue: String(plan.liveBalanceBefore),
-            newValue: String(plan.liveBalanceAfter),
-            delta: round2(plan.liveBalanceAfter - plan.liveBalanceBefore),
+            previousValue: String(computedPlan.liveBalanceBefore),
+            newValue: String(computedPlan.liveBalanceAfter),
+            delta: round2(computedPlan.liveBalanceAfter - computedPlan.liveBalanceBefore),
             source: 'Point Calibration',
         });
 
-        await db.execAsync('COMMIT;');
-        emitLedgerChange(['transactions', 'accounts']);
-        triggerAutoBackupAfterTransaction();
-        return plan;
-    } catch (error) {
-        await db.execAsync('ROLLBACK;');
-        throw error;
-    }
+        return computedPlan;
+    });
+    emitLedgerChange(['transactions', 'accounts']);
+    triggerAutoBackupAfterTransaction();
+    return plan;
 };

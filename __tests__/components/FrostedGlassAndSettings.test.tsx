@@ -89,9 +89,10 @@ jest.mock('../../src/context/AuthContext', () => ({
 }));
 
 const ThemeProbe = () => {
-    const { frostedGlass, setFrostedGlass } = useAppTheme();
+    const { frostedGlass, setFrostedGlass, themeMode, iconTheme } = useAppTheme();
     return (
         <>
+            <Text testID="theme-state">{`${themeMode}|${iconTheme}`}</Text>
             <Text testID="glass-state">{String(frostedGlass)}</Text>
             <Text testID="disable-glass" onPress={() => setFrostedGlass(false)}>
                 Turn Off
@@ -117,6 +118,7 @@ describe('Frosted Glass Effects & Settings Icon Theme Info', () => {
         );
 
         await waitFor(() => {
+            expect(screen.getByTestId('theme-state').props.children).toBe('MIDNIGHT|MODERN_CLEAN');
             expect(screen.getByTestId('glass-state').props.children).toBe('true');
         });
         expect(screen.getAllByTestId('frosted-glass-sheen').length).toBeGreaterThan(0);
@@ -188,5 +190,27 @@ describe('Frosted Glass Effects & Settings Icon Theme Info', () => {
             expect(screen.getByText('Vibrant 3D • Glass On')).toBeTruthy();
         });
         expect(screen.getByText(/Permanently synced with your Google account/)).toBeTruthy();
+    });
+
+    test('SettingsScreen defaults cleanly to OLED (MIDNIGHT) and Modern Clean icons with fresh storage even under light OS scheme', async () => {
+        const rn = require('react-native');
+        const schemeSpy = jest.spyOn(rn, 'useColorScheme').mockReturnValue('light');
+        try {
+            await render(
+                <PaperProvider>
+                    <ThemeProvider>
+                        <SettingsScreen />
+                    </ThemeProvider>
+                </PaperProvider>
+            );
+
+            await waitFor(() => {
+                expect(screen.getByText('OLED')).toBeTruthy();
+                expect(screen.getByText('Modern Clean')).toBeTruthy();
+                expect(screen.getByText('Modern Clean • Glass On')).toBeTruthy();
+            });
+        } finally {
+            schemeSpy.mockRestore();
+        }
     });
 });

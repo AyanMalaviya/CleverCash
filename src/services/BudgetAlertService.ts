@@ -112,10 +112,10 @@ export const checkAndNotifyBudgetCrossing = async (categoryId?: number | null): 
 
         if (!budgets || budgets.length === 0) return;
 
-        // 2. Fetch expense transactions for this category
+        // 2. Fetch expense transactions for this category using index-friendly type filter
         const txs = await db.getAllAsync<TxRow>(
             `SELECT amount, type, date FROM transactions 
-             WHERE category_id = ? AND (UPPER(type) = 'EXPENSE' OR UPPER(type) = 'DEBIT')`,
+             WHERE category_id = ? AND type IN ('EXPENSE', 'DEBIT', 'expense', 'debit')`,
             [Number(categoryId)]
         );
 

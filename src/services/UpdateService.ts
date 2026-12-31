@@ -199,20 +199,35 @@ export const checkOTAUpdate = async (manual: boolean = false): Promise<OtaCheckD
     return details;
 };
 
+let pendingPassiveUpdateCheck: Promise<UpdateCheckResult> | null = null;
+let cachedPassiveUpdateResult: { result: UpdateCheckResult; checkedAt: number } | null = null;
+const PASSIVE_UPDATE_CACHE_TTL_MS = 5 * 60 * 1000;
+
 /**
  * Checks for updates and prompts the user with an alert.
  * 1. Checks EAS OTA updates first.
  * 2. If no OTA update, checks version.json for newer APK release.
  * Automatic startup prompts are disabled in local __DEV__ mode.
+ * Deduplicates concurrent/recent passive (`manual = false`) calls cleanly.
  */
 export const checkAppUpdate = async (manual: boolean = false): Promise<UpdateCheckResult> => {
-    const currentVersion = Application.nativeApplicationVersion || '1.2.0';
-    const buildNumber = Application.nativeBuildVersion || '15';
-
-    // Disable automatic startup update prompts only in active Metro dev (__DEV__) mode
-    if (!manual && __DEV__) {
-        return { updateAvailable: false, isOTA: false, currentVersion, info: null };
+    if (!manual) {
+        if (cachedPassiveUpdateResult && Date.now() - cachedPassiveUpdateResult.checkedAt < PASSIVE_UPDATE_CACHE_TTL_MS) {
+            return cachedPassiveUpdateResult.result;
+        }
+        if (pendingPassiveUpdateCheck) {
+            return pendingPassiveUpdateCheck;
+        }
     }
+
+    const executeCheck = async (): Promise<UpdateCheckResult> => {
+        const currentVersion = Application.nativeApplicationVersion || '1.2.1';
+        const buildNumber = Application.nativeBuildVersion || '16';
+
+        // Disable automatic startup update prompts only in active Metro dev (__DEV__) mode
+        if (!manual && __DEV__) {
+            return { updateAvailable: false, isOTA: false, currentVersion, info: null };
+        }
 
     // 1. Check EAS OTA update first (only in production / preview standalone builds)
     let otaResult: OtaCheckDetails = {
@@ -275,6 +290,22 @@ export const checkAppUpdate = async (manual: boolean = false): Promise<UpdateChe
         if (manual) {
             Alert.alert('Update Check', 'Unable to check for updates right now. Please check your internet connection and try again.');
         }
+        if (!manual) {
+            cachedPassiveUpdateResult = {
+                result: { updateAvailable: false, isOTA: false, currentVersion, info: null },
+                checkedAt: Date.now(),
+            };
+        }
         return { updateAvailable: false, isOTA: false, currentVersion, info: null };
     }
+    };
+
+    if (!manual) {
+        pendingPassiveUpdateCheck = executeCheck().finally(() => {
+            pendingPassiveUpdateCheck = null;
+        });
+        return pendingPassiveUpdateCheck;
+    }
+
+    return executeCheck();
 };

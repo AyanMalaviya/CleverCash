@@ -24,6 +24,7 @@ import {
     calculateLocalGroupBalances,
     closeLocalGroupAndExportToApp,
     getLocalGroupExpenses,
+    getLocalSplitDashboardData,
     recordLocalSettlement,
 } from '../../src/services/LocalSplitService';
 
@@ -358,5 +359,44 @@ describe('LocalSplitService personal account opt-out & close behavior', () => {
             12
         );
         expect(res.breakdown?.netBankDeducted).toBe(2000);
+    });
+
+    it('loads all local split groups and cross-group debts in 5 batched SQL queries regardless of group count', async () => {
+        mockDb.getAllAsync
+            // 1. All active groups (3 groups)
+            .mockResolvedValueOnce([
+                { id: 1, name: 'Goa', emoji: '🏖️', is_closed: 0, is_archived: 0 },
+                { id: 2, name: 'Flat', emoji: '🏠', is_closed: 0, is_archived: 0 },
+                { id: 3, name: 'Old', emoji: '✅', is_closed: 1, is_archived: 0 },
+            ])
+            // 2. All members across groups
+            .mockResolvedValueOnce([
+                { id: 11, group_id: 1, name: 'You', is_you: 1 },
+                { id: 12, group_id: 1, name: 'Amit', is_you: 0, upi_id: 'amit@ybl' },
+                { id: 21, group_id: 2, name: 'You', is_you: 1 },
+                { id: 22, group_id: 2, name: 'Sam', is_you: 0, upi_id: 'sam@okaxis' },
+            ])
+            // 3. All expenses across groups
+            .mockResolvedValueOnce([
+                { group_id: 1, paid_by_member_id: 11, amount: 1000, linked_transaction_id: null },
+                { group_id: 2, paid_by_member_id: 22, amount: 400, linked_transaction_id: null },
+            ])
+            // 4. All splits across groups
+            .mockResolvedValueOnce([
+                { group_id: 1, member_id: 11, owed_amount: 500 },
+                { group_id: 1, member_id: 12, owed_amount: 500 },
+                { group_id: 2, member_id: 21, owed_amount: 200 },
+                { group_id: 2, member_id: 22, owed_amount: 200 },
+            ])
+            // 5. All settlements across groups
+            .mockResolvedValueOnce([]);
+
+        const overview = await getLocalSplitDashboardData();
+
+        expect(mockDb.getAllAsync).toHaveBeenCalledTimes(5);
+        expect(overview.groups).toHaveLength(3);
+        expect(overview.totalOwed).toBe(500);
+        expect(overview.totalOwe).toBe(200);
+        expect(overview.debts).toHaveLength(2);
     });
 });

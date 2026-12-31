@@ -1,5 +1,5 @@
 // src/screens/PersonLedgerScreen.tsx
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, useDeferredValue } from 'react';
 import {
     View,
     Text,
@@ -64,6 +64,7 @@ export default function PersonLedgerScreen() {
     // Filters and search
     const [filter, setFilter] = useState<LedgerFilter>('ALL');
     const [searchQuery, setSearchQuery] = useState('');
+    const deferredSearchQuery = useDeferredValue(searchQuery);
     const [searchKey, setSearchKey] = useState(0);
 
     // QR Code Modal State
@@ -211,9 +212,9 @@ export default function PersonLedgerScreen() {
 
     // ── Filtered Transactions ────────────────────────────────────────────
     const filteredTransactions = useMemo(() => {
+        const q = deferredSearchQuery.toLowerCase().trim();
         let list = transactions.filter(tx => {
-            if (searchQuery.trim().length > 0) {
-                const q = searchQuery.toLowerCase().trim();
+            if (q.length > 0) {
                 const titleMatch = tx.title.toLowerCase().includes(q);
                 const notesMatch = tx.notes ? tx.notes.toLowerCase().includes(q) : false;
                 if (!titleMatch && !notesMatch) return false;
@@ -233,7 +234,7 @@ export default function PersonLedgerScreen() {
         });
 
         return list.sort((a, b) => b.date.localeCompare(a.date));
-    }, [transactions, searchQuery, filter, accountId]);
+    }, [transactions, deferredSearchQuery, filter, accountId]);
 
     // ── Action Handlers ──────────────────────────────────────────────────
     const handleSettle = useCallback(() => {

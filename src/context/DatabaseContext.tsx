@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useMemo, useCallback } from 'react';
 import { initializeDatabase } from '../database/db';
-import { processScheduledPayments, setupDefaultCategories } from '../database/services';
+import { setupDefaultCategories } from '../database/services';
 
 interface DatabaseContextProps {
     isDbReady: boolean;
@@ -50,11 +50,6 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 if (!isActive) return;
 
                 setInitProgress(0.8);
-                setInitStageText('Syncing accounts & schedules...');
-                await processScheduledPayments();
-                if (!isActive) return;
-
-                setInitProgress(0.92);
                 setInitStageText('Finalizing interface...');
                 setIsDbReady(true);
             } catch (e) {

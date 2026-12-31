@@ -1,5 +1,5 @@
 // src/screens/RecycleBinScreen.tsx
-import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect, useDeferredValue } from 'react';
 import {
     View,
     StyleSheet,
@@ -92,6 +92,202 @@ const endOfDay = (d: Date): Date => {
     return copy;
 };
 
+interface RecycleBinItemCardProps {
+    item: ParsedRecycleItem;
+    isProcessing: boolean;
+    isAnyBusy: boolean;
+    isSelectionMode: boolean;
+    isSelected: boolean;
+    colors: AppColors;
+    isDark: boolean;
+    styles: ReturnType<typeof createStyles>;
+    formatAmount: (n: number) => string;
+    onEnterSelection: (id: number) => void;
+    onToggleSelect: (id: number) => void;
+    onRestore: (item: ParsedRecycleItem) => void;
+    onPermanentDelete: (item: ParsedRecycleItem) => void;
+}
+
+const RecycleBinItemCard = React.memo(function RecycleBinItemCard({
+    item,
+    isProcessing,
+    isAnyBusy,
+    isSelectionMode,
+    isSelected,
+    colors,
+    isDark,
+    styles,
+    formatAmount,
+    onEnterSelection,
+    onToggleSelect,
+    onRestore,
+    onPermanentDelete,
+}: RecycleBinItemCardProps) {
+    const isIncome = item.type === 'INCOME';
+    const isTransfer = item.type === 'TRANSFER';
+    const accentColor = isIncome ? '#22c55e' : isTransfer ? '#0ea5e9' : '#ef4444';
+
+    const handleLongPress = useCallback(() => onEnterSelection(item.id), [onEnterSelection, item.id]);
+    const handleCardPress = useCallback(() => {
+        if (isSelectionMode) onToggleSelect(item.id);
+    }, [isSelectionMode, onToggleSelect, item.id]);
+    const handleCheckboxPress = useCallback(() => onToggleSelect(item.id), [onToggleSelect, item.id]);
+    const handleRestorePress = useCallback(() => onRestore(item), [onRestore, item]);
+    const handleDeletePress = useCallback(() => onPermanentDelete(item), [onPermanentDelete, item]);
+
+    return (
+        <TouchableOpacity
+            activeOpacity={0.85}
+            onLongPress={handleLongPress}
+            onPress={handleCardPress}
+        >
+            <View
+                style={[
+                    styles.itemCard,
+                    isSelected && {
+                        backgroundColor: isDark ? '#1a1e33' : '#ede9fe',
+                        borderColor: colors.primary,
+                        borderWidth: 1.5,
+                    },
+                    { opacity: isProcessing ? 0.6 : 1 },
+                ]}
+            >
+                <GlassSheenOverlay borderRadius={16} variant="subtle" />
+                <View style={[styles.accentBar, { backgroundColor: accentColor }]} />
+
+                {isSelectionMode && (
+                    <View style={{ justifyContent: 'center', paddingLeft: 10 }}>
+                        <Checkbox
+                            status={isSelected ? 'checked' : 'unchecked'}
+                            color={colors.primary}
+                            onPress={handleCheckboxPress}
+                        />
+                    </View>
+                )}
+
+                <View style={styles.cardContent}>
+                    <View style={styles.rowBetween}>
+                        <View style={{ flex: 1, marginRight: 10 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                <Text style={[styles.itemTitle, { color: colors.text }]} numberOfLines={1}>
+                                    {item.title}
+                                </Text>
+                                <View style={[styles.typeBadge, { backgroundColor: accentColor + '20' }]}>
+                                    <Text style={[styles.typeBadgeText, { color: accentColor }]}>
+                                        {item.type || item.item_type}
+                                    </Text>
+                                </View>
+                            </View>
+                            <View style={[styles.rowInline, { gap: 6, marginTop: 4, flexWrap: 'wrap' }]}>
+                                {item.account_name && (
+                                    <View style={styles.rowInline}>
+                                        <MaterialCommunityIcons name="bank-outline" size={11} color={colors.textSecondary} />
+                                        <Text style={[styles.itemSub, { color: colors.textSecondary }]}>
+                                            {' '}
+                                            {item.account_name}
+                                            {isTransfer && item.toAccountName ? ` → ${item.toAccountName}` : ''}
+                                        </Text>
+                                    </View>
+                                )}
+                                {item.category_name && (
+                                    <View style={styles.rowInline}>
+                                        <Text style={[styles.itemSub, { color: colors.textMuted }]}>•</Text>
+                                        <Text style={[styles.itemSub, { color: colors.textSecondary }]}> {item.category_name}</Text>
+                                    </View>
+                                )}
+                                {item.hasReceipt && (
+                                    <View style={styles.rowInline}>
+                                        <Text style={[styles.itemSub, { color: colors.textMuted }]}>•</Text>
+                                        <MaterialCommunityIcons name="image-outline" size={11} color={colors.primary} style={{ marginLeft: 3 }} />
+                                    </View>
+                                )}
+                            </View>
+                        </View>
+                        <Text style={[styles.itemAmount, { color: accentColor }]}>
+                            {isIncome ? '+' : isTransfer ? '' : '-'}{formatAmount(item.amount)}
+                        </Text>
+                    </View>
+
+                    {item.notes.length > 0 && (
+                        <Text style={[styles.notesPreview, { color: colors.textSecondary }]} numberOfLines={1}>
+                            “{item.notes}”
+                        </Text>
+                    )}
+
+                    <View style={[styles.datesBox, { backgroundColor: colors.surfaceVariant, borderColor: colors.border }]}>
+                        <View style={styles.dateMetaItem}>
+                            <MaterialCommunityIcons name="calendar-clock" size={12} color={colors.primary} />
+                            <Text style={[styles.dateMetaText, { color: colors.textSecondary }]} numberOfLines={1}>
+                                Tx: {item.txDateFormatted}
+                            </Text>
+                        </View>
+                        <View style={styles.dateMetaItem}>
+                            <MaterialCommunityIcons name="delete-clock-outline" size={12} color={colors.textMuted} />
+                            <Text style={[styles.dateMetaText, { color: colors.textMuted }]} numberOfLines={1}>
+                                Deleted: {item.deletedAtFormatted}
+                            </Text>
+                        </View>
+                        {item.skipBalanceRollback && (
+                            <View style={styles.dateMetaItem}>
+                                <MaterialCommunityIcons name="shield-check-outline" size={12} color={colors.textMuted} />
+                                <Text style={[styles.dateMetaText, { color: colors.textMuted }]} numberOfLines={1}>
+                                    Balance kept on delete
+                                </Text>
+                            </View>
+                        )}
+                    </View>
+
+                    {!isSelectionMode && (
+                        <View style={styles.actionsRow}>
+                            <TouchableOpacity
+                                style={[
+                                    styles.restoreBtn,
+                                    { backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff', borderColor: colors.primary + '55' },
+                                ]}
+                                onPress={handleRestorePress}
+                                activeOpacity={isProcessing || isAnyBusy ? 1 : 0.7}
+                                accessibilityState={{ busy: isProcessing }}
+                            >
+                                {isProcessing ? (
+                                    <ActivityIndicator size="small" color={colors.primary} />
+                                ) : (
+                                    <>
+                                        <MaterialCommunityIcons name="restore" size={16} color={colors.primary} />
+                                        <Text style={[styles.restoreBtnText, { color: colors.primary }]}>
+                                            Restore to Ledger
+                                        </Text>
+                                    </>
+                                )}
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                style={[
+                                    styles.permDeleteBtn,
+                                    { backgroundColor: isDark ? '#2a1215' : '#fef2f2', borderColor: '#ef444455' },
+                                ]}
+                                onPress={handleDeletePress}
+                                activeOpacity={isProcessing || isAnyBusy ? 1 : 0.7}
+                                accessibilityState={{ busy: isProcessing }}
+                            >
+                                {isProcessing ? (
+                                    <ActivityIndicator size="small" color={colors.error} />
+                                ) : (
+                                    <>
+                                        <MaterialCommunityIcons name="delete-forever-outline" size={16} color={colors.error} />
+                                        <Text style={[styles.permDeleteBtnText, { color: colors.error }]}>
+                                            Delete
+                                        </Text>
+                                    </>
+                                )}
+                            </TouchableOpacity>
+                        </View>
+                    )}
+                </View>
+            </View>
+        </TouchableOpacity>
+    );
+});
+
 export default function RecycleBinScreen() {
     const router = useRouter();
     const insets = useSafeAreaInsets();
@@ -116,6 +312,7 @@ export default function RecycleBinScreen() {
 
     // Search & Filters state
     const [searchQuery, setSearchQuery] = useState('');
+    const deferredSearchQuery = useDeferredValue(searchQuery);
     const [searchKey, setSearchKey] = useState(0);
     const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
     const [accountFilter, setAccountFilter] = useState<string>('ALL');
@@ -217,7 +414,7 @@ export default function RecycleBinScreen() {
     }, [searchQuery, typeFilter, accountFilter, datePreset, sortMode]);
 
     const filteredItems = useMemo(() => {
-        const q = searchQuery.trim().toLowerCase();
+        const q = deferredSearchQuery.trim().toLowerCase();
         const words = q ? q.split(/\s+/).filter(Boolean) : [];
 
         let rangeStartMs: number | null = null;
@@ -292,7 +489,7 @@ export default function RecycleBinScreen() {
         });
 
         return filtered;
-    }, [parsedItems, searchQuery, typeFilter, accountFilter, datePreset, dateFieldMode, customStart, customEnd, sortMode]);
+    }, [parsedItems, deferredSearchQuery, typeFilter, accountFilter, datePreset, dateFieldMode, customStart, customEnd, sortMode]);
 
     const handleResetFilters = useCallback(() => {
         setSearchQuery('');
@@ -327,6 +524,42 @@ export default function RecycleBinScreen() {
             return next;
         });
     }, []);
+
+    const handleEnterSelection = useCallback((id: number) => {
+        setIsSelectionMode((prevMode) => {
+            if (!prevMode) {
+                setSelectedIds(new Set([id]));
+                return true;
+            }
+            return prevMode;
+        });
+    }, []);
+
+    const recycleKeyExtractor = useCallback((item: ParsedRecycleItem) => String(item.id), []);
+
+    const listContentStyle = useMemo(
+        () => ({
+            paddingHorizontal: 14,
+            paddingTop: 12,
+            paddingBottom: isSelectionMode ? Math.max(insets.bottom, 16) + 80 : Math.max(insets.bottom, 16) + 32,
+            gap: 10,
+        }),
+        [isSelectionMode, insets.bottom]
+    );
+
+    const listFooter = useMemo(
+        () => (
+            <RelatedScreenLink
+                testID="recycle-bin-fix-balance-link"
+                icon="scale-balance"
+                prompt="Need to adjust an account balance?"
+                actionLabel="Fix Balances"
+                onPress={() => router.push(APP_ROUTES.BALANCE_FIX)}
+                style={{ marginTop: 4 }}
+            />
+        ),
+        [router]
+    );
 
     const handleToggleSelectAll = useCallback(() => {
         setSelectedIds((prev) => {
@@ -492,6 +725,39 @@ export default function RecycleBinScreen() {
             ]
         );
     }, [actionInProgress, loadData]);
+
+    const renderRecycleItem = useCallback(
+        ({ item }: { item: ParsedRecycleItem }) => (
+            <RecycleBinItemCard
+                item={item}
+                isProcessing={actionInProgress === item.id || actionInProgress === 'all'}
+                isAnyBusy={actionInProgress !== null}
+                isSelectionMode={isSelectionMode}
+                isSelected={selectedIds.has(item.id)}
+                colors={colors}
+                isDark={isDark}
+                styles={styles}
+                formatAmount={formatAmount}
+                onEnterSelection={handleEnterSelection}
+                onToggleSelect={handleToggleSelect}
+                onRestore={handleRestore}
+                onPermanentDelete={handlePermanentDelete}
+            />
+        ),
+        [
+            actionInProgress,
+            isSelectionMode,
+            selectedIds,
+            colors,
+            isDark,
+            styles,
+            formatAmount,
+            handleEnterSelection,
+            handleToggleSelect,
+            handleRestore,
+            handlePermanentDelete,
+        ]
+    );
 
     const handleEmptyBin = useCallback(() => {
         if (mutationInFlightRef.current || actionInProgress !== null) {
@@ -880,201 +1146,17 @@ export default function RecycleBinScreen() {
             ) : (
                 <FlatList
                     data={filteredItems}
-                    keyExtractor={(item) => String(item.id)}
+                    keyExtractor={recycleKeyExtractor}
                     initialNumToRender={10}
                     maxToRenderPerBatch={10}
                     windowSize={7}
                     removeClippedSubviews
-                    contentContainerStyle={{
-                        paddingHorizontal: 14,
-                        paddingTop: 12,
-                        paddingBottom: isSelectionMode ? Math.max(insets.bottom, 16) + 80 : Math.max(insets.bottom, 16) + 32,
-                        gap: 10,
-                    }}
+                    contentContainerStyle={listContentStyle}
                     refreshControl={
                         <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} colors={[colors.primary]} />
                     }
-                    renderItem={({ item }) => {
-                        const isProcessing = actionInProgress === item.id || actionInProgress === 'all';
-                        const isIncome = item.type === 'INCOME';
-                        const isTransfer = item.type === 'TRANSFER';
-                        const accentColor = isIncome ? '#22c55e' : isTransfer ? '#0ea5e9' : '#ef4444';
-                        const isSelected = selectedIds.has(item.id);
-
-                        return (
-                            <TouchableOpacity
-                                activeOpacity={0.85}
-                                onLongPress={() => {
-                                    if (!isSelectionMode) {
-                                        setIsSelectionMode(true);
-                                        setSelectedIds(new Set([item.id]));
-                                    }
-                                }}
-                                onPress={() => {
-                                    if (isSelectionMode) {
-                                        handleToggleSelect(item.id);
-                                    }
-                                }}
-                            >
-                                <View
-                                    style={[
-                                        styles.itemCard,
-                                        isSelected && {
-                                            backgroundColor: isDark ? '#1a1e33' : '#ede9fe',
-                                            borderColor: colors.primary,
-                                            borderWidth: 1.5,
-                                        },
-                                        { opacity: isProcessing ? 0.6 : 1 },
-                                    ]}
-                                >
-                                    <GlassSheenOverlay borderRadius={16} variant="subtle" />
-                                    <View style={[styles.accentBar, { backgroundColor: accentColor }]} />
-
-                                    {isSelectionMode && (
-                                        <View style={{ justifyContent: 'center', paddingLeft: 10 }}>
-                                            <Checkbox
-                                                status={isSelected ? 'checked' : 'unchecked'}
-                                                color={colors.primary}
-                                                onPress={() => handleToggleSelect(item.id)}
-                                            />
-                                        </View>
-                                    )}
-
-                                    <View style={styles.cardContent}>
-                                        {/* Row 1: Title + Amount */}
-                                        <View style={styles.rowBetween}>
-                                            <View style={{ flex: 1, marginRight: 10 }}>
-                                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                                    <Text style={[styles.itemTitle, { color: colors.text }]} numberOfLines={1}>
-                                                        {item.title}
-                                                    </Text>
-                                                    <View style={[styles.typeBadge, { backgroundColor: accentColor + '20' }]}>
-                                                        <Text style={[styles.typeBadgeText, { color: accentColor }]}>
-                                                            {item.type || item.item_type}
-                                                        </Text>
-                                                    </View>
-                                                </View>
-                                                <View style={[styles.rowInline, { gap: 6, marginTop: 4, flexWrap: 'wrap' }]}>
-                                                    {item.account_name && (
-                                                        <View style={styles.rowInline}>
-                                                            <MaterialCommunityIcons name="bank-outline" size={11} color={colors.textSecondary} />
-                                                            <Text style={[styles.itemSub, { color: colors.textSecondary }]}>
-                                                                {' '}
-                                                                {item.account_name}
-                                                                {isTransfer && item.toAccountName ? ` → ${item.toAccountName}` : ''}
-                                                            </Text>
-                                                        </View>
-                                                    )}
-                                                    {item.category_name && (
-                                                        <View style={styles.rowInline}>
-                                                            <Text style={[styles.itemSub, { color: colors.textMuted }]}>•</Text>
-                                                            <Text style={[styles.itemSub, { color: colors.textSecondary }]}> {item.category_name}</Text>
-                                                        </View>
-                                                    )}
-                                                    {item.hasReceipt && (
-                                                        <View style={styles.rowInline}>
-                                                            <Text style={[styles.itemSub, { color: colors.textMuted }]}>•</Text>
-                                                            <MaterialCommunityIcons name="image-outline" size={11} color={colors.primary} style={{ marginLeft: 3 }} />
-                                                        </View>
-                                                    )}
-                                                </View>
-                                            </View>
-                                            <Text style={[styles.itemAmount, { color: accentColor }]}>
-                                                {isIncome ? '+' : isTransfer ? '' : '-'}{formatAmount(item.amount)}
-                                            </Text>
-                                        </View>
-
-                                        {item.notes.length > 0 && (
-                                            <Text style={[styles.notesPreview, { color: colors.textSecondary }]} numberOfLines={1}>
-                                                “{item.notes}”
-                                            </Text>
-                                        )}
-
-                                        {/* Row 2: Transaction Date & Deleted Timestamp */}
-                                        <View style={[styles.datesBox, { backgroundColor: colors.surfaceVariant, borderColor: colors.border }]}>
-                                            <View style={styles.dateMetaItem}>
-                                                <MaterialCommunityIcons name="calendar-clock" size={12} color={colors.primary} />
-                                                <Text style={[styles.dateMetaText, { color: colors.textSecondary }]} numberOfLines={1}>
-                                                    Tx: {item.txDateFormatted}
-                                                </Text>
-                                            </View>
-                                            <View style={styles.dateMetaItem}>
-                                                <MaterialCommunityIcons name="delete-clock-outline" size={12} color={colors.textMuted} />
-                                                <Text style={[styles.dateMetaText, { color: colors.textMuted }]} numberOfLines={1}>
-                                                    Deleted: {item.deletedAtFormatted}
-                                                </Text>
-                                            </View>
-                                            {item.skipBalanceRollback && (
-                                                <View style={styles.dateMetaItem}>
-                                                    <MaterialCommunityIcons name="shield-check-outline" size={12} color={colors.textMuted} />
-                                                    <Text style={[styles.dateMetaText, { color: colors.textMuted }]} numberOfLines={1}>
-                                                        Balance kept on delete
-                                                    </Text>
-                                                </View>
-                                            )}
-                                        </View>
-
-                                        {/* Row 3: Action Buttons */}
-                                        {!isSelectionMode && (
-                                            <View style={styles.actionsRow}>
-                                                <TouchableOpacity
-                                                    style={[
-                                                        styles.restoreBtn,
-                                                        { backgroundColor: isDark ? colors.surfaceVariant : '#f0e6ff', borderColor: colors.primary + '55' },
-                                                    ]}
-                                                    onPress={() => handleRestore(item)}
-                                                    activeOpacity={isProcessing || actionInProgress !== null ? 1 : 0.7}
-                                                    accessibilityState={{ busy: isProcessing }}
-                                                >
-                                                    {isProcessing ? (
-                                                        <ActivityIndicator size="small" color={colors.primary} />
-                                                    ) : (
-                                                        <>
-                                                            <MaterialCommunityIcons name="restore" size={16} color={colors.primary} />
-                                                            <Text style={[styles.restoreBtnText, { color: colors.primary }]}>
-                                                                Restore to Ledger
-                                                            </Text>
-                                                        </>
-                                                    )}
-                                                </TouchableOpacity>
-
-                                                <TouchableOpacity
-                                                    style={[
-                                                        styles.permDeleteBtn,
-                                                        { backgroundColor: isDark ? '#2a1215' : '#fef2f2', borderColor: '#ef444455' },
-                                                    ]}
-                                                    onPress={() => handlePermanentDelete(item)}
-                                                    activeOpacity={isProcessing || actionInProgress !== null ? 1 : 0.7}
-                                                    accessibilityState={{ busy: isProcessing }}
-                                                >
-                                                    {isProcessing ? (
-                                                        <ActivityIndicator size="small" color={colors.error} />
-                                                    ) : (
-                                                        <>
-                                                            <MaterialCommunityIcons name="delete-forever-outline" size={16} color={colors.error} />
-                                                            <Text style={[styles.permDeleteBtnText, { color: colors.error }]}>
-                                                                Delete
-                                                            </Text>
-                                                        </>
-                                                    )}
-                                                </TouchableOpacity>
-                                            </View>
-                                        )}
-                                    </View>
-                                </View>
-                            </TouchableOpacity>
-                        );
-                    }}
-                    ListFooterComponent={
-                        <RelatedScreenLink
-                            testID="recycle-bin-fix-balance-link"
-                            icon="scale-balance"
-                            prompt="Need to adjust an account balance?"
-                            actionLabel="Fix Balances"
-                            onPress={() => router.push(APP_ROUTES.BALANCE_FIX)}
-                            style={{ marginTop: 4 }}
-                        />
-                    }
+                    renderItem={renderRecycleItem}
+                    ListFooterComponent={listFooter}
                 />
             )}
 

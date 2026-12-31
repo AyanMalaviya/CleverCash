@@ -1,6 +1,7 @@
 // src/services/ActivityLogService.ts
 import type * as SQLite from 'expo-sqlite';
 import { openDatabase } from '../database/db';
+import { runWithDbWriteLock } from '../database/dbTransaction';
 import { ActivityCategory, ActivityLog } from '../types/database';
 import { emitLedgerChange } from '../events/ledgerEvents';
 import { parseTxDate, round2 } from '../utils/balanceTimeline';
@@ -117,8 +118,10 @@ export const insertActivityLogWithDb = async (
  */
 export const logActivity = async (entry: ActivityLogInput): Promise<void> => {
     try {
-        const db = await openDatabase();
-        await insertActivityLogWithDb(db, entry);
+        await runWithDbWriteLock(async () => {
+            const db = await openDatabase();
+            await insertActivityLogWithDb(db, entry);
+        });
     } catch (err) {
         console.warn('[ActivityLog] logActivity warning:', err);
     }
@@ -276,27 +279,30 @@ export const markNotificationsResolvedByPayment = async (
     opts: { pendingId?: number; scheduleId?: number; resolvedAction: string }
 ): Promise<void> => {
     try {
-        const db = await openDatabase();
-        const rows = await db.getAllAsync<{ id: number; metadata: string | null }>(
-            `SELECT id, metadata FROM activity_logs
-             WHERE category = 'NOTIFICATION' AND action = 'PAYMENT_DUE' AND COALESCE(is_dismissed, 0) = 0`
-        );
-        let changed = false;
-        for (const r of rows) {
-            const meta = parseActivityMetadata(r.metadata);
-            if (!meta) continue;
-            const matchesPending = opts.pendingId !== undefined && Number(meta.pendingId) === Number(opts.pendingId);
-            const matchesSchedule = opts.scheduleId !== undefined && Number(meta.scheduleId) === Number(opts.scheduleId);
-            if (matchesPending || matchesSchedule) {
-                meta.resolvedAction = opts.resolvedAction;
-                meta.resolvedAt = new Date().toISOString();
-                await db.runAsync(
-                    `UPDATE activity_logs SET metadata = ?, is_read = 1 WHERE id = ?`,
-                    [JSON.stringify(meta), r.id]
-                );
-                changed = true;
+        const changed = await runWithDbWriteLock(async () => {
+            const db = await openDatabase();
+            const rows = await db.getAllAsync<{ id: number; metadata: string | null }>(
+                `SELECT id, metadata FROM activity_logs
+                 WHERE category = 'NOTIFICATION' AND action = 'PAYMENT_DUE' AND COALESCE(is_dismissed, 0) = 0`
+            );
+            let updated = false;
+            for (const r of rows) {
+                const meta = parseActivityMetadata(r.metadata);
+                if (!meta) continue;
+                const matchesPending = opts.pendingId !== undefined && Number(meta.pendingId) === Number(opts.pendingId);
+                const matchesSchedule = opts.scheduleId !== undefined && Number(meta.scheduleId) === Number(opts.scheduleId);
+                if (matchesPending || matchesSchedule) {
+                    meta.resolvedAction = opts.resolvedAction;
+                    meta.resolvedAt = new Date().toISOString();
+                    await db.runAsync(
+                        `UPDATE activity_logs SET metadata = ?, is_read = 1 WHERE id = ?`,
+                        [JSON.stringify(meta), r.id]
+                    );
+                    updated = true;
+                }
             }
-        }
+            return updated;
+        });
         if (changed) emitLedgerChange('activity');
     } catch (err) {
         console.warn('[ActivityLog] markNotificationsResolvedByPayment warning:', err);

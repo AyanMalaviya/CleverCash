@@ -1,5 +1,5 @@
 // src/screens/DashboardScreen.tsx
-import React, { useState, useCallback, useMemo, useEffect, useRef } from "react";
+import React, { useState, useCallback, useMemo, useEffect, useRef, useDeferredValue } from "react";
 import { View, StyleSheet, ScrollView, Alert, RefreshControl, Image, TouchableOpacity, Modal, Pressable, BackHandler, ToastAndroid, Platform, TextInput, Linking, AppState, AppStateStatus, useWindowDimensions } from "react-native";
 import { Text, FAB, Button, List, Divider, IconButton, Chip, ActivityIndicator, TextInput as PaperInput } from "react-native-paper";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
@@ -94,6 +94,7 @@ interface TransactionRowProps {
   dateSeparatorLabel: string;
   showDivider: boolean;
   onPress: (t: Transaction) => void;
+  styles?: ReturnType<typeof createDashboardStyles>;
 }
 
 const createDashboardStyles = (colors: AppColors, isDark: boolean, frostedGlass = true) => StyleSheet.create({
@@ -623,10 +624,11 @@ const TransactionRow = React.memo(function TransactionRow({
   dateSeparatorLabel,
   showDivider,
   onPress,
+  styles: providedStyles,
 }: TransactionRowProps) {
   const { colors, isDark } = useAppTheme();
   const { formatAmount } = useCurrency();
-  const styles = useMemo(() => createDashboardStyles(colors, isDark), [colors, isDark]);
+  const styles = useMemo(() => providedStyles || createDashboardStyles(colors, isDark), [providedStyles, colors, isDark]);
   let catName = 'Uncategorized';
   let iconName = 'help-circle-outline';
   let iconColor = colors.textMuted;
@@ -765,14 +767,16 @@ const IouPillItem = React.memo(function IouPillItem({
   iou,
   onPress,
   style,
+  styles: providedStyles,
 }: {
   iou: Account;
   onPress: (iou: Account) => void;
   style?: any;
+  styles?: ReturnType<typeof createDashboardStyles>;
 }) {
   const { colors, isDark } = useAppTheme();
   const { formatAmount } = useCurrency();
-  const styles = useMemo(() => createDashboardStyles(colors, isDark), [colors, isDark]);
+  const styles = useMemo(() => providedStyles || createDashboardStyles(colors, isDark), [providedStyles, colors, isDark]);
   const theyOweYou = iou.balance > 0;
   const handlePress = useCallback(() => {
     onPress(iou);
@@ -891,6 +895,7 @@ export default function DashboardScreen() {
   });
   const visibleTxLimit = limitState.key === filterKey ? limitState.limit : 35;
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const searchInputRef = useRef<TextInput>(null);
   const timeFilterRef = useRef<TimeFilter>(timeFilter);
   useEffect(() => {
@@ -1691,11 +1696,11 @@ export default function DashboardScreen() {
     });
   }, [transactions, accountsMap, timeFilter, accountFilter, customStart, customEnd, selectedDate]);
 
-  const isSearching = searchQuery.trim().length > 0;
+  const isSearching = deferredSearchQuery.trim().length > 0;
 
   const searchedTransactions = useMemo(() => {
     if (!isSearching) return [];
-    const query = searchQuery.trim().toLowerCase();
+    const query = deferredSearchQuery.trim().toLowerCase();
     const queryWords = query.split(/\s+/).filter(Boolean);
     const cleanNumeric = query.replace(/[^0-9.]/g, '');
 
@@ -1731,7 +1736,7 @@ export default function DashboardScreen() {
 
       return false;
     });
-  }, [isSearching, searchQuery, transactions, categoriesMap, accountsMap]);
+  }, [isSearching, deferredSearchQuery, transactions, categoriesMap, accountsMap]);
 
   // If search query is present, search across all-time transactions (filters bypassed).
   // Otherwise, display filteredTransactions according to active dashboard filters.
@@ -1744,6 +1749,29 @@ export default function DashboardScreen() {
   const visibleTransactions = useMemo(() => {
     return displayTransactions.slice(0, visibleTxLimit);
   }, [displayTransactions, visibleTxLimit]);
+
+  const visibleTxEntries = useMemo(() => {
+    const keys = visibleTransactions.map((tx) => {
+      const d = parseTxDate(tx.date);
+      return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    });
+    return visibleTransactions.map((t, index) => {
+      const txKey = keys[index];
+      const prevKey = index > 0 ? keys[index - 1] : null;
+      const nextKey = index < keys.length - 1 ? keys[index + 1] : null;
+      const showDateSeparator = index === 0 || txKey !== prevKey;
+      const isFirstDateSeparator = index === 0;
+      const isNextDifferentDay = nextKey !== null && nextKey !== txKey;
+      const showDivider = index < keys.length - 1 && !isNextDifferentDay;
+      return {
+        t,
+        showDateSeparator,
+        isFirstDateSeparator,
+        dateSeparatorLabel: showDateSeparator ? getDateSeparatorLabel(t.date) : '',
+        showDivider,
+      };
+    });
+  }, [visibleTransactions, getDateSeparatorLabel]);
 
   const handleTxPress = useCallback((t: Transaction) => {
     setAnimatingTx(t);
@@ -2578,6 +2606,7 @@ export default function DashboardScreen() {
                         iou={iou} 
                         onPress={handleOpenIouModal} 
                         style={IOU_PILL_FLEX_STYLE}
+                        styles={styles}
                     />
                 ))}
                 {remainingCount > 0 && (
@@ -2746,44 +2775,25 @@ export default function DashboardScreen() {
                     </View>
                   ) : (
                     <View style={{ paddingBottom: displayTransactions.length > visibleTxLimit ? 0 : 4 }}>
-                      {visibleTransactions.map((t, index) => {
-                        const txDate = parseTxDate(t.date);
-                        const txKey = `${txDate.getFullYear()}-${txDate.getMonth()}-${txDate.getDate()}`;
-                        const prevTx = index > 0 ? visibleTransactions[index - 1] : null;
-                        const prevKey = prevTx ? (() => {
-                            const pd = parseTxDate(prevTx.date);
-                            return `${pd.getFullYear()}-${pd.getMonth()}-${pd.getDate()}`;
-                        })() : null;
-                        const showDateSeparator = index === 0 || txKey !== prevKey;
-                        const isFirstDateSeparator = index === 0;
-
-                        const nextTx = index < visibleTransactions.length - 1 ? visibleTransactions[index + 1] : null;
-                        const nextKey = nextTx ? (() => {
-                            const nd = parseTxDate(nextTx.date);
-                            return `${nd.getFullYear()}-${nd.getMonth()}-${nd.getDate()}`;
-                        })() : null;
-                        const isNextDifferentDay = nextKey !== null && nextKey !== txKey;
-                        const showDivider = index < visibleTransactions.length - 1 && !isNextDifferentDay;
-
-                        return (
+                      {visibleTxEntries.map((entry) => (
                           <TransactionRow
-                            key={t.id}
-                            t={t}
-                            fromAcc={accountsMap.get(t.account_id)}
-                            toAcc={t.to_account_id ? accountsMap.get(t.to_account_id) : null}
-                            category={t.category_id ? categoriesMap.get(t.category_id) : null}
-                            balInfo={txBalanceMap[t.id]}
+                            key={entry.t.id}
+                            t={entry.t}
+                            fromAcc={accountsMap.get(entry.t.account_id)}
+                            toAcc={entry.t.to_account_id ? accountsMap.get(entry.t.to_account_id) : null}
+                            category={entry.t.category_id ? categoriesMap.get(entry.t.category_id) : null}
+                            balInfo={txBalanceMap[entry.t.id]}
                             balanceDisplayMode={balanceDisplayMode}
                             accountSystemMode={accountSystemMode}
                             accountFilter={accountFilter}
-                            showDateSeparator={showDateSeparator}
-                            isFirstDateSeparator={isFirstDateSeparator}
-                            dateSeparatorLabel={getDateSeparatorLabel(t.date)}
-                            showDivider={showDivider}
+                            showDateSeparator={entry.showDateSeparator}
+                            isFirstDateSeparator={entry.isFirstDateSeparator}
+                            dateSeparatorLabel={entry.dateSeparatorLabel}
+                            showDivider={entry.showDivider}
                             onPress={handleTxPress}
+                            styles={styles}
                           />
-                        );
-                      })}
+                      ))}
                       {displayTransactions.length > visibleTxLimit && (
                         <TouchableOpacity
                           style={styles.showMoreButton}

@@ -2,7 +2,7 @@
 import * as SQLite from 'expo-sqlite';
 
 export const DB_NAME = 'finance_tracker.db';
-const LATEST_SCHEMA_VERSION = 3;
+const LATEST_SCHEMA_VERSION = 5;
 
 let dbInstance: SQLite.SQLiteDatabase | null = null;
 let openDbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
@@ -15,6 +15,8 @@ const configureConnectionPragmas = async (db: SQLite.SQLiteDatabase): Promise<vo
         PRAGMA synchronous = NORMAL;
         PRAGMA busy_timeout = 5000;
         PRAGMA foreign_keys = ON;
+        PRAGMA temp_store = MEMORY;
+        PRAGMA cache_size = -4000;
     `);
 };
 
@@ -199,6 +201,7 @@ const runInitializeDatabase = async (): Promise<void> => {
                 frequency TEXT CHECK(frequency IN ('DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY', 'ONCE')) NOT NULL,
                 next_due_date DATETIME NOT NULL,
                 is_active INTEGER DEFAULT 1,
+                last_resolved_due_date TEXT,
                 FOREIGN KEY(account_id) REFERENCES accounts(id),
                 FOREIGN KEY(category_id) REFERENCES categories(id)
             );
@@ -215,98 +218,6 @@ const runInitializeDatabase = async (): Promise<void> => {
                 category_id INTEGER,
                 FOREIGN KEY(schedule_id) REFERENCES scheduled_payments(id)
             );
-
-            -- Category Budgets Table (Weekly, Monthly, Yearly)
-            CREATE TABLE IF NOT EXISTS category_budgets (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                category_id INTEGER NOT NULL,
-                amount REAL NOT NULL,
-                period TEXT CHECK(period IN ('WEEKLY', 'MONTHLY', 'YEARLY')) NOT NULL DEFAULT 'MONTHLY',
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                UNIQUE(category_id, period),
-                FOREIGN KEY(category_id) REFERENCES categories(id) ON DELETE CASCADE
-            );
-
-            -- CleverSplit: Local / Offline Groups & IOU Ledger (Manage for All)
-            CREATE TABLE IF NOT EXISTS local_split_groups (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                emoji TEXT DEFAULT '👥',
-                currency TEXT DEFAULT 'INR',
-                notes TEXT,
-                is_archived INTEGER DEFAULT 0,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-            );
-
-            CREATE TABLE IF NOT EXISTS local_split_members (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                group_id INTEGER NOT NULL,
-                name TEXT NOT NULL,
-                is_you INTEGER DEFAULT 0,
-                phone TEXT,
-                upi_id TEXT,
-                avatar_color TEXT,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY(group_id) REFERENCES local_split_groups(id) ON DELETE CASCADE
-            );
-
-            CREATE TABLE IF NOT EXISTS local_split_expenses (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                group_id INTEGER NOT NULL,
-                title TEXT NOT NULL,
-                amount REAL NOT NULL,
-                category TEXT DEFAULT 'Food & Dining',
-                category_icon TEXT,
-                category_color TEXT,
-                date DATETIME DEFAULT CURRENT_TIMESTAMP,
-                paid_by_member_id INTEGER NOT NULL,
-                split_type TEXT DEFAULT 'EQUAL',
-                notes TEXT,
-                receipt_uri TEXT,
-                linked_transaction_id INTEGER,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY(group_id) REFERENCES local_split_groups(id) ON DELETE CASCADE,
-                FOREIGN KEY(paid_by_member_id) REFERENCES local_split_members(id) ON DELETE CASCADE
-            );
-
-            CREATE TABLE IF NOT EXISTS local_split_expense_splits (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                expense_id INTEGER NOT NULL,
-                member_id INTEGER NOT NULL,
-                owed_amount REAL NOT NULL,
-                FOREIGN KEY(expense_id) REFERENCES local_split_expenses(id) ON DELETE CASCADE,
-                FOREIGN KEY(member_id) REFERENCES local_split_members(id) ON DELETE CASCADE
-            );
-
-            CREATE TABLE IF NOT EXISTS local_split_settlements (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                group_id INTEGER NOT NULL,
-                payer_member_id INTEGER NOT NULL,
-                payee_member_id INTEGER NOT NULL,
-                amount REAL NOT NULL,
-                method TEXT DEFAULT 'CASH',
-                notes TEXT,
-                settled_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY(group_id) REFERENCES local_split_groups(id) ON DELETE CASCADE,
-                FOREIGN KEY(payer_member_id) REFERENCES local_split_members(id) ON DELETE CASCADE,
-                FOREIGN KEY(payee_member_id) REFERENCES local_split_members(id) ON DELETE CASCADE
-            );
-
-            -- Recycle Bin Table (Preserves deleted transactions/transfers until restored or deleted)
-            CREATE TABLE IF NOT EXISTS recycle_bin (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                item_type TEXT NOT NULL,
-                original_id INTEGER NOT NULL,
-                title TEXT NOT NULL,
-                amount REAL NOT NULL,
-                type TEXT,
-                account_name TEXT,
-                category_name TEXT,
-                payload TEXT NOT NULL,
-                deleted_at DATETIME DEFAULT CURRENT_TIMESTAMP
-            );
-            CREATE INDEX IF NOT EXISTS idx_recycle_bin_deleted_at ON recycle_bin(deleted_at);
 
             -- Timestamped manual balance adjustments (preserves historical tx closing balances)
             CREATE TABLE IF NOT EXISTS balance_adjustments (
@@ -437,10 +348,26 @@ const runInitializeDatabase = async (): Promise<void> => {
             CREATE INDEX IF NOT EXISTS idx_activity_logs_created_at ON activity_logs(created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_activity_logs_category ON activity_logs(category);
             CREATE INDEX IF NOT EXISTS idx_activity_logs_notif_unread ON activity_logs(category, is_dismissed, is_read);
+            CREATE INDEX IF NOT EXISTS idx_activity_logs_account ON activity_logs(account_id);
+            CREATE INDEX IF NOT EXISTS idx_activity_logs_cat_act_dismissed ON activity_logs(category, action, is_dismissed);
+            CREATE INDEX IF NOT EXISTS idx_accounts_type ON accounts(type);
             CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date);
             CREATE INDEX IF NOT EXISTS idx_transactions_account ON transactions(account_id);
             CREATE INDEX IF NOT EXISTS idx_transactions_to_account ON transactions(to_account_id);
             CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions(category_id);
+            CREATE INDEX IF NOT EXISTS idx_transactions_ai_generated ON transactions(is_ai_generated);
+            CREATE INDEX IF NOT EXISTS idx_scheduled_payments_active_due ON scheduled_payments(is_active, next_due_date ASC);
+            CREATE INDEX IF NOT EXISTS idx_scheduled_payments_account ON scheduled_payments(account_id);
+            CREATE INDEX IF NOT EXISTS idx_pending_approvals_schedule_due ON pending_approvals(schedule_id, due_date DESC);
+            CREATE INDEX IF NOT EXISTS idx_pending_approvals_due ON pending_approvals(due_date ASC);
+            CREATE INDEX IF NOT EXISTS idx_category_budgets_period ON category_budgets(period, amount DESC);
+            CREATE INDEX IF NOT EXISTS idx_local_split_members_group ON local_split_members(group_id);
+            CREATE INDEX IF NOT EXISTS idx_local_split_members_is_you ON local_split_members(is_you);
+            CREATE INDEX IF NOT EXISTS idx_local_split_expenses_group_date ON local_split_expenses(group_id, date DESC, id DESC);
+            CREATE INDEX IF NOT EXISTS idx_local_split_expenses_linked_tx ON local_split_expenses(linked_transaction_id);
+            CREATE INDEX IF NOT EXISTS idx_local_split_splits_expense ON local_split_expense_splits(expense_id);
+            CREATE INDEX IF NOT EXISTS idx_local_split_splits_member ON local_split_expense_splits(member_id);
+            CREATE INDEX IF NOT EXISTS idx_local_split_settlements_group_date ON local_split_settlements(group_id, settled_at DESC, id DESC);
             CREATE INDEX IF NOT EXISTS idx_recycle_bin_deleted_at ON recycle_bin(deleted_at);
         `);
 
@@ -460,6 +387,7 @@ const runInitializeDatabase = async (): Promise<void> => {
         await ensureColumnExists(db, 'activity_logs', 'is_read', 'INTEGER DEFAULT 1');
         await ensureColumnExists(db, 'activity_logs', 'is_dismissed', 'INTEGER DEFAULT 0');
         await ensureColumnExists(db, 'activity_logs', 'metadata', 'TEXT');
+        await ensureColumnExists(db, 'scheduled_payments', 'last_resolved_due_date', 'TEXT');
 
         // Ensure accounts CHECK constraint includes 'IOU' on legacy databases (must run outside transaction)
         const tableDef = await db.getFirstAsync<{ sql: string }>(
@@ -537,6 +465,39 @@ const runInitializeDatabase = async (): Promise<void> => {
                 SET is_read = COALESCE(is_read, 1),
                     is_dismissed = COALESCE(is_dismissed, 0);
                 CREATE INDEX IF NOT EXISTS idx_activity_logs_notif_unread ON activity_logs(category, is_dismissed, is_read);
+                PRAGMA user_version = 3;
+            `);
+        });
+        currentVersion = 3;
+    }
+
+    if (currentVersion < 4) {
+        await db.withTransactionAsync(async () => {
+            await ensureColumnExists(db, 'scheduled_payments', 'last_resolved_due_date', 'TEXT');
+            await db.execAsync('PRAGMA user_version = 4;');
+        });
+        currentVersion = 4;
+    }
+
+    if (currentVersion < 5) {
+        await db.withTransactionAsync(async () => {
+            await db.execAsync(`
+                CREATE INDEX IF NOT EXISTS idx_activity_logs_account ON activity_logs(account_id);
+                CREATE INDEX IF NOT EXISTS idx_activity_logs_cat_act_dismissed ON activity_logs(category, action, is_dismissed);
+                CREATE INDEX IF NOT EXISTS idx_accounts_type ON accounts(type);
+                CREATE INDEX IF NOT EXISTS idx_transactions_ai_generated ON transactions(is_ai_generated);
+                CREATE INDEX IF NOT EXISTS idx_scheduled_payments_active_due ON scheduled_payments(is_active, next_due_date ASC);
+                CREATE INDEX IF NOT EXISTS idx_scheduled_payments_account ON scheduled_payments(account_id);
+                CREATE INDEX IF NOT EXISTS idx_pending_approvals_schedule_due ON pending_approvals(schedule_id, due_date DESC);
+                CREATE INDEX IF NOT EXISTS idx_pending_approvals_due ON pending_approvals(due_date ASC);
+                CREATE INDEX IF NOT EXISTS idx_category_budgets_period ON category_budgets(period, amount DESC);
+                CREATE INDEX IF NOT EXISTS idx_local_split_members_group ON local_split_members(group_id);
+                CREATE INDEX IF NOT EXISTS idx_local_split_members_is_you ON local_split_members(is_you);
+                CREATE INDEX IF NOT EXISTS idx_local_split_expenses_group_date ON local_split_expenses(group_id, date DESC, id DESC);
+                CREATE INDEX IF NOT EXISTS idx_local_split_expenses_linked_tx ON local_split_expenses(linked_transaction_id);
+                CREATE INDEX IF NOT EXISTS idx_local_split_splits_expense ON local_split_expense_splits(expense_id);
+                CREATE INDEX IF NOT EXISTS idx_local_split_splits_member ON local_split_expense_splits(member_id);
+                CREATE INDEX IF NOT EXISTS idx_local_split_settlements_group_date ON local_split_settlements(group_id, settled_at DESC, id DESC);
                 PRAGMA user_version = ${LATEST_SCHEMA_VERSION};
             `);
         });

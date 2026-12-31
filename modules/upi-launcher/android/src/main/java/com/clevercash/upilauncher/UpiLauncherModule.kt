@@ -81,7 +81,17 @@ class UpiLauncherModule : Module() {
       }
 
       val pm = context.packageManager
-      if (intent.resolveActivity(pm) == null) {
+      val handlers = pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+      val hasPayableHandler = if (!packageName.isNullOrBlank()) {
+        handlers.isNotEmpty() || intent.resolveActivity(pm) != null
+      } else {
+        handlers.any { info ->
+          val pkg = info.activityInfo?.packageName
+          pkg != null && pkg != "android"
+        } || intent.resolveActivity(pm) != null
+      }
+
+      if (!hasPayableHandler) {
         promise.resolve(
           bundleOf(
             "launched" to false,
@@ -130,11 +140,18 @@ class UpiLauncherModule : Module() {
         return@OnActivityResult
       }
 
-      val responseStr = payload.data?.getStringExtra("response")
-        ?: payload.data?.extras?.let { extras ->
-          val statusExtra = extras.getString("Status") ?: extras.getString("status")
-          statusExtra?.let { "Status=$it" }
-        }
+      val extras = payload.data?.extras
+      val directResponse = payload.data?.getStringExtra("response")
+      val serializedExtras = extras?.let { bundle ->
+        bundle.keySet()
+          .mapNotNull { key ->
+            val v = bundle.get(key)?.toString()?.trim()
+            if (v.isNullOrEmpty()) null else "$key=$v"
+          }
+          .joinToString("&")
+          .takeIf { it.isNotEmpty() }
+      }
+      val responseStr = directResponse?.takeIf { it.isNotBlank() } ?: serializedExtras
 
       val parsedStatus = parseUpiStatus(payload.resultCode, responseStr)
 
@@ -151,22 +168,52 @@ class UpiLauncherModule : Module() {
   }
 
   private fun parseUpiStatus(resultCode: Int, response: String?): String {
+    var statusValue: String? = null
+    var responseCodeValue: String? = null
+
     if (!response.isNullOrBlank()) {
       val pairs = response.split("&")
       for (pair in pairs) {
         val parts = pair.split("=", limit = 2)
-        if (parts.size == 2 && parts[0].trim().equals("Status", ignoreCase = true)) {
-          val v = parts[1].trim().uppercase()
-          return when {
-            v == "SUCCESS" -> "SUCCESS"
-            v.contains("FAIL") -> "FAILURE"
-            v == "SUBMITTED" -> "SUBMITTED"
-            v.contains("CANCEL") -> "CANCELLED"
-            else -> v
+        if (parts.size == 2) {
+          val key = parts[0].trim()
+          val rawVal = parts[1].trim()
+          when {
+            key.equals("Status", ignoreCase = true) -> statusValue = rawVal.uppercase()
+            key.equals("responseCode", ignoreCase = true) -> responseCodeValue = rawVal.uppercase()
           }
         }
       }
     }
+
+    if (!statusValue.isNullOrBlank()) {
+      return when {
+        statusValue == "SUCCESS" || statusValue == "COMPLETED" || statusValue == "APPROVED" -> "SUCCESS"
+        statusValue.contains("FAIL") ||
+          statusValue.contains("DECLIN") ||
+          statusValue.contains("REJECT") ||
+          statusValue.contains("ERROR") ||
+          statusValue.contains("DENIED") ||
+          statusValue.contains("INVALID") ||
+          statusValue.contains("BLOCK") ||
+          statusValue.contains("EXCEED") ||
+          statusValue.contains("TIMEOUT") ||
+          statusValue.contains("EXPIRED") -> "FAILURE"
+        statusValue.contains("SUBMIT") ||
+          statusValue.contains("PEND") ||
+          statusValue.contains("PROCESS") ||
+          statusValue == "IN_PROGRESS" -> "SUBMITTED"
+        statusValue.contains("CANCEL") || statusValue.contains("ABORT") -> "CANCELLED"
+        else -> statusValue
+      }
+    }
+
+    if (!responseCodeValue.isNullOrBlank()) {
+      if (responseCodeValue != "00" && responseCodeValue != "0" && responseCodeValue != "SUCCESS" && responseCodeValue != "OK") {
+        return "FAILURE"
+      }
+    }
+
     return if (resultCode == Activity.RESULT_OK) {
       "OK"
     } else {

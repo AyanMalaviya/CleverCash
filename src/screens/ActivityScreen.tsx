@@ -1,5 +1,5 @@
 // src/screens/ActivityScreen.tsx
-import React, { useState, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useDeferredValue } from 'react';
 import {
     View,
     StyleSheet,
@@ -99,6 +99,7 @@ export default function ActivityScreen({ route }: any = {}) {
     const [notifFilterTab, setNotifFilterTab] = useState<NotifFilterTab>('ALL');
     const [accountFilterId, setAccountFilterId] = useState<number | 'ALL'>('ALL');
     const [searchQuery, setSearchQuery] = useState('');
+    const deferredSearchQuery = useDeferredValue(searchQuery);
     const [searchKey, setSearchKey] = useState(0);
     const [visibleLimit, setVisibleLimit] = useState(60);
     const [visibleNotifLimit, setVisibleNotifLimit] = useState(50);
@@ -180,7 +181,7 @@ export default function ActivityScreen({ route }: any = {}) {
     );
 
     const filteredLogs = useMemo(() => {
-        const q = searchQuery.trim().toLowerCase();
+        const q = deferredSearchQuery.trim().toLowerCase();
         const words = q ? q.split(/\s+/).filter(Boolean) : [];
 
         return activityLogsOnly.filter((item) => {
@@ -206,10 +207,10 @@ export default function ActivityScreen({ route }: any = {}) {
 
             return true;
         });
-    }, [activityLogsOnly, categoryTab, accountFilterId, searchQuery]);
+    }, [activityLogsOnly, categoryTab, accountFilterId, deferredSearchQuery]);
 
     const filteredNotifications = useMemo(() => {
-        const q = searchQuery.trim().toLowerCase();
+        const q = deferredSearchQuery.trim().toLowerCase();
         const words = q ? q.split(/\s+/).filter(Boolean) : [];
 
         return notificationLogs.filter((item) => {
@@ -237,7 +238,7 @@ export default function ActivityScreen({ route }: any = {}) {
             }
             return true;
         });
-    }, [notificationLogs, notifFilterTab, searchQuery]);
+    }, [notificationLogs, notifFilterTab, deferredSearchQuery]);
 
     const visibleLogs = useMemo(() => filteredLogs.slice(0, visibleLimit), [filteredLogs, visibleLimit]);
 
@@ -555,14 +556,14 @@ export default function ActivityScreen({ route }: any = {}) {
     const handleNotificationAction = useCallback(
         async (
             item: ActivityLog,
-            actionKey: 'PAY_NOW' | 'SNOOZE_1H' | 'VIEW_SCHEDULES' | 'LOG_SALARY' | 'VIEW_BUDGETS' | 'OPEN_GROUP' | 'NOTIF_SETTINGS'
+            actionKey: 'PAY_NOW' | 'SNOOZE_1H' | 'SKIP_PAYMENT' | 'VIEW_SCHEDULES' | 'LOG_SALARY' | 'VIEW_BUDGETS' | 'OPEN_GROUP' | 'NOTIF_SETTINGS'
         ) => {
             await runNotifForKey(
                 item.id,
                 async () => {
                     const meta = safeParseMetadata(item.metadata);
                     try {
-                        if (actionKey === 'PAY_NOW' || actionKey === 'SNOOZE_1H') {
+                        if (actionKey === 'PAY_NOW' || actionKey === 'SNOOZE_1H' || actionKey === 'SKIP_PAYMENT') {
                             const paymentPayload = {
                                 type: 'SCHEDULED_PAYMENT' as const,
                                 title: String(meta?.title || item.title.replace(/^Payment Due:\s*/i, '')),
@@ -575,22 +576,35 @@ export default function ActivityScreen({ route }: any = {}) {
                                     ? Number(item.account_id)
                                     : undefined,
                                 categoryId: meta?.categoryId ?? null,
+                                dueDate: typeof meta?.dueDate === 'string' ? meta.dueDate : undefined,
                                 paymentType: (meta?.paymentType || (item.delta && item.delta > 0 ? 'INCOME' : 'EXPENSE')) as
                                     | 'INCOME'
                                     | 'EXPENSE',
                             };
-                            const res = await handlePaymentNotificationAction(
-                                actionKey === 'PAY_NOW' ? 'ACCEPT' : 'DELAY_1H',
-                                paymentPayload
-                            );
+                            const actionId =
+                                actionKey === 'PAY_NOW'
+                                    ? 'ACCEPT'
+                                    : actionKey === 'SKIP_PAYMENT'
+                                    ? 'REJECT'
+                                    : 'DELAY_1H';
+                            const res = await handlePaymentNotificationAction(actionId, paymentPayload);
                             if (res.success) {
-                                await resolveNotificationAction(item.id, actionKey === 'PAY_NOW' ? 'PAID' : 'SNOOZED_1H', true);
+                                const resolvedStatus =
+                                    actionKey === 'PAY_NOW'
+                                        ? 'PAID'
+                                        : actionKey === 'SKIP_PAYMENT'
+                                        ? 'SKIPPED'
+                                        : 'SNOOZED_1H';
+                                await resolveNotificationAction(item.id, resolvedStatus, true);
                                 await loadActivity(false);
                                 if (isMounted.current) {
-                                    Alert.alert(
-                                        actionKey === 'PAY_NOW' ? 'Payment Logged' : 'Reminder Snoozed',
-                                        res.message || 'Done.'
-                                    );
+                                    const title =
+                                        actionKey === 'PAY_NOW'
+                                            ? 'Payment Logged'
+                                            : actionKey === 'SKIP_PAYMENT'
+                                            ? 'Payment Skipped'
+                                            : 'Reminder Snoozed';
+                                    Alert.alert(title, res.message || 'Done.');
                                 }
                             } else if (res.message && isMounted.current) {
                                 Alert.alert('Notice', res.message);
@@ -643,7 +657,7 @@ export default function ActivityScreen({ route }: any = {}) {
 
     const getNotificationActions = useCallback(
         (item: ActivityLog): {
-            key: 'PAY_NOW' | 'SNOOZE_1H' | 'VIEW_SCHEDULES' | 'LOG_SALARY' | 'VIEW_BUDGETS' | 'OPEN_GROUP' | 'NOTIF_SETTINGS';
+            key: 'PAY_NOW' | 'SNOOZE_1H' | 'SKIP_PAYMENT' | 'VIEW_SCHEDULES' | 'LOG_SALARY' | 'VIEW_BUDGETS' | 'OPEN_GROUP' | 'NOTIF_SETTINGS';
             label: string;
             icon: keyof typeof MaterialCommunityIcons.glyphMap;
             primary?: boolean;
@@ -653,7 +667,7 @@ export default function ActivityScreen({ route }: any = {}) {
             const resolved = meta?.resolvedAction;
 
             if (act === 'PAYMENT_DUE' || meta?.type === 'SCHEDULED_PAYMENT') {
-                if (resolved === 'PAID') {
+                if (resolved === 'PAID' || resolved === 'SKIPPED') {
                     return [
                         { key: 'VIEW_SCHEDULES', label: 'View Schedules', icon: 'calendar-check-outline', primary: true },
                     ];
@@ -661,6 +675,7 @@ export default function ActivityScreen({ route }: any = {}) {
                 return [
                     { key: 'PAY_NOW', label: 'Pay Now', icon: 'check-circle-outline', primary: true },
                     { key: 'SNOOZE_1H', label: 'Snooze 1h', icon: 'clock-outline' },
+                    { key: 'SKIP_PAYMENT', label: 'Skip', icon: 'close-circle-outline' },
                 ];
             }
             if (act.includes('SALARY_REMINDER_DUE') || meta?.type === 'SALARY_REMINDER') {
@@ -1052,6 +1067,8 @@ export default function ActivityScreen({ route }: any = {}) {
                                                         <Text style={{ fontSize: 10.5, fontWeight: '700', color: colors.success }}>
                                                             {meta.resolvedAction === 'PAID'
                                                                 ? 'Marked as Paid'
+                                                                : meta.resolvedAction === 'SKIPPED'
+                                                                ? 'Skipped'
                                                                 : meta.resolvedAction === 'SNOOZED_1H'
                                                                 ? 'Snoozed for 1 hour'
                                                                 : String(meta.resolvedAction)}

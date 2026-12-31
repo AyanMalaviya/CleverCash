@@ -11,6 +11,7 @@ import {
     Alert,
     Platform,
     ToastAndroid,
+    Switch,
 } from 'react-native';
 import { Text, IconButton, ActivityIndicator } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -35,6 +36,7 @@ import {
     launchUpiAppDirect,
     executeUpiPayment,
     handleUpiFailureRecovery,
+    getInstalledUpiAppIds,
     ParsedUpiData,
     PendingUpiPayment,
     savePendingUpiPayment,
@@ -168,6 +170,20 @@ export const PayViaUpiModal: React.FC<PayViaUpiModalProps> = ({
     const [isProcessingUpi, setIsProcessingUpi] = useState(false);
     const [recentUpiPayeesList, setRecentUpiPayeesList] = useState<RecentUpiPayee[]>([]);
     const [scannedQrData, setScannedQrData] = useState<ParsedUpiData | null>(null);
+    const [prefillAmountInUpi, setPrefillAmountInUpi] = useState(false);
+
+    const installedUpiSet = useMemo(() => {
+        if (!visible) return new Set<UpiAppId>();
+        return new Set<UpiAppId>(getInstalledUpiAppIds());
+    }, [visible]);
+
+    const orderedUpiApps = useMemo(() => {
+        if (installedUpiSet.size === 0) return UPI_APPS;
+        const generic = UPI_APPS.filter((a) => a.id === 'generic');
+        const installed = UPI_APPS.filter((a) => a.id !== 'generic' && installedUpiSet.has(a.id));
+        const others = UPI_APPS.filter((a) => a.id !== 'generic' && !installedUpiSet.has(a.id));
+        return [...generic, ...installed, ...others];
+    }, [installedUpiSet]);
 
     const prevVisibleRef = useRef(false);
 
@@ -330,6 +346,7 @@ export const PayViaUpiModal: React.FC<PayViaUpiModalProps> = ({
 
             onCloseUpi();
             setScannedQrData(null);
+            setPrefillAmountInUpi(false);
             setUpiPayeeId('');
             setUpiPayeeName('');
             setUpiAmount('');
@@ -343,6 +360,7 @@ export const PayViaUpiModal: React.FC<PayViaUpiModalProps> = ({
                     note: cleanNote,
                     targetApp,
                     omitAmount,
+                    prefillUnsignedAmount: !omitAmount && prefillAmountInUpi,
                     scannedQr: activeQr,
                 });
 
@@ -373,6 +391,7 @@ export const PayViaUpiModal: React.FC<PayViaUpiModalProps> = ({
                         amount: numAmount,
                         note: cleanNote,
                         targetApp,
+                        alreadyOmittedAmount: Boolean(res.omittedUnsignedAmount || omitAmount),
                         onBeforeRetryWithoutAmount: async () => {
                             await savePendingUpiPayment({ ...paymentSnapshot, timestamp: Date.now() });
                         },
@@ -382,6 +401,13 @@ export const PayViaUpiModal: React.FC<PayViaUpiModalProps> = ({
 
                 if (res.signedAmountNotPrefilled && Platform.OS === 'android') {
                     ToastAndroid.show(`Verified merchant QR opened — confirm ₹${numAmount} in UPI app.`, ToastAndroid.LONG);
+                } else if (res.omittedUnsignedAmount && Platform.OS === 'android') {
+                    ToastAndroid.show(
+                        cleanUpi.includes('@')
+                            ? `Recipient ready — enter ₹${numAmount.toFixed(2)} in UPI app (safe P2P mode).`
+                            : `UPI number copied — enter ₹${numAmount.toFixed(2)} inside UPI app.`,
+                        ToastAndroid.LONG
+                    );
                 } else if (Platform.OS === 'android') {
                     ToastAndroid.show('Opening UPI app... Confirm payment when you return.', ToastAndroid.SHORT);
                 }
@@ -409,11 +435,33 @@ export const PayViaUpiModal: React.FC<PayViaUpiModalProps> = ({
             accounts,
             categories,
             scannedQrData,
+            prefillAmountInUpi,
             onCloseUpi,
             onPendingCreated,
             onAfterLaunch,
         ]
     );
+
+    const validateCleanUpiBeforeLaunch = useCallback((rawUpi: string): boolean => {
+        const cleanUpi = rawUpi.trim();
+        if (!cleanUpi) return true;
+        const status = getUpiValidationStatus(cleanUpi);
+        if (status === 'missing_handle') {
+            Alert.alert(
+                'Missing Bank Handle',
+                `Your UPI ID seems to be missing a bank handle. Please tap one of the shortcuts below (such as ${cleanUpi}@okhdfcbank or ${cleanUpi}@paytm).`
+            );
+            return false;
+        }
+        if (status === 'invalid') {
+            Alert.alert(
+                'Invalid UPI ID',
+                'Please enter a valid UPI ID (e.g., name@okhdfcbank) or a 10-digit UPI number without spaces.'
+            );
+            return false;
+        }
+        return true;
+    }, []);
 
     const handleExecuteUpiPayment = useCallback(async () => {
         const numAmount = parseFloat(upiAmount);
@@ -426,16 +474,8 @@ export const PayViaUpiModal: React.FC<PayViaUpiModalProps> = ({
             return;
         }
 
-        const cleanUpi = upiPayeeId.trim();
-        if (cleanUpi.length > 0) {
-            const status = getUpiValidationStatus(cleanUpi);
-            if (status === 'missing_handle') {
-                Alert.alert(
-                    'Missing Bank Handle',
-                    `Your UPI ID seems to be missing a bank handle. Please tap one of the shortcuts below (such as ${cleanUpi}@okhdfcbank or ${cleanUpi}@paytm).`
-                );
-                return;
-            }
+        if (!validateCleanUpiBeforeLaunch(upiPayeeId)) {
+            return;
         }
 
         setIsProcessingUpi(true);
@@ -446,7 +486,7 @@ export const PayViaUpiModal: React.FC<PayViaUpiModalProps> = ({
         } finally {
             if (isMounted.current) setIsProcessingUpi(false);
         }
-    }, [upiAmount, upiSelectedAccountId, upiPayeeId, t, launchAndHandleUpiPayment]);
+    }, [upiAmount, upiSelectedAccountId, upiPayeeId, t, validateCleanUpiBeforeLaunch, launchAndHandleUpiPayment]);
 
     const handleLaunchDirectUpiApp = useCallback(
         async (appId: UpiAppId) => {
@@ -454,12 +494,7 @@ export const PayViaUpiModal: React.FC<PayViaUpiModalProps> = ({
             const hasAmountAndAccount = !isNaN(numAmount) && numAmount > 0 && upiSelectedAccountId;
 
             if (hasAmountAndAccount) {
-                const cleanUpi = upiPayeeId.trim();
-                if (cleanUpi.length > 0 && getUpiValidationStatus(cleanUpi) === 'missing_handle') {
-                    Alert.alert(
-                        'Missing Bank Handle',
-                        `Your UPI ID seems to be missing a bank handle. Please tap one of the shortcuts below (such as ${cleanUpi}@okhdfcbank or ${cleanUpi}@paytm).`
-                    );
+                if (!validateCleanUpiBeforeLaunch(upiPayeeId)) {
                     return;
                 }
                 await launchAndHandleUpiPayment(appId);
@@ -470,7 +505,7 @@ export const PayViaUpiModal: React.FC<PayViaUpiModalProps> = ({
                 }
             }
         },
-        [upiAmount, upiSelectedAccountId, upiPayeeId, launchAndHandleUpiPayment]
+        [upiAmount, upiSelectedAccountId, upiPayeeId, validateCleanUpiBeforeLaunch, launchAndHandleUpiPayment]
     );
 
     return (
@@ -841,6 +876,61 @@ export const PayViaUpiModal: React.FC<PayViaUpiModalProps> = ({
                             />
                         </View>
 
+                        {/* SIGNED QR vs SAFE P2P INTENT MODE */}
+                        {scannedQrData?.hasSignature ? (
+                            <View
+                                style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    padding: 10,
+                                    borderRadius: 10,
+                                    backgroundColor: isDark ? 'rgba(99, 102, 241, 0.14)' : '#eef2ff',
+                                    borderWidth: 1,
+                                    borderColor: isDark ? 'rgba(129, 140, 248, 0.3)' : '#c7d2fe',
+                                    marginBottom: 10,
+                                    gap: 8,
+                                }}
+                            >
+                                <MaterialCommunityIcons name="shield-check" size={18} color={isDark ? '#818cf8' : '#4f46e5'} />
+                                <Text style={{ flex: 1, fontSize: 11, color: isDark ? '#e0e7ff' : '#3730a3', lineHeight: 15 }}>
+                                    Verified Merchant QR scanned — NPCI digital signature will be preserved intact.
+                                </Text>
+                            </View>
+                        ) : upiPayeeId.trim().includes('@') ? (
+                            <View
+                                style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    paddingHorizontal: 12,
+                                    paddingVertical: 8,
+                                    borderRadius: 10,
+                                    backgroundColor: isDark ? colors.surfaceElevated : '#f8fafc',
+                                    borderWidth: 1,
+                                    borderColor: colors.border,
+                                    marginBottom: 10,
+                                    gap: 10,
+                                }}
+                            >
+                                <View style={{ flex: 1 }}>
+                                    <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>
+                                        Pre-fill ₹ amount in UPI app
+                                    </Text>
+                                    <Text style={{ fontSize: 10.5, color: colors.textSecondary, lineHeight: 14, marginTop: 1 }}>
+                                        {prefillAmountInUpi
+                                            ? 'On — GPay/PayZapp may decline personal VPAs due to NPCI P2P limits.'
+                                            : 'Off (Recommended) — prevents NPCI risk/limit rejections on PIN submit.'}
+                                    </Text>
+                                </View>
+                                <Switch
+                                    value={prefillAmountInUpi}
+                                    onValueChange={setPrefillAmountInUpi}
+                                    trackColor={{ false: isDark ? '#3f3f46' : '#cbd5e1', true: '#10b981' }}
+                                    thumbColor="#ffffff"
+                                />
+                            </View>
+                        ) : null}
+
                         {/* DIRECT RECORD NOTICE */}
                         <View
                             style={{
@@ -897,30 +987,33 @@ export const PayViaUpiModal: React.FC<PayViaUpiModalProps> = ({
                                 {t('dashboard.openUpiAppDirectly') || 'Or launch installed app directly:'}
                             </Text>
                             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 4 }}>
-                                {UPI_APPS.map((app) => (
-                                    <TouchableOpacity
-                                        key={app.id}
-                                        activeOpacity={0.7}
-                                        onPress={() => handleLaunchDirectUpiApp(app.id)}
-                                        style={{
-                                            minWidth: 74,
-                                            paddingHorizontal: 10,
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            paddingVertical: 10,
-                                            borderRadius: 12,
-                                            backgroundColor: isDark ? colors.surfaceElevated : '#f3f4f6',
-                                            borderWidth: 1,
-                                            borderColor: colors.border,
-                                            gap: 4,
-                                        }}
-                                    >
-                                        <MaterialCommunityIcons name={app.icon as any} size={20} color={isDark ? colors.text : colors.primary} />
-                                        <Text style={{ fontSize: 10, fontWeight: '800', color: colors.text }} numberOfLines={1}>
-                                            {app.name}
-                                        </Text>
-                                    </TouchableOpacity>
-                                ))}
+                                {orderedUpiApps.map((app) => {
+                                    const isInstalled = app.id !== 'generic' && installedUpiSet.has(app.id);
+                                    return (
+                                        <TouchableOpacity
+                                            key={app.id}
+                                            activeOpacity={0.7}
+                                            onPress={() => handleLaunchDirectUpiApp(app.id)}
+                                            style={{
+                                                minWidth: 74,
+                                                paddingHorizontal: 10,
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                paddingVertical: 10,
+                                                borderRadius: 12,
+                                                backgroundColor: isDark ? colors.surfaceElevated : '#f3f4f6',
+                                                borderWidth: 1,
+                                                borderColor: isInstalled ? '#10b981' : colors.border,
+                                                gap: 4,
+                                            }}
+                                        >
+                                            <MaterialCommunityIcons name={app.icon as any} size={20} color={isDark ? colors.text : colors.primary} />
+                                            <Text style={{ fontSize: 10, fontWeight: '800', color: colors.text }} numberOfLines={1}>
+                                                {app.name}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    );
+                                })}
                             </ScrollView>
                         </View>
                     </ScrollView>

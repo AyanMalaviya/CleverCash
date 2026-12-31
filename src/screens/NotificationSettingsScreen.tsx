@@ -22,6 +22,7 @@ import {
     getDayOrdinal,
     formatReminderTime,
     getScheduledPaymentAlertCount,
+    openAndroidNotificationReliabilitySettings,
     syncScheduledPaymentNotifications,
     scheduleMonthlySalaryReminder,
     sendTestNotification,
@@ -413,6 +414,61 @@ export default function NotificationSettingsScreen() {
                         Manage Scheduled Payments
                     </Button>
                 </View>
+
+                {Platform.OS === 'android' && (
+                    <>
+                        <Divider style={styles.divider} />
+                        <View style={{ padding: 14 }}>
+                            <Text style={[styles.settingTitle, { fontSize: 13 }]}>
+                                Android Alarm & Background Reliability
+                            </Text>
+                            <Text style={[styles.settingSubtitle, { marginTop: 3, marginBottom: 10 }]}>
+                                Allow Exact Alarms & Unrestricted Battery usage so scheduled reminders fire on time and notification actions (Pay Now / Skip) work even when the app is closed.
+                            </Text>
+                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                                <Button
+                                    testID="android-exact-alarm-settings-btn"
+                                    mode="outlined"
+                                    icon="alarm-check"
+                                    compact
+                                    onPress={() => {
+                                        void openAndroidNotificationReliabilitySettings('alarms');
+                                    }}
+                                    style={{ borderRadius: 10, borderColor: colors.border }}
+                                    labelStyle={{ fontSize: 11.5 }}
+                                >
+                                    Exact Alarms
+                                </Button>
+                                <Button
+                                    testID="android-battery-settings-btn"
+                                    mode="outlined"
+                                    icon="battery-heart-variant"
+                                    compact
+                                    onPress={() => {
+                                        void openAndroidNotificationReliabilitySettings('battery');
+                                    }}
+                                    style={{ borderRadius: 10, borderColor: colors.border }}
+                                    labelStyle={{ fontSize: 11.5 }}
+                                >
+                                    Battery Settings
+                                </Button>
+                                <Button
+                                    testID="android-notif-settings-btn"
+                                    mode="outlined"
+                                    icon="bell-cog-outline"
+                                    compact
+                                    onPress={() => {
+                                        void openAndroidNotificationReliabilitySettings('notifications');
+                                    }}
+                                    style={{ borderRadius: 10, borderColor: colors.border }}
+                                    labelStyle={{ fontSize: 11.5 }}
+                                >
+                                    System Notifications
+                                </Button>
+                            </View>
+                        </View>
+                    </>
+                )}
             </View>
 
             {/* ─── 3. BUDGET OVERSPENDING ALERTS ───────────────────────────── */}

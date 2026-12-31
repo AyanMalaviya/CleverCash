@@ -13,17 +13,23 @@ const UPI_SCHEMES = [
 
 const UPI_PACKAGES = [
   'com.google.android.apps.nbu.paisa.user', // Google Pay (Tez)
+  'com.google.android.apps.nbu.paisa.merchant', // Google Pay for Business
   'com.hdfcbank.payzapp',                   // HDFC PayZapp
   'com.enstage.wibmo.hdfc',                 // HDFC PayZapp (Legacy / Wibmo)
   'com.phonepe.app',                        // PhonePe
+  'com.phonepe.app.business',               // PhonePe Business
   'net.one97.paytm',                        // Paytm
+  'com.paytm.business',                     // Paytm for Business
   'in.org.npci.upiapp',                     // BHIM UPI
   'in.amazon.mShop.android.shopping',       // Amazon Pay
   'com.whatsapp',                           // WhatsApp & WhatsApp Pay
   'com.dreamplug.androidapp',               // CRED
   'com.csam.icici.bank.imobile',            // ICICI iMobile Pay
   'com.sbi.lotusintouch',                   // SBI YONO
+  'com.sbi.upi',                            // BHIM SBI Pay
   'com.axis.mobile',                        // Axis Mobile
+  'com.naviapp',                            // Navi UPI
+  'money.super.payments',                   // super.money
 ];
 
 /**
