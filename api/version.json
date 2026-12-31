@@ -1,8 +1,8 @@
 {
-  "latestVersion": "1.2.0",
+  "latestVersion": "1.2.1",
   "downloadUrl": "https://clevercash.online/download",
-  "directApkUrl": "https://pub-72ff1b6610f24a41a71bbfd5c594f872.r2.dev/CleverCash.v1.2.0.apk",
-  "releaseNotes": "• 🤖 Balance Fix & AI Advisor: All account reconciliation moved to the dedicated Balance Fix screen with a read-only AI Advisor (3 prompts/day) powered by full ledger context\n• 🔊 Sound & Haptics + Safer Balance Toggle: Added crisp audio/haptic feedback on major ledger actions and a compact 'Affects Balance' toggle with turn-off confirmation & notes\n• 📋 Compact Activity & Navigation: Streamlined Activity audit log (title, timestamp & fast filters), cleaner Manage Accounts layout, and fixed transfer/i18n labels\n• ⚡ Performance & Reliability: Eliminated module cycles, upgraded React & Expo SDK 57 compatibility, and expanded automated Jest + RNTL test coverage",
-  "publishedAt": "2026-12-11",
+  "directApkUrl": "https://pub-72ff1b6610f24a41a71bbfd5c594f872.r2.dev/CleverCash.v1.2.1.apk",
+  "releaseNotes": "• 💳 CleverSplit Multi-Account Deductions: Account balance deduction is now ON by default for group expenses, settlements, and imports — with multi-account split allocation\n• 🧾 One-Time Split Bill & UPI QR: Split bills straight from Add Expense with instant UPI QR, Paid Now, or Settle Later (IOU) — no group needed and no duplicate statements\n• 🔗 Duplicate-Free IOU Sync & Ledger Safety: Link existing IOU contacts when creating or importing CleverSplit groups, plus serialized SQLite writes and balance audit fixes\n• 🔔 Notifications, UPI & Smooth Keyboard: Better scheduled payment notification actions, expanded UPI app support, native keyboard controller, and clearer OTA update checks",
+  "publishedAt": "2026-12-31",
   "minAppVersion": "1.0.0"
 }
