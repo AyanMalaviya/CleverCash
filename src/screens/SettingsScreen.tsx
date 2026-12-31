@@ -606,7 +606,7 @@ export default function SettingsScreen() {
                     iconBg={isDark ? colors.surfaceVariant : '#eff6ff'}
                     iconColor={colors.primary}
                     title={t('settings.checkUpdates')}
-                    subtitle={`v${Application.nativeApplicationVersion || '1.1.0'} • Build ${Application.nativeBuildVersion || '1'}`}
+                    subtitle={`v${Application.nativeApplicationVersion || '1.2.1'} • Build ${Application.nativeBuildVersion || '16'}`}
                     statusBadge={isCheckingUpdate ? 'Checking...' : undefined}
                     showDivider
                     onPress={handleCheckUpdate}
@@ -628,7 +628,7 @@ export default function SettingsScreen() {
             {/* Polished Footer */}
             <View style={styles.settingsFooterArea}>
                 <Text style={[styles.settingsFooterVersion, { color: colors.textSecondary }]}>
-                    CleverCash v{Application.nativeApplicationVersion || '1.1.0'}
+                    CleverCash v{Application.nativeApplicationVersion || '1.2.1'}
                 </Text>
                 <Text style={[styles.settingsFooterTagline, { color: colors.textMuted }]}>
                     Smart money management • 100% Offline & Private

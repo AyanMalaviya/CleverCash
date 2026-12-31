@@ -390,6 +390,7 @@ describe('<LocalSplitGroupDetailView /> opt-out of affecting accounts', () => {
                 accountName: undefined,
                 categoryId: undefined,
                 importUnsettledIous: true,
+                iouAccountIdByMemberId: { 2: 20 },
             });
         });
 

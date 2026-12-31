@@ -100,6 +100,28 @@ export interface OtaCheckDetails {
  * and is waiting for a reload.
  */
 let isOtaUpdateDownloaded = false;
+let inFlightOtaCheck: Promise<OtaCheckDetails> | null = null;
+let hasShownOtaRestartPrompt = false;
+
+const showOtaRestartAlert = (title: string, message: string) => {
+    Alert.alert(
+        title,
+        message,
+        [
+            { text: 'Later', style: 'cancel' },
+            {
+                text: 'Restart Now',
+                onPress: async () => {
+                    try {
+                        await Updates.reloadAsync();
+                    } catch (e: any) {
+                        Alert.alert('Restart Failed', e?.message || 'Please close and reopen the app to apply the update.');
+                    }
+                },
+            },
+        ]
+    );
+};
 
 /**
  * Returns true if running in local Metro development mode (__DEV__).
@@ -115,6 +137,7 @@ export const isDevelopmentOrPreviewApp = isDevelopmentApp;
  * If an update is available:
  * - Downloads the bundle into local cache.
  * - Prompts the user to restart the app immediately via Updates.reloadAsync().
+ * Concurrent calls share the same in-flight check to avoid racing native expo-updates calls.
  */
 export const checkOTAUpdate = async (manual: boolean = false): Promise<OtaCheckDetails> => {
     const details: OtaCheckDetails = {
@@ -135,68 +158,72 @@ export const checkOTAUpdate = async (manual: boolean = false): Promise<OtaCheckD
     // If an update was already downloaded earlier this session and is pending reload:
     if (isOtaUpdateDownloaded) {
         if (manual) {
-            Alert.alert(
+            showOtaRestartAlert(
                 'Update Ready to Apply! 🚀',
-                'A new Over-The-Air (EAS) update is downloaded and ready. Would you like to restart CleverCash now to apply it?',
-                [
-                    { text: 'Later', style: 'cancel' },
-                    {
-                        text: 'Restart Now',
-                        onPress: async () => {
-                            try {
-                                await Updates.reloadAsync();
-                            } catch (e: any) {
-                                Alert.alert('Restart Failed', e?.message || 'Please close and reopen the app to apply the update.');
-                            }
-                        },
-                    },
-                ]
+                'A new Over-The-Air (EAS) update is downloaded and ready. Would you like to restart CleverCash now to apply it?'
             );
         }
         return details;
     }
 
-    try {
-        details.checked = true;
-        const update = await Updates.checkForUpdateAsync();
-        if (update.isAvailable) {
-            details.available = true;
-            try {
-                await Updates.fetchUpdateAsync();
-                isOtaUpdateDownloaded = true;
-                details.downloaded = true;
-
-                Alert.alert(
+    if (inFlightOtaCheck) {
+        const result = await inFlightOtaCheck;
+        if (manual) {
+            if (result.downloaded) {
+                showOtaRestartAlert(
                     'Update Ready to Apply! 🚀',
-                    'A new update has been downloaded. Restart CleverCash now to apply the latest improvements?',
-                    [
-                        { text: 'Later', style: 'cancel' },
-                        {
-                            text: 'Restart Now',
-                            onPress: async () => {
-                                try {
-                                    await Updates.reloadAsync();
-                                } catch (e: any) {
-                                    Alert.alert('Restart Failed', e?.message || 'Please close and reopen the app to apply the update.');
-                                }
-                            },
-                        },
-                    ]
+                    'A new Over-The-Air (EAS) update is downloaded and ready. Would you like to restart CleverCash now to apply it?'
                 );
-                return details;
-            } catch (fetchErr: any) {
-                details.error = fetchErr?.message || 'Download failed';
-                if (manual) {
-                    Alert.alert('Update Download', 'Could not complete the update download. Please check your internet connection and try again.');
-                }
-                return details;
+            } else if (result.error && result.available) {
+                Alert.alert(
+                    'Update Download',
+                    `Could not complete the update download (${result.error}). Please check your internet connection and try again.`
+                );
             }
         }
-    } catch (e: any) {
-        details.error = e?.message || 'Check failed';
-        console.warn('[Updates] Failed to check for EAS update:', e?.message || e);
+        return result;
     }
-    return details;
+
+    inFlightOtaCheck = (async (): Promise<OtaCheckDetails> => {
+        try {
+            details.checked = true;
+            const update = await Updates.checkForUpdateAsync();
+            if (update.isAvailable) {
+                details.available = true;
+                try {
+                    await Updates.fetchUpdateAsync();
+                    isOtaUpdateDownloaded = true;
+                    details.downloaded = true;
+
+                    if (!hasShownOtaRestartPrompt || manual) {
+                        hasShownOtaRestartPrompt = true;
+                        showOtaRestartAlert(
+                            'Update Ready to Apply! 🚀',
+                            'A new update has been downloaded. Restart CleverCash now to apply the latest improvements?'
+                        );
+                    }
+                    return details;
+                } catch (fetchErr: any) {
+                    details.error = fetchErr?.message || 'Download failed';
+                    if (manual) {
+                        Alert.alert(
+                            'Update Download',
+                            `Could not complete the update download (${details.error}). Please check your internet connection and try again.`
+                        );
+                    }
+                    return details;
+                }
+            }
+        } catch (e: any) {
+            details.error = e?.message || 'Check failed';
+            console.warn('[Updates] Failed to check for EAS update:', e?.message || e);
+        } finally {
+            inFlightOtaCheck = null;
+        }
+        return details;
+    })();
+
+    return inFlightOtaCheck;
 };
 
 let pendingPassiveUpdateCheck: Promise<UpdateCheckResult> | null = null;
@@ -254,10 +281,10 @@ export const checkAppUpdate = async (manual: boolean = false): Promise<UpdateChe
 
         if (!info) {
             if (manual) {
-                Alert.alert(
-                    'Update Check',
-                    'Unable to check for updates right now. Please check your internet connection and try again.'
-                );
+                const msg = otaResult.error
+                    ? `Unable to check for updates right now (${otaResult.error}). Please check your internet connection and try again.`
+                    : 'Unable to check for updates right now. Please check your internet connection and try again.';
+                Alert.alert('Update Check', msg);
             }
             return { updateAvailable: false, isOTA: false, currentVersion, info: null };
         }
@@ -278,10 +305,17 @@ export const checkAppUpdate = async (manual: boolean = false): Promise<UpdateChe
             );
             return { updateAvailable: true, isOTA: false, currentVersion, info };
         } else if (manual) {
-            Alert.alert(
-                'You\'re All Up to Date! 🎉',
-                `You are using the latest version of CleverCash (v${currentVersion}, Build ${buildNumber}). You have all the newest features, bug fixes, and improvements!`
-            );
+            if (otaResult.error) {
+                Alert.alert(
+                    'Update Check Failed',
+                    `Installed version is v${currentVersion} (Build ${buildNumber}), but checking for Over-The-Air updates failed:\n\n${otaResult.error}`
+                );
+            } else {
+                Alert.alert(
+                    'You\'re All Up to Date! 🎉',
+                    `You are using the latest version of CleverCash (v${currentVersion}, Build ${buildNumber}). You have all the newest features, bug fixes, and improvements!`
+                );
+            }
             return { updateAvailable: false, isOTA: false, currentVersion, info };
         }
 

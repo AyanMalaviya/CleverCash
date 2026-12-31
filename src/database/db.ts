@@ -441,15 +441,34 @@ const runInitializeDatabase = async (): Promise<void> => {
                      WHERE account_id = ? AND notes = ? AND id != ?;`,
                     [dup.account_id, dup.notes, dup.min_id]
                 );
-                const incRow = await db.getFirstAsync<{ sum: number }>(
-                    "SELECT COALESCE(SUM(amount), 0) as sum FROM transactions WHERE (account_id = ? OR to_account_id = ?) AND type = 'TRANSFER'",
-                    [dup.account_id, dup.account_id]
-                );
-                const expRow = await db.getFirstAsync<{ sum: number }>(
-                    "SELECT COALESCE(SUM(amount), 0) as sum FROM transactions WHERE account_id = ? AND type = 'EXPENSE'",
+                const accRow = await db.getFirstAsync<{ initial_balance: number | null }>(
+                    'SELECT initial_balance FROM accounts WHERE id = ?;',
                     [dup.account_id]
                 );
-                const correctedBal = Math.round(((incRow?.sum || 0) - (expRow?.sum || 0)) * 100) / 100;
+                const txsForAcc = await db.getAllAsync<{
+                    amount: number;
+                    type: string;
+                    account_id: number;
+                    to_account_id: number | null;
+                    affects_balance: number | null;
+                }>(
+                    'SELECT amount, type, account_id, to_account_id, affects_balance FROM transactions WHERE account_id = ? OR to_account_id = ?;',
+                    [dup.account_id, dup.account_id]
+                );
+                let signedDelta = Number(accRow?.initial_balance || 0);
+                for (const t of txsForAcc) {
+                    if (Number(t.affects_balance ?? 1) === 0) continue;
+                    const amt = Number(t.amount) || 0;
+                    if (t.type === 'TRANSFER') {
+                        const isOut = t.account_id === dup.account_id;
+                        const isIn = t.to_account_id === dup.account_id;
+                        if (isOut && !isIn) signedDelta -= amt;
+                        else if (isIn && !isOut) signedDelta += amt;
+                    } else if (t.account_id === dup.account_id) {
+                        signedDelta += t.type === 'INCOME' ? amt : -amt;
+                    }
+                }
+                const correctedBal = Math.round(signedDelta * 100) / 100;
                 await db.runAsync('UPDATE accounts SET balance = ? WHERE id = ?;', [correctedBal, dup.account_id]);
             }
 

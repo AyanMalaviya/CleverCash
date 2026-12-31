@@ -16,7 +16,15 @@ import * as ImagePicker from 'expo-image-picker';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { isCustomIcon, compressCategoryIconForFirestore } from '../utils/categoryIcon';
 import { LocalSplitGroupsList } from '../components/LocalSplitGroupsList';
-import { ImportIouDebtItem, ImportIouModal } from '../components/ImportIouModal';
+import { ImportIouConfirmResult, ImportIouDebtItem, ImportIouModal } from '../components/ImportIouModal';
+import {
+    MultiAccountAllocationPicker,
+    parseSplitAmountsToAllocations,
+} from '../components/MultiAccountAllocationPicker';
+import {
+    formatAllocatedAccountNames,
+    validateAllocations,
+} from '../utils/accountAllocations';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { UpiQrDisplayModal } from '../components/UpiQrDisplayModal';
 
@@ -42,9 +50,20 @@ import {
 import { saveUserUpiId, getUserUpiId, saveUserCustomDisplayName } from '../services/AuthService';
 import { executeUpiPayment, handleUpiFailureRecovery } from '../services/UpiService';
 import {
-    getAccounts, getCategories, addTransaction,
+    getAccounts, getCategories, addTransaction, updateTransaction, deleteTransaction, getTransactionById,
     syncGroupBalanceToLocalIou, syncMultipleGroupBalancesToLocalIou,
 } from '../database/services';
+import {
+    CloudSplitLinksMap,
+    buildCloudExpenseLinkKey,
+    buildCloudSettlementLinkKey,
+    buildCloudSplitSettledLinkKey,
+    getCloudExpenseRelatedLinks,
+    getCloudSplitLinks,
+    removeCloudSplitLink,
+    removeCloudSplitLinksByKeys,
+    setCloudSplitLink,
+} from '../services/CloudSplitLinkService';
 import { Account, Category } from '../types/database';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
@@ -1340,6 +1359,7 @@ interface GroupExpenseItemProps {
   expense: GroupExpense;
   currentUserId?: string | null;
   isLast: boolean;
+  isLinkedPersonal?: boolean;
   onPress: (expense: GroupExpense) => void;
   onLongPress: (expense: GroupExpense) => void;
   formatDate: (timestamp: number) => string;
@@ -1350,6 +1370,7 @@ const GroupExpenseItem = React.memo(function GroupExpenseItem({
   expense,
   currentUserId,
   isLast,
+  isLinkedPersonal = false,
   onPress,
   onLongPress,
   formatDate,
@@ -1428,6 +1449,22 @@ const GroupExpenseItem = React.memo(function GroupExpenseItem({
                     ? 'DECLINED ❌'
                     : 'VERIFIED ✓'}
                 </Text>
+              </View>
+            )}
+            {isLinkedPersonal && !expense.isSettlement && (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 3,
+                  backgroundColor: isDark ? '#1e1b4b' : '#e0e7ff',
+                  paddingHorizontal: 6,
+                  paddingVertical: 2,
+                  borderRadius: 6,
+                }}
+              >
+                <MaterialCommunityIcons name="link-variant" size={10} color="#6366f1" />
+                <Text style={{ fontSize: 9, fontWeight: '800', color: '#6366f1' }}>In Personal</Text>
               </View>
             )}
           </View>
@@ -1581,6 +1618,70 @@ export default function GroupsScreen() {
     const [isSubmittingSettlement, setIsSubmittingSettlement] = useState(false);
     const isSubmittingSettlementRef = useRef(false);
 
+    // Personal expenses sync modal & cloud split link state
+    const [showAddToPersonalModal, setShowAddToPersonalModal] = useState(false);
+    const [cloudImportIouModal, setCloudImportIouModal] = useState<{
+        visible: boolean;
+        debts: ImportIouDebtItem[];
+        groupName: string;
+    }>({ visible: false, debts: [], groupName: 'Cloud Groups' });
+    const [personalAccounts, setPersonalAccounts] = useState<Account[]>([]);
+    const [iouAccounts, setIouAccounts] = useState<Account[]>([]);
+    const [personalCategories, setPersonalCategories] = useState<Category[]>([]);
+    const [cloudSplitLinks, setCloudSplitLinks] = useState<CloudSplitLinksMap>({});
+    const [personalExpenseTitle, setPersonalExpenseTitle] = useState('');
+    const [personalExpenseAmount, setPersonalExpenseAmount] = useState('');
+    const [selectedPersonalAccountId, setSelectedPersonalAccountId] = useState<number | null>(null);
+    const [personalExpenseIsSplitMode, setPersonalExpenseIsSplitMode] = useState(false);
+    const [personalExpenseSplitAmounts, setPersonalExpenseSplitAmounts] = useState<Record<number, string>>({});
+    const [selectedPersonalCategoryId, setSelectedPersonalCategoryId] = useState<number | null>(null);
+    const [personalExpenseNote, setPersonalExpenseNote] = useState('');
+    const [personalExpenseLinkTarget, setPersonalExpenseLinkTarget] = useState<{
+        groupId: string;
+        expenseId: string;
+        mode: 'FULL_AMOUNT' | 'SHARE_ONLY';
+    } | null>(null);
+    const [isSavingPersonalExpense, setIsSavingPersonalExpense] = useState(false);
+
+    // Cloud Add/Edit Expense personal account deduction state
+    const [cloudExpDeductAccount, setCloudExpDeductAccount] = useState(true);
+    const [cloudExpDeductMode, setCloudExpDeductMode] = useState<'FULL_AMOUNT' | 'SHARE_ONLY'>('FULL_AMOUNT');
+    const [cloudExpPersonalAccId, setCloudExpPersonalAccId] = useState<number | null>(null);
+    const [cloudExpPersonalCatId, setCloudExpPersonalCatId] = useState<number | null>(null);
+
+    // Cloud Settlement personal account link state
+    const [cloudSettleLinkAccount, setCloudSettleLinkAccount] = useState(true);
+    const [cloudSettleAccountId, setCloudSettleAccountId] = useState<number | null>(null);
+
+    // Confirm Receipt (incoming settlement) modal state
+    const [confirmReceiptModal, setConfirmReceiptModal] = useState<{
+        visible: boolean;
+        expense: GroupExpense | null;
+        depositAccount: boolean;
+        accountId: number | null;
+    }>({ visible: false, expense: null, depositAccount: true, accountId: null });
+    const [isConfirmingReceipt, setIsConfirmingReceipt] = useState(false);
+
+    // Mark Split Settled modal state
+    const [splitSettleModal, setSplitSettleModal] = useState<{
+        visible: boolean;
+        expense: GroupExpense | null;
+        splitUid: string;
+        memberName: string;
+        amount: number;
+        depositAccount: boolean;
+        accountId: number | null;
+    }>({
+        visible: false,
+        expense: null,
+        splitUid: '',
+        memberName: '',
+        amount: 0,
+        depositAccount: true,
+        accountId: null,
+    });
+    const [isUpdatingSplitSettle, setIsUpdatingSplitSettle] = useState(false);
+
     // Expense receipt & image viewer modal
     const [expenseReceiptImage, setExpenseReceiptImage] = useState<string | null>(null);
     // Inline Add Member from Add Expense Modal
@@ -1679,22 +1780,6 @@ export default function GroupsScreen() {
         toast('Image display restored on your device');
     };
 
-    // Personal expenses sync modal
-    const [showAddToPersonalModal, setShowAddToPersonalModal] = useState(false);
-    const [cloudImportIouModal, setCloudImportIouModal] = useState<{
-        visible: boolean;
-        debts: ImportIouDebtItem[];
-        groupName: string;
-    }>({ visible: false, debts: [], groupName: 'Cloud Groups' });
-    const [personalAccounts, setPersonalAccounts] = useState<Account[]>([]);
-    const [personalCategories, setPersonalCategories] = useState<Category[]>([]);
-    const [personalExpenseTitle, setPersonalExpenseTitle] = useState('');
-    const [personalExpenseAmount, setPersonalExpenseAmount] = useState('');
-    const [selectedPersonalAccountId, setSelectedPersonalAccountId] = useState<number | null>(null);
-    const [selectedPersonalCategoryId, setSelectedPersonalCategoryId] = useState<number | null>(null);
-    const [personalExpenseNote, setPersonalExpenseNote] = useState('');
-    const [isSavingPersonalExpense, setIsSavingPersonalExpense] = useState(false);
-
     // Multi-group debt aggregation & Clickable breakdown
     interface AggregatedDebtItem {
         groupId: string;
@@ -1748,6 +1833,28 @@ export default function GroupsScreen() {
     const isMounted = useRef(true);
     const expenseUnsubRef = useRef<(() => void) | null>(null);
 
+    const refreshPersonalFinanceData = useCallback(async () => {
+        try {
+            const [dbAccs, dbCats, links] = await Promise.all([
+                getAccounts(),
+                getCategories(),
+                getCloudSplitLinks(),
+            ]);
+            const spendable = dbAccs.filter(a => a.type !== 'IOU');
+            const ious = dbAccs.filter(a => a.type === 'IOU');
+            if (isMounted.current) {
+                setPersonalAccounts(spendable);
+                setIouAccounts(ious);
+                setPersonalCategories(dbCats);
+                setCloudSplitLinks(links);
+            }
+            return { spendable, dbCats, links };
+        } catch (e) {
+            console.warn('Failed to load personal finance data for CleverSplit:', e);
+            return { spendable: personalAccounts, dbCats: personalCategories, links: cloudSplitLinks };
+        }
+    }, [personalAccounts, personalCategories, cloudSplitLinks]);
+
     useEffect(() => {
         isMounted.current = true;
         getUserUpiId().then(saved => {
@@ -1756,6 +1863,15 @@ export default function GroupsScreen() {
                 setTempMyUpiId(saved);
             }
         });
+        Promise.all([getAccounts(), getCategories(), getCloudSplitLinks()])
+            .then(([dbAccs, dbCats, links]) => {
+                if (!isMounted.current) return;
+                setPersonalAccounts(dbAccs.filter(a => a.type !== 'IOU'));
+                setIouAccounts(dbAccs.filter(a => a.type === 'IOU'));
+                setPersonalCategories(dbCats);
+                setCloudSplitLinks(links);
+            })
+            .catch(() => {});
         return () => { isMounted.current = false; };
     }, []);
 
@@ -1802,6 +1918,8 @@ export default function GroupsScreen() {
                 setRefreshing(false);
                 return;
             }
+
+            refreshPersonalFinanceData();
 
             if (groups.length === 0) {
                 setIsLoading(true);
@@ -2076,13 +2194,16 @@ export default function GroupsScreen() {
         );
     };
 
-    const handleStartSettleFromBreakdown = (item: AggregatedDebtItem) => {
+    const handleStartSettleFromBreakdown = async (item: AggregatedDebtItem) => {
         setShowDebtBreakdownModal(false);
         setSelectedGroup(item.groupObj);
         setSettlingBalance(item.memberBalance);
         setSettleAmount(item.amount.toFixed(2));
         setSettleNote(`Settlement for ${item.groupName}`);
         setSettleReceiptImage(null);
+        const { spendable } = await refreshPersonalFinanceData();
+        setCloudSettleLinkAccount(spendable.length > 0);
+        setCloudSettleAccountId(spendable[0]?.id || null);
         setShowSettleModal(true);
     };
 
@@ -2115,24 +2236,31 @@ export default function GroupsScreen() {
 
     const openCloudImportIouModal = async (debts: ImportIouDebtItem[], groupName: string) => {
         let accs = personalAccounts;
-        if (accs.length === 0) {
+        let ious = iouAccounts;
+        if (accs.length === 0 || ious.length === 0) {
             try {
                 const dbAccs = await getAccounts();
                 const spendable = dbAccs.filter(a => a.type !== 'IOU');
+                const foundIous = dbAccs.filter(a => a.type === 'IOU');
                 accs = spendable;
+                ious = foundIous;
                 setPersonalAccounts(spendable);
+                setIouAccounts(foundIous);
             } catch {
                 // ignore
             }
         }
-        if (accs.length > 0 && debts.some(d => d.direction === 'THEY_OWE_YOU')) {
+        if ((accs.length > 0 && debts.some(d => d.direction === 'THEY_OWE_YOU')) || ious.length > 0) {
             setCloudImportIouModal({ visible: true, debts, groupName });
             return true;
         }
         return false;
     };
 
-    const handleConfirmCloudImportIou = async (sourceAccountId: number | null) => {
+    const handleConfirmCloudImportIou = async (
+        sourceAccountId: number | null,
+        detail?: ImportIouConfirmResult
+    ) => {
         const { debts, groupName: targetGroup } = cloudImportIouModal;
         if (!debts.length) {
             setCloudImportIouModal(prev => ({ ...prev, visible: false }));
@@ -2143,23 +2271,63 @@ export default function GroupsScreen() {
                 try {
                     if (debts.length === 1) {
                         const d = debts[0];
-                        const res = await syncGroupBalanceToLocalIou(
-                            d.personName,
-                            d.amount,
-                            d.direction,
-                            targetGroup,
-                            d.direction === 'THEY_OWE_YOU' ? sourceAccountId : null
-                        );
+                        const allocs =
+                            d.direction === 'THEY_OWE_YOU' ? (detail?.allocationsByDebtIndex?.[0] || []) : [];
+                        const targetIouId =
+                            detail?.targetIouAccountIdByDebtIndex &&
+                            Object.prototype.hasOwnProperty.call(detail.targetIouAccountIdByDebtIndex, 0)
+                                ? detail.targetIouAccountIdByDebtIndex[0]
+                                : (d.targetIouAccountId ?? null);
+                        const debtGroupName = d.groupName || targetGroup;
+                        const res =
+                            d.direction === 'THEY_OWE_YOU' && allocs.length > 1
+                                ? await syncGroupBalanceToLocalIou(
+                                    d.personName,
+                                    d.amount,
+                                    d.direction,
+                                    debtGroupName,
+                                    null,
+                                    allocs,
+                                    targetIouId
+                                )
+                                : await syncGroupBalanceToLocalIou(
+                                    d.personName,
+                                    d.amount,
+                                    d.direction,
+                                    debtGroupName,
+                                    d.direction === 'THEY_OWE_YOU' ? (allocs[0]?.accountId ?? sourceAccountId) : null,
+                                    null,
+                                    targetIouId
+                                );
                         if (isMounted.current) {
                             setCloudImportIouModal(prev => ({ ...prev, visible: false }));
                             if (res.amountAdded === 0) {
-                                toast(`${d.personName}'s IOU is already up to date! ✓`);
+                                toast(`${res.accountName}'s IOU is already up to date! ✓`);
                             } else {
-                                toast(`Imported to ${d.personName}'s IOU account! ✅`);
+                                toast(`Imported to ${res.accountName}'s IOU account! ✅`);
                             }
                         }
                     } else {
-                        const res = await syncMultipleGroupBalancesToLocalIou(debts, targetGroup, sourceAccountId);
+                        const enrichedDebts = debts.map((d, idx) => {
+                            const allocs =
+                                d.direction === 'THEY_OWE_YOU' ? (detail?.allocationsByDebtIndex?.[idx] || []) : [];
+                            const targetIouId =
+                                detail?.targetIouAccountIdByDebtIndex &&
+                                Object.prototype.hasOwnProperty.call(detail.targetIouAccountIdByDebtIndex, idx)
+                                    ? detail.targetIouAccountIdByDebtIndex[idx]
+                                    : (d.targetIouAccountId ?? null);
+                            return {
+                                ...d,
+                                groupName: d.groupName || targetGroup,
+                                sourceAccountId:
+                                    d.direction === 'THEY_OWE_YOU'
+                                        ? (allocs.length === 1 ? allocs[0].accountId : sourceAccountId)
+                                        : null,
+                                ...(allocs.length > 1 ? { sourceAllocations: allocs } : {}),
+                                targetIouAccountId: targetIouId,
+                            };
+                        });
+                        const res = await syncMultipleGroupBalancesToLocalIou(enrichedDebts, targetGroup, sourceAccountId);
                         if (isMounted.current) {
                             setCloudImportIouModal(prev => ({ ...prev, visible: false }));
                             Alert.alert(
@@ -2229,8 +2397,11 @@ export default function GroupsScreen() {
             personName: d.otherName,
             amount: d.amount,
             direction: d.direction === 'OWED_TO_YOU' ? 'THEY_OWE_YOU' : 'YOU_OWE_THEM',
+            groupName: d.groupName,
         }));
-        const opened = await openCloudImportIouModal(items, 'Cloud Groups');
+        const uniqueGroupNames = Array.from(new Set(debts.map(d => d.groupName).filter(Boolean)));
+        const headerGroupLabel = uniqueGroupNames.length === 1 ? uniqueGroupNames[0] : 'Cloud Groups';
+        const opened = await openCloudImportIouModal(items, headerGroupLabel);
         if (opened) return;
 
         Alert.alert(
@@ -2640,6 +2811,30 @@ export default function GroupsScreen() {
 
         const payerMember = selectedGroup.members.find(m => m.uid === (selectedExpensePayerUid || currentUserId)) ||
             (user ? { uid: user.uid, displayName: user.displayName || 'You', email: user.email || '' } : selectedGroup.members[0]);
+        const isPayerYou = Boolean(payerMember && payerMember.uid === currentUserId);
+        const resolvedPersonalAccId =
+            cloudExpPersonalAccId && personalAccounts.some(a => a.id === cloudExpPersonalAccId)
+                ? cloudExpPersonalAccId
+                : (personalAccounts[0]?.id || null);
+
+        if (cloudExpDeductAccount && isPayerYou && personalAccounts.length > 0 && !resolvedPersonalAccId) {
+            Alert.alert('Select Account', 'Please choose a personal account to deduct this expense from.');
+            return;
+        }
+
+        const matchedPersonalCat =
+            personalCategories.find(c => c.id === cloudExpPersonalCatId) ||
+            personalCategories.find(c => c.name.toLowerCase() === expenseCategory.toLowerCase()) ||
+            personalCategories[0] ||
+            null;
+
+        const computeDeductAmount = (splits: { uid: string; amount: number }[]) => {
+            if (cloudExpDeductMode === 'FULL_AMOUNT') {
+                return Math.round(amount * 100) / 100;
+            }
+            const mySplit = splits.find(s => s.uid === currentUserId);
+            return mySplit ? Math.round(mySplit.amount * 100) / 100 : 0;
+        };
 
         await runGroupAction(
             async () => {
@@ -2662,6 +2857,87 @@ export default function GroupsScreen() {
                             },
                             user ? { uid: user.uid, displayName: user.displayName || 'You', email: user.email || '' } : undefined
                         );
+
+                        const linkKey = buildCloudExpenseLinkKey(selectedGroup.id, editingExpense.id);
+                        const existingLink = cloudSplitLinks[linkKey];
+                        if (cloudExpDeductAccount && isPayerYou && resolvedPersonalAccId) {
+                            const txAmount = computeDeductAmount(updated.splits || []);
+                            const txTitle = `CleverSplit: ${expenseTitle.trim()}`;
+                            const txNote = expenseNote.trim() || `CleverSplit (${selectedGroup.name}) • ${cloudExpDeductMode === 'FULL_AMOUNT' ? 'Full bill paid' : 'My share'}`;
+                            try {
+                                if (txAmount > 0) {
+                                    const existingTx = existingLink ? await getTransactionById(existingLink.txId) : null;
+                                    if (existingLink?.extraLinks?.length) {
+                                        for (const extra of existingLink.extraLinks) {
+                                            await deleteTransaction(extra.txId).catch(() => {});
+                                        }
+                                    }
+                                    let linkedTxId: number;
+                                    if (existingTx) {
+                                        await updateTransaction(
+                                            existingTx.id,
+                                            txAmount,
+                                            'EXPENSE',
+                                            resolvedPersonalAccId,
+                                            txTitle,
+                                            existingTx.date,
+                                            matchedPersonalCat?.id ?? null,
+                                            expenseReceiptImage ?? existingTx.image_uri ?? null,
+                                            txNote,
+                                            true
+                                        );
+                                        linkedTxId = existingTx.id;
+                                    } else {
+                                        linkedTxId = await addTransaction(
+                                            txAmount,
+                                            'EXPENSE',
+                                            resolvedPersonalAccId,
+                                            txTitle,
+                                            matchedPersonalCat?.id ?? null,
+                                            txNote,
+                                            expenseReceiptImage || null,
+                                            new Date(editingExpense.createdAt || Date.now()).toISOString()
+                                        );
+                                    }
+                                    const nextLinks = await setCloudSplitLink(linkKey, {
+                                        txId: linkedTxId,
+                                        accountId: resolvedPersonalAccId,
+                                        categoryId: matchedPersonalCat?.id ?? null,
+                                        kind: 'EXPENSE',
+                                        mode: cloudExpDeductMode,
+                                        amount: txAmount,
+                                        updatedAt: Date.now(),
+                                    });
+                                    if (isMounted.current) setCloudSplitLinks(nextLinks);
+                                    await refreshPersonalFinanceData();
+                                } else if (existingLink) {
+                                    await deleteTransaction(existingLink.txId).catch(() => {});
+                                    if (existingLink.extraLinks?.length) {
+                                        for (const extra of existingLink.extraLinks) {
+                                            await deleteTransaction(extra.txId).catch(() => {});
+                                        }
+                                    }
+                                    const nextLinks = await removeCloudSplitLink(linkKey);
+                                    if (isMounted.current) setCloudSplitLinks(nextLinks);
+                                    await refreshPersonalFinanceData();
+                                }
+                            } catch (syncErr: any) {
+                                if (isMounted.current) {
+                                    Alert.alert('Account Sync Notice', `Group expense was updated, but updating your personal account failed: ${syncErr?.message || 'Unknown error'}`);
+                                }
+                            }
+                        } else if (existingLink) {
+                            await deleteTransaction(existingLink.txId).catch(() => {});
+                            if (existingLink.extraLinks?.length) {
+                                for (const extra of existingLink.extraLinks) {
+                                    await deleteTransaction(extra.txId).catch(() => {});
+                                }
+                            }
+                            const nextLinks = await removeCloudSplitLink(linkKey);
+                            if (isMounted.current) setCloudSplitLinks(nextLinks);
+                            await refreshPersonalFinanceData();
+                        }
+
                         if (isMounted.current && selectedExpenseForDetailRef.current?.id === editingExpense.id) {
                             setSelectedExpenseForDetail(updated);
                         }
@@ -2672,7 +2948,7 @@ export default function GroupsScreen() {
                         }
                         toast('Expense updated!');
                     } else {
-                        await addGroupExpense(
+                        const created = await addGroupExpense(
                             selectedGroup.id,
                             expenseTitle,
                             amount,
@@ -2685,11 +2961,50 @@ export default function GroupsScreen() {
                             expenseCategoryIcon || undefined,
                             expenseCategoryColor || undefined
                         );
+
+                        let deductedAccName: string | null = null;
+                        if (cloudExpDeductAccount && isPayerYou && resolvedPersonalAccId) {
+                            const txAmount = computeDeductAmount(created.splits || []);
+                            if (txAmount > 0) {
+                                try {
+                                    const txTitle = `CleverSplit: ${expenseTitle.trim()}`;
+                                    const txNote = expenseNote.trim() || `CleverSplit (${selectedGroup.name}) • ${cloudExpDeductMode === 'FULL_AMOUNT' ? 'Full bill paid' : 'My share'}`;
+                                    const txId = await addTransaction(
+                                        txAmount,
+                                        'EXPENSE',
+                                        resolvedPersonalAccId,
+                                        txTitle,
+                                        matchedPersonalCat?.id ?? null,
+                                        txNote,
+                                        expenseReceiptImage || null,
+                                        new Date().toISOString()
+                                    );
+                                    const linkKey = buildCloudExpenseLinkKey(selectedGroup.id, created.id);
+                                    const nextLinks = await setCloudSplitLink(linkKey, {
+                                        txId,
+                                        accountId: resolvedPersonalAccId,
+                                        categoryId: matchedPersonalCat?.id ?? null,
+                                        kind: 'EXPENSE',
+                                        mode: cloudExpDeductMode,
+                                        amount: txAmount,
+                                        updatedAt: Date.now(),
+                                    });
+                                    if (isMounted.current) setCloudSplitLinks(nextLinks);
+                                    deductedAccName = personalAccounts.find(a => a.id === resolvedPersonalAccId)?.name || 'Account';
+                                    await refreshPersonalFinanceData();
+                                } catch (syncErr: any) {
+                                    if (isMounted.current) {
+                                        Alert.alert('Account Sync Notice', `Group expense was saved, but deducting from your personal account failed: ${syncErr?.message || 'Unknown error'}`);
+                                    }
+                                }
+                            }
+                        }
+
                         if (isMounted.current) {
                             setShowAddExpense(false);
                             resetExpenseForm();
                         }
-                        toast('Expense added!');
+                        toast(deductedAccName ? `Expense added & deducted from ${deductedAccName}!` : 'Expense added!');
                     }
                 } catch (e: any) {
                     if (isMounted.current) Alert.alert('Error', e.message);
@@ -2701,6 +3016,44 @@ export default function GroupsScreen() {
         );
     };
 
+    const handleUnlinkCloudExpense = useCallback((expense: GroupExpense) => {
+        const linkKey = buildCloudExpenseLinkKey(expense.groupId, expense.id);
+        const link = cloudSplitLinks[linkKey];
+        if (!link) return;
+        Alert.alert(
+            'Unlink from Personal Account',
+            `Remove the linked transaction (${formatAmount(link.amount)}) from your personal account and revert its balance? The group expense will remain.`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Unlink & Revert',
+                    style: 'destructive',
+                    onPress: () => {
+                        runGroupAction(
+                            async () => {
+                                try {
+                                    await deleteTransaction(link.txId).catch(() => {});
+                                    if (link.extraLinks?.length) {
+                                        for (const extra of link.extraLinks) {
+                                            await deleteTransaction(extra.txId).catch(() => {});
+                                        }
+                                    }
+                                    const nextLinks = await removeCloudSplitLink(linkKey);
+                                    if (isMounted.current) setCloudSplitLinks(nextLinks);
+                                    await refreshPersonalFinanceData();
+                                    toast('Unlinked & personal balance reverted');
+                                } catch (e: any) {
+                                    if (isMounted.current) Alert.alert('Error', e.message || 'Failed to unlink expense.');
+                                }
+                            },
+                            { busyMessage: 'Unlinking expense...' }
+                        );
+                    },
+                },
+            ]
+        );
+    }, [cloudSplitLinks, formatAmount, refreshPersonalFinanceData, runGroupAction]);
+
     const handleDeleteExpense = useCallback((expense: GroupExpense) => {
         if (isGroupActionBusy) {
             showActionFeedback('Action already in progress...');
@@ -2709,7 +3062,7 @@ export default function GroupsScreen() {
         const isSettlement = !!expense.isSettlement;
         Alert.alert(
             isSettlement ? 'Delete Settlement' : 'Delete Expense',
-            `Delete "${expense.title}"?`,
+            `Delete "${expense.title}"? Any linked personal transaction will also be removed and reverted.`,
             [
                 { text: 'Cancel', style: 'cancel' },
                 {
@@ -2726,6 +3079,20 @@ export default function GroupsScreen() {
                                         expense.isSettlement,
                                         user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
                                     );
+                                    const relatedLinks = await getCloudExpenseRelatedLinks(expense.groupId, expense.id);
+                                    if (relatedLinks.length > 0) {
+                                        for (const { link } of relatedLinks) {
+                                            await deleteTransaction(link.txId).catch(() => {});
+                                            if (link.extraLinks?.length) {
+                                                for (const extra of link.extraLinks) {
+                                                    await deleteTransaction(extra.txId).catch(() => {});
+                                                }
+                                            }
+                                        }
+                                        const nextLinks = await removeCloudSplitLinksByKeys(relatedLinks.map(r => r.key));
+                                        if (isMounted.current) setCloudSplitLinks(nextLinks);
+                                        await refreshPersonalFinanceData();
+                                    }
                                     if (isMounted.current && selectedExpenseForDetailRef.current?.id === expense.id) {
                                         setShowExpenseDetailModal(false);
                                         setSelectedExpenseForDetail(null);
@@ -2741,18 +3108,37 @@ export default function GroupsScreen() {
                 },
             ]
         );
-    }, [isGroupActionBusy, runGroupAction, user]);
+    }, [isGroupActionBusy, runGroupAction, user, refreshPersonalFinanceData]);
 
-    // Deliberate status toggling with explicit confirmation prompt (prevents accidental misclicks)
-    const handleToggleSplitSettled = useCallback((expense: GroupExpense, splitUid: string, currentlyPaid: boolean) => {
+    // Deliberate status toggling with personal account deposit/revert when you paid the bill
+    const handleToggleSplitSettled = useCallback(async (expense: GroupExpense, splitUid: string, currentlyPaid: boolean) => {
         if (isGroupActionBusy) {
             showActionFeedback('Updating split status...');
             return;
         }
+        const targetSplit = expense.splits.find(s => s.uid === splitUid);
+        const linkKey = buildCloudSplitSettledLinkKey(expense.groupId, expense.id, splitUid);
+
+        if (!currentlyPaid && expense.paidBy === currentUserId && targetSplit && targetSplit.amount > 0) {
+            const { spendable } = await refreshPersonalFinanceData();
+            if (spendable.length > 0) {
+                setSplitSettleModal({
+                    visible: true,
+                    expense,
+                    splitUid,
+                    memberName: targetSplit.displayName || 'Member',
+                    amount: targetSplit.amount,
+                    depositAccount: true,
+                    accountId: spendable[0]?.id || null,
+                });
+                return;
+            }
+        }
+
         const actionText = currentlyPaid ? 'mark as pending' : 'mark as settled';
         Alert.alert(
             'Confirm Status Change',
-            `Are you sure you want to ${actionText} for this member?`,
+            `Are you sure you want to ${actionText} for this member?${currentlyPaid && cloudSplitLinks[linkKey] ? '\n\nThe linked deposit in your personal account will also be reverted.' : ''}`,
             [
                 { text: 'Cancel', style: 'cancel' },
                 {
@@ -2762,6 +3148,12 @@ export default function GroupsScreen() {
                             async () => {
                                 try {
                                     await setExpenseSplitSettled(expense.groupId, expense.id, splitUid, !currentlyPaid);
+                                    if (currentlyPaid && cloudSplitLinks[linkKey]) {
+                                        await deleteTransaction(cloudSplitLinks[linkKey].txId).catch(() => {});
+                                        const nextLinks = await removeCloudSplitLink(linkKey);
+                                        if (isMounted.current) setCloudSplitLinks(nextLinks);
+                                        await refreshPersonalFinanceData();
+                                    }
                                     if (isMounted.current) {
                                         setSelectedExpenseForDetail(prev => {
                                             if (!prev) return null;
@@ -2782,10 +3174,61 @@ export default function GroupsScreen() {
                 },
             ]
         );
-    }, [isGroupActionBusy, runGroupAction]);
+    }, [isGroupActionBusy, runGroupAction, currentUserId, cloudSplitLinks, refreshPersonalFinanceData]);
+
+    const handleConfirmSplitSettledModal = async () => {
+        const { expense, splitUid, memberName, amount, depositAccount, accountId } = splitSettleModal;
+        if (!expense) return;
+        const resolvedAccId = depositAccount ? (accountId || personalAccounts[0]?.id || null) : null;
+        if (depositAccount && !resolvedAccId) {
+            Alert.alert('Select Account', 'Please choose a personal account to deposit this repayment into.');
+            return;
+        }
+        setIsUpdatingSplitSettle(true);
+        try {
+            await setExpenseSplitSettled(expense.groupId, expense.id, splitUid, true);
+            if (depositAccount && resolvedAccId && amount > 0) {
+                const txId = await addTransaction(
+                    Math.round(amount * 100) / 100,
+                    'INCOME',
+                    resolvedAccId,
+                    `Settlement from ${memberName}`,
+                    null,
+                    `CleverSplit (${selectedGroup?.name || 'Group'}): ${expense.title}`,
+                    null,
+                    new Date().toISOString()
+                );
+                const linkKey = buildCloudSplitSettledLinkKey(expense.groupId, expense.id, splitUid);
+                const nextLinks = await setCloudSplitLink(linkKey, {
+                    txId,
+                    accountId: resolvedAccId,
+                    kind: 'SPLIT_SETTLED',
+                    amount: Math.round(amount * 100) / 100,
+                    updatedAt: Date.now(),
+                });
+                if (isMounted.current) setCloudSplitLinks(nextLinks);
+                await refreshPersonalFinanceData();
+            }
+            if (isMounted.current) {
+                setSelectedExpenseForDetail(prev => {
+                    if (!prev) return null;
+                    return {
+                        ...prev,
+                        splits: prev.splits.map(s => s.uid === splitUid ? { ...s, isPaid: true } : s),
+                    };
+                });
+                setSplitSettleModal(prev => ({ ...prev, visible: false }));
+            }
+            toast(depositAccount && resolvedAccId ? 'Marked settled & deposited!' : 'Marked as settled');
+        } catch (e: any) {
+            if (isMounted.current) Alert.alert('Error', e.message || 'Failed to update split status.');
+        } finally {
+            if (isMounted.current) setIsUpdatingSplitSettle(false);
+        }
+    };
 
     // ─── Settlement Workflow Handlers ────────────────────────────
-    const openSettleModal = useCallback((bal: MemberBalance) => {
+    const openSettleModal = useCallback(async (bal: MemberBalance) => {
         if (selectedGroup?.settings?.allowMemberSettle === false && !isCurrentUserAdmin) {
             Alert.alert('Permission Restricted', 'Only group admins are permitted to record settlements in this group.');
             return;
@@ -2794,8 +3237,11 @@ export default function GroupsScreen() {
         setSettleAmount(bal.amount > 0 ? bal.amount.toFixed(2) : '');
         setSettleNote('');
         setSettleReceiptImage(null);
+        const { spendable } = await refreshPersonalFinanceData();
+        setCloudSettleLinkAccount(spendable.length > 0);
+        setCloudSettleAccountId(spendable[0]?.id || null);
         setShowSettleModal(true);
-    }, [selectedGroup, isCurrentUserAdmin]);
+    }, [selectedGroup, isCurrentUserAdmin, refreshPersonalFinanceData]);
 
     const handleRecordSettlement = async () => {
         if (!user?.uid) {
@@ -2811,10 +3257,23 @@ export default function GroupsScreen() {
             return;
         }
 
+        const isUserPayer = settlingBalance.from === currentUserId;
+        const isUserReceiver = settlingBalance.to === currentUserId;
+        const resolvedSettleAccId =
+            cloudSettleLinkAccount && (isUserPayer || isUserReceiver)
+                ? (cloudSettleAccountId && personalAccounts.some(a => a.id === cloudSettleAccountId)
+                    ? cloudSettleAccountId
+                    : (personalAccounts[0]?.id || null))
+                : null;
+        if (cloudSettleLinkAccount && (isUserPayer || isUserReceiver) && personalAccounts.length > 0 && !resolvedSettleAccId) {
+            Alert.alert('Select Account', 'Please choose a personal account for this settlement.');
+            return;
+        }
+
         isSubmittingSettlementRef.current = true;
         setIsSubmittingSettlement(true);
         try {
-            await recordGroupSettlement(
+            const createdSettlement = await recordGroupSettlement(
                 selectedGroup.id,
                 { uid: settlingBalance.from, displayName: settlingBalance.fromName },
                 { uid: settlingBalance.to, displayName: settlingBalance.toName },
@@ -2824,9 +3283,42 @@ export default function GroupsScreen() {
                 settleReceiptImage || undefined
             );
 
+            let syncedAccName: string | null = null;
+            if (resolvedSettleAccId && (isUserPayer || isUserReceiver)) {
+                try {
+                    const txId = await addTransaction(
+                        Math.round(amt * 100) / 100,
+                        isUserPayer ? 'EXPENSE' : 'INCOME',
+                        resolvedSettleAccId,
+                        isUserPayer
+                            ? `Settlement to ${settlingBalance.toName}`
+                            : `Settlement from ${settlingBalance.fromName}`,
+                        null,
+                        `CleverSplit (${selectedGroup.name}) settlement${settleNote ? ` • ${settleNote}` : ''}`,
+                        settleReceiptImage || null,
+                        new Date().toISOString()
+                    );
+                    const linkKey = buildCloudSettlementLinkKey(selectedGroup.id, createdSettlement.id);
+                    const nextLinks = await setCloudSplitLink(linkKey, {
+                        txId,
+                        accountId: resolvedSettleAccId,
+                        kind: 'SETTLEMENT',
+                        amount: Math.round(amt * 100) / 100,
+                        updatedAt: Date.now(),
+                    });
+                    if (isMounted.current) setCloudSplitLinks(nextLinks);
+                    syncedAccName = personalAccounts.find(a => a.id === resolvedSettleAccId)?.name || 'Account';
+                    await refreshPersonalFinanceData();
+                } catch (syncErr: any) {
+                    if (isMounted.current) {
+                        Alert.alert('Account Sync Notice', `Settlement recorded in group, but updating your personal account failed: ${syncErr?.message || 'Unknown error'}`);
+                    }
+                }
+            }
+
             // Counterpart identification: notify the other party
-            const counterpartUid = settlingBalance.from === currentUserId ? settlingBalance.to : settlingBalance.from;
-            const counterpartName = settlingBalance.from === currentUserId ? settlingBalance.toName : settlingBalance.fromName;
+            const counterpartUid = isUserPayer ? settlingBalance.to : settlingBalance.from;
+            const counterpartName = isUserPayer ? settlingBalance.toName : settlingBalance.fromName;
 
             setShowSettleModal(false);
             setSettlingBalance(null);
@@ -2834,7 +3326,6 @@ export default function GroupsScreen() {
             setSettleNote('');
             setSettleReceiptImage(null);
 
-            const isUserPayer = settlingBalance.from === currentUserId;
             const notifType = isUserPayer ? 'SETTLEMENT_RECORDED' : 'SETTLEMENT_CONFIRMED';
 
             if (counterpartUid && counterpartUid !== currentUserId) {
@@ -2849,14 +3340,14 @@ export default function GroupsScreen() {
                         note: settleNote || undefined,
                     }, user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined);
                     toast(isUserPayer
-                        ? `Payment recorded! Notified ${counterpartName} for confirmation.`
-                        : `Receipt confirmed & notified ${counterpartName}!`
+                        ? `Payment recorded${syncedAccName ? ` & deducted from ${syncedAccName}` : ''}! Notified ${counterpartName}.`
+                        : `Receipt confirmed${syncedAccName ? ` & deposited to ${syncedAccName}` : ''}! Notified ${counterpartName}.`
                     );
                 } catch (notifErr: any) {
-                    toast(`Settlement recorded! (${notifErr.message || 'Notification skipped'})`);
+                    toast(`Settlement recorded${syncedAccName ? ` (${syncedAccName} updated)` : ''}! (${notifErr.message || 'Notification skipped'})`);
                 }
             } else {
-                toast('Settlement recorded!');
+                toast(syncedAccName ? `Settlement recorded & ${syncedAccName} updated!` : 'Settlement recorded!');
             }
         } catch (e: any) {
             Alert.alert('Error', e.message || 'Failed to record settlement.');
@@ -2865,6 +3356,74 @@ export default function GroupsScreen() {
             setIsSubmittingSettlement(false);
         }
     };
+
+    const executeConfirmSettlement = useCallback(async (
+        expense: GroupExpense,
+        depositAccountId: number | null
+    ) => {
+        if (!selectedGroup) return;
+        await confirmGroupSettlement(
+            expense.groupId,
+            expense.id,
+            user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
+        );
+
+        let depositedName: string | null = null;
+        if (depositAccountId && expense.splits?.[0]?.uid === currentUserId) {
+            try {
+                const txId = await addTransaction(
+                    Math.round(expense.amount * 100) / 100,
+                    'INCOME',
+                    depositAccountId,
+                    `Settlement from ${expense.paidByName}`,
+                    null,
+                    `CleverSplit (${selectedGroup.name}) settlement`,
+                    expense.receiptImage || null,
+                    new Date().toISOString()
+                );
+                const linkKey = buildCloudSettlementLinkKey(expense.groupId, expense.id);
+                const nextLinks = await setCloudSplitLink(linkKey, {
+                    txId,
+                    accountId: depositAccountId,
+                    kind: 'SETTLEMENT',
+                    amount: Math.round(expense.amount * 100) / 100,
+                    updatedAt: Date.now(),
+                });
+                if (isMounted.current) setCloudSplitLinks(nextLinks);
+                depositedName = personalAccounts.find(a => a.id === depositAccountId)?.name || 'Account';
+                await refreshPersonalFinanceData();
+            } catch (syncErr: any) {
+                if (isMounted.current) {
+                    Alert.alert('Account Sync Notice', `Settlement confirmed, but depositing into your personal account failed: ${syncErr?.message || 'Unknown error'}`);
+                }
+            }
+        }
+
+        try {
+            await sendGroupNotification({
+                groupId: expense.groupId,
+                groupName: selectedGroup.name,
+                toUid: expense.paidBy,
+                toName: expense.paidByName,
+                amount: expense.amount,
+                type: 'SETTLEMENT_CONFIRMED',
+            }, user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined);
+        } catch (nErr) {
+            console.warn('Failed to send confirmed notification:', nErr);
+        }
+
+        if (isMounted.current && selectedExpenseForDetailRef.current?.id === expense.id) {
+            setSelectedExpenseForDetail(prev => prev ? {
+                ...prev,
+                settlementStatus: 'CONFIRMED',
+                settlementConfirmedBy: currentUserId || '',
+                settlementConfirmedByName: user?.displayName || 'You',
+                settlementConfirmedAt: Date.now(),
+            } : null);
+        }
+
+        toast(depositedName ? `Confirmed & deposited to ${depositedName}!` : 'Settlement confirmed! Balance cleared.');
+    }, [selectedGroup, user, currentUserId, personalAccounts, refreshPersonalFinanceData]);
 
     const handleConfirmSettlement = useCallback(async (expense: GroupExpense) => {
         if (!user?.uid) {
@@ -2875,6 +3434,19 @@ export default function GroupsScreen() {
         if (isGroupActionBusy) {
             showActionFeedback('Processing settlement...');
             return;
+        }
+        const isRecipientYou = expense.splits?.[0]?.uid === currentUserId;
+        if (isRecipientYou) {
+            const { spendable } = await refreshPersonalFinanceData();
+            if (spendable.length > 0) {
+                setConfirmReceiptModal({
+                    visible: true,
+                    expense,
+                    depositAccount: true,
+                    accountId: spendable[0]?.id || null,
+                });
+                return;
+            }
         }
         Alert.alert(
             'Confirm Cash Receipt 🤝',
@@ -2887,36 +3459,7 @@ export default function GroupsScreen() {
                         runGroupAction(
                             async () => {
                                 try {
-                                    await confirmGroupSettlement(
-                                        expense.groupId,
-                                        expense.id,
-                                        user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined
-                                    );
-
-                                    try {
-                                        await sendGroupNotification({
-                                            groupId: expense.groupId,
-                                            groupName: selectedGroup.name,
-                                            toUid: expense.paidBy,
-                                            toName: expense.paidByName,
-                                            amount: expense.amount,
-                                            type: 'SETTLEMENT_CONFIRMED',
-                                        }, user ? { uid: user.uid, displayName: user.displayName, email: user.email } : undefined);
-                                    } catch (nErr) {
-                                        console.warn('Failed to send confirmed notification:', nErr);
-                                    }
-
-                                    if (isMounted.current && selectedExpenseForDetailRef.current?.id === expense.id) {
-                                        setSelectedExpenseForDetail(prev => prev ? {
-                                            ...prev,
-                                            settlementStatus: 'CONFIRMED',
-                                            settlementConfirmedBy: currentUserId || '',
-                                            settlementConfirmedByName: user?.displayName || 'You',
-                                            settlementConfirmedAt: Date.now(),
-                                        } : null);
-                                    }
-
-                                    toast('Settlement confirmed! Balance cleared.');
+                                    await executeConfirmSettlement(expense, null);
                                 } catch (err: any) {
                                     if (isMounted.current) Alert.alert('Error', err.message || 'Failed to confirm settlement.');
                                 }
@@ -2927,7 +3470,28 @@ export default function GroupsScreen() {
                 },
             ]
         );
-    }, [selectedGroup, user, currentUserId, isGroupActionBusy, runGroupAction, formatAmount]);
+    }, [selectedGroup, user, currentUserId, isGroupActionBusy, runGroupAction, formatAmount, refreshPersonalFinanceData, executeConfirmSettlement]);
+
+    const handleSubmitConfirmReceiptModal = async () => {
+        const { expense, depositAccount, accountId } = confirmReceiptModal;
+        if (!expense) return;
+        const resolvedAccId = depositAccount ? (accountId || personalAccounts[0]?.id || null) : null;
+        if (depositAccount && !resolvedAccId) {
+            Alert.alert('Select Account', 'Please choose a personal account to deposit this payment into.');
+            return;
+        }
+        setIsConfirmingReceipt(true);
+        try {
+            await executeConfirmSettlement(expense, resolvedAccId);
+            if (isMounted.current) {
+                setConfirmReceiptModal({ visible: false, expense: null, depositAccount: true, accountId: null });
+            }
+        } catch (err: any) {
+            if (isMounted.current) Alert.alert('Error', err.message || 'Failed to confirm settlement.');
+        } finally {
+            if (isMounted.current) setIsConfirmingReceipt(false);
+        }
+    };
 
     const handleDeclineSettlement = useCallback(async (expense: GroupExpense) => {
         if (!user?.uid) {
@@ -3044,19 +3608,13 @@ export default function GroupsScreen() {
         amount: number;
         categoryName?: string;
         note?: string;
+        linkTarget?: {
+            groupId: string;
+            expenseId: string;
+            mode: 'FULL_AMOUNT' | 'SHARE_ONLY';
+        };
     }) => {
-        let accs = personalAccounts;
-        let cats = personalCategories;
-        try {
-            const [dbAccs, dbCats] = await Promise.all([getAccounts(), getCategories()]);
-            const spendableAccounts = dbAccs.filter(a => a.type !== 'IOU');
-            accs = spendableAccounts.length > 0 ? spendableAccounts : dbAccs;
-            cats = dbCats;
-            setPersonalAccounts(accs);
-            setPersonalCategories(cats);
-        } catch (e) {
-            console.warn('Failed to load personal data:', e);
-        }
+        const { spendable: accs, dbCats: cats } = await refreshPersonalFinanceData();
 
         let matchedCatId: number | null = null;
         if (params.categoryName && cats.length > 0) {
@@ -3071,9 +3629,12 @@ export default function GroupsScreen() {
 
         setSelectedPersonalCategoryId(matchedCatId);
         setSelectedPersonalAccountId(accs.length > 0 ? accs[0].id : null);
+        setPersonalExpenseIsSplitMode(false);
+        setPersonalExpenseSplitAmounts({});
         setPersonalExpenseTitle(params.title);
         setPersonalExpenseAmount(params.amount > 0 ? params.amount.toFixed(2) : '');
         setPersonalExpenseNote(params.note || '');
+        setPersonalExpenseLinkTarget(params.linkTarget || null);
         setShowAddToPersonalModal(true);
     };
 
@@ -3083,25 +3644,73 @@ export default function GroupsScreen() {
             Alert.alert('Invalid Amount', 'Please enter a valid expense amount.');
             return;
         }
-        if (!selectedPersonalAccountId) {
-            Alert.alert('No Account Selected', 'Please select a personal account to record this expense.');
-            return;
+
+        const useSplitPersonal = personalExpenseIsSplitMode && personalAccounts.length >= 2;
+        let allocs: { accountId: number; amount: number }[] = [];
+        if (useSplitPersonal) {
+            allocs = parseSplitAmountsToAllocations(personalExpenseSplitAmounts);
+            const check = validateAllocations(amt, allocs);
+            if (!check.valid) {
+                Alert.alert('Check Account Split', check.error || 'Allocated amounts must equal the expense amount.');
+                return;
+            }
+        } else {
+            if (!selectedPersonalAccountId) {
+                Alert.alert('No Account Selected', 'Please select a personal account to record this expense.');
+                return;
+            }
+            allocs = [{ accountId: selectedPersonalAccountId, amount: Math.round(amt * 100) / 100 }];
         }
 
         setIsSavingPersonalExpense(true);
         try {
-            await addTransaction(
-                amt,
-                'EXPENSE',
-                selectedPersonalAccountId,
-                personalExpenseTitle.trim() || 'Group Expense Share',
-                selectedPersonalCategoryId,
-                personalExpenseNote.trim() || null,
-                null,
-                new Date().toISOString()
-            );
+            const baseTitle = personalExpenseTitle.trim() || 'Group Expense Share';
+            const createdSlices: { txId: number; accountId: number; amount: number }[] = [];
+            for (const slice of allocs) {
+                const sliceAccName = personalAccounts.find(a => a.id === slice.accountId)?.name || 'Account';
+                const sliceTitle = allocs.length > 1 ? `${baseTitle} (${sliceAccName})` : baseTitle;
+                const txId = await addTransaction(
+                    slice.amount,
+                    'EXPENSE',
+                    slice.accountId,
+                    sliceTitle,
+                    selectedPersonalCategoryId,
+                    personalExpenseNote.trim() || null,
+                    null,
+                    new Date().toISOString()
+                );
+                createdSlices.push({ txId, accountId: slice.accountId, amount: slice.amount });
+            }
+
+            if (personalExpenseLinkTarget && createdSlices.length > 0) {
+                const linkKey = buildCloudExpenseLinkKey(
+                    personalExpenseLinkTarget.groupId,
+                    personalExpenseLinkTarget.expenseId
+                );
+                const primary = createdSlices[0];
+                const extras = createdSlices.slice(1);
+                const nextLinks = await setCloudSplitLink(linkKey, {
+                    txId: primary.txId,
+                    accountId: primary.accountId,
+                    categoryId: selectedPersonalCategoryId,
+                    kind: 'EXPENSE',
+                    mode: personalExpenseLinkTarget.mode,
+                    amount: Math.round(amt * 100) / 100,
+                    ...(extras.length > 0 ? { extraLinks: extras } : {}),
+                    updatedAt: Date.now(),
+                });
+                if (isMounted.current) setCloudSplitLinks(nextLinks);
+            }
+            await refreshPersonalFinanceData();
             setShowAddToPersonalModal(false);
-            toast('Saved to personal expenses!');
+            setPersonalExpenseLinkTarget(null);
+            setPersonalExpenseIsSplitMode(false);
+            setPersonalExpenseSplitAmounts({});
+            toast(
+                allocs.length > 1
+                    ? `Saved across ${formatAllocatedAccountNames(allocs, personalAccounts)}!`
+                    : 'Saved to personal expenses!'
+            );
         } catch (e: any) {
             Alert.alert('Error', e.message || 'Failed to save personal expense.');
         } finally {
@@ -3147,6 +3756,10 @@ export default function GroupsScreen() {
         setSelectedSplitMembers([]);
         setSelectedExpensePayerUid(currentUserId || '');
         setExpenseReceiptImage(null);
+        setCloudExpDeductAccount(personalAccounts.length > 0);
+        setCloudExpDeductMode('FULL_AMOUNT');
+        setCloudExpPersonalAccId(personalAccounts[0]?.id || null);
+        setCloudExpPersonalCatId(null);
     };
 
     const openGroupDetail = useCallback((group: Group, initialTab: 'expenses' | 'balances' | 'spending' = 'expenses') => {
@@ -3156,7 +3769,8 @@ export default function GroupsScreen() {
         setSelectedSplitMembers(group.memberUids);
         setDetailTab(initialTab);
         setShowGroupDetail(true);
-    }, []);
+        refreshPersonalFinanceData();
+    }, [refreshPersonalFinanceData]);
 
     // ─── Deep Linking & Notification Parameter Handling ─────────
     useEffect(() => {
@@ -3190,11 +3804,21 @@ export default function GroupsScreen() {
         setExpenseCategoryIcon(GROUP_CATEGORIES[0].icon);
         setExpenseCategoryColor(GROUP_CATEGORIES[0].color);
         setExpenseReceiptImage(null);
-        if (personalCategories.length === 0) {
-            getCategories().then(setPersonalCategories).catch(() => {});
-        }
+        setCloudExpDeductAccount(personalAccounts.length > 0);
+        setCloudExpDeductMode('FULL_AMOUNT');
+        setCloudExpPersonalAccId(personalAccounts[0]?.id || null);
+        setCloudExpPersonalCatId(null);
+        refreshPersonalFinanceData().then(({ spendable }) => {
+            if (!isMounted.current) return;
+            setCloudExpPersonalAccId(prev => (prev && spendable.some(a => a.id === prev) ? prev : (spendable[0]?.id || null)));
+            if (spendable.length > 0) {
+                setCloudExpDeductAccount(true);
+            } else {
+                setCloudExpDeductAccount(false);
+            }
+        }).catch(() => {});
         setShowAddExpense(true);
-    }, [selectedGroup, currentUserId, isCurrentUserAdmin, personalCategories.length]);
+    }, [selectedGroup, currentUserId, isCurrentUserAdmin, personalAccounts, refreshPersonalFinanceData]);
 
     const handleStartEditExpense = (expense: GroupExpense) => {
         if (!selectedGroup) return;
@@ -3202,6 +3826,8 @@ export default function GroupsScreen() {
             Alert.alert('Permission Restricted', 'Only group admins are permitted to edit expenses in this group.');
             return;
         }
+        const linkKey = buildCloudExpenseLinkKey(expense.groupId, expense.id);
+        const existingLink = cloudSplitLinks[linkKey];
         setEditingExpense(expense);
         setExpenseTitle(expense.title);
         setExpenseAmount(expense.amount.toString());
@@ -3212,6 +3838,26 @@ export default function GroupsScreen() {
         setSelectedExpensePayerUid(expense.paidBy);
         setSelectedSplitMembers(expense.splits.map(s => s.uid));
         setExpenseReceiptImage(expense.receiptImage || null);
+        setCloudExpDeductAccount(Boolean(existingLink));
+        setCloudExpDeductMode(existingLink?.mode || 'FULL_AMOUNT');
+        setCloudExpPersonalAccId(existingLink?.accountId ?? personalAccounts[0]?.id ?? null);
+        setCloudExpPersonalCatId(existingLink?.categoryId ?? null);
+        refreshPersonalFinanceData().then(({ spendable, links }) => {
+            if (!isMounted.current) return;
+            const latestLink = links[linkKey];
+            if (latestLink) {
+                setCloudExpDeductAccount(true);
+                setCloudExpDeductMode(latestLink.mode || 'FULL_AMOUNT');
+                setCloudExpPersonalAccId(
+                    spendable.some(a => a.id === latestLink.accountId)
+                        ? latestLink.accountId
+                        : (spendable[0]?.id || null)
+                );
+                setCloudExpPersonalCatId(latestLink.categoryId ?? null);
+            } else {
+                setCloudExpPersonalAccId(prev => (prev && spendable.some(a => a.id === prev) ? prev : (spendable[0]?.id || null)));
+            }
+        }).catch(() => {});
         setShowExpenseDetailModal(false);
         setShowAddExpense(true);
     };
@@ -4192,6 +4838,7 @@ export default function GroupsScreen() {
                                                     expense={expense}
                                                     currentUserId={currentUserId}
                                                     isLast={idx === pureExpenses.length - 1}
+                                                    isLinkedPersonal={Boolean(cloudSplitLinks[buildCloudExpenseLinkKey(expense.groupId, expense.id)])}
                                                     onPress={openExpenseDetail}
                                                     onLongPress={handleDeleteExpense}
                                                     formatDate={formatDate}
@@ -5211,46 +5858,128 @@ export default function GroupsScreen() {
                                     </Card>
                                 </View>
 
-                                {/* Option to Add My Share / Full Bill to Personal Expenses */}
-                                {mySplitDetail && mySplitDetail.amount > 0 && !expDetail.isSettlement && (
-                                    <View style={{ gap: 8, marginBottom: 14 }}>
-                                        {isMyExpDetail && expDetail.amount > mySplitDetail.amount && (
-                                            <Button
-                                                mode="contained"
-                                                icon="wallet-plus"
-                                                buttonColor={isDark ? '#6366f1' : colors.primary}
-                                                textColor="#ffffff"
-                                                style={{ borderRadius: 12 }}
-                                                onPress={() => {
-                                                    openAddToPersonalModal({
-                                                        title: `${expDetail.title} (${selectedGroup?.name || 'Group'})`,
-                                                        amount: expDetail.amount,
-                                                        categoryName: expDetail.category,
-                                                        note: `Full bill paid for "${expDetail.title}" in ${selectedGroup?.name || 'Group'}.`,
-                                                    });
+                                {/* Option to Add My Share / Full Bill to Personal Expenses, or show linked status */}
+                                {(() => {
+                                    const expLink = expDetail.isSettlement
+                                        ? cloudSplitLinks[buildCloudSettlementLinkKey(expDetail.groupId, expDetail.id)]
+                                        : cloudSplitLinks[buildCloudExpenseLinkKey(expDetail.groupId, expDetail.id)];
+                                    const linkedAccName = expLink
+                                        ? formatAllocatedAccountNames(
+                                            [
+                                                { accountId: expLink.accountId, amount: expLink.amount },
+                                                ...(expLink.extraLinks || []).map(x => ({ accountId: x.accountId, amount: x.amount })),
+                                            ],
+                                            personalAccounts
+                                        )
+                                        : null;
+
+                                    if (expLink) {
+                                        return (
+                                            <View
+                                                style={{
+                                                    flexDirection: 'row',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'space-between',
+                                                    gap: 10,
+                                                    padding: 12,
+                                                    marginBottom: 14,
+                                                    borderRadius: 12,
+                                                    backgroundColor: isDark ? 'rgba(16, 185, 129, 0.14)' : '#ecfdf5',
+                                                    borderWidth: 1,
+                                                    borderColor: isDark ? 'rgba(16, 185, 129, 0.35)' : '#a7f3d0',
                                                 }}
                                             >
-                                                Import Full Bill Paid ({formatAmount(expDetail.amount, { forcedDecimals: 2 })})
-                                            </Button>
-                                        )}
-                                        <Button
-                                            mode="contained-tonal"
-                                            icon="wallet-plus-outline"
-                                            style={{ borderRadius: 12 }}
-                                            textColor={colors.primary}
-                                            onPress={() => {
-                                                openAddToPersonalModal({
-                                                    title: `${expDetail.title} (${selectedGroup?.name || 'Group'})`,
-                                                    amount: mySplitDetail.amount,
-                                                    categoryName: expDetail.category,
-                                                    note: `My share of "${expDetail.title}" in ${selectedGroup?.name || 'Group'}. Paid by ${expDetail.paidByName}.`,
-                                                });
-                                            }}
-                                        >
-                                            Add My Share ({formatAmount(mySplitDetail.amount, { forcedDecimals: 2 })}) to Personal Expenses
-                                        </Button>
-                                    </View>
-                                )}
+                                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                                                    <MaterialCommunityIcons
+                                                        name="check-circle-outline"
+                                                        size={18}
+                                                        color={isDark ? '#34d399' : '#059669'}
+                                                    />
+                                                    <View style={{ flex: 1 }}>
+                                                        <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#6ee7b7' : '#065f46' }}>
+                                                            {expDetail.isSettlement ? 'Synced with' : 'Deducted from'} {linkedAccName}
+                                                        </Text>
+                                                        <Text style={{ fontSize: 11, color: isDark ? '#a7f3d0' : '#047857' }}>
+                                                            {formatAmount(expLink.amount, { forcedDecimals: 2 })}
+                                                            {!expDetail.isSettlement && expLink.mode
+                                                                ? ` • ${expLink.mode === 'FULL_AMOUNT' ? 'Full bill paid' : 'My share'}`
+                                                                : ''}
+                                                        </Text>
+                                                    </View>
+                                                </View>
+                                                {!expDetail.isSettlement && (
+                                                    <TouchableOpacity
+                                                        onPress={() => handleUnlinkCloudExpense(expDetail)}
+                                                        style={{
+                                                            paddingHorizontal: 10,
+                                                            paddingVertical: 6,
+                                                            borderRadius: 8,
+                                                            backgroundColor: isDark ? '#450a0a' : '#fee2e2',
+                                                        }}
+                                                    >
+                                                        <Text style={{ fontSize: 11, fontWeight: '700', color: colors.error }}>
+                                                            Unlink
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                )}
+                                            </View>
+                                        );
+                                    }
+
+                                    if (mySplitDetail && mySplitDetail.amount > 0 && !expDetail.isSettlement) {
+                                        return (
+                                            <View style={{ gap: 8, marginBottom: 14 }}>
+                                                {isMyExpDetail && expDetail.amount > mySplitDetail.amount && (
+                                                    <Button
+                                                        mode="contained"
+                                                        icon="wallet-plus"
+                                                        buttonColor={isDark ? '#6366f1' : colors.primary}
+                                                        textColor="#ffffff"
+                                                        style={{ borderRadius: 12 }}
+                                                        onPress={() => {
+                                                            openAddToPersonalModal({
+                                                                title: `${expDetail.title} (${selectedGroup?.name || 'Group'})`,
+                                                                amount: expDetail.amount,
+                                                                categoryName: expDetail.category,
+                                                                note: `Full bill paid for "${expDetail.title}" in ${selectedGroup?.name || 'Group'}.`,
+                                                                linkTarget: {
+                                                                    groupId: expDetail.groupId,
+                                                                    expenseId: expDetail.id,
+                                                                    mode: 'FULL_AMOUNT',
+                                                                },
+                                                            });
+                                                        }}
+                                                    >
+                                                        Import Full Bill Paid ({formatAmount(expDetail.amount, { forcedDecimals: 2 })})
+                                                    </Button>
+                                                )}
+                                                <Button
+                                                    mode="contained-tonal"
+                                                    icon="wallet-plus-outline"
+                                                    style={{ borderRadius: 12 }}
+                                                    textColor={colors.primary}
+                                                    onPress={() => {
+                                                        openAddToPersonalModal({
+                                                            title: `${expDetail.title} (${selectedGroup?.name || 'Group'})`,
+                                                            amount: mySplitDetail.amount,
+                                                            categoryName: expDetail.category,
+                                                            note: `My share of "${expDetail.title}" in ${selectedGroup?.name || 'Group'}. Paid by ${expDetail.paidByName}.`,
+                                                            linkTarget: {
+                                                                groupId: expDetail.groupId,
+                                                                expenseId: expDetail.id,
+                                                                mode: 'SHARE_ONLY',
+                                                            },
+                                                        });
+                                                    }}
+                                                >
+                                                    Add My Share ({formatAmount(mySplitDetail.amount, { forcedDecimals: 2 })}) to Personal Expenses
+                                                </Button>
+                                            </View>
+                                        );
+                                    }
+
+                                    return null;
+                                })()}
 
                                 {/* Bottom Action Buttons */}
                                 <View style={{ flexDirection: 'row', gap: 10, marginTop: 4, alignItems: 'center' }}>
@@ -5562,6 +6291,197 @@ export default function GroupsScreen() {
                                     </TouchableOpacity>
                                 </View>
                             )}
+
+                            {/* Deduct from Personal Account */}
+                            {(() => {
+                                const parsedExpAmt = parseFloat(expenseAmount);
+                                const validExpAmt = Number.isFinite(parsedExpAmt) && parsedExpAmt > 0 ? parsedExpAmt : 0;
+                                const isExpPayerYou = Boolean(currentUserId && (selectedExpensePayerUid || currentUserId) === currentUserId);
+                                const isYouInSplit = Boolean(currentUserId && selectedSplitMembers.includes(currentUserId));
+                                const myEstimatedShare =
+                                    isYouInSplit && selectedSplitMembers.length > 0
+                                        ? Math.round((validExpAmt / selectedSplitMembers.length) * 100) / 100
+                                        : 0;
+                                const activeAccId =
+                                    cloudExpPersonalAccId && personalAccounts.some(a => a.id === cloudExpPersonalAccId)
+                                        ? cloudExpPersonalAccId
+                                        : (personalAccounts[0]?.id ?? null);
+
+                                if (!isExpPayerYou) {
+                                    return (
+                                        <View
+                                            style={{
+                                                marginTop: 14,
+                                                padding: 12,
+                                                borderRadius: 12,
+                                                backgroundColor: colors.surfaceVariant,
+                                                borderWidth: 1,
+                                                borderColor: colors.border,
+                                                flexDirection: 'row',
+                                                alignItems: 'center',
+                                                gap: 8,
+                                            }}
+                                        >
+                                            <MaterialCommunityIcons name="information-outline" size={16} color={colors.textSecondary} />
+                                            <Text style={{ flex: 1, fontSize: 12, color: colors.textSecondary }}>
+                                                Paid by another member — your personal account balance will not be deducted.
+                                            </Text>
+                                        </View>
+                                    );
+                                }
+
+                                if (personalAccounts.length === 0) {
+                                    return (
+                                        <View
+                                            style={{
+                                                marginTop: 14,
+                                                padding: 12,
+                                                borderRadius: 12,
+                                                backgroundColor: colors.surfaceVariant,
+                                                borderWidth: 1,
+                                                borderColor: colors.border,
+                                                flexDirection: 'row',
+                                                alignItems: 'center',
+                                                gap: 8,
+                                            }}
+                                        >
+                                            <MaterialCommunityIcons name="bank-off-outline" size={16} color={colors.textSecondary} />
+                                            <Text style={{ flex: 1, fontSize: 12, color: colors.textSecondary }}>
+                                                Add a Bank, Cash, or Card account in Accounts to deduct CleverSplit expenses from your balance.
+                                            </Text>
+                                        </View>
+                                    );
+                                }
+
+                                return (
+                                    <View
+                                        style={{
+                                            marginTop: 14,
+                                            padding: 12,
+                                            borderRadius: 14,
+                                            backgroundColor: isDark ? 'rgba(99, 102, 241, 0.08)' : '#f5f7ff',
+                                            borderWidth: 1,
+                                            borderColor: isDark ? 'rgba(99, 102, 241, 0.28)' : '#dce3ff',
+                                        }}
+                                    >
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                                            <View style={{ flex: 1 }}>
+                                                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
+                                                    Deduct from Personal Account
+                                                </Text>
+                                                <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
+                                                    {cloudExpDeductAccount
+                                                        ? `Creates a linked personal expense & updates balance`
+                                                        : 'Group expense only (personal account untouched)'}
+                                                </Text>
+                                            </View>
+                                            <NativeSwitch
+                                                testID="cloud-add-expense-affect-account-switch"
+                                                value={cloudExpDeductAccount}
+                                                onValueChange={setCloudExpDeductAccount}
+                                            />
+                                        </View>
+
+                                        {cloudExpDeductAccount && (
+                                            <View style={{ marginTop: 12 }}>
+                                                <Text style={[styles.inputLabel, { marginBottom: 6 }]}>DEDUCTION AMOUNT</Text>
+                                                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                                                    <TouchableOpacity
+                                                        onPress={() => setCloudExpDeductMode('FULL_AMOUNT')}
+                                                        style={[
+                                                            styles.choiceChip,
+                                                            { flex: 1, justifyContent: 'center' },
+                                                            cloudExpDeductMode === 'FULL_AMOUNT' && styles.choiceChipActive,
+                                                        ]}
+                                                    >
+                                                        <Text style={[styles.choiceChipText, cloudExpDeductMode === 'FULL_AMOUNT' && styles.choiceChipTextActive]}>
+                                                            Full Bill{validExpAmt > 0 ? ` (${formatAmount(validExpAmt, { forcedDecimals: 2 })})` : ''}
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                    <TouchableOpacity
+                                                        onPress={() => setCloudExpDeductMode('SHARE_ONLY')}
+                                                        style={[
+                                                            styles.choiceChip,
+                                                            { flex: 1, justifyContent: 'center' },
+                                                            cloudExpDeductMode === 'SHARE_ONLY' && styles.choiceChipActive,
+                                                        ]}
+                                                    >
+                                                        <Text style={[styles.choiceChipText, cloudExpDeductMode === 'SHARE_ONLY' && styles.choiceChipTextActive]}>
+                                                            My Share{validExpAmt > 0 ? ` (${formatAmount(myEstimatedShare, { forcedDecimals: 2 })})` : ''}
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                </View>
+
+                                                {cloudExpDeductMode === 'SHARE_ONLY' && !isYouInSplit && (
+                                                    <Text style={{ fontSize: 11, color: '#d97706', marginBottom: 8 }}>
+                                                        You are not selected in the split, so your share is 0.
+                                                    </Text>
+                                                )}
+
+                                                <Text style={[styles.inputLabel, { marginBottom: 6 }]}>ACCOUNT</Text>
+                                                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+                                                    <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 2 }}>
+                                                        {personalAccounts.map(acc => {
+                                                            const isSelected = activeAccId === acc.id;
+                                                            return (
+                                                                <TouchableOpacity
+                                                                    key={acc.id}
+                                                                    onPress={() => setCloudExpPersonalAccId(acc.id)}
+                                                                    style={[
+                                                                        styles.choiceChip,
+                                                                        isSelected && styles.choiceChipActive,
+                                                                    ]}
+                                                                >
+                                                                    <MaterialCommunityIcons
+                                                                        name={acc.type === 'CASH' ? 'cash' : acc.type === 'CREDIT' ? 'credit-card-outline' : 'bank'}
+                                                                        size={15}
+                                                                        color={isSelected ? '#ffffff' : colors.primary}
+                                                                    />
+                                                                    <Text style={[styles.choiceChipText, isSelected && styles.choiceChipTextActive]}>
+                                                                        {acc.name} ({formatAmount(acc.balance)})
+                                                                    </Text>
+                                                                </TouchableOpacity>
+                                                            );
+                                                        })}
+                                                    </View>
+                                                </ScrollView>
+
+                                                {personalCategories.length > 0 && (
+                                                    <>
+                                                        <Text style={[styles.inputLabel, { marginBottom: 6 }]}>PERSONAL CATEGORY</Text>
+                                                        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                                                            <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 2 }}>
+                                                                {personalCategories.map(cat => {
+                                                                    const isSelected = cloudExpPersonalCatId === cat.id;
+                                                                    return (
+                                                                        <TouchableOpacity
+                                                                            key={cat.id}
+                                                                            onPress={() => setCloudExpPersonalCatId(isSelected ? null : cat.id)}
+                                                                            style={[
+                                                                                styles.choiceChip,
+                                                                                isSelected && styles.choiceChipActive,
+                                                                            ]}
+                                                                        >
+                                                                            <CategoryIcon
+                                                                                icon={cat.icon || 'folder-outline'}
+                                                                                size={14}
+                                                                                color={isSelected ? '#ffffff' : (cat.color || colors.primary)}
+                                                                            />
+                                                                            <Text style={[styles.choiceChipText, isSelected && styles.choiceChipTextActive]}>
+                                                                                {cat.name}
+                                                                            </Text>
+                                                                        </TouchableOpacity>
+                                                                    );
+                                                                })}
+                                                            </View>
+                                                        </ScrollView>
+                                                    </>
+                                                )}
+                                            </View>
+                                        )}
+                                    </View>
+                                );
+                            })()}
 
                             <Button
                                 mode="contained"
@@ -6320,6 +7240,97 @@ export default function GroupsScreen() {
                                 </View>
                             )}
 
+                            {settlingBalance && (settlingBalance.from === currentUserId || settlingBalance.to === currentUserId) && (() => {
+                                const isUserPayer = settlingBalance.from === currentUserId;
+                                const activeAccId =
+                                    cloudSettleAccountId && personalAccounts.some(a => a.id === cloudSettleAccountId)
+                                        ? cloudSettleAccountId
+                                        : (personalAccounts[0]?.id ?? null);
+
+                                if (personalAccounts.length === 0) {
+                                    return (
+                                        <View
+                                            style={{
+                                                marginTop: 14,
+                                                padding: 12,
+                                                borderRadius: 12,
+                                                backgroundColor: colors.surfaceVariant,
+                                                borderWidth: 1,
+                                                borderColor: colors.border,
+                                                flexDirection: 'row',
+                                                alignItems: 'center',
+                                                gap: 8,
+                                            }}
+                                        >
+                                            <MaterialCommunityIcons name="bank-off-outline" size={16} color={colors.textSecondary} />
+                                            <Text style={{ flex: 1, fontSize: 12, color: colors.textSecondary }}>
+                                                Add a Bank, Cash, or Card account in Accounts to update your personal balance automatically.
+                                            </Text>
+                                        </View>
+                                    );
+                                }
+
+                                return (
+                                    <View
+                                        style={{
+                                            marginTop: 14,
+                                            padding: 12,
+                                            borderRadius: 14,
+                                            backgroundColor: isDark ? 'rgba(99, 102, 241, 0.08)' : '#f5f7ff',
+                                            borderWidth: 1,
+                                            borderColor: isDark ? 'rgba(99, 102, 241, 0.28)' : '#dce3ff',
+                                        }}
+                                    >
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                                            <View style={{ flex: 1 }}>
+                                                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
+                                                    {isUserPayer ? 'Pay from Personal Account' : 'Deposit into Personal Account'}
+                                                </Text>
+                                                <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
+                                                    {cloudSettleLinkAccount
+                                                        ? (isUserPayer ? 'Records expense & deducts balance' : 'Records income & increases balance')
+                                                        : 'Group settlement only (personal balance untouched)'}
+                                                </Text>
+                                            </View>
+                                            <NativeSwitch
+                                                testID="cloud-settle-link-account-switch"
+                                                value={cloudSettleLinkAccount}
+                                                onValueChange={setCloudSettleLinkAccount}
+                                            />
+                                        </View>
+
+                                        {cloudSettleLinkAccount && (
+                                            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
+                                                <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 2 }}>
+                                                    {personalAccounts.map(acc => {
+                                                        const isSelected = activeAccId === acc.id;
+                                                        return (
+                                                            <TouchableOpacity
+                                                                key={acc.id}
+                                                                onPress={() => setCloudSettleAccountId(acc.id)}
+                                                                style={[
+                                                                    styles.choiceChip,
+                                                                    isSelected && styles.choiceChipActive,
+                                                                ]}
+                                                            >
+                                                                <MaterialCommunityIcons
+                                                                    name={acc.type === 'CASH' ? 'cash' : acc.type === 'CREDIT' ? 'credit-card-outline' : 'bank'}
+                                                                    size={15}
+                                                                    color={isSelected ? '#ffffff' : colors.primary}
+                                                                />
+                                                                <Text style={[styles.choiceChipText, isSelected && styles.choiceChipTextActive]}>
+                                                                    {acc.name} ({formatAmount(acc.balance)})
+                                                                </Text>
+                                                            </TouchableOpacity>
+                                                        );
+                                                    })}
+                                                </View>
+                                            </ScrollView>
+                                        )}
+                                    </View>
+                                );
+                            })()}
+
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, paddingHorizontal: 4 }}>
                                 <MaterialCommunityIcons name="bell-ring-outline" size={14} color={colors.primary} />
                                 <Text style={{ fontSize: 11, color: colors.textSecondary }}>
@@ -6346,12 +7357,26 @@ export default function GroupsScreen() {
             {/* ══════════════════════════════════════════════════════ */}
             {/* ─── ADD TO PERSONAL EXPENSES MODAL ─── */}
             {/* ══════════════════════════════════════════════════════ */}
-            <Modal visible={showAddToPersonalModal} animationType="slide" transparent onRequestClose={() => setShowAddToPersonalModal(false)}>
+            <Modal
+                visible={showAddToPersonalModal}
+                animationType="slide"
+                transparent
+                onRequestClose={() => {
+                    setShowAddToPersonalModal(false);
+                    setPersonalExpenseLinkTarget(null);
+                }}
+            >
                 <KeyboardModalContainer
                     active={showAddToPersonalModal}
                     style={styles.modalAvoidContainer}
                 >
-                    <Pressable style={styles.modalBackdrop} onPress={() => setShowAddToPersonalModal(false)} />
+                    <Pressable
+                        style={styles.modalBackdrop}
+                        onPress={() => {
+                            setShowAddToPersonalModal(false);
+                            setPersonalExpenseLinkTarget(null);
+                        }}
+                    />
                     <View style={[styles.bottomSheetTall, { paddingBottom: Math.max(insets.bottom, 24) }]}>
                         <ScrollView
                             showsVerticalScrollIndicator={false}
@@ -6390,39 +7415,30 @@ export default function GroupsScreen() {
                                 spellCheck={false}
                             />
 
-                            <Text style={[styles.inputLabel, { marginTop: 12 }]}>PAID FROM ACCOUNT</Text>
-                            {personalAccounts.length === 0 ? (
-                                <Text style={{ color: colors.textMuted, fontSize: 12, marginBottom: 8 }}>
-                                    No personal accounts found.
-                                </Text>
-                            ) : (
-                                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-                                    <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 2 }}>
-                                        {personalAccounts.map(acc => {
-                                            const isSelected = selectedPersonalAccountId === acc.id;
-                                            return (
-                                                 <TouchableOpacity
-                                                    key={acc.id}
-                                                    onPress={() => setSelectedPersonalAccountId(acc.id)}
-                                                    style={[
-                                                        styles.choiceChip,
-                                                        isSelected && styles.choiceChipActive,
-                                                    ]}
-                                                >
-                                                    <MaterialCommunityIcons
-                                                        name={acc.type === 'CASH' ? 'cash' : acc.type === 'CREDIT' ? 'credit-card-outline' : acc.type === 'IOU' ? 'handshake-outline' : 'bank'}
-                                                        size={15}
-                                                        color={isSelected ? '#ffffff' : colors.primary}
-                                                    />
-                                                    <Text style={[styles.choiceChipText, isSelected && styles.choiceChipTextActive]}>
-                                                        {acc.name} ({formatAmount(acc.balance)})
-                                                    </Text>
-                                                </TouchableOpacity>
-                                            );
-                                        })}
-                                    </View>
-                                </ScrollView>
-                            )}
+                            <View style={{ marginTop: 12, marginBottom: 12 }}>
+                                {personalAccounts.length === 0 ? (
+                                    <>
+                                        <Text style={styles.inputLabel}>PAID FROM ACCOUNT</Text>
+                                        <Text style={{ color: colors.textMuted, fontSize: 12, marginBottom: 8 }}>
+                                            No personal accounts found.
+                                        </Text>
+                                    </>
+                                ) : (
+                                    <MultiAccountAllocationPicker
+                                        accounts={personalAccounts}
+                                        targetAmount={Math.max(0, parseFloat(personalExpenseAmount) || 0)}
+                                        label="PAID FROM ACCOUNT"
+                                        selectedAccountId={selectedPersonalAccountId}
+                                        onSelectAccountId={setSelectedPersonalAccountId}
+                                        isSplitMode={personalExpenseIsSplitMode}
+                                        onToggleSplitMode={setPersonalExpenseIsSplitMode}
+                                        splitAmounts={personalExpenseSplitAmounts}
+                                        onChangeSplitAmounts={setPersonalExpenseSplitAmounts}
+                                        testIDPrefix="cloud-personal-import-alloc"
+                                        disabled={isSavingPersonalExpense}
+                                    />
+                                )}
+                            </View>
 
                             <Text style={[styles.inputLabel, { marginTop: 4 }]}>CATEGORY</Text>
                             {personalCategories.length === 0 ? (
@@ -6476,7 +7492,17 @@ export default function GroupsScreen() {
                                 buttonColor={isDark ? '#6366f1' : colors.primary}
                                 textColor="#ffffff"
                                 loading={isSavingPersonalExpense}
-                                disabled={isSavingPersonalExpense || !personalExpenseTitle.trim() || !personalExpenseAmount.trim() || !selectedPersonalAccountId}
+                                disabled={
+                                    isSavingPersonalExpense ||
+                                    !personalExpenseTitle.trim() ||
+                                    !personalExpenseAmount.trim() ||
+                                    (personalExpenseIsSplitMode && personalAccounts.length >= 2
+                                        ? !validateAllocations(
+                                            Math.max(0, parseFloat(personalExpenseAmount) || 0),
+                                            parseSplitAmountsToAllocations(personalExpenseSplitAmounts)
+                                        ).valid
+                                        : !selectedPersonalAccountId)
+                                }
                                 onPress={handleSavePersonalExpense}
                                 style={[styles.primaryBtn, { marginTop: 16 }]}
                             >
@@ -7144,10 +8170,269 @@ export default function GroupsScreen() {
                 visible={cloudImportIouModal.visible}
                 debts={cloudImportIouModal.debts}
                 personalAccounts={personalAccounts}
+                iouAccounts={iouAccounts}
                 groupName={cloudImportIouModal.groupName}
                 onClose={() => setCloudImportIouModal(prev => ({ ...prev, visible: false }))}
                 onConfirm={handleConfirmCloudImportIou}
+                onConfirmAllocations={(detail) =>
+                    handleConfirmCloudImportIou(detail.sourceAccountId, detail)
+                }
             />
+
+            {/* Confirm Incoming Cash Receipt Modal */}
+            <Modal
+                visible={confirmReceiptModal.visible}
+                animationType="slide"
+                transparent
+                onRequestClose={() => {
+                    if (!isConfirmingReceipt) {
+                        setConfirmReceiptModal({ visible: false, expense: null, depositAccount: true, accountId: null });
+                    }
+                }}
+            >
+                <KeyboardModalContainer active={confirmReceiptModal.visible} style={styles.modalAvoidContainer}>
+                    <Pressable
+                        style={styles.modalBackdrop}
+                        onPress={() => {
+                            if (!isConfirmingReceipt) {
+                                setConfirmReceiptModal({ visible: false, expense: null, depositAccount: true, accountId: null });
+                            }
+                        }}
+                    />
+                    <View style={[styles.bottomSheet, { paddingBottom: Math.max(insets.bottom, 24) }]}>
+                        <View style={styles.handleBar} />
+                        <Text variant="titleMedium" style={styles.modalTitle}>Confirm Cash Receipt</Text>
+                        {confirmReceiptModal.expense && (
+                            <>
+                                <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 14 }}>
+                                    Confirm that you received{' '}
+                                    <Text style={{ fontWeight: '800', color: colors.text }}>
+                                        {formatAmount(confirmReceiptModal.expense.amount, { forcedDecimals: 2 })}
+                                    </Text>{' '}
+                                    from{' '}
+                                    <Text style={{ fontWeight: '700', color: colors.text }}>
+                                        {confirmReceiptModal.expense.paidByName}
+                                    </Text>.
+                                </Text>
+
+                                <View
+                                    style={{
+                                        padding: 12,
+                                        borderRadius: 14,
+                                        backgroundColor: isDark ? 'rgba(99, 102, 241, 0.08)' : '#f5f7ff',
+                                        borderWidth: 1,
+                                        borderColor: isDark ? 'rgba(99, 102, 241, 0.28)' : '#dce3ff',
+                                        marginBottom: 16,
+                                    }}
+                                >
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                                        <View style={{ flex: 1 }}>
+                                            <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
+                                                Deposit into Personal Account
+                                            </Text>
+                                            <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
+                                                {confirmReceiptModal.depositAccount
+                                                    ? 'Records income & increases account balance'
+                                                    : 'Confirm in group only (no balance change)'}
+                                            </Text>
+                                        </View>
+                                        <NativeSwitch
+                                            testID="cloud-confirm-receipt-account-switch"
+                                            value={confirmReceiptModal.depositAccount}
+                                            onValueChange={(val) =>
+                                                setConfirmReceiptModal(prev => ({ ...prev, depositAccount: val }))
+                                            }
+                                        />
+                                    </View>
+
+                                    {confirmReceiptModal.depositAccount && personalAccounts.length > 0 && (
+                                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
+                                            <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 2 }}>
+                                                {personalAccounts.map(acc => {
+                                                    const activeId = confirmReceiptModal.accountId || personalAccounts[0]?.id;
+                                                    const isSelected = activeId === acc.id;
+                                                    return (
+                                                        <TouchableOpacity
+                                                            key={acc.id}
+                                                            onPress={() =>
+                                                                setConfirmReceiptModal(prev => ({ ...prev, accountId: acc.id }))
+                                                            }
+                                                            style={[styles.choiceChip, isSelected && styles.choiceChipActive]}
+                                                        >
+                                                            <MaterialCommunityIcons
+                                                                name={acc.type === 'CASH' ? 'cash' : acc.type === 'CREDIT' ? 'credit-card-outline' : 'bank'}
+                                                                size={15}
+                                                                color={isSelected ? '#ffffff' : colors.primary}
+                                                            />
+                                                            <Text style={[styles.choiceChipText, isSelected && styles.choiceChipTextActive]}>
+                                                                {acc.name} ({formatAmount(acc.balance)})
+                                                            </Text>
+                                                        </TouchableOpacity>
+                                                    );
+                                                })}
+                                            </View>
+                                        </ScrollView>
+                                    )}
+                                </View>
+
+                                <View style={{ flexDirection: 'row', gap: 10 }}>
+                                    <Button
+                                        mode="outlined"
+                                        style={{ flex: 1, borderRadius: 12, borderColor: colors.border }}
+                                        textColor={colors.text}
+                                        disabled={isConfirmingReceipt}
+                                        onPress={() =>
+                                            setConfirmReceiptModal({ visible: false, expense: null, depositAccount: true, accountId: null })
+                                        }
+                                    >
+                                        Cancel
+                                    </Button>
+                                    <Button
+                                        mode="contained"
+                                        buttonColor={colors.success}
+                                        textColor="#ffffff"
+                                        style={{ flex: 1, borderRadius: 12 }}
+                                        loading={isConfirmingReceipt}
+                                        disabled={isConfirmingReceipt}
+                                        onPress={handleSubmitConfirmReceiptModal}
+                                    >
+                                        Confirm Receipt
+                                    </Button>
+                                </View>
+                            </>
+                        )}
+                    </View>
+                </KeyboardModalContainer>
+            </Modal>
+
+            {/* Mark Split Settled Modal */}
+            <Modal
+                visible={splitSettleModal.visible}
+                animationType="slide"
+                transparent
+                onRequestClose={() => {
+                    if (!isUpdatingSplitSettle) {
+                        setSplitSettleModal(prev => ({ ...prev, visible: false }));
+                    }
+                }}
+            >
+                <KeyboardModalContainer active={splitSettleModal.visible} style={styles.modalAvoidContainer}>
+                    <Pressable
+                        style={styles.modalBackdrop}
+                        onPress={() => {
+                            if (!isUpdatingSplitSettle) {
+                                setSplitSettleModal(prev => ({ ...prev, visible: false }));
+                            }
+                        }}
+                    />
+                    <View style={[styles.bottomSheet, { paddingBottom: Math.max(insets.bottom, 24) }]}>
+                        <View style={styles.handleBar} />
+                        <Text variant="titleMedium" style={styles.modalTitle}>Mark Share Settled</Text>
+                        {splitSettleModal.expense && (
+                            <>
+                                <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 14 }}>
+                                    Mark{' '}
+                                    <Text style={{ fontWeight: '700', color: colors.text }}>
+                                        {splitSettleModal.memberName}
+                                    </Text>
+                                    {"'"}s share of{' '}
+                                    <Text style={{ fontWeight: '800', color: colors.text }}>
+                                        {formatAmount(splitSettleModal.amount, { forcedDecimals: 2 })}
+                                    </Text>{' '}
+                                    for{' '}
+                                    <Text style={{ fontWeight: '700', color: colors.text }}>
+                                        {splitSettleModal.expense.title}
+                                    </Text>{' '}
+                                    as paid.
+                                </Text>
+
+                                <View
+                                    style={{
+                                        padding: 12,
+                                        borderRadius: 14,
+                                        backgroundColor: isDark ? 'rgba(99, 102, 241, 0.08)' : '#f5f7ff',
+                                        borderWidth: 1,
+                                        borderColor: isDark ? 'rgba(99, 102, 241, 0.28)' : '#dce3ff',
+                                        marginBottom: 16,
+                                    }}
+                                >
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                                        <View style={{ flex: 1 }}>
+                                            <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text }}>
+                                                Deposit into Personal Account
+                                            </Text>
+                                            <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
+                                                {splitSettleModal.depositAccount
+                                                    ? 'Records repayment & increases account balance'
+                                                    : 'Mark settled in group only (no balance change)'}
+                                            </Text>
+                                        </View>
+                                        <NativeSwitch
+                                            testID="cloud-split-settle-account-switch"
+                                            value={splitSettleModal.depositAccount}
+                                            onValueChange={(val) =>
+                                                setSplitSettleModal(prev => ({ ...prev, depositAccount: val }))
+                                            }
+                                        />
+                                    </View>
+
+                                    {splitSettleModal.depositAccount && personalAccounts.length > 0 && (
+                                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
+                                            <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 2 }}>
+                                                {personalAccounts.map(acc => {
+                                                    const activeId = splitSettleModal.accountId || personalAccounts[0]?.id;
+                                                    const isSelected = activeId === acc.id;
+                                                    return (
+                                                        <TouchableOpacity
+                                                            key={acc.id}
+                                                            onPress={() =>
+                                                                setSplitSettleModal(prev => ({ ...prev, accountId: acc.id }))
+                                                            }
+                                                            style={[styles.choiceChip, isSelected && styles.choiceChipActive]}
+                                                        >
+                                                            <MaterialCommunityIcons
+                                                                name={acc.type === 'CASH' ? 'cash' : acc.type === 'CREDIT' ? 'credit-card-outline' : 'bank'}
+                                                                size={15}
+                                                                color={isSelected ? '#ffffff' : colors.primary}
+                                                            />
+                                                            <Text style={[styles.choiceChipText, isSelected && styles.choiceChipTextActive]}>
+                                                                {acc.name} ({formatAmount(acc.balance)})
+                                                            </Text>
+                                                        </TouchableOpacity>
+                                                    );
+                                                })}
+                                            </View>
+                                        </ScrollView>
+                                    )}
+                                </View>
+
+                                <View style={{ flexDirection: 'row', gap: 10 }}>
+                                    <Button
+                                        mode="outlined"
+                                        style={{ flex: 1, borderRadius: 12, borderColor: colors.border }}
+                                        textColor={colors.text}
+                                        disabled={isUpdatingSplitSettle}
+                                        onPress={() => setSplitSettleModal(prev => ({ ...prev, visible: false }))}
+                                    >
+                                        Cancel
+                                    </Button>
+                                    <Button
+                                        mode="contained"
+                                        buttonColor={isDark ? '#6366f1' : colors.primary}
+                                        textColor="#ffffff"
+                                        style={{ flex: 1, borderRadius: 12 }}
+                                        loading={isUpdatingSplitSettle}
+                                        disabled={isUpdatingSplitSettle}
+                                        onPress={handleConfirmSplitSettledModal}
+                                    >
+                                        Mark Settled
+                                    </Button>
+                                </View>
+                            </>
+                        )}
+                    </View>
+                </KeyboardModalContainer>
+            </Modal>
         </View>
     );
 }

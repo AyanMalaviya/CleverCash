@@ -26,6 +26,16 @@ import {
     computeTxBalanceMap,
 } from '../utils/balanceTimeline';
 import { advanceScheduleDate } from '../utils/scheduleDate';
+import { CLOUD_SPLIT_LINKS_STORAGE_KEY } from '../services/CloudSplitLinkService';
+import {
+    AccountAllocation,
+    LOCAL_SPLIT_EXTRA_TX_LINKS_KEY,
+    normalizeAllocations,
+} from '../utils/accountAllocations';
+import { fromMinorUnits, toMinorUnits } from '../utils/moneyMath';
+import { findExactIouAccountMatch, isExactGroupSyncNote } from '../utils/iouMatching';
+
+export { LOCAL_SPLIT_EXTRA_TX_LINKS_KEY };
 
 export {
     TransactionQueryFilter,
@@ -342,12 +352,14 @@ export const deleteAccount = async (id: number, rollbackOtherAccounts: boolean =
         const accountRow = await db.getFirstAsync<Account>('SELECT * FROM accounts WHERE id = ?', [id]);
         const txs = await db.getAllAsync<Transaction>('SELECT * FROM transactions WHERE account_id = ? OR to_account_id = ?', [id, id]);
         for (const tx of txs) {
-            if (tx.image_uri) await deleteOldImageSafely(tx.image_uri);
+            if (tx.image_uri && (tx.account_id === id || tx.type === 'TRANSFER')) {
+                await deleteOldImageSafely(tx.image_uri);
+            }
         }
 
         if (rollbackOtherAccounts) {
             for (const tx of txs) {
-                if (tx.type === 'TRANSFER') {
+                if (tx.type === 'TRANSFER' && txAffectsBalance(tx)) {
                     if (tx.account_id === id && tx.to_account_id && tx.to_account_id !== id) {
                         // This account sent funds to other account. Rollback = debit other account.
                         await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [tx.amount, tx.to_account_id]);
@@ -359,6 +371,11 @@ export const deleteAccount = async (id: number, rollbackOtherAccounts: boolean =
             }
         }
 
+        // Preserve INCOME/EXPENSE rows owned by other accounts that only reference this account in to_account_id
+        await db.runAsync(
+            "UPDATE transactions SET to_account_id = NULL WHERE to_account_id = ? AND account_id != ? AND type != 'TRANSFER'",
+            [id, id]
+        );
         await db.runAsync('DELETE FROM transactions WHERE account_id = ? OR to_account_id = ?', [id, id]);
         await db.runAsync('DELETE FROM balance_adjustments WHERE account_id = ?', [id]);
         await db.runAsync('DELETE FROM scheduled_payments WHERE account_id = ?', [id]);
@@ -419,12 +436,14 @@ export const clearAccountTransactions = async (id: number, rollbackOtherAccounts
         const accountRow = await db.getFirstAsync<Account>('SELECT * FROM accounts WHERE id = ?', [id]);
         const txs = await db.getAllAsync<Transaction>('SELECT * FROM transactions WHERE account_id = ? OR to_account_id = ?', [id, id]);
         for (const tx of txs) {
-            if (tx.image_uri) await deleteOldImageSafely(tx.image_uri);
+            if (tx.image_uri && (tx.account_id === id || tx.type === 'TRANSFER')) {
+                await deleteOldImageSafely(tx.image_uri);
+            }
         }
 
         if (rollbackOtherAccounts) {
             for (const tx of txs) {
-                if (tx.type === 'TRANSFER') {
+                if (tx.type === 'TRANSFER' && txAffectsBalance(tx)) {
                     if (tx.account_id === id && tx.to_account_id && tx.to_account_id !== id) {
                         await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [tx.amount, tx.to_account_id]);
                     } else if (tx.to_account_id === id && tx.account_id && tx.account_id !== id) {
@@ -434,6 +453,11 @@ export const clearAccountTransactions = async (id: number, rollbackOtherAccounts
             }
         }
 
+        // Preserve INCOME/EXPENSE rows owned by other accounts that only reference this account in to_account_id
+        await db.runAsync(
+            "UPDATE transactions SET to_account_id = NULL WHERE to_account_id = ? AND account_id != ? AND type != 'TRANSFER'",
+            [id, id]
+        );
         await db.runAsync('DELETE FROM transactions WHERE account_id = ? OR to_account_id = ?', [id, id]);
         await db.runAsync('DELETE FROM balance_adjustments WHERE account_id = ?', [id]);
         await db.runAsync('DELETE FROM scheduled_payments WHERE account_id = ?', [id]);
@@ -565,12 +589,14 @@ export const purgeSelectedAccounts = async (
         );
 
         for (const tx of txs) {
-            if (tx.image_uri) await deleteOldImageSafely(tx.image_uri);
+            if (tx.image_uri && (validIds.includes(tx.account_id) || tx.type === 'TRANSFER')) {
+                await deleteOldImageSafely(tx.image_uri);
+            }
         }
 
         if (rollbackOtherAccounts) {
             for (const tx of txs) {
-                if (tx.type === 'TRANSFER') {
+                if (tx.type === 'TRANSFER' && txAffectsBalance(tx)) {
                     const isFromInList = validIds.includes(tx.account_id);
                     const isToInList = tx.to_account_id ? validIds.includes(tx.to_account_id) : false;
 
@@ -583,6 +609,11 @@ export const purgeSelectedAccounts = async (
             }
         }
 
+        // Preserve INCOME/EXPENSE rows owned by surviving accounts that only reference purged accounts in to_account_id
+        await db.runAsync(
+            `UPDATE transactions SET to_account_id = NULL WHERE to_account_id IN (${validPlaceholders}) AND account_id NOT IN (${validPlaceholders}) AND type != 'TRANSFER'`,
+            [...validIds, ...validIds]
+        );
         await db.runAsync(
             `DELETE FROM transactions WHERE account_id IN (${validPlaceholders}) OR to_account_id IN (${validPlaceholders})`,
             [...validIds, ...validIds]
@@ -754,6 +785,7 @@ export const addIouTransaction = async (
             return result.lastInsertRowId;
         }
     });
+    emitLedgerChange(['transactions', 'accounts']);
     triggerAutoBackupAfterTransaction();
     return insertId;
 };
@@ -782,27 +814,29 @@ export const updateIouTransaction = async (
             await deleteOldImageSafely(oldTx.image_uri);
         }
 
-        // Revert old transaction balances
-        if (oldTx.type === 'TRANSFER' && oldTx.to_account_id) {
-            await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [oldTx.amount, oldTx.account_id]);
-            await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [oldTx.amount, oldTx.to_account_id]);
-        } else {
-            const oldModifier = oldTx.type === 'EXPENSE' ? oldTx.amount : -oldTx.amount;
-            await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [oldModifier, oldTx.account_id]);
+        // Revert old transaction balances only if it previously affected balance
+        if (txAffectsBalance(oldTx)) {
+            if (oldTx.type === 'TRANSFER' && oldTx.to_account_id) {
+                await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [oldTx.amount, oldTx.account_id]);
+                await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [oldTx.amount, oldTx.to_account_id]);
+            } else {
+                const oldModifier = oldTx.type === 'EXPENSE' ? oldTx.amount : -oldTx.amount;
+                await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [oldModifier, oldTx.account_id]);
+            }
         }
 
         const validCategoryId = await resolveValidCategoryIdWithDb(db, categoryId);
         if (iouType === 'I_PAID') {
             if (!sourceAccountId) throw new Error("Select which account you paid from.");
             await db.runAsync(
-                'UPDATE transactions SET amount = ?, type = ?, account_id = ?, to_account_id = ?, category_id = ?, title = ?, date = ?, notes = ?, image_uri = ? WHERE id = ?',
+                'UPDATE transactions SET amount = ?, type = ?, account_id = ?, to_account_id = ?, category_id = ?, title = ?, date = ?, notes = ?, image_uri = ?, affects_balance = 1 WHERE id = ?',
                 [safeAmount, 'TRANSFER', sourceAccountId, iouAccountId, validCategoryId, title?.trim() || 'IOU Payment', finalDate, notes?.trim() || null, imageUri || null, id]
             );
             await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [safeAmount, sourceAccountId]);
             await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [safeAmount, iouAccountId]);
         } else {
             await db.runAsync(
-                'UPDATE transactions SET amount = ?, type = ?, account_id = ?, to_account_id = NULL, category_id = ?, title = ?, date = ?, notes = ?, image_uri = ? WHERE id = ?',
+                'UPDATE transactions SET amount = ?, type = ?, account_id = ?, to_account_id = NULL, category_id = ?, title = ?, date = ?, notes = ?, image_uri = ?, affects_balance = 1 WHERE id = ?',
                 [safeAmount, 'EXPENSE', iouAccountId, validCategoryId, title?.trim() || 'IOU Debt', finalDate, notes?.trim() || null, imageUri || null, id]
             );
             await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?', [safeAmount, iouAccountId]);
@@ -823,6 +857,8 @@ export const updateTransaction = async (
         const prevTx = await db.getFirstAsync<Transaction>('SELECT * FROM transactions WHERE id = ?', [id]);
         if (!prevTx) throw new Error("Transaction not found");
 
+        if (newType === 'TRANSFER') throw new Error("Transfers cannot be updated directly.");
+
         // --- STORAGE LEAK FIX: If image was changed or removed, delete the old file from disk! ---
         if (prevTx.image_uri && prevTx.image_uri !== imageUri) {
             await deleteOldImageSafely(prevTx.image_uri);
@@ -837,8 +873,6 @@ export const updateTransaction = async (
                 await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?', [oldModifier, prevTx.account_id]);
             }
         }
-
-        if (newType === 'TRANSFER') throw new Error("Transfers cannot be updated directly.");
 
         if (affectsBalance) {
             const newModifier = newType === 'EXPENSE' ? -safeAmount : safeAmount;
@@ -2403,6 +2437,8 @@ export const factoryResetDatabase = async (): Promise<void> => {
         '@account_order',
         CATEGORY_CUSTOM_ORDER_KEY,
         '@predefined_categories_v2_initialized',
+        CLOUD_SPLIT_LINKS_STORAGE_KEY,
+        LOCAL_SPLIT_EXTRA_TX_LINKS_KEY,
     ]).catch(() => {});
     await setupDefaultCategories();
 
@@ -2602,6 +2638,7 @@ export interface GroupIouSyncResult {
     direction: 'THEY_OWE_YOU' | 'YOU_OWE_THEM';
     amountAdded: number;
     transactionId?: number | null;
+    transactionIds?: number[];
 }
 
 export const syncGroupBalanceToLocalIou = async (
@@ -2609,7 +2646,9 @@ export const syncGroupBalanceToLocalIou = async (
     amount: number,
     direction: 'THEY_OWE_YOU' | 'YOU_OWE_THEM',
     groupName: string,
-    sourceAccountId?: number | null
+    sourceAccountId?: number | null,
+    sourceAllocations?: AccountAllocation[] | null,
+    targetIouAccountId?: number | null
 ): Promise<GroupIouSyncResult> => {
     if (!personName || isNaN(amount) || amount <= 0) {
         throw new Error('Invalid person name or amount for IOU sync.');
@@ -2619,23 +2658,68 @@ export const syncGroupBalanceToLocalIou = async (
         direction === 'THEY_OWE_YOU' && sourceAccountId && sourceAccountId > 0
             ? Number(sourceAccountId)
             : null;
+    const hasExplicitAllocations = Boolean(
+        direction === 'THEY_OWE_YOU' && sourceAllocations && sourceAllocations.length > 0
+    );
+    const effectiveSources: AccountAllocation[] =
+        direction === 'THEY_OWE_YOU'
+            ? normalizeAllocations(safeAmount, sourceAllocations, cleanSourceAccountId)
+            : [];
+    if (hasExplicitAllocations) {
+        const allocSum = round2(effectiveSources.reduce((s, a) => s + a.amount, 0));
+        if (Math.abs(allocSum - safeAmount) > 0.01) {
+            throw new Error(
+                `Account split total (${allocSum.toFixed(2)}) must equal ${safeAmount.toFixed(2)}.`
+            );
+        }
+    }
+    const isMultiSource = direction === 'THEY_OWE_YOU' && effectiveSources.length > 1;
+    const effectiveSingleSourceId =
+        direction === 'THEY_OWE_YOU' && effectiveSources.length === 1
+            ? effectiveSources[0].accountId
+            : null;
+
     const syncResult = await runSerializedDbTransaction<GroupIouSyncResult>(async (db) => {
         const cleanName = personName.trim();
-        // Check if IOU account with this name already exists
-        const existingAccs = await db.getAllAsync<Account>(
-            "SELECT * FROM accounts WHERE type = 'IOU' AND LOWER(name) = LOWER(?) LIMIT 1;",
-            [cleanName]
-        );
+        let matchedAcc: Account | null = null;
+
+        // 1. Prefer explicit user-selected or linked existing IOU account ID
+        if (targetIouAccountId && Number(targetIouAccountId) > 0) {
+            matchedAcc = await db.getFirstAsync<Account>(
+                "SELECT * FROM accounts WHERE id = ? AND type = 'IOU' LIMIT 1;",
+                [Number(targetIouAccountId)]
+            );
+        }
+
+        // 2. Fast exact case-insensitive lookup (preserves existing DB behavior & mocks)
+        if (!matchedAcc) {
+            const exactAccs = await db.getAllAsync<Account>(
+                "SELECT * FROM accounts WHERE type = 'IOU' AND LOWER(name) = LOWER(?) LIMIT 1;",
+                [cleanName]
+            );
+            if (exactAccs.length > 0) {
+                matchedAcc = exactAccs[0];
+            }
+        }
+
+        // 3. Fallback: collapsed-whitespace / stripped "(IOU)" suffix safe unique match
+        if (!matchedAcc) {
+            const allIouAccs = await db.getAllAsync<Account>(
+                "SELECT * FROM accounts WHERE type = 'IOU';"
+            );
+            matchedAcc = findExactIouAccountMatch(cleanName, allIouAccs);
+        }
 
         let accountId: number;
+        let resolvedName = cleanName;
         let prevBal = 0;
         let newBal = 0;
         const targetDelta = direction === 'THEY_OWE_YOU' ? safeAmount : -safeAmount;
 
-        if (existingAccs.length > 0) {
-            const acc = existingAccs[0];
-            accountId = acc.id;
-            prevBal = acc.balance;
+        if (matchedAcc) {
+            accountId = matchedAcc.id;
+            resolvedName = matchedAcc.name;
+            prevBal = matchedAcc.balance;
         } else {
             prevBal = 0;
             const insertRes = await db.runAsync(
@@ -2647,33 +2731,174 @@ export const syncGroupBalanceToLocalIou = async (
 
         const nowIso = new Date().toISOString();
         const note = `Synced from Group: ${groupName}`;
+        const splitNote = `${note} [Account Split]`;
         const title = direction === 'THEY_OWE_YOU'
-            ? `${cleanName} owes you`
-            : `You owe ${cleanName}`;
+            ? `${resolvedName} owes you`
+            : `You owe ${resolvedName}`;
 
         // Check for any existing synced transactions for this exact person and group
-        const existingSyncTxs = await db.getAllAsync<Transaction>(
+        const rawSyncTxs = await db.getAllAsync<Transaction>(
             `SELECT * FROM transactions 
              WHERE (account_id = ? OR to_account_id = ?)
                AND notes LIKE ?
              ORDER BY id ASC;`,
             [accountId, accountId, `%Synced from Group: ${groupName}%`]
         );
+        // Prevent substring collisions (e.g. group "Goa" matching "Goa Trip")
+        const existingSyncTxs = rawSyncTxs.filter((tx) => isExactGroupSyncNote(tx.notes, groupName));
 
         let syncTxId: number | null = null;
-        if (existingSyncTxs.length > 0) {
-            // Self-heal: If previous runs created duplicate entries, remove all extras
+        let syncTxIds: number[] = [];
+
+        if (isMultiSource) {
+            const normalizePairKey = (accId: number, amt: number) => `${accId}:${round2(amt).toFixed(2)}`;
+            const targetKeys = effectiveSources.map((s) => normalizePairKey(s.accountId, s.amount)).sort();
+            const existingKeys = existingSyncTxs
+                .map((t) => normalizePairKey(t.account_id, t.amount))
+                .sort();
+            const allAlreadyMatch =
+                existingSyncTxs.length === effectiveSources.length &&
+                existingSyncTxs.every(
+                    (t) => txAffectsBalance(t) && t.type === 'TRANSFER' && t.to_account_id === accountId
+                ) &&
+                targetKeys.every((k, i) => k === existingKeys[i]);
+
+            if (allAlreadyMatch) {
+                return {
+                    accountId,
+                    accountName: resolvedName,
+                    previousBalance: prevBal,
+                    newBalance: prevBal,
+                    direction,
+                    amountAdded: 0,
+                    transactionId: existingSyncTxs[0]?.id ?? null,
+                    transactionIds: existingSyncTxs.map((t) => t.id),
+                };
+            }
+
+            let oldDelta = 0;
+            const primaryTx = existingSyncTxs[0] ?? null;
+            for (let i = 0; i < existingSyncTxs.length; i++) {
+                const txRow = existingSyncTxs[i];
+                const txAffects = txAffectsBalance(txRow);
+                const isSplitSlice = Boolean(txRow.notes?.includes('[Account Split]'));
+                if (i === 0 || isSplitSlice) {
+                    const rowDir =
+                        txRow.type === 'EXPENSE' && txRow.account_id === accountId
+                            ? 'YOU_OWE_THEM'
+                            : 'THEY_OWE_YOU';
+                    if (txAffects) {
+                        oldDelta += rowDir === 'THEY_OWE_YOU' ? txRow.amount : -txRow.amount;
+                    }
+                }
+                if (
+                    txAffects &&
+                    txRow.type === 'TRANSFER' &&
+                    txRow.to_account_id === accountId &&
+                    txRow.account_id &&
+                    txRow.account_id !== accountId
+                ) {
+                    await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?;', [txRow.amount, txRow.account_id]);
+                }
+                if (i > 0) {
+                    await db.runAsync('DELETE FROM transactions WHERE id = ?;', [txRow.id]);
+                }
+            }
+
+            newBal = parseFloat((prevBal - oldDelta + targetDelta).toFixed(2));
+            await db.runAsync('UPDATE accounts SET balance = ? WHERE id = ?;', [newBal, accountId]);
+            if (Math.abs(newBal - prevBal) > 0.001) {
+                await insertActivityLogWithDb(db, {
+                    category: 'BALANCE',
+                    action: 'GROUP_IOU_SYNCED',
+                    title: `Synced group IOU "${resolvedName}"`,
+                    details: `${primaryTx ? 'Updated' : 'Imported'} from CleverSplit group "${groupName}" across ${effectiveSources.length} accounts.`,
+                    accountId,
+                    accountName: resolvedName,
+                    previousValue: String(prevBal),
+                    newValue: String(newBal),
+                    delta: round2(newBal - prevBal),
+                    source: 'CleverSplit Sync',
+                });
+            }
+
+            for (let i = 0; i < effectiveSources.length; i++) {
+                const slice = effectiveSources[i];
+                await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?;', [slice.amount, slice.accountId]);
+                const srcRow = await db.getFirstAsync<{ name: string; balance: number }>(
+                    'SELECT name, balance FROM accounts WHERE id = ?;',
+                    [slice.accountId]
+                );
+                if (srcRow) {
+                    await insertActivityLogWithDb(db, {
+                        category: 'BALANCE',
+                        action: 'GROUP_IOU_SOURCE_DEDUCTED',
+                        title: `Lent ${slice.amount} to ${resolvedName}`,
+                        details: `Transferred from "${srcRow.name}" for CleverSplit group "${groupName}".`,
+                        accountId: slice.accountId,
+                        accountName: srcRow.name,
+                        previousValue: String(round2(srcRow.balance + slice.amount)),
+                        newValue: String(srcRow.balance),
+                        delta: round2(-slice.amount),
+                        source: 'CleverSplit Sync',
+                    });
+                }
+
+                if (i === 0 && primaryTx) {
+                    await db.runAsync(
+                        `UPDATE transactions 
+                         SET amount = ?, type = 'TRANSFER', account_id = ?, to_account_id = ?, title = ?, notes = ?, date = ?, affects_balance = 1
+                         WHERE id = ?;`,
+                        [slice.amount, slice.accountId, accountId, title, splitNote, nowIso, primaryTx.id]
+                    );
+                    syncTxIds.push(primaryTx.id);
+                } else {
+                    const insRes = await db.runAsync(
+                        `INSERT INTO transactions (amount, type, account_id, to_account_id, category_id, title, notes, image_uri, date)
+                         VALUES (?, 'TRANSFER', ?, ?, NULL, ?, ?, NULL, ?);`,
+                        [slice.amount, slice.accountId, accountId, title, splitNote, nowIso]
+                    );
+                    syncTxIds.push(insRes.lastInsertRowId);
+                }
+            }
+            syncTxId = syncTxIds[0] ?? null;
+        } else if (existingSyncTxs.length > 0) {
+            // Self-heal: If previous runs created duplicate entries or multi-account split slices,
+            // remove all extras and refund any bank/cash source deduction they carried.
             const primaryTx = existingSyncTxs[0];
             syncTxId = primaryTx.id;
+            syncTxIds = [primaryTx.id];
+            let extraSplitDelta = 0;
             for (let i = 1; i < existingSyncTxs.length; i++) {
-                await db.runAsync('DELETE FROM transactions WHERE id = ?;', [existingSyncTxs[i].id]);
+                const dupTx = existingSyncTxs[i];
+                const dupAffects = txAffectsBalance(dupTx);
+                if (dupAffects && dupTx.notes?.includes('[Account Split]')) {
+                    const dupDir =
+                        dupTx.type === 'EXPENSE' && dupTx.account_id === accountId
+                            ? 'YOU_OWE_THEM'
+                            : 'THEY_OWE_YOU';
+                    extraSplitDelta += dupDir === 'THEY_OWE_YOU' ? dupTx.amount : -dupTx.amount;
+                }
+                if (
+                    dupAffects &&
+                    dupTx.type === 'TRANSFER' &&
+                    dupTx.to_account_id === accountId &&
+                    dupTx.account_id &&
+                    dupTx.account_id !== accountId
+                ) {
+                    await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?;', [dupTx.amount, dupTx.account_id]);
+                }
+                await db.runAsync('DELETE FROM transactions WHERE id = ?;', [dupTx.id]);
             }
 
             const oldAmount = primaryTx.amount;
+            const oldAffects = txAffectsBalance(primaryTx);
             const oldDirection = (primaryTx.type === 'EXPENSE' && primaryTx.account_id === accountId)
                 ? 'YOU_OWE_THEM'
                 : 'THEY_OWE_YOU';
-            const oldDelta = oldDirection === 'THEY_OWE_YOU' ? oldAmount : -oldAmount;
+            const oldDelta =
+                (oldAffects ? (oldDirection === 'THEY_OWE_YOU' ? oldAmount : -oldAmount) : 0) +
+                extraSplitDelta;
             const prevSourceAccountId =
                 primaryTx.type === 'TRANSFER' &&
                 primaryTx.to_account_id === accountId &&
@@ -2684,31 +2909,31 @@ export const syncGroupBalanceToLocalIou = async (
 
             const alreadyMatchesSource =
                 direction === 'YOU_OWE_THEM' ||
-                !cleanSourceAccountId ||
-                prevSourceAccountId === cleanSourceAccountId;
+                !effectiveSingleSourceId ||
+                prevSourceAccountId === effectiveSingleSourceId;
 
-            if (oldAmount === safeAmount && oldDirection === direction && existingSyncTxs.length === 1 && alreadyMatchesSource) {
+            if (oldAffects && oldAmount === safeAmount && oldDirection === direction && existingSyncTxs.length === 1 && alreadyMatchesSource) {
                 // Exactly matches, already synced! Do not duplicate balance or transactions!
-                await db.execAsync('COMMIT;');
                 return {
                     accountId,
-                    accountName: cleanName,
+                    accountName: resolvedName,
                     previousBalance: prevBal,
                     newBalance: prevBal,
                     direction,
                     amountAdded: 0,
                     transactionId: syncTxId,
+                    transactionIds: syncTxIds,
                 };
             }
 
             // If updating only direction/amount and caller didn't supply sourceAccountId, preserve any existing bank link
             const resolvedSourceAccountId =
                 direction === 'THEY_OWE_YOU'
-                    ? (cleanSourceAccountId ?? prevSourceAccountId)
+                    ? (effectiveSingleSourceId ?? prevSourceAccountId)
                     : null;
 
-            // Reverse prior real bank/cash deduction if one existed
-            if (prevSourceAccountId) {
+            // Reverse prior real bank/cash deduction if one existed and previously affected balances
+            if (prevSourceAccountId && oldAffects) {
                 await db.runAsync('UPDATE accounts SET balance = balance + ? WHERE id = ?;', [oldAmount, prevSourceAccountId]);
             }
             // Apply new bank/cash deduction when transferring loan principal from personal account
@@ -2723,10 +2948,10 @@ export const syncGroupBalanceToLocalIou = async (
                 await insertActivityLogWithDb(db, {
                     category: 'BALANCE',
                     action: 'GROUP_IOU_SYNCED',
-                    title: `Synced group IOU "${cleanName}"`,
+                    title: `Synced group IOU "${resolvedName}"`,
                     details: `Updated from CleverSplit group "${groupName}".`,
                     accountId,
-                    accountName: cleanName,
+                    accountName: resolvedName,
                     previousValue: String(prevBal),
                     newValue: String(newBal),
                     delta: round2(newBal - prevBal),
@@ -2734,19 +2959,19 @@ export const syncGroupBalanceToLocalIou = async (
                 });
             }
 
-            // Update primary transaction with correct amount, type and direction
+            // Update primary transaction with correct amount, type, direction, and affects_balance = 1
             if (direction === 'THEY_OWE_YOU') {
                 const txFromId = resolvedSourceAccountId ?? accountId;
                 await db.runAsync(
                     `UPDATE transactions 
-                     SET amount = ?, type = 'TRANSFER', account_id = ?, to_account_id = ?, title = ?, notes = ?, date = ?
+                     SET amount = ?, type = 'TRANSFER', account_id = ?, to_account_id = ?, title = ?, notes = ?, date = ?, affects_balance = 1
                      WHERE id = ?;`,
                     [safeAmount, txFromId, accountId, title, note, nowIso, primaryTx.id]
                 );
             } else {
                 await db.runAsync(
                     `UPDATE transactions 
-                     SET amount = ?, type = 'EXPENSE', account_id = ?, to_account_id = NULL, title = ?, notes = ?, date = ?
+                     SET amount = ?, type = 'EXPENSE', account_id = ?, to_account_id = NULL, title = ?, notes = ?, date = ?, affects_balance = 1
                      WHERE id = ?;`,
                     [safeAmount, accountId, title, note, nowIso, primaryTx.id]
                 );
@@ -2758,10 +2983,10 @@ export const syncGroupBalanceToLocalIou = async (
             await insertActivityLogWithDb(db, {
                 category: 'BALANCE',
                 action: 'GROUP_IOU_SYNCED',
-                title: `Synced group IOU "${cleanName}"`,
+                title: `Synced group IOU "${resolvedName}"`,
                 details: `Imported from CleverSplit group "${groupName}".`,
                 accountId,
-                accountName: cleanName,
+                accountName: resolvedName,
                 previousValue: String(prevBal),
                 newValue: String(newBal),
                 delta: round2(newBal - prevBal),
@@ -2769,20 +2994,20 @@ export const syncGroupBalanceToLocalIou = async (
             });
 
             if (direction === 'THEY_OWE_YOU') {
-                if (cleanSourceAccountId) {
+                if (effectiveSingleSourceId) {
                     // Money lent from personal account to friend's IOU account
-                    await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?;', [safeAmount, cleanSourceAccountId]);
+                    await db.runAsync('UPDATE accounts SET balance = balance - ? WHERE id = ?;', [safeAmount, effectiveSingleSourceId]);
                     const srcRow = await db.getFirstAsync<{ name: string; balance: number }>(
                         'SELECT name, balance FROM accounts WHERE id = ?;',
-                        [cleanSourceAccountId]
+                        [effectiveSingleSourceId]
                     );
                     if (srcRow) {
                         await insertActivityLogWithDb(db, {
                             category: 'BALANCE',
                             action: 'GROUP_IOU_SOURCE_DEDUCTED',
-                            title: `Lent ${safeAmount} to ${cleanName}`,
+                            title: `Lent ${safeAmount} to ${resolvedName}`,
                             details: `Transferred from "${srcRow.name}" for CleverSplit group "${groupName}".`,
-                            accountId: cleanSourceAccountId,
+                            accountId: effectiveSingleSourceId,
                             accountName: srcRow.name,
                             previousValue: String(round2(srcRow.balance + safeAmount)),
                             newValue: String(srcRow.balance),
@@ -2793,7 +3018,7 @@ export const syncGroupBalanceToLocalIou = async (
                     const insRes = await db.runAsync(
                         `INSERT INTO transactions (amount, type, account_id, to_account_id, category_id, title, notes, image_uri, date)
                          VALUES (?, 'TRANSFER', ?, ?, NULL, ?, ?, NULL, ?);`,
-                        [safeAmount, cleanSourceAccountId, accountId, title, note, nowIso]
+                        [safeAmount, effectiveSingleSourceId, accountId, title, note, nowIso]
                     );
                     syncTxId = insRes.lastInsertRowId;
                 } else {
@@ -2814,16 +3039,18 @@ export const syncGroupBalanceToLocalIou = async (
                 );
                 syncTxId = insRes.lastInsertRowId;
             }
+            syncTxIds = syncTxId ? [syncTxId] : [];
         }
 
         return {
             accountId,
-            accountName: cleanName,
+            accountName: resolvedName,
             previousBalance: prevBal,
             newBalance: newBal,
             direction,
             amountAdded: safeAmount,
             transactionId: syncTxId,
+            transactionIds: syncTxIds,
         };
     });
     emitLedgerChange(['transactions', 'accounts']);
@@ -2836,7 +3063,10 @@ export const syncMultipleGroupBalancesToLocalIou = async (
         personName: string;
         amount: number;
         direction: 'THEY_OWE_YOU' | 'YOU_OWE_THEM';
+        groupName?: string;
         sourceAccountId?: number | null;
+        sourceAllocations?: AccountAllocation[] | null;
+        targetIouAccountId?: number | null;
     }[],
     groupName: string,
     defaultSourceAccountId?: number | null
@@ -2844,17 +3074,31 @@ export const syncMultipleGroupBalancesToLocalIou = async (
     const results: GroupIouSyncResult[] = [];
     for (const item of items) {
         if (item.amount > 0 && item.personName) {
+            const itemGroupName = item.groupName?.trim() || groupName;
+            const hasAlloc = item.direction === 'THEY_OWE_YOU' && item.sourceAllocations && item.sourceAllocations.length > 0;
             const resolvedSource =
-                item.direction === 'THEY_OWE_YOU'
+                item.direction === 'THEY_OWE_YOU' && !hasAlloc
                     ? (item.sourceAccountId ?? defaultSourceAccountId ?? null)
                     : null;
-            const res = await syncGroupBalanceToLocalIou(
-                item.personName,
-                item.amount,
-                item.direction,
-                groupName,
-                resolvedSource
-            );
+            const res = hasAlloc
+                ? await syncGroupBalanceToLocalIou(
+                    item.personName,
+                    item.amount,
+                    item.direction,
+                    itemGroupName,
+                    null,
+                    item.sourceAllocations,
+                    item.targetIouAccountId ?? null
+                )
+                : await syncGroupBalanceToLocalIou(
+                    item.personName,
+                    item.amount,
+                    item.direction,
+                    itemGroupName,
+                    resolvedSource,
+                    null,
+                    item.targetIouAccountId ?? null
+                );
             results.push(res);
         }
     }
@@ -3440,4 +3684,343 @@ export const calibrateAccountBalanceAtPoint = async (
     emitLedgerChange(['transactions', 'accounts']);
     triggerAutoBackupAfterTransaction();
     return plan;
+};
+
+// ==========================================
+// --- ONE-TIME SPLIT BILL (NO GROUP NEEDED) ---
+// ==========================================
+
+export type OneTimeSplitSettlement = 'IOU' | 'PAID_NOW';
+
+export interface OneTimeSplitParticipant {
+    name: string;
+    amount: number;
+    existingIouAccountId?: number | null;
+    settlement: OneTimeSplitSettlement;
+    receivedAccountId?: number | null;
+}
+
+export interface OneTimeSplitBillInput {
+    title: string;
+    totalAmount: number;
+    yourShare: number;
+    sourceAccountId: number;
+    categoryId?: number | null;
+    notes?: string | null;
+    imageUri?: string | null;
+    date?: string | null;
+    affectsBalance?: boolean;
+    currencySymbol?: string;
+    participants: OneTimeSplitParticipant[];
+}
+
+export interface OneTimeSplitBillResult {
+    expenseTxId: number | null;
+    transferTxIds: number[];
+    createdIouAccounts: { id: number; name: string }[];
+    iouAccountsUsed: { id: number; name: string; amount: number }[];
+    paidNowSameAccountCount: number;
+    paidNowOtherAccountCount: number;
+}
+
+export const recordOneTimeSplitBill = async (
+    input: OneTimeSplitBillInput
+): Promise<OneTimeSplitBillResult> => {
+    const sourceAccountId = Number(input.sourceAccountId);
+    if (!sourceAccountId || Number.isNaN(sourceAccountId)) {
+        throw new Error('No valid payment account selected.');
+    }
+
+    const totalMinor = toMinorUnits(input.totalAmount);
+    if (totalMinor <= 0) {
+        throw new Error('Total bill amount must be greater than zero.');
+    }
+
+    const yourShareMinor = toMinorUnits(Math.max(0, input.yourShare));
+    const validParticipants = (input.participants || [])
+        .map((p) => ({
+            name: String(p.name || '').trim(),
+            amountMinor: toMinorUnits(p.amount),
+            existingIouAccountId: p.existingIouAccountId ? Number(p.existingIouAccountId) : null,
+            settlement: p.settlement === 'PAID_NOW' ? ('PAID_NOW' as const) : ('IOU' as const),
+            receivedAccountId: p.receivedAccountId ? Number(p.receivedAccountId) : null,
+        }))
+        .filter((p) => p.name.length > 0 && p.amountMinor > 0);
+
+    if (validParticipants.length === 0) {
+        throw new Error('Add at least one friend with a share greater than zero.');
+    }
+
+    const friendsTotalMinor = validParticipants.reduce((sum, p) => sum + p.amountMinor, 0);
+    if (yourShareMinor + friendsTotalMinor !== totalMinor) {
+        throw new Error('Split shares must add up exactly to the total bill amount.');
+    }
+
+    const affectsBalance = input.affectsBalance !== false;
+    const affectsFlag = affectsBalance ? 1 : 0;
+    const cleanTitle = input.title?.trim() || 'Split Bill';
+    const finalDate = input.date || new Date().toISOString();
+    const userNote = input.notes?.trim() || '';
+    const categoryId = input.categoryId ? Number(input.categoryId) : null;
+
+    const result = await runSerializedDbTransaction(async (db) => {
+        const sourceAccount = await db.getFirstAsync<Account>(
+            'SELECT * FROM accounts WHERE id = ?',
+            [sourceAccountId]
+        );
+        if (!sourceAccount) {
+            throw new Error('Selected payment account not found.');
+        }
+        if (sourceAccount.type === 'IOU') {
+            throw new Error('Please choose a bank, cash, or wallet account you paid from.');
+        }
+
+        const currency = sourceAccount.currency || 'INR';
+        const symbol = input.currencySymbol || (currency === 'INR' ? '₹' : `${currency} `);
+        const fmt = (minor: number) => `${symbol}${fromMinorUnits(minor).toFixed(2)}`;
+
+        const createdIouAccounts: { id: number; name: string }[] = [];
+        const iouAccountsUsed: { id: number; name: string; amount: number }[] = [];
+        const iouCacheByName = new Map<string, { id: number; name: string }>();
+        const realAccCache = new Map<number, Account>([[sourceAccount.id, sourceAccount]]);
+
+        const resolvedParticipants: {
+            name: string;
+            amountMinor: number;
+            amount: number;
+            settlement: OneTimeSplitSettlement;
+            iouAccount?: { id: number; name: string };
+            receivedAccount?: Account;
+        }[] = [];
+
+        for (const p of validParticipants) {
+            const amount = fromMinorUnits(p.amountMinor);
+            if (p.settlement === 'IOU') {
+                let resolvedIou: { id: number; name: string } | null = null;
+                if (p.existingIouAccountId) {
+                    const existingById = await db.getFirstAsync<Account>(
+                        "SELECT * FROM accounts WHERE id = ? AND type = 'IOU'",
+                        [p.existingIouAccountId]
+                    );
+                    if (existingById) {
+                        resolvedIou = { id: existingById.id, name: existingById.name };
+                    }
+                }
+
+                const nameKey = p.name.toLowerCase();
+                if (!resolvedIou) {
+                    const cached = iouCacheByName.get(nameKey);
+                    if (cached) resolvedIou = cached;
+                }
+                if (!resolvedIou) {
+                    const existingByName = await db.getFirstAsync<Account>(
+                        "SELECT * FROM accounts WHERE type = 'IOU' AND LOWER(name) = LOWER(?) LIMIT 1",
+                        [p.name]
+                    );
+                    if (existingByName) {
+                        resolvedIou = { id: existingByName.id, name: existingByName.name };
+                    }
+                }
+                if (!resolvedIou) {
+                    const insertAcc = await db.runAsync(
+                        'INSERT INTO accounts (name, type, balance, initial_balance, currency) VALUES (?, ?, 0, 0, ?)',
+                        [p.name, 'IOU', currency]
+                    );
+                    resolvedIou = { id: insertAcc.lastInsertRowId, name: p.name };
+                    createdIouAccounts.push(resolvedIou);
+                }
+                iouCacheByName.set(nameKey, resolvedIou);
+                iouAccountsUsed.push({ id: resolvedIou.id, name: resolvedIou.name, amount });
+                resolvedParticipants.push({
+                    name: p.name,
+                    amountMinor: p.amountMinor,
+                    amount,
+                    settlement: 'IOU',
+                    iouAccount: resolvedIou,
+                });
+            } else {
+                const targetId = p.receivedAccountId || sourceAccountId;
+                let targetAcc = realAccCache.get(targetId);
+                if (!targetAcc) {
+                    const fetched = await db.getFirstAsync<Account>(
+                        'SELECT * FROM accounts WHERE id = ?',
+                        [targetId]
+                    );
+                    if (!fetched) {
+                        throw new Error(`Receiving account not found for ${p.name}.`);
+                    }
+                    targetAcc = fetched;
+                    realAccCache.set(targetId, targetAcc);
+                }
+                resolvedParticipants.push({
+                    name: p.name,
+                    amountMinor: p.amountMinor,
+                    amount,
+                    settlement: 'PAID_NOW',
+                    receivedAccount: targetAcc,
+                });
+            }
+        }
+
+        const breakdownLines: string[] = [
+            `One-time split: ${fmt(totalMinor)} paid from ${sourceAccount.name}`,
+        ];
+        if (yourShareMinor > 0) {
+            breakdownLines.push(`You: ${fmt(yourShareMinor)}`);
+        }
+        for (const p of resolvedParticipants) {
+            if (p.settlement === 'IOU') {
+                breakdownLines.push(`${p.name}: ${fmt(p.amountMinor)} (IOU — settle later)`);
+            } else if (p.receivedAccount && p.receivedAccount.id !== sourceAccountId) {
+                breakdownLines.push(`${p.name}: ${fmt(p.amountMinor)} (Paid now → ${p.receivedAccount.name})`);
+            } else {
+                breakdownLines.push(`${p.name}: ${fmt(p.amountMinor)} (Paid now → ${sourceAccount.name})`);
+            }
+        }
+        const expenseNotes = userNote
+            ? `${userNote}\n${breakdownLines.join('\n')}`
+            : breakdownLines.join('\n');
+
+        let expenseTxId: number | null = null;
+        let attachedImage = false;
+        let sourceDeltaMinor = 0;
+
+        if (yourShareMinor > 0) {
+            const yourShareAmt = fromMinorUnits(yourShareMinor);
+            const expRes = await db.runAsync(
+                `INSERT INTO transactions (amount, type, account_id, category_id, title, notes, image_uri, date, is_ai_generated, affects_balance)
+                 VALUES (?, 'EXPENSE', ?, ?, ?, ?, ?, ?, 0, ?)`,
+                [
+                    yourShareAmt,
+                    sourceAccountId,
+                    categoryId,
+                    cleanTitle,
+                    expenseNotes,
+                    input.imageUri || null,
+                    finalDate,
+                    affectsFlag,
+                ]
+            );
+            expenseTxId = expRes.lastInsertRowId;
+            attachedImage = Boolean(input.imageUri);
+            if (affectsBalance) {
+                await db.runAsync(
+                    'UPDATE accounts SET balance = balance - ? WHERE id = ?',
+                    [yourShareAmt, sourceAccountId]
+                );
+                sourceDeltaMinor -= yourShareMinor;
+            }
+        }
+
+        const transferTxIds: number[] = [];
+        let paidNowSameAccountCount = 0;
+        let paidNowOtherAccountCount = 0;
+
+        for (const p of resolvedParticipants) {
+            if (p.settlement === 'IOU' && p.iouAccount) {
+                const transferImage = !attachedImage && input.imageUri ? input.imageUri : null;
+                if (transferImage) attachedImage = true;
+                const txNoteBase = `One-time split of ${fmt(totalMinor)} • ${p.name}'s share (Settle later / IOU)`;
+                const txNote = userNote ? `${userNote}\n${txNoteBase}` : txNoteBase;
+
+                const trRes = await db.runAsync(
+                    `INSERT INTO transactions (amount, type, account_id, to_account_id, category_id, title, notes, image_uri, date, affects_balance)
+                     VALUES (?, 'TRANSFER', ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    [
+                        p.amount,
+                        sourceAccountId,
+                        p.iouAccount.id,
+                        categoryId,
+                        `${cleanTitle} (Split)`,
+                        txNote,
+                        transferImage,
+                        finalDate,
+                        affectsFlag,
+                    ]
+                );
+                transferTxIds.push(trRes.lastInsertRowId);
+                if (affectsBalance) {
+                    await db.runAsync(
+                        'UPDATE accounts SET balance = balance - ? WHERE id = ?',
+                        [p.amount, sourceAccountId]
+                    );
+                    await db.runAsync(
+                        'UPDATE accounts SET balance = balance + ? WHERE id = ?',
+                        [p.amount, p.iouAccount.id]
+                    );
+                    sourceDeltaMinor -= p.amountMinor;
+                }
+            } else if (p.settlement === 'PAID_NOW' && p.receivedAccount) {
+                if (p.receivedAccount.id === sourceAccountId) {
+                    paidNowSameAccountCount += 1;
+                } else {
+                    const txNoteBase = `One-time split of ${fmt(totalMinor)} • ${p.name} paid ${fmt(p.amountMinor)} now into ${p.receivedAccount.name}`;
+                    const txNote = userNote ? `${userNote}\n${txNoteBase}` : txNoteBase;
+
+                    const trRes = await db.runAsync(
+                        `INSERT INTO transactions (amount, type, account_id, to_account_id, title, notes, date, affects_balance)
+                         VALUES (?, 'TRANSFER', ?, ?, ?, ?, ?, ?)`,
+                        [
+                            p.amount,
+                            sourceAccountId,
+                            p.receivedAccount.id,
+                            `${cleanTitle} split — repaid by ${p.name}`,
+                            txNote,
+                            finalDate,
+                            affectsFlag,
+                        ]
+                    );
+                    transferTxIds.push(trRes.lastInsertRowId);
+                    paidNowOtherAccountCount += 1;
+                    if (affectsBalance) {
+                        await db.runAsync(
+                            'UPDATE accounts SET balance = balance - ? WHERE id = ?',
+                            [p.amount, sourceAccountId]
+                        );
+                        await db.runAsync(
+                            'UPDATE accounts SET balance = balance + ? WHERE id = ?',
+                            [p.amount, p.receivedAccount.id]
+                        );
+                        sourceDeltaMinor -= p.amountMinor;
+                    }
+                }
+            }
+        }
+
+        const updatedSource = await db.getFirstAsync<{ balance: number }>(
+            'SELECT balance FROM accounts WHERE id = ?',
+            [sourceAccountId]
+        );
+        const liveAfter = updatedSource?.balance ?? sourceAccount.balance;
+        const netDelta = fromMinorUnits(sourceDeltaMinor);
+
+        await insertActivityLogWithDb(db, {
+            category: 'BALANCE',
+            action: 'ONE_TIME_SPLIT_RECORDED',
+            title: `Split "${cleanTitle}" (${fmt(totalMinor)})`,
+            details: `${resolvedParticipants.length} friend${resolvedParticipants.length > 1 ? 's' : ''}: ${iouAccountsUsed.length} IOU, ${paidNowSameAccountCount + paidNowOtherAccountCount} paid now.${affectsBalance ? '' : ' (Balance unchanged)'}`,
+            accountId: sourceAccountId,
+            accountName: sourceAccount.name,
+            previousValue: String(sourceAccount.balance),
+            newValue: String(liveAfter),
+            delta: netDelta,
+            source: 'One-Time Split Bill',
+        });
+
+        return {
+            expenseTxId,
+            transferTxIds,
+            createdIouAccounts,
+            iouAccountsUsed,
+            paidNowSameAccountCount,
+            paidNowOtherAccountCount,
+        };
+    });
+
+    emitLedgerChange(['transactions', 'accounts']);
+    triggerAutoBackupAfterTransaction();
+    if (yourShareMinor > 0 && categoryId) {
+        checkAndNotifyBudgetCrossing(categoryId).catch(() => {});
+    }
+    return result;
 };

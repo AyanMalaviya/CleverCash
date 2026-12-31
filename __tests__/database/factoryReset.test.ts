@@ -50,6 +50,8 @@ describe('database schema self-heal & factory reset lifecycle', () => {
 
     it('factoryResetDatabase drops all tables, resets user_version, reinitializes schema, and emits all', async () => {
         await AsyncStorage.setItem('@account_order', '[1,2]');
+        await AsyncStorage.setItem('@cloud_split_tx_links_v1', '{"expense:g1:e1":{"txId":1}}');
+        await AsyncStorage.setItem('@local_split_extra_tx_links_v1', '{"5":[91,92]}');
         const allListener = jest.fn();
         const unsub = subscribeLedgerChange('transactions', allListener);
 
@@ -66,6 +68,8 @@ describe('database schema self-heal & factory reset lifecycle', () => {
             expect(executedSql).toContain('PRAGMA user_version = 0;');
             expect(executedSql).toContain('CREATE TABLE IF NOT EXISTS scheduled_payments');
             expect(await AsyncStorage.getItem('@account_order')).toBeNull();
+            expect(await AsyncStorage.getItem('@cloud_split_tx_links_v1')).toBeNull();
+            expect(await AsyncStorage.getItem('@local_split_extra_tx_links_v1')).toBeNull();
             expect(allListener).toHaveBeenCalledWith(['all']);
         } finally {
             unsub();

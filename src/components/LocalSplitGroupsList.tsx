@@ -7,12 +7,15 @@ import {
 } from 'react-native';
 import { Text, FAB, Button, IconButton, ActivityIndicator, Card } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { KeyboardModalContainer } from './ui';
+import { KeyboardModalContainer, NativeSwitch } from './ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, AppColors } from '../context/ThemeContext';
 import { useCurrency } from '../context/CurrencyContext';
 import {
     LocalSplitGroup,
+    getLocalGroupMembers,
+    getLocalMemberIouLinks,
+    setLocalMemberIouLink,
     createLocalGroup,
     recordLocalSettlement,
     getLocalSplitDashboardData,
@@ -27,7 +30,8 @@ import { useAuth } from '../context/AuthContext';
 import { getAccounts, syncGroupBalanceToLocalIou, syncMultipleGroupBalancesToLocalIou } from '../database/services';
 import { Account } from '../types/database';
 import { getClosedGroupListCardSubtitle } from '../utils/cleverSplitCloseSummary';
-import { ImportIouDebtItem, ImportIouModal } from './ImportIouModal';
+import { findExactIouAccountMatch, normalizeIouLookupName } from '../utils/iouMatching';
+import { ImportIouConfirmResult, ImportIouDebtItem, ImportIouModal } from './ImportIouModal';
 
 const POPULAR_EMOJIS = ['🏖️', '🍕', '🏠', '🚗', '✈️', '💼', '🍻', '☕', '🎬', '🧗', '🎉', '⚽', '🍔', '🎁', '🛒', '👥'];
 
@@ -51,6 +55,8 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
     // Aggregated debts breakdown state
     const [allAggregatedDebts, setAllAggregatedDebts] = useState<AggregatedLocalDebtItem[]>([]);
     const [personalAccounts, setPersonalAccounts] = useState<Account[]>([]);
+    const [iouAccounts, setIouAccounts] = useState<Account[]>([]);
+    const [memberIouLinks, setMemberIouLinks] = useState<Record<number, number>>({});
     const [importIouModalState, setImportIouModalState] = useState<{
         visible: boolean;
         debts: ImportIouDebtItem[];
@@ -58,6 +64,11 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
     }>({ visible: false, debts: [], groupName: 'CleverSplit' });
     const [showDebtBreakdownModal, setShowDebtBreakdownModal] = useState(false);
     const [debtBreakdownType, setDebtBreakdownType] = useState<'owe' | 'owed'>('owe');
+    const [quickSettleItem, setQuickSettleItem] = useState<AggregatedLocalDebtItem | null>(null);
+    const [quickSettleMethod, setQuickSettleMethod] = useState<'CASH' | 'UPI' | 'OTHER'>('CASH');
+    const [quickSettleLinkAccount, setQuickSettleLinkAccount] = useState(true);
+    const [quickSettleAccountId, setQuickSettleAccountId] = useState<number | null>(null);
+    const [isSavingQuickSettle, setIsSavingQuickSettle] = useState(false);
 
     // QR display modal for receiving offline debts
     const [qrModalData, setQrModalData] = useState<{
@@ -94,16 +105,20 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
     const [friendInput, setFriendInput] = useState('');
     const [friendInputKey, setFriendInputKey] = useState(0);
     const [friendsList, setFriendsList] = useState<string[]>([]);
+    const [selectedIouIdByFriendName, setSelectedIouIdByFriendName] = useState<Record<string, number>>({});
 
     const loadGroups = useCallback(async () => {
         try {
-            const [overview, accs] = await Promise.all([
+            const [overview, accs, links] = await Promise.all([
                 getLocalSplitDashboardData(),
                 getAccounts(),
+                typeof getLocalMemberIouLinks === 'function' ? getLocalMemberIouLinks() : Promise.resolve({}),
             ]);
             setGroups(overview.groups);
             setAllAggregatedDebts(overview.debts);
             setPersonalAccounts(accs.filter(a => a.type !== 'IOU'));
+            setIouAccounts(accs.filter(a => a.type === 'IOU'));
+            setMemberIouLinks(links);
         } catch (e) {
             console.warn('Failed to load local split groups:', e);
         } finally {
@@ -143,17 +158,52 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
     const handleAddFriendChip = () => {
         const trimmed = friendInput.trim();
         if (!trimmed) return;
-        if (friendsList.some(f => f.toLowerCase() === trimmed.toLowerCase())) {
+        const norm = normalizeIouLookupName(trimmed);
+        if (friendsList.some(f => normalizeIouLookupName(f) === norm)) {
             Alert.alert('Already Added', `"${trimmed}" is already in the list.`);
             return;
         }
-        setFriendsList([...friendsList, trimmed]);
+        const matchedIou = findExactIouAccountMatch(trimmed, iouAccounts);
+        const displayFriendName = matchedIou ? matchedIou.name : trimmed;
+        setFriendsList([...friendsList, displayFriendName]);
+        if (matchedIou) {
+            setSelectedIouIdByFriendName(prev => ({
+                ...prev,
+                [normalizeIouLookupName(displayFriendName)]: matchedIou.id,
+            }));
+        }
         setFriendInput('');
         setFriendInputKey(k => k + 1);
     };
 
+    const handleToggleExistingIouFriend = (acc: Account) => {
+        const norm = normalizeIouLookupName(acc.name);
+        const existingIdx = friendsList.findIndex(f => normalizeIouLookupName(f) === norm);
+        if (existingIdx >= 0) {
+            setFriendsList(friendsList.filter((_, i) => i !== existingIdx));
+            setSelectedIouIdByFriendName(prev => {
+                const next = { ...prev };
+                delete next[norm];
+                return next;
+            });
+        } else {
+            setFriendsList([...friendsList, acc.name]);
+            setSelectedIouIdByFriendName(prev => ({ ...prev, [norm]: acc.id }));
+        }
+    };
+
     const handleRemoveFriendChip = (index: number) => {
+        const removed = friendsList[index];
         setFriendsList(friendsList.filter((_, i) => i !== index));
+        if (removed) {
+            const norm = normalizeIouLookupName(removed);
+            setSelectedIouIdByFriendName(prev => {
+                if (!(norm in prev)) return prev;
+                const next = { ...prev };
+                delete next[norm];
+                return next;
+            });
+        }
     };
 
     const handleCreateGroup = async () => {
@@ -178,8 +228,33 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                 upiIdInput.trim() || undefined
             );
 
+            // Persist links from newly created group members to matching existing IOU accounts
+            if (
+                friendsList.length > 0 &&
+                typeof getLocalGroupMembers === 'function' &&
+                typeof setLocalMemberIouLink === 'function'
+            ) {
+                try {
+                    const createdMembers = await getLocalGroupMembers(newId);
+                    for (const m of createdMembers) {
+                        if (m.is_you === 1) continue;
+                        const norm = normalizeIouLookupName(m.name);
+                        const linkedId =
+                            selectedIouIdByFriendName[norm] ??
+                            findExactIouAccountMatch(m.name, iouAccounts)?.id ??
+                            null;
+                        if (linkedId) {
+                            await setLocalMemberIouLink(m.id, linkedId);
+                        }
+                    }
+                } catch {
+                    // Non-fatal linking error
+                }
+            }
+
             setGroupName('');
             setFriendsList([]);
+            setSelectedIouIdByFriendName({});
             setFriendInput('');
             setShowCreateModal(false);
             if (Platform.OS === 'android') ToastAndroid.show('Group created! 🎉', ToastAndroid.SHORT);
@@ -228,36 +303,49 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
     };
 
     const handleQuickSettleDebt = (item: AggregatedLocalDebtItem) => {
-        const isPaying = item.direction === 'YOU_OWE';
-        const title = isPaying ? 'Record Settlement' : 'Record Payment Received';
-        const message = isPaying
-            ? `Record that you paid ${formatAmount(item.amount)} to ${item.otherMemberName}?`
-            : `Did ${item.otherMemberName} pay you ${formatAmount(item.amount)}?`;
+        setQuickSettleItem(item);
+        setQuickSettleMethod(item.otherUpiId ? 'UPI' : 'CASH');
+        setQuickSettleLinkAccount(personalAccounts.length > 0);
+        setQuickSettleAccountId(personalAccounts[0]?.id || null);
+    };
 
-        Alert.alert(title, message, [
-            { text: 'Cancel', style: 'cancel' },
-            {
-                text: isPaying ? 'Confirm Paid' : 'Confirm Received',
-                onPress: async () => {
-                    try {
-                        await recordLocalSettlement(
-                            item.groupId,
-                            item.debt.fromMemberId,
-                            item.debt.toMemberId,
-                            item.amount,
-                            item.otherUpiId ? 'UPI' : 'CASH',
-                            'Settled from Offline Debt Breakdown'
-                        );
-                        await loadGroups();
-                        if (Platform.OS === 'android') {
-                            ToastAndroid.show(isPaying ? 'Settlement recorded! 💸' : 'Payment received! 🎉', ToastAndroid.SHORT);
-                        }
-                    } catch (e: any) {
-                        Alert.alert('Error', e.message || 'Failed to record settlement.');
-                    }
-                },
-            },
-        ]);
+    const handleConfirmQuickSettle = async () => {
+        if (!quickSettleItem) return;
+        const item = quickSettleItem;
+        const isPaying = item.direction === 'YOU_OWE';
+        const resolvedAccountId = quickSettleLinkAccount
+            ? (quickSettleAccountId || personalAccounts[0]?.id || null)
+            : null;
+        if (quickSettleLinkAccount && !resolvedAccountId) {
+            Alert.alert('Select Account', 'Please choose a personal account to update your balance.');
+            return;
+        }
+        setIsSavingQuickSettle(true);
+        try {
+            await recordLocalSettlement(
+                item.groupId,
+                item.debt.fromMemberId,
+                item.debt.toMemberId,
+                item.amount,
+                quickSettleMethod,
+                'Settled from Offline Debt Breakdown',
+                resolvedAccountId
+            );
+            setQuickSettleItem(null);
+            await loadGroups();
+            if (Platform.OS === 'android') {
+                ToastAndroid.show(
+                    resolvedAccountId
+                        ? (isPaying ? 'Settlement paid & deducted! 💸' : 'Payment received & deposited! 🎉')
+                        : (isPaying ? 'Settlement recorded! 💸' : 'Payment received! 🎉'),
+                    ToastAndroid.SHORT
+                );
+            }
+        } catch (e: any) {
+            Alert.alert('Error', e.message || 'Failed to record settlement.');
+        } finally {
+            setIsSavingQuickSettle(false);
+        }
     };
 
     const handleShareWhatsAppReminder = async (item: AggregatedLocalDebtItem) => {
@@ -296,12 +384,28 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
         setSelectedGroupId(groupId);
     };
 
+    const resolveSavedIouId = (memberId: number, personName: string): number | null => {
+        const saved = memberIouLinks[memberId];
+        if (saved && iouAccounts.some(a => a.id === saved)) return saved;
+        return findExactIouAccountMatch(personName, iouAccounts)?.id ?? null;
+    };
+
     const handleImportSingleAggregatedDebtToIou = async (item: AggregatedLocalDebtItem) => {
         const direction = item.direction === 'OWED_TO_YOU' ? 'THEY_OWE_YOU' : 'YOU_OWE_THEM';
-        if (personalAccounts.length > 0 && direction === 'THEY_OWE_YOU') {
+        const matchedIouId = resolveSavedIouId(item.otherMemberId, item.otherMemberName);
+        if ((personalAccounts.length > 0 && direction === 'THEY_OWE_YOU') || iouAccounts.length > 0) {
             setImportIouModalState({
                 visible: true,
-                debts: [{ personName: item.otherMemberName, amount: item.amount, direction }],
+                debts: [
+                    {
+                        personName: item.otherMemberName,
+                        amount: item.amount,
+                        direction,
+                        groupName: item.groupName,
+                        memberId: item.otherMemberId,
+                        targetIouAccountId: matchedIouId,
+                    },
+                ],
                 groupName: item.groupName,
             });
             return;
@@ -318,18 +422,29 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                     text: 'Import to IOU',
                     onPress: async () => {
                         try {
-                            const res = await syncGroupBalanceToLocalIou(item.otherMemberName, item.amount, direction, item.groupName);
+                            const res = await syncGroupBalanceToLocalIou(
+                                item.otherMemberName,
+                                item.amount,
+                                direction,
+                                item.groupName,
+                                null,
+                                null,
+                                matchedIouId
+                            );
+                            if (res.accountId && typeof setLocalMemberIouLink === 'function') {
+                                await setLocalMemberIouLink(item.otherMemberId, res.accountId);
+                            }
                             if (res.amountAdded === 0) {
                                 if (Platform.OS === 'android') {
-                                    ToastAndroid.show(`${item.otherMemberName}'s IOU is already up to date! ✓`, ToastAndroid.SHORT);
+                                    ToastAndroid.show(`${res.accountName}'s IOU is already up to date! ✓`, ToastAndroid.SHORT);
                                 } else {
-                                    Alert.alert('Already Synced', `${item.otherMemberName}'s IOU account in CleverCash is already up to date with this balance.`);
+                                    Alert.alert('Already Synced', `${res.accountName}'s IOU account in CleverCash is already up to date with this balance.`);
                                 }
                             } else {
                                 if (Platform.OS === 'android') {
-                                    ToastAndroid.show(`Imported to ${item.otherMemberName}'s IOU account! ✅`, ToastAndroid.SHORT);
+                                    ToastAndroid.show(`Imported to ${res.accountName}'s IOU account! ✅`, ToastAndroid.SHORT);
                                 } else {
-                                    Alert.alert('Imported to IOU', `${item.otherMemberName}'s IOU account in CleverCash has been updated.`);
+                                    Alert.alert('Imported to IOU', `${res.accountName}'s IOU account in CleverCash has been updated.`);
                                 }
                             }
                             await loadGroups();
@@ -348,13 +463,18 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
             personName: d.otherMemberName,
             amount: d.amount,
             direction: d.direction === 'OWED_TO_YOU' ? 'THEY_OWE_YOU' : 'YOU_OWE_THEM',
+            groupName: d.groupName,
+            memberId: d.otherMemberId,
+            targetIouAccountId: resolveSavedIouId(d.otherMemberId, d.otherMemberName),
         }));
+        const uniqueGroupNames = Array.from(new Set(debts.map(d => d.groupName).filter(Boolean)));
+        const headerGroupLabel = uniqueGroupNames.length === 1 ? uniqueGroupNames[0] : 'Multiple Groups';
 
-        if (personalAccounts.length > 0 && items.some(i => i.direction === 'THEY_OWE_YOU')) {
+        if ((personalAccounts.length > 0 && items.some(i => i.direction === 'THEY_OWE_YOU')) || iouAccounts.length > 0) {
             setImportIouModalState({
                 visible: true,
                 debts: items,
-                groupName: 'CleverSplit (All Groups)',
+                groupName: headerGroupLabel,
             });
             return;
         }
@@ -368,7 +488,16 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                     text: 'Import All',
                     onPress: async () => {
                         try {
-                            const res = await syncMultipleGroupBalancesToLocalIou(items, 'CleverSplit (All Groups)');
+                            const res = await syncMultipleGroupBalancesToLocalIou(items, headerGroupLabel);
+                            if (typeof setLocalMemberIouLink === 'function') {
+                                for (let i = 0; i < items.length; i++) {
+                                    const memberId = items[i].memberId;
+                                    const accId = res[i]?.accountId;
+                                    if (memberId && accId) {
+                                        await setLocalMemberIouLink(memberId, accId);
+                                    }
+                                }
+                            }
                             Alert.alert(
                                 'IOUs Imported',
                                 `Successfully imported ${res.length} balance(s) into CleverCash IOU Accounts! 🎉`
@@ -383,7 +512,10 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
         );
     };
 
-    const handleConfirmImportAggregatedIou = async (sourceAccountId: number | null) => {
+    const handleConfirmImportAggregatedIou = async (
+        sourceAccountId: number | null,
+        detail?: ImportIouConfirmResult
+    ) => {
         const { debts, groupName: targetGroup } = importIouModalState;
         if (!debts.length) {
             setImportIouModalState(prev => ({ ...prev, visible: false }));
@@ -392,27 +524,74 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
         try {
             if (debts.length === 1) {
                 const d = debts[0];
-                const res = await syncGroupBalanceToLocalIou(
-                    d.personName,
-                    d.amount,
-                    d.direction,
-                    targetGroup,
-                    d.direction === 'THEY_OWE_YOU' ? sourceAccountId : null
-                );
+                const allocs = d.direction === 'THEY_OWE_YOU' ? (detail?.allocationsByDebtIndex?.[0] || []) : [];
+                const targetIouId =
+                    detail?.targetIouAccountIdByDebtIndex &&
+                    Object.prototype.hasOwnProperty.call(detail.targetIouAccountIdByDebtIndex, 0)
+                        ? detail.targetIouAccountIdByDebtIndex[0]
+                        : (d.targetIouAccountId ?? null);
+                const debtGroupName = d.groupName || targetGroup;
+                const res =
+                    d.direction === 'THEY_OWE_YOU' && allocs.length > 1
+                        ? await syncGroupBalanceToLocalIou(
+                            d.personName,
+                            d.amount,
+                            d.direction,
+                            debtGroupName,
+                            null,
+                            allocs,
+                            targetIouId
+                        )
+                        : await syncGroupBalanceToLocalIou(
+                            d.personName,
+                            d.amount,
+                            d.direction,
+                            debtGroupName,
+                            d.direction === 'THEY_OWE_YOU' ? (allocs[0]?.accountId ?? sourceAccountId) : null,
+                            null,
+                            targetIouId
+                        );
+                if (d.memberId && res.accountId && typeof setLocalMemberIouLink === 'function') {
+                    await setLocalMemberIouLink(d.memberId, res.accountId);
+                }
                 setImportIouModalState(prev => ({ ...prev, visible: false }));
                 if (res.amountAdded === 0) {
                     if (Platform.OS === 'android') {
-                        ToastAndroid.show(`${d.personName}'s IOU is already up to date! ✓`, ToastAndroid.SHORT);
+                        ToastAndroid.show(`${res.accountName}'s IOU is already up to date! ✓`, ToastAndroid.SHORT);
                     } else {
-                        Alert.alert('Already Synced', `${d.personName}'s IOU account in CleverCash is already up to date.`);
+                        Alert.alert('Already Synced', `${res.accountName}'s IOU account in CleverCash is already up to date.`);
                     }
                 } else if (Platform.OS === 'android') {
-                    ToastAndroid.show(`Imported to ${d.personName}'s IOU account! ✅`, ToastAndroid.SHORT);
+                    ToastAndroid.show(`Imported to ${res.accountName}'s IOU account! ✅`, ToastAndroid.SHORT);
                 } else {
-                    Alert.alert('Imported to IOU', `${d.personName}'s IOU account in CleverCash has been updated.`);
+                    Alert.alert('Imported to IOU', `${res.accountName}'s IOU account in CleverCash has been updated.`);
                 }
             } else {
-                const res = await syncMultipleGroupBalancesToLocalIou(debts, targetGroup, sourceAccountId);
+                const enrichedDebts = debts.map((d, idx) => {
+                    const allocs = d.direction === 'THEY_OWE_YOU' ? (detail?.allocationsByDebtIndex?.[idx] || []) : [];
+                    const targetIouId =
+                        detail?.targetIouAccountIdByDebtIndex &&
+                        Object.prototype.hasOwnProperty.call(detail.targetIouAccountIdByDebtIndex, idx)
+                            ? detail.targetIouAccountIdByDebtIndex[idx]
+                            : (d.targetIouAccountId ?? null);
+                    return {
+                        ...d,
+                        groupName: d.groupName || targetGroup,
+                        sourceAccountId: d.direction === 'THEY_OWE_YOU' ? (allocs.length === 1 ? allocs[0].accountId : sourceAccountId) : null,
+                        ...(allocs.length > 1 ? { sourceAllocations: allocs } : {}),
+                        targetIouAccountId: targetIouId,
+                    };
+                });
+                const res = await syncMultipleGroupBalancesToLocalIou(enrichedDebts, targetGroup, sourceAccountId);
+                if (typeof setLocalMemberIouLink === 'function') {
+                    for (let i = 0; i < enrichedDebts.length; i++) {
+                        const memberId = enrichedDebts[i].memberId;
+                        const accId = res[i]?.accountId;
+                        if (memberId && accId) {
+                            await setLocalMemberIouLink(memberId, accId);
+                        }
+                    }
+                }
                 setImportIouModalState(prev => ({ ...prev, visible: false }));
                 Alert.alert(
                     'IOUs Imported',
@@ -691,6 +870,54 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
 
                             {/* Add Friends */}
                             <Text style={styles.fieldLabel}>ADD FRIENDS (NAMES)</Text>
+                            {iouAccounts.length > 0 && (
+                                <View style={{ marginBottom: 8 }}>
+                                    <Text style={{ fontSize: 10.5, color: colors.textSecondary, marginBottom: 5, fontWeight: '600' }}>
+                                        Pick existing IOU contacts to reuse them (no duplicates):
+                                    </Text>
+                                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                                        {iouAccounts.map(acc => {
+                                            const norm = normalizeIouLookupName(acc.name);
+                                            const isAdded = friendsList.some(f => normalizeIouLookupName(f) === norm);
+                                            return (
+                                                <TouchableOpacity
+                                                    key={acc.id}
+                                                    testID={`create-group-iou-chip-${acc.id}`}
+                                                    onPress={() => handleToggleExistingIouFriend(acc)}
+                                                    style={{
+                                                        flexDirection: 'row',
+                                                        alignItems: 'center',
+                                                        gap: 4,
+                                                        paddingHorizontal: 10,
+                                                        paddingVertical: 5,
+                                                        borderRadius: 10,
+                                                        borderWidth: 1,
+                                                        borderColor: isAdded ? colors.primary : colors.border,
+                                                        backgroundColor: isAdded
+                                                            ? colors.primary
+                                                            : (isDark ? '#272732' : '#f1f5f9'),
+                                                    }}
+                                                >
+                                                    <MaterialCommunityIcons
+                                                        name={isAdded ? 'check' : 'account-outline'}
+                                                        size={13}
+                                                        color={isAdded ? '#ffffff' : colors.primary}
+                                                    />
+                                                    <Text
+                                                        style={{
+                                                            fontSize: 11.5,
+                                                            fontWeight: isAdded ? '800' : '600',
+                                                            color: isAdded ? '#ffffff' : colors.text,
+                                                        }}
+                                                    >
+                                                        {acc.name}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            );
+                                        })}
+                                    </View>
+                                </View>
+                            )}
                             <View style={styles.friendInputRow}>
                                 <TextInput
                                     key={`friend-input-${friendInputKey}`}
@@ -990,10 +1217,175 @@ export const LocalSplitGroupsList: React.FC<LocalSplitGroupsListProps> = ({ user
                 visible={importIouModalState.visible}
                 debts={importIouModalState.debts}
                 personalAccounts={personalAccounts}
+                iouAccounts={iouAccounts}
                 groupName={importIouModalState.groupName}
                 onClose={() => setImportIouModalState(prev => ({ ...prev, visible: false }))}
                 onConfirm={handleConfirmImportAggregatedIou}
+                onConfirmAllocations={(detail) =>
+                    handleConfirmImportAggregatedIou(detail.sourceAccountId, detail)
+                }
             />
+
+            {/* Quick Settle Modal (Offline Debt Breakdown) */}
+            <Modal
+                visible={Boolean(quickSettleItem)}
+                transparent
+                animationType="slide"
+                onRequestClose={() => !isSavingQuickSettle && setQuickSettleItem(null)}
+            >
+                <KeyboardModalContainer
+                    active={Boolean(quickSettleItem)}
+                    style={styles.modalOverlay}
+                >
+                    <View style={[styles.modalContent, { paddingBottom: Math.max(insets.bottom, 20) }]}>
+                        <View style={styles.modalHeader}>
+                            <Text style={styles.modalTitle}>
+                                {quickSettleItem?.direction === 'YOU_OWE' ? 'Record Settlement' : 'Record Payment Received'}
+                            </Text>
+                            <IconButton
+                                icon="close"
+                                size={20}
+                                disabled={isSavingQuickSettle}
+                                onPress={() => setQuickSettleItem(null)}
+                            />
+                        </View>
+                        {quickSettleItem && (
+                            <ScrollView showsVerticalScrollIndicator={false}>
+                                <View style={{
+                                    padding: 14,
+                                    borderRadius: 14,
+                                    backgroundColor: isDark ? '#1a1a24' : '#f8fafc',
+                                    borderWidth: 1,
+                                    borderColor: colors.border,
+                                    marginBottom: 12,
+                                }}>
+                                    <Text style={{ fontSize: 12, color: colors.textSecondary, fontWeight: '700' }}>
+                                        {quickSettleItem.groupEmoji} {quickSettleItem.groupName}
+                                    </Text>
+                                    <Text style={{ fontSize: 15, fontWeight: '800', color: colors.text, marginTop: 4 }}>
+                                        {quickSettleItem.direction === 'YOU_OWE'
+                                            ? `You paid ${quickSettleItem.otherMemberName}`
+                                            : `${quickSettleItem.otherMemberName} paid you`}
+                                    </Text>
+                                    <Text style={{
+                                        fontSize: 22,
+                                        fontWeight: '900',
+                                        color: quickSettleItem.direction === 'YOU_OWE' ? colors.error : colors.success,
+                                        marginTop: 4,
+                                    }}>
+                                        {formatAmount(quickSettleItem.amount)}
+                                    </Text>
+                                </View>
+
+                                <Text style={styles.fieldLabel}>PAYMENT METHOD</Text>
+                                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+                                    {(['CASH', 'UPI', 'OTHER'] as const).map(m => (
+                                        <TouchableOpacity
+                                            key={m}
+                                            activeOpacity={0.8}
+                                            onPress={() => setQuickSettleMethod(m)}
+                                            style={{
+                                                flex: 1,
+                                                paddingVertical: 8,
+                                                borderRadius: 10,
+                                                alignItems: 'center',
+                                                backgroundColor: quickSettleMethod === m ? colors.primary : (isDark ? '#1a1a24' : '#f1f5f9'),
+                                            }}
+                                        >
+                                            <Text style={{
+                                                fontSize: 12,
+                                                fontWeight: quickSettleMethod === m ? '800' : '600',
+                                                color: quickSettleMethod === m ? '#ffffff' : colors.textSecondary,
+                                            }}>
+                                                {m}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    ))}
+                                </View>
+
+                                {personalAccounts.length > 0 && (
+                                    <View style={{
+                                        padding: 12,
+                                        borderRadius: 14,
+                                        backgroundColor: isDark ? '#161622' : '#f1f5f9',
+                                        borderWidth: 1,
+                                        borderColor: colors.border,
+                                        marginBottom: 14,
+                                    }}>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                                            <View style={{ flex: 1, paddingRight: 10 }}>
+                                                <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }}>
+                                                    {quickSettleItem.direction === 'YOU_OWE'
+                                                        ? 'Deduct from Personal Account'
+                                                        : 'Deposit into Personal Account'}
+                                                </Text>
+                                                <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
+                                                    {!quickSettleLinkAccount
+                                                        ? 'Personal bank & cash accounts will NOT be affected'
+                                                        : quickSettleItem.direction === 'YOU_OWE'
+                                                            ? `Deduct ${formatAmount(quickSettleItem.amount)} from your chosen account`
+                                                            : `Credit ${formatAmount(quickSettleItem.amount)} into your chosen account`}
+                                                </Text>
+                                            </View>
+                                            <NativeSwitch
+                                                testID="offline-quick-settle-account-switch"
+                                                value={quickSettleLinkAccount}
+                                                onValueChange={setQuickSettleLinkAccount}
+                                                color={colors.primary}
+                                                disabled={isSavingQuickSettle}
+                                            />
+                                        </View>
+
+                                        {quickSettleLinkAccount && (
+                                            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
+                                                <View style={{ flexDirection: 'row', gap: 8 }}>
+                                                    {personalAccounts.map(acc => {
+                                                        const activeId = quickSettleAccountId || personalAccounts[0]?.id;
+                                                        const isSelected = activeId === acc.id;
+                                                        return (
+                                                            <TouchableOpacity
+                                                                key={acc.id}
+                                                                onPress={() => setQuickSettleAccountId(acc.id)}
+                                                                style={{
+                                                                    paddingHorizontal: 12,
+                                                                    paddingVertical: 7,
+                                                                    borderRadius: 10,
+                                                                    borderWidth: 1,
+                                                                    borderColor: isSelected ? colors.primary : colors.border,
+                                                                    backgroundColor: isSelected ? colors.primary : (isDark ? '#272732' : '#ffffff'),
+                                                                }}
+                                                            >
+                                                                <Text style={{
+                                                                    fontSize: 12,
+                                                                    fontWeight: isSelected ? '800' : '600',
+                                                                    color: isSelected ? '#ffffff' : colors.text,
+                                                                }}>
+                                                                    {acc.name} ({formatAmount(acc.balance)})
+                                                                </Text>
+                                                            </TouchableOpacity>
+                                                        );
+                                                    })}
+                                                </View>
+                                            </ScrollView>
+                                        )}
+                                    </View>
+                                )}
+
+                                <Button
+                                    testID="offline-quick-settle-confirm-btn"
+                                    mode="contained"
+                                    loading={isSavingQuickSettle}
+                                    disabled={isSavingQuickSettle}
+                                    onPress={handleConfirmQuickSettle}
+                                    style={{ backgroundColor: colors.primary, borderRadius: 14 }}
+                                >
+                                    {quickSettleItem.direction === 'YOU_OWE' ? 'Confirm Paid' : 'Confirm Received'}
+                                </Button>
+                            </ScrollView>
+                        )}
+                    </View>
+                </KeyboardModalContainer>
+            </Modal>
         </View>
     );
 };

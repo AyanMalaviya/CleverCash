@@ -1,13 +1,13 @@
 // src/screens/AddTransactionScreen.tsx
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
-import { View, StyleSheet, Alert, Keyboard, Image, TouchableOpacity, Modal, Platform } from 'react-native';
+import { View, StyleSheet, Alert, Keyboard, Image, TouchableOpacity, Modal, Platform, TextInput as RNTextInput } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { TextInput, Button, Text, Chip, HelperText, IconButton, Card, Divider, ActivityIndicator } from 'react-native-paper';
 import { GlassSheenOverlay, NativeDateTimePicker, NativeSegmentedControl, NativeSwitch, RelatedScreenLink, getGlassCardStyle } from '../components/ui';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { addTransaction, updateTransaction, getAccounts, getCategoriesOrdered, getCategorySortMode, addIouTransaction, updateIouTransaction, parseTxDate, getTransactionById } from '../database/services';
+import { addTransaction, updateTransaction, getAccounts, getCategoriesOrdered, getCategorySortMode, addIouTransaction, updateIouTransaction, parseTxDate, getTransactionById, recordOneTimeSplitBill } from '../database/services';
 import { Account, TransactionType, Category, CategorySortMode, Transaction } from '../types/database';
 import { APP_ROUTES, navigateToScreen, toRouteParams } from '../navigation/routes';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -20,6 +20,9 @@ import { CategoryIcon } from '../components/CategoryIcon';
 import { AppIcon3D } from '../components/AppIcon3D';
 import { PayViaUpiModal, QrUpiBadgeButton } from '../components/PayViaUpiModal';
 import { AffectBalanceToggleRow } from '../components/AffectBalanceToggleRow';
+import { OneTimeSplitModal, OneTimeSplitFriendDraft, OneTimeSplitResolution } from '../components/OneTimeSplitModal';
+import { getUserUpiId, saveUserUpiId } from '../services/AuthService';
+import { fromMinorUnits, splitEqually, toMinorUnits } from '../utils/moneyMath';
 import { predictCategoryForTitle } from '../utils/categoryPredictor';
 import { showActionFeedback } from '../services/FeedbackToastService';
 import { playMajorFeedback } from '../services/FeedbackEffectsService';
@@ -99,6 +102,16 @@ export default function AddTransactionScreen() {
     const [isImageModalVisible, setIsImageModalVisible] = useState(false);
     const [isUpiModalVisible, setIsUpiModalVisible] = useState(false);
     const [isQrScannerVisible, setIsQrScannerVisible] = useState(false);
+    const [isSplitExpanded, setIsSplitExpanded] = useState(false);
+    const [splitIncludeSelf, setSplitIncludeSelf] = useState(true);
+    const [splitMode, setSplitMode] = useState<'EQUAL' | 'CUSTOM'>('EQUAL');
+    const [splitFriends, setSplitFriends] = useState<{ id: string; name: string; existingIouAccountId?: number | null }[]>([]);
+    const [splitCustomMap, setSplitCustomMap] = useState<Record<string, string>>({});
+    const [splitCustomResetKey, setSplitCustomResetKey] = useState(0);
+    const [newFriendNameInput, setNewFriendNameInput] = useState('');
+    const [newFriendInputKey, setNewFriendInputKey] = useState(0);
+    const [userUpiId, setUserUpiId] = useState('');
+    const [isOneTimeSplitModalVisible, setIsOneTimeSplitModalVisible] = useState(false);
 
     useEffect(() => {
         if (typeof (navigation as any)?.setOptions !== 'function') return;
@@ -204,12 +217,13 @@ export default function AddTransactionScreen() {
                 }
                 try {
                     const shouldHydrateTx = Boolean(transactionIdParam && hydratedTxIdRef.current !== transactionIdParam);
-                    const [fetchedAccounts, fetchedCategories, savedAccMode, savedSortMode, loadedTx] = await Promise.all([
+                    const [fetchedAccounts, fetchedCategories, savedAccMode, savedSortMode, loadedTx, savedUpi] = await Promise.all([
                         getAccounts(),
                         getCategoriesOrdered(),
                         AsyncStorage.getItem('@account_system_mode'),
                         getCategorySortMode(),
                         shouldHydrateTx ? getTransactionById(transactionIdParam!) : Promise.resolve(null),
+                        getUserUpiId(),
                     ]);
 
                     const sortedAccounts = await sortAccounts(fetchedAccounts);
@@ -225,6 +239,7 @@ export default function AddTransactionScreen() {
 
                     setAccounts(sortedAccounts);
                     setCategories(fetchedCategories);
+                    setUserUpiId(savedUpi || '');
 
                     if (loadedTx) {
                         hydratedTxIdRef.current = loadedTx.id;
@@ -337,6 +352,217 @@ export default function AddTransactionScreen() {
 
     const visibleAccounts = useMemo(() => isIouMode ? iouAccounts : realAccounts, [isIouMode, iouAccounts, realAccounts]);
 
+    const showSplitDropdown = !isIouMode && !editingTx && type === 'EXPENSE';
+    const isSplitActive = showSplitDropdown && isSplitExpanded && splitFriends.length > 0;
+    const splitBillMinor = useMemo(() => {
+        const parsed = parseFloat(amount);
+        return Number.isFinite(parsed) && parsed > 0 ? toMinorUnits(parsed) : 0;
+    }, [amount]);
+
+    const splitBreakdown = useMemo(() => {
+        const friendsDraft: OneTimeSplitFriendDraft[] = [];
+        let yourShareMinor = 0;
+
+        if (splitFriends.length > 0 && splitBillMinor > 0) {
+            if (splitMode === 'EQUAL') {
+                const slots = [
+                    ...(splitIncludeSelf ? ['__self__'] : []),
+                    ...splitFriends.map((f) => f.id),
+                ];
+                const shares = splitEqually(fromMinorUnits(splitBillMinor), slots.length);
+                let idx = 0;
+                if (splitIncludeSelf) {
+                    yourShareMinor = toMinorUnits(shares[idx++] ?? 0);
+                }
+                for (const f of splitFriends) {
+                    friendsDraft.push({
+                        id: f.id,
+                        name: f.name,
+                        amount: shares[idx++] ?? 0,
+                        existingIouAccountId: f.existingIouAccountId ?? null,
+                    });
+                }
+            } else {
+                if (splitIncludeSelf) {
+                    const selfVal = parseFloat(splitCustomMap.__self__ || '');
+                    yourShareMinor = Number.isFinite(selfVal) && selfVal > 0 ? toMinorUnits(selfVal) : 0;
+                }
+                for (const f of splitFriends) {
+                    const raw = parseFloat(splitCustomMap[f.id] || '');
+                    const minor = Number.isFinite(raw) && raw > 0 ? toMinorUnits(raw) : 0;
+                    friendsDraft.push({
+                        id: f.id,
+                        name: f.name,
+                        amount: fromMinorUnits(minor),
+                        existingIouAccountId: f.existingIouAccountId ?? null,
+                    });
+                }
+            }
+        } else {
+            for (const f of splitFriends) {
+                friendsDraft.push({
+                    id: f.id,
+                    name: f.name,
+                    amount: 0,
+                    existingIouAccountId: f.existingIouAccountId ?? null,
+                });
+            }
+        }
+
+        const friendsTotalMinor = friendsDraft.reduce((sum, f) => sum + toMinorUnits(f.amount), 0);
+        const allocatedMinor = yourShareMinor + friendsTotalMinor;
+        const remainingMinor = splitBillMinor - allocatedMinor;
+        const hasZeroFriend = friendsDraft.some((f) => toMinorUnits(f.amount) <= 0);
+        const isExact = splitBillMinor > 0 && friendsDraft.length > 0 && !hasZeroFriend && remainingMinor === 0;
+
+        return {
+            yourShare: fromMinorUnits(yourShareMinor),
+            yourShareMinor,
+            friends: friendsDraft,
+            friendsTotal: fromMinorUnits(friendsTotalMinor),
+            friendsTotalMinor,
+            remainingMinor,
+            remainingAmount: fromMinorUnits(Math.abs(remainingMinor)),
+            hasZeroFriend,
+            isExact,
+        };
+    }, [splitFriends, splitBillMinor, splitMode, splitIncludeSelf, splitCustomMap]);
+
+    const selectedCategoryName = useMemo(() => {
+        if (!selectedCategoryId) return null;
+        return categories.find((c) => c.id === selectedCategoryId)?.name || null;
+    }, [categories, selectedCategoryId]);
+
+    const seedCustomSharesEqually = (
+        targetFriends: { id: string }[],
+        includeSelf: boolean
+    ) => {
+        const nextMap: Record<string, string> = {};
+        if (splitBillMinor > 0) {
+            const slots = [...(includeSelf ? ['__self__'] : []), ...targetFriends.map((f) => f.id)];
+            const shares = splitEqually(fromMinorUnits(splitBillMinor), slots.length);
+            slots.forEach((slotId, i) => {
+                nextMap[slotId] = (shares[i] ?? 0).toFixed(2);
+            });
+        }
+        setSplitCustomMap(nextMap);
+        setSplitCustomResetKey((k) => k + 1);
+    };
+
+    const handleToggleIouSplitFriend = (acc: Account) => {
+        Keyboard.dismiss();
+        const id = `iou-${acc.id}`;
+        setSplitFriends((prev) => {
+            const exists = prev.some((f) => f.id === id);
+            const next = exists
+                ? prev.filter((f) => f.id !== id)
+                : [...prev, { id, name: acc.name, existingIouAccountId: acc.id }];
+            if (splitMode === 'CUSTOM') {
+                seedCustomSharesEqually(next, splitIncludeSelf);
+            }
+            return next;
+        });
+    };
+
+    const handleAddInlineSplitFriend = () => {
+        const clean = newFriendNameInput.trim();
+        if (!clean) return;
+        Keyboard.dismiss();
+
+        const lower = clean.toLowerCase();
+        if (splitFriends.some((f) => f.name.trim().toLowerCase() === lower)) {
+            showActionFeedback(`${clean} is already in this split.`);
+            return;
+        }
+
+        const matchedIou = iouAccounts.find((a) => a.name.trim().toLowerCase() === lower);
+        const newEntry = matchedIou
+            ? { id: `iou-${matchedIou.id}`, name: matchedIou.name, existingIouAccountId: matchedIou.id }
+            : { id: `tmp-${Date.now()}-${Math.floor(Math.random() * 1000)}`, name: clean, existingIouAccountId: null };
+
+        setSplitFriends((prev) => {
+            const next = [...prev, newEntry];
+            if (splitMode === 'CUSTOM') {
+                seedCustomSharesEqually(next, splitIncludeSelf);
+            }
+            return next;
+        });
+        setNewFriendNameInput('');
+        setNewFriendInputKey((k) => k + 1);
+    };
+
+    const handleRemoveSplitFriend = (id: string) => {
+        setSplitFriends((prev) => {
+            const next = prev.filter((f) => f.id !== id);
+            if (splitMode === 'CUSTOM') {
+                seedCustomSharesEqually(next, splitIncludeSelf);
+            }
+            return next;
+        });
+    };
+
+    const handleSwitchSplitMode = (mode: 'EQUAL' | 'CUSTOM') => {
+        setSplitMode(mode);
+        if (mode === 'CUSTOM') {
+            seedCustomSharesEqually(splitFriends, splitIncludeSelf);
+        }
+    };
+
+    const handleConfirmOneTimeSplit = async (resolutions: OneTimeSplitResolution[]) => {
+        if (!isMounted.current || savingRef.current || isSaving) return;
+        if (!selectedAccountId) {
+            Alert.alert('Missing Info', 'Please select an account.');
+            return;
+        }
+
+        const numericAmount = parseFloat(amount);
+        savingRef.current = true;
+        setIsSaving(true);
+        try {
+            const res = await recordOneTimeSplitBill({
+                title: title.trim(),
+                totalAmount: numericAmount,
+                yourShare: splitBreakdown.yourShare,
+                sourceAccountId: selectedAccountId,
+                categoryId: selectedCategoryId,
+                notes: notes.trim() || null,
+                imageUri,
+                date: date.toISOString(),
+                affectsBalance,
+                currencySymbol,
+                participants: resolutions.map((r) => ({
+                    name: r.name,
+                    amount: r.amount,
+                    existingIouAccountId: r.existingIouAccountId ?? null,
+                    settlement: r.settlement,
+                    receivedAccountId: r.receivedAccountId,
+                })),
+            });
+            void playMajorFeedback('transaction');
+            setIsOneTimeSplitModalVisible(false);
+            const parts: string[] = [];
+            if (res.expenseTxId) parts.push(`Expense ${formatAmount(splitBreakdown.yourShare)}`);
+            if (res.iouAccountsUsed.length > 0) {
+                parts.push(
+                    `${res.iouAccountsUsed.length} IOU${res.iouAccountsUsed.length > 1 ? 's' : ''}${res.createdIouAccounts.length > 0 ? ` (${res.createdIouAccounts.length} new)` : ''}`
+                );
+            }
+            if (res.paidNowSameAccountCount + res.paidNowOtherAccountCount > 0) {
+                parts.push(`${res.paidNowSameAccountCount + res.paidNowOtherAccountCount} paid now`);
+            }
+            showActionFeedback(`Split saved: ${parts.join(' • ')}`);
+            if (isMounted.current) router.back();
+        } catch (error: any) {
+            if (isMounted.current) {
+                console.error('One-Time Split Save Error:', error);
+                Alert.alert('Split Error', error?.message || 'Failed to save split bill.');
+                setIsSaving(false);
+            }
+        } finally {
+            savingRef.current = false;
+        }
+    };
+
     const handleTitleChange = (newTitle: string) => {
         setTitle(newTitle);
         if (!hasManuallySelectedCategory) {
@@ -363,6 +589,7 @@ export default function AddTransactionScreen() {
         setShowSingleAccountSelector(false);
         setShowIouSourceSelector(false);
         if (val) {
+            setIsOneTimeSplitModalVisible(false);
             // Switching to IOU mode
             if (iouAccounts.length > 0 && !preselectedIouAccountId) {
                 setSelectedAccountId(iouAccounts[0].id);
@@ -433,6 +660,35 @@ export default function AddTransactionScreen() {
         // --- Normal Mode Save ---
         if (!selectedAccountId) {
             Alert.alert('Missing Info', 'Please select an account.');
+            return;
+        }
+
+        // --- One-Time Split Bill Review & QR Modal ---
+        if (isSplitActive) {
+            if (splitBreakdown.hasZeroFriend) {
+                Alert.alert('Check Split Amounts', 'Every friend in the split needs a share greater than zero (or remove them).');
+                return;
+            }
+            if (!splitBreakdown.isExact) {
+                const msg = splitBreakdown.remainingMinor > 0
+                    ? `Please allocate the remaining ${formatAmount(splitBreakdown.remainingAmount)} so shares match ${formatAmount(numericAmount)}.`
+                    : `Assigned shares exceed ${formatAmount(numericAmount)} by ${formatAmount(splitBreakdown.remainingAmount)}.`;
+                Alert.alert('Check Split Amounts', msg);
+                return;
+            }
+            const srcAcc = realAccounts.find((a) => a.id === selectedAccountId);
+            if (affectsBalance && srcAcc && numericAmount > srcAcc.balance) {
+                Alert.alert(
+                    'Low Balance',
+                    `The full bill (${formatAmount(numericAmount)}) exceeds your recorded balance for ${srcAcc.name} (${formatAmount(srcAcc.balance)}). Continue to split & QR?`,
+                    [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: 'Continue', onPress: () => setIsOneTimeSplitModalVisible(true) },
+                    ]
+                );
+                return;
+            }
+            setIsOneTimeSplitModalVisible(true);
             return;
         }
 
@@ -1118,6 +1374,326 @@ export default function AddTransactionScreen() {
                 </View>
             )}
 
+            {/* --- ONE-TIME SPLIT BILL DROPDOWN --- shown in normal Expense mode */}
+            {showSplitDropdown && (
+                <View style={styles.splitCard}>
+                    <TouchableOpacity
+                        testID="split-bill-toggle"
+                        activeOpacity={0.75}
+                        disabled={isSaving || isLoadingData}
+                        onPress={() => {
+                            Keyboard.dismiss();
+                            setIsSplitExpanded((prev) => !prev);
+                        }}
+                        style={styles.splitHeaderRow}
+                        accessibilityRole="button"
+                        accessibilityLabel="Toggle one-time split bill options"
+                    >
+                        <View style={styles.splitIconBadge}>
+                            <MaterialCommunityIcons name="call-split" size={18} color="#6366f1" />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                <Text style={styles.splitTitle}>Split Bill (One-Time)</Text>
+                                {splitFriends.length > 0 && (
+                                    <View style={styles.splitCountBadge}>
+                                        <Text style={styles.splitCountBadgeText}>
+                                            {splitFriends.length} friend{splitFriends.length > 1 ? 's' : ''}
+                                        </Text>
+                                    </View>
+                                )}
+                            </View>
+                            <Text style={styles.splitSubtitle} numberOfLines={1}>
+                                {splitFriends.length > 0 && !isSplitExpanded
+                                    ? `Your share ${formatAmount(splitBreakdown.yourShare)} • Friends ${formatAmount(splitBreakdown.friendsTotal)}`
+                                    : 'Split & show QR, settle later as IOU — no group needed'}
+                            </Text>
+                        </View>
+                        <MaterialCommunityIcons
+                            name={isSplitExpanded ? 'chevron-up' : 'chevron-down'}
+                            size={22}
+                            color={colors.textSecondary}
+                        />
+                    </TouchableOpacity>
+
+                    {isSplitExpanded && (
+                        <View style={styles.splitBody}>
+                            <Divider style={{ backgroundColor: colors.divider, marginBottom: 12 }} />
+
+                            {/* Include Yourself toggle */}
+                            <View style={styles.splitSelfRow}>
+                                <View style={{ flex: 1 }}>
+                                    <Text style={styles.splitLabel}>Include yourself</Text>
+                                    <Text style={styles.splitHelper}>
+                                        {splitIncludeSelf
+                                            ? 'Records 1 Expense for your share only'
+                                            : 'Paid solely for friends (0 Expense recorded)'}
+                                    </Text>
+                                </View>
+                                <NativeSwitch
+                                    testID="split-bill-include-self"
+                                    value={splitIncludeSelf}
+                                    onValueChange={(nextVal) => {
+                                        setSplitIncludeSelf(nextVal);
+                                        if (splitMode === 'CUSTOM') {
+                                            seedCustomSharesEqually(splitFriends, nextVal);
+                                        }
+                                    }}
+                                    color="#6366f1"
+                                    disabled={isSaving}
+                                />
+                            </View>
+
+                            {/* Existing IOU people */}
+                            {iouAccounts.length > 0 && (
+                                <View style={{ marginTop: 10 }}>
+                                    <Text style={styles.splitSectionLabel}>Select from IOU contacts</Text>
+                                    <View style={[styles.wrapContainer, { marginTop: 4 }]}>
+                                        {iouAccounts.map((acc) => {
+                                            const isSelected = splitFriends.some((f) => f.id === `iou-${acc.id}`);
+                                            return (
+                                                <Chip
+                                                    key={acc.id}
+                                                    testID={`split-bill-iou-chip-${acc.id}`}
+                                                    selected={isSelected}
+                                                    onPress={() => handleToggleIouSplitFriend(acc)}
+                                                    style={[
+                                                        styles.splitFriendChip,
+                                                        isSelected && styles.splitFriendChipActive,
+                                                    ]}
+                                                    textStyle={[
+                                                        styles.chipText,
+                                                        { color: isSelected ? '#ffffff' : colors.text, fontWeight: isSelected ? '700' : '500' },
+                                                    ]}
+                                                    icon={() => (
+                                                        <MaterialCommunityIcons
+                                                            name={isSelected ? 'check' : 'account-outline'}
+                                                            size={15}
+                                                            color={isSelected ? '#ffffff' : '#6366f1'}
+                                                        />
+                                                    )}
+                                                    disabled={isSaving}
+                                                >
+                                                    {acc.name}
+                                                </Chip>
+                                            );
+                                        })}
+                                    </View>
+                                </View>
+                            )}
+
+                            {/* Add inline one-time friend */}
+                            <View style={{ marginTop: 10 }}>
+                                <Text style={styles.splitSectionLabel}>Add friend name</Text>
+                                <View style={styles.splitAddRow}>
+                                    <RNTextInput
+                                        key={`split-friend-input-${newFriendInputKey}`}
+                                        testID="split-bill-add-friend-input"
+                                        defaultValue=""
+                                        onChangeText={setNewFriendNameInput}
+                                        onSubmitEditing={handleAddInlineSplitFriend}
+                                        placeholder="e.g. Rohan, Priya..."
+                                        placeholderTextColor={colors.textMuted}
+                                        style={styles.splitAddInput}
+                                        autoCorrect={false}
+                                        spellCheck={false}
+                                        returnKeyType="done"
+                                        editable={!isSaving}
+                                    />
+                                    <TouchableOpacity
+                                        testID="split-bill-add-friend-btn"
+                                        activeOpacity={0.8}
+                                        onPress={handleAddInlineSplitFriend}
+                                        disabled={isSaving || !newFriendNameInput.trim()}
+                                        style={[
+                                            styles.splitAddBtn,
+                                            { opacity: !newFriendNameInput.trim() ? 0.5 : 1 },
+                                        ]}
+                                    >
+                                        <MaterialCommunityIcons name="plus" size={16} color="#ffffff" />
+                                        <Text style={styles.splitAddBtnText}>Add</Text>
+                                    </TouchableOpacity>
+                                </View>
+                            </View>
+
+                            {/* Selected inline friends (removable) */}
+                            {splitFriends.some((f) => !f.existingIouAccountId) && (
+                                <View style={[styles.wrapContainer, { marginTop: 8 }]}>
+                                    {splitFriends
+                                        .filter((f) => !f.existingIouAccountId)
+                                        .map((f) => (
+                                            <Chip
+                                                key={f.id}
+                                                onClose={() => handleRemoveSplitFriend(f.id)}
+                                                style={styles.splitTempChip}
+                                                textStyle={{ fontSize: 12, color: isDark ? '#e0e7ff' : '#3730a3', fontWeight: '600' }}
+                                                disabled={isSaving}
+                                            >
+                                                {f.name}
+                                            </Chip>
+                                        ))}
+                                </View>
+                            )}
+
+                            {/* Split Mode & Live Shares */}
+                            {splitFriends.length > 0 && (
+                                <View style={{ marginTop: 12, gap: 10 }}>
+                                    <View style={styles.splitModeRow}>
+                                        <TouchableOpacity
+                                            testID="split-bill-mode-equal"
+                                            activeOpacity={0.8}
+                                            onPress={() => handleSwitchSplitMode('EQUAL')}
+                                            style={[
+                                                styles.splitModePill,
+                                                splitMode === 'EQUAL' && styles.splitModePillActive,
+                                            ]}
+                                        >
+                                            <Text
+                                                style={[
+                                                    styles.splitModePillText,
+                                                    splitMode === 'EQUAL' && { color: '#ffffff' },
+                                                ]}
+                                            >
+                                                Equal Split
+                                            </Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            testID="split-bill-mode-custom"
+                                            activeOpacity={0.8}
+                                            onPress={() => handleSwitchSplitMode('CUSTOM')}
+                                            style={[
+                                                styles.splitModePill,
+                                                splitMode === 'CUSTOM' && styles.splitModePillActive,
+                                            ]}
+                                        >
+                                            <Text
+                                                style={[
+                                                    styles.splitModePillText,
+                                                    splitMode === 'CUSTOM' && { color: '#ffffff' },
+                                                ]}
+                                            >
+                                                Custom Amounts
+                                            </Text>
+                                        </TouchableOpacity>
+                                    </View>
+
+                                    {/* Participant share list */}
+                                    <View style={styles.splitShareList}>
+                                        {splitIncludeSelf && (
+                                            <View style={styles.splitShareRow}>
+                                                <Text style={styles.splitShareName}>You (Expense)</Text>
+                                                {splitMode === 'EQUAL' ? (
+                                                    <Text style={styles.splitShareValue}>
+                                                        {formatAmount(splitBreakdown.yourShare)}
+                                                    </Text>
+                                                ) : (
+                                                    <View style={styles.splitCustomInputWrap}>
+                                                        <Text style={styles.splitCurrencyPrefix}>{currencySymbol}</Text>
+                                                        <RNTextInput
+                                                            key={`split-custom-self-${splitCustomResetKey}`}
+                                                            testID="split-bill-custom-self"
+                                                            defaultValue={splitCustomMap.__self__ ?? ''}
+                                                            onChangeText={(txt) =>
+                                                                setSplitCustomMap((prev) => ({ ...prev, __self__: txt }))
+                                                            }
+                                                            keyboardType="numeric"
+                                                            placeholder="0.00"
+                                                            placeholderTextColor={colors.textMuted}
+                                                            style={styles.splitCustomInput}
+                                                            editable={!isSaving}
+                                                        />
+                                                    </View>
+                                                )}
+                                            </View>
+                                        )}
+
+                                        {splitBreakdown.friends.map((f) => (
+                                            <View key={f.id} style={styles.splitShareRow}>
+                                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                                                    <Text style={styles.splitShareName} numberOfLines={1}>
+                                                        {f.name}
+                                                    </Text>
+                                                    <TouchableOpacity
+                                                        onPress={() => handleRemoveSplitFriend(f.id)}
+                                                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                                                    >
+                                                        <MaterialCommunityIcons name="close-circle-outline" size={16} color={colors.textMuted} />
+                                                    </TouchableOpacity>
+                                                </View>
+                                                {splitMode === 'EQUAL' ? (
+                                                    <Text style={[styles.splitShareValue, { color: '#6366f1' }]}>
+                                                        {formatAmount(f.amount)}
+                                                    </Text>
+                                                ) : (
+                                                    <View style={styles.splitCustomInputWrap}>
+                                                        <Text style={styles.splitCurrencyPrefix}>{currencySymbol}</Text>
+                                                        <RNTextInput
+                                                            key={`split-custom-${f.id}-${splitCustomResetKey}`}
+                                                            testID={`split-bill-custom-${f.id}`}
+                                                            defaultValue={splitCustomMap[f.id] ?? ''}
+                                                            onChangeText={(txt) =>
+                                                                setSplitCustomMap((prev) => ({ ...prev, [f.id]: txt }))
+                                                            }
+                                                            keyboardType="numeric"
+                                                            placeholder="0.00"
+                                                            placeholderTextColor={colors.textMuted}
+                                                            style={styles.splitCustomInput}
+                                                            editable={!isSaving}
+                                                        />
+                                                    </View>
+                                                )}
+                                            </View>
+                                        ))}
+                                    </View>
+
+                                    {/* Custom validation bar */}
+                                    {splitMode === 'CUSTOM' && splitBillMinor > 0 && (
+                                        <View
+                                            style={[
+                                                styles.splitValidationBar,
+                                                {
+                                                    backgroundColor: splitBreakdown.isExact
+                                                        ? (isDark ? 'rgba(16,185,129,0.18)' : '#dcfce7')
+                                                        : (isDark ? 'rgba(245,158,11,0.18)' : '#fef3c7'),
+                                                },
+                                            ]}
+                                        >
+                                            <Text
+                                                style={{
+                                                    flex: 1,
+                                                    fontSize: 11,
+                                                    fontWeight: '700',
+                                                    color: splitBreakdown.isExact
+                                                        ? (isDark ? '#6ee7b7' : '#065f46')
+                                                        : (isDark ? '#fcd34d' : '#92400e'),
+                                                }}
+                                            >
+                                                {splitBreakdown.isExact
+                                                    ? `Matches total ${formatAmount(fromMinorUnits(splitBillMinor))}`
+                                                    : splitBreakdown.hasZeroFriend
+                                                    ? 'Every friend needs a share > 0'
+                                                    : splitBreakdown.remainingMinor > 0
+                                                    ? `Remaining to assign: ${formatAmount(splitBreakdown.remainingAmount)}`
+                                                    : `Over total by: ${formatAmount(splitBreakdown.remainingAmount)}`}
+                                            </Text>
+                                            <TouchableOpacity onPress={() => seedCustomSharesEqually(splitFriends, splitIncludeSelf)}>
+                                                <Text style={{ fontSize: 11, fontWeight: '800', color: colors.primary }}>
+                                                    Equalize
+                                                </Text>
+                                            </TouchableOpacity>
+                                        </View>
+                                    )}
+
+                                    <Text style={styles.splitFootNote}>
+                                        1 Expense ({formatAmount(splitBreakdown.yourShare)}) • Friends ({formatAmount(splitBreakdown.friendsTotal)}) → next step shows UPI QR & Settle Later (IOU).
+                                    </Text>
+                                </View>
+                            )}
+                        </View>
+                    )}
+                </View>
+            )}
+
             {/* --- CATEGORY PICKER --- available for normal transactions and IOU expenses ("They Paid for Me") */}
             <View style={styles.sectionContainer}>
                 <View style={styles.headerRow}>
@@ -1281,14 +1857,23 @@ export default function AddTransactionScreen() {
             </View>
 
             <Button 
+                testID="add-transaction-save-btn"
                 mode="contained" 
                 onPress={handleSave} 
-                style={[styles.button, { backgroundColor: isIouMode ? '#6366f1' : (type === 'EXPENSE' ? colors.error : colors.success) }]}
+                style={[styles.button, { backgroundColor: (isIouMode || isSplitActive) ? '#6366f1' : (type === 'EXPENSE' ? colors.error : colors.success) }]}
                 textColor="#fff"
                 loading={isSaving || isLoadingData}
                 disabled={isSaving || isLoadingData || accounts.length === 0} 
             >
-                {isSaving ? t('common.loading') : editingTx ? t('addTransaction.saveTransaction') : isIouMode ? 'Record IOU' : t('addTransaction.saveTransaction')}
+                {isSaving
+                    ? t('common.loading')
+                    : editingTx
+                    ? t('addTransaction.saveTransaction')
+                    : isIouMode
+                    ? 'Record IOU'
+                    : isSplitActive
+                    ? 'Split Bill & Show QR'
+                    : t('addTransaction.saveTransaction')}
             </Button>
             {!editingTx && !isIouMode && (
                 <RelatedScreenLink
@@ -1338,6 +1923,26 @@ export default function AddTransactionScreen() {
                 }}
             />
             </KeyboardAwareScrollView>
+            <OneTimeSplitModal
+                visible={isOneTimeSplitModalVisible}
+                title={title}
+                totalAmount={parseFloat(amount) || 0}
+                yourShare={splitBreakdown.yourShare}
+                sourceAccount={activeAccount}
+                realAccounts={realAccounts}
+                friends={splitBreakdown.friends}
+                categoryName={selectedCategoryName}
+                userUpiId={userUpiId}
+                onSaveUpiId={async (newUpi) => {
+                    await saveUserUpiId(newUpi);
+                    if (isMounted.current) setUserUpiId(newUpi);
+                }}
+                isSaving={isSaving}
+                onClose={() => {
+                    if (!isSaving) setIsOneTimeSplitModalVisible(false);
+                }}
+                onConfirm={handleConfirmOneTimeSplit}
+            />
             {Platform.OS !== 'web' && <KeyboardToolbar insets={insets} />}
         </>
     );
@@ -1423,5 +2028,209 @@ const createStyles = (colors: AppColors, isDark: boolean, frostedGlass = true) =
     modalBackground: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.95)', justifyContent: 'center', alignItems: 'center' },
     fullScreenImage: { width: '100%', height: '80%' },
     closeModalArea: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 },
-    closeModalButton: { position: 'absolute', top: 40, right: 20, backgroundColor: 'rgba(255,255,255,0.2)' }
+    closeModalButton: { position: 'absolute', top: 40, right: 20, backgroundColor: 'rgba(255,255,255,0.2)' },
+
+    // One-Time Split Bill Dropdown Styles
+    splitCard: {
+        marginBottom: 24,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: isDark ? '#3730a3' : '#c7d2fe',
+        backgroundColor: isDark ? '#1a182d' : '#f5f3ff',
+        overflow: 'hidden',
+    },
+    splitHeaderRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        padding: 12,
+    },
+    splitIconBadge: {
+        width: 34,
+        height: 34,
+        borderRadius: 10,
+        backgroundColor: isDark ? 'rgba(99,102,241,0.25)' : '#e0e7ff',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    splitTitle: {
+        fontSize: 14,
+        fontWeight: '800',
+        color: colors.text,
+    },
+    splitCountBadge: {
+        backgroundColor: '#6366f1',
+        borderRadius: 8,
+        paddingHorizontal: 7,
+        paddingVertical: 1,
+    },
+    splitCountBadgeText: {
+        fontSize: 10,
+        fontWeight: '800',
+        color: '#ffffff',
+    },
+    splitSubtitle: {
+        fontSize: 11,
+        color: colors.textSecondary,
+        marginTop: 1,
+    },
+    splitBody: {
+        paddingHorizontal: 12,
+        paddingBottom: 14,
+    },
+    splitSelfRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 10,
+    },
+    splitLabel: {
+        fontSize: 13,
+        fontWeight: '700',
+        color: colors.text,
+    },
+    splitHelper: {
+        fontSize: 11,
+        color: colors.textSecondary,
+        marginTop: 1,
+    },
+    splitSectionLabel: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: colors.textSecondary,
+        letterSpacing: 0.3,
+        marginBottom: 4,
+    },
+    splitFriendChip: {
+        margin: 3,
+        borderRadius: 10,
+        backgroundColor: isDark ? colors.surfaceElevated : '#ffffff',
+        borderWidth: 1,
+        borderColor: isDark ? colors.border : '#c7d2fe',
+    },
+    splitFriendChipActive: {
+        backgroundColor: '#6366f1',
+        borderColor: '#6366f1',
+    },
+    splitTempChip: {
+        margin: 3,
+        borderRadius: 10,
+        backgroundColor: isDark ? 'rgba(99,102,241,0.28)' : '#e0e7ff',
+    },
+    splitAddRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    splitAddInput: {
+        flex: 1,
+        borderWidth: 1,
+        borderColor: isDark ? '#3f3f5a' : '#c7d2fe',
+        borderRadius: 10,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        fontSize: 13,
+        color: colors.text,
+        backgroundColor: isDark ? '#121220' : '#ffffff',
+    },
+    splitAddBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        backgroundColor: '#6366f1',
+        borderRadius: 10,
+        paddingHorizontal: 12,
+        paddingVertical: 9,
+    },
+    splitAddBtnText: {
+        color: '#ffffff',
+        fontSize: 12,
+        fontWeight: '800',
+    },
+    splitModeRow: {
+        flexDirection: 'row',
+        gap: 8,
+    },
+    splitModePill: {
+        flex: 1,
+        paddingVertical: 7,
+        borderRadius: 10,
+        alignItems: 'center',
+        backgroundColor: isDark ? '#121220' : '#ffffff',
+        borderWidth: 1,
+        borderColor: isDark ? '#3f3f5a' : '#c7d2fe',
+    },
+    splitModePillActive: {
+        backgroundColor: '#6366f1',
+        borderColor: '#6366f1',
+    },
+    splitModePillText: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: colors.textSecondary,
+    },
+    splitShareList: {
+        backgroundColor: isDark ? '#121220' : '#ffffff',
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: isDark ? '#303048' : '#e0e7ff',
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        gap: 6,
+    },
+    splitShareRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingVertical: 4,
+        gap: 8,
+    },
+    splitShareName: {
+        fontSize: 13,
+        fontWeight: '600',
+        color: colors.text,
+    },
+    splitShareValue: {
+        fontSize: 14,
+        fontWeight: '800',
+        color: colors.text,
+    },
+    splitCustomInputWrap: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        borderWidth: 1,
+        borderColor: isDark ? '#3f3f5a' : '#c7d2fe',
+        borderRadius: 8,
+        paddingHorizontal: 8,
+        backgroundColor: isDark ? '#1a182d' : '#f8fafc',
+        minWidth: 104,
+    },
+    splitCurrencyPrefix: {
+        fontSize: 13,
+        fontWeight: '700',
+        color: colors.textSecondary,
+        marginRight: 4,
+    },
+    splitCustomInput: {
+        flex: 1,
+        paddingVertical: 4,
+        fontSize: 13,
+        fontWeight: '700',
+        color: colors.text,
+        textAlign: 'right',
+    },
+    splitValidationBar: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        borderRadius: 10,
+        paddingHorizontal: 10,
+        paddingVertical: 7,
+    },
+    splitFootNote: {
+        fontSize: 11,
+        lineHeight: 15,
+        color: isDark ? '#c7d2fe' : '#4338ca',
+        fontWeight: '600',
+    },
 });

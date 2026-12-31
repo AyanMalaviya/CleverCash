@@ -1,9 +1,109 @@
 // src/services/LocalSplitService.ts
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { openDatabase } from '../database/db';
 import { runWithDbWriteLock } from '../database/dbTransaction';
 import { addTransaction, deleteTransaction, syncGroupBalanceToLocalIou } from '../database/services';
 import { computeCloseGroupAccountPlan } from '../utils/cleverSplitCloseSummary';
 import { fromMinorUnits, roundMoney, toMinorUnits } from '../utils/moneyMath';
+import {
+    AccountAllocation,
+    LOCAL_SPLIT_EXTRA_TX_LINKS_KEY,
+    allocateSlicesAcrossAccounts,
+    normalizeAllocations,
+} from '../utils/accountAllocations';
+
+type ExtraTxLinksMap = Record<string, number[]>;
+
+const readExtraTxLinksMap = async (): Promise<ExtraTxLinksMap> => {
+    try {
+        const raw = await AsyncStorage.getItem(LOCAL_SPLIT_EXTRA_TX_LINKS_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+            ? (parsed as ExtraTxLinksMap)
+            : {};
+    } catch {
+        return {};
+    }
+};
+
+const writeExtraTxLinksMap = async (map: ExtraTxLinksMap): Promise<void> => {
+    try {
+        await AsyncStorage.setItem(LOCAL_SPLIT_EXTRA_TX_LINKS_KEY, JSON.stringify(map));
+    } catch {
+        // Non-fatal cache write failure
+    }
+};
+
+export const getLocalExpenseExtraTxIds = async (expenseId: number): Promise<number[]> => {
+    const map = await readExtraTxLinksMap();
+    const list = map[String(expenseId)];
+    return Array.isArray(list) ? list.filter((id) => typeof id === 'number' && id > 0) : [];
+};
+
+const setLocalExpenseExtraTxIds = async (expenseId: number, txIds: number[]): Promise<void> => {
+    const clean = txIds.filter((id) => typeof id === 'number' && id > 0);
+    const map = await readExtraTxLinksMap();
+    if (clean.length > 0) {
+        map[String(expenseId)] = clean;
+    } else if (String(expenseId) in map) {
+        delete map[String(expenseId)];
+    } else {
+        return;
+    }
+    await writeExtraTxLinksMap(map);
+};
+
+export const LOCAL_SPLIT_MEMBER_IOU_LINKS_KEY = '@local_split_member_iou_links_v1';
+
+type MemberIouLinksMap = Record<string, number>;
+
+const readMemberIouLinksMap = async (): Promise<MemberIouLinksMap> => {
+    try {
+        const raw = await AsyncStorage.getItem(LOCAL_SPLIT_MEMBER_IOU_LINKS_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+            ? (parsed as MemberIouLinksMap)
+            : {};
+    } catch {
+        return {};
+    }
+};
+
+export const getLocalMemberIouLinks = async (): Promise<Record<number, number>> => {
+    const rawMap = await readMemberIouLinksMap();
+    const out: Record<number, number> = {};
+    for (const [k, v] of Object.entries(rawMap)) {
+        const memberId = Number(k);
+        const iouId = Number(v);
+        if (Number.isInteger(memberId) && memberId > 0 && Number.isInteger(iouId) && iouId > 0) {
+            out[memberId] = iouId;
+        }
+    }
+    return out;
+};
+
+export const setLocalMemberIouLink = async (
+    memberId: number,
+    iouAccountId: number | null
+): Promise<void> => {
+    if (!memberId || memberId <= 0) return;
+    const rawMap = await readMemberIouLinksMap();
+    const key = String(memberId);
+    if (iouAccountId && iouAccountId > 0) {
+        rawMap[key] = Number(iouAccountId);
+    } else if (key in rawMap) {
+        delete rawMap[key];
+    } else {
+        return;
+    }
+    try {
+        await AsyncStorage.setItem(LOCAL_SPLIT_MEMBER_IOU_LINKS_KEY, JSON.stringify(rawMap));
+    } catch {
+        // Non-fatal cache write failure
+    }
+};
 
 // ─── Interfaces ───────────────────────────────────────────────────
 
@@ -205,16 +305,46 @@ export const updateLocalGroup = async (
 export const deleteLocalGroup = async (groupId: number): Promise<void> => {
     const db = await openDatabase();
     // Clean up any linked personal transactions first
-    const linkedTxs = await db.getAllAsync<{ linked_transaction_id: number | null }>(
-        `SELECT linked_transaction_id FROM local_split_expenses WHERE group_id = ? AND linked_transaction_id IS NOT NULL`,
+    const linkedTxs = await db.getAllAsync<{ id?: number; linked_transaction_id: number | null }>(
+        `SELECT id, linked_transaction_id FROM local_split_expenses WHERE group_id = ? AND linked_transaction_id IS NOT NULL`,
         [groupId]
     );
+    const extraLinksMap = await readExtraTxLinksMap();
+    let extraMapDirty = false;
     for (const item of linkedTxs) {
         if (item.linked_transaction_id) {
             try {
                 await deleteTransaction(item.linked_transaction_id);
             } catch (e) {
                 console.warn('Failed to clean up linked transaction on group delete:', e);
+            }
+        }
+        if (item.id && extraLinksMap[String(item.id)]) {
+            for (const extraTxId of extraLinksMap[String(item.id)]) {
+                try {
+                    await deleteTransaction(extraTxId);
+                } catch (e) {
+                    console.warn('Failed to clean up extra linked transaction on group delete:', e);
+                }
+            }
+            delete extraLinksMap[String(item.id)];
+            extraMapDirty = true;
+        }
+    }
+    if (extraMapDirty) {
+        await writeExtraTxLinksMap(extraLinksMap);
+    }
+
+    const linkedSettlementTxs = await db.getAllAsync<{ linked_transaction_id: number | null }>(
+        `SELECT linked_transaction_id FROM local_split_settlements WHERE group_id = ? AND linked_transaction_id IS NOT NULL`,
+        [groupId]
+    );
+    for (const item of linkedSettlementTxs) {
+        if (item.linked_transaction_id) {
+            try {
+                await deleteTransaction(item.linked_transaction_id);
+            } catch (e) {
+                console.warn('Failed to clean up linked settlement transaction on group delete:', e);
             }
         }
     }
@@ -354,6 +484,20 @@ export const addLocalExpense = async (input: AddExpenseInput): Promise<number> =
     const cleanAmount = roundMoney(amount);
     let expenseId = 0;
 
+    // Validate personal account before saving the split expense so deduction never silently fails
+    if (linkPersonalTransaction) {
+        if (!personalAccountId) {
+            throw new Error('Please choose a personal account to deduct this expense from.');
+        }
+        const accExists = await db.getFirstAsync<{ id: number }>(
+            `SELECT id FROM accounts WHERE id = ?`,
+            [personalAccountId]
+        );
+        if (!accExists) {
+            throw new Error('Selected personal account could not be found.');
+        }
+    }
+
     await runWithDbWriteLock(() => db.withTransactionAsync(async () => {
         // 1. Insert into local_split_expenses (Isolated group expense - does not pollute personal finances)
         const result = await db.runAsync(
@@ -465,17 +609,25 @@ export const getLocalGroupExpenses = async (groupId: number): Promise<LocalSplit
 
 export const deleteLocalExpense = async (expenseId: number): Promise<void> => {
     const db = await openDatabase();
-    // Check if linked to personal transaction and clean up
+    // Check if linked to personal transaction(s) and clean up
     const exp = await db.getFirstAsync<LocalSplitExpense>(
         `SELECT * FROM local_split_expenses WHERE id = ?`,
         [expenseId]
     );
-    if (exp?.linked_transaction_id) {
+    const extraTxIds = await getLocalExpenseExtraTxIds(expenseId);
+    const allTxIds = [
+        ...(exp?.linked_transaction_id ? [exp.linked_transaction_id] : []),
+        ...extraTxIds,
+    ];
+    for (const txId of allTxIds) {
         try {
-            await deleteTransaction(exp.linked_transaction_id);
+            await deleteTransaction(txId);
         } catch (e) {
             console.warn('Failed to delete linked personal transaction:', e);
         }
+    }
+    if (extraTxIds.length > 0) {
+        await setLocalExpenseExtraTxIds(expenseId, []);
     }
 
     await db.runAsync(`DELETE FROM local_split_expense_splits WHERE expense_id = ?`, [expenseId]);
@@ -494,10 +646,29 @@ export const linkLocalExpenseToPersonalTx = async (
         `UPDATE local_split_expenses SET linked_transaction_id = ? WHERE id = ?`,
         [transactionId, expenseId]
     );
+    await setLocalExpenseExtraTxIds(expenseId, []);
 };
 
 /**
- * Unlinks an individual group expense from CleverCash personal finances and deletes the linked transaction.
+ * Links an individual group expense to one or more CleverCash personal finance transactions
+ * (used when an imported expense is split across multiple accounts).
+ */
+export const linkLocalExpenseToPersonalTxs = async (
+    expenseId: number,
+    transactionIds: number[]
+): Promise<void> => {
+    const clean = transactionIds.filter((id) => typeof id === 'number' && id > 0);
+    if (clean.length === 0) return;
+    const db = await openDatabase();
+    await db.runAsync(
+        `UPDATE local_split_expenses SET linked_transaction_id = ? WHERE id = ?`,
+        [clean[0], expenseId]
+    );
+    await setLocalExpenseExtraTxIds(expenseId, clean.slice(1));
+};
+
+/**
+ * Unlinks an individual group expense from CleverCash personal finances and deletes all linked transactions.
  */
 export const unlinkLocalExpenseFromPersonalTx = async (
     expenseId: number
@@ -507,12 +678,20 @@ export const unlinkLocalExpenseFromPersonalTx = async (
         `SELECT linked_transaction_id FROM local_split_expenses WHERE id = ?`,
         [expenseId]
     );
-    if (exp?.linked_transaction_id) {
+    const extraTxIds = await getLocalExpenseExtraTxIds(expenseId);
+    const allTxIds = [
+        ...(exp?.linked_transaction_id ? [exp.linked_transaction_id] : []),
+        ...extraTxIds,
+    ];
+    for (const txId of allTxIds) {
         try {
-            await deleteTransaction(exp.linked_transaction_id);
+            await deleteTransaction(txId);
         } catch (e) {
             console.warn('Failed to delete linked personal transaction:', e);
         }
+    }
+    if (extraTxIds.length > 0) {
+        await setLocalExpenseExtraTxIds(expenseId, []);
     }
     await db.runAsync(
         `UPDATE local_split_expenses SET linked_transaction_id = NULL WHERE id = ?`,
@@ -535,48 +714,44 @@ export const recordLocalSettlement = async (
 
     let linkedTxId: number | null = null;
     if (linkPersonalAccountId) {
-        try {
-            const payer = await db.getFirstAsync<LocalSplitMember>(
-                `SELECT * FROM local_split_members WHERE id = ?`,
-                [payerMemberId]
-            );
-            const payee = await db.getFirstAsync<LocalSplitMember>(
-                `SELECT * FROM local_split_members WHERE id = ?`,
-                [payeeMemberId]
-            );
-            const group = await db.getFirstAsync<LocalSplitGroup>(
-                `SELECT name FROM local_split_groups WHERE id = ?`,
-                [groupId]
-            );
-            const groupName = group?.name || 'CleverSplit';
+        const payer = await db.getFirstAsync<LocalSplitMember>(
+            `SELECT * FROM local_split_members WHERE id = ?`,
+            [payerMemberId]
+        );
+        const payee = await db.getFirstAsync<LocalSplitMember>(
+            `SELECT * FROM local_split_members WHERE id = ?`,
+            [payeeMemberId]
+        );
+        const group = await db.getFirstAsync<LocalSplitGroup>(
+            `SELECT name FROM local_split_groups WHERE id = ?`,
+            [groupId]
+        );
+        const groupName = group?.name || 'CleverSplit';
 
-            if (payer?.is_you === 1 && payee) {
-                // You paid friend mid-way -> record Expense in your account
-                linkedTxId = await addTransaction(
-                    amount,
-                    'EXPENSE',
-                    linkPersonalAccountId,
-                    `Settlement to ${payee.name}`,
-                    undefined,
-                    `CleverSplit (${groupName}) settlement`,
-                    undefined,
-                    new Date().toISOString()
-                );
-            } else if (payee?.is_you === 1 && payer) {
-                // Friend paid You mid-way -> record Income in your account
-                linkedTxId = await addTransaction(
-                    amount,
-                    'INCOME',
-                    linkPersonalAccountId,
-                    `Settlement from ${payer.name}`,
-                    undefined,
-                    `CleverSplit (${groupName}) settlement`,
-                    undefined,
-                    new Date().toISOString()
-                );
-            }
-        } catch (e) {
-            console.warn('Failed to link mid-way settlement to personal finance account:', e);
+        if (payer?.is_you === 1 && payee) {
+            // You paid friend mid-way -> record Expense in your account
+            linkedTxId = await addTransaction(
+                amount,
+                'EXPENSE',
+                linkPersonalAccountId,
+                `Settlement to ${payee.name}`,
+                undefined,
+                `CleverSplit (${groupName}) settlement`,
+                undefined,
+                new Date().toISOString()
+            );
+        } else if (payee?.is_you === 1 && payer) {
+            // Friend paid You mid-way -> record Income in your account
+            linkedTxId = await addTransaction(
+                amount,
+                'INCOME',
+                linkPersonalAccountId,
+                `Settlement from ${payer.name}`,
+                undefined,
+                `CleverSplit (${groupName}) settlement`,
+                undefined,
+                new Date().toISOString()
+            );
         }
     }
 
@@ -636,6 +811,7 @@ export interface GroupBalanceCalculationResult {
 }
 
 interface GroupExpenseCalcRow {
+    id?: number;
     group_id?: number;
     paid_by_member_id: number;
     amount: number;
@@ -662,7 +838,8 @@ const computeGroupBalancesFromRows = (
     expenseRows: GroupExpenseCalcRow[],
     splitRows: GroupSplitCalcRow[],
     settlements: GroupSettlementCalcRow[],
-    ignoreClosed: boolean = false
+    ignoreClosed: boolean = false,
+    extraLinksMap: ExtraTxLinksMap = {}
 ): GroupBalanceCalculationResult => {
     if (!members.length) {
         return { totalGroupSpent: 0, yourBalance: 0, memberBalances: [], simplifiedDebts: [] };
@@ -699,6 +876,13 @@ const computeGroupBalancesFromRows = (
         }
         if (r.linked_transaction_id && r.linked_transaction_id > 0) {
             linkedExpenseIds.push(r.linked_transaction_id);
+        }
+        if (r.id && Array.isArray(extraLinksMap[String(r.id)])) {
+            for (const extraTxId of extraLinksMap[String(r.id)]) {
+                if (typeof extraTxId === 'number' && extraTxId > 0) {
+                    linkedExpenseIds.push(extraTxId);
+                }
+            }
         }
         totalGroupSpentMinor += amtMinor;
     }
@@ -847,11 +1031,12 @@ export const calculateLocalGroupBalances = async (
     );
 
     const expenseRows = await db.getAllAsync<GroupExpenseCalcRow>(
-        `SELECT paid_by_member_id, amount, linked_transaction_id
+        `SELECT id, paid_by_member_id, amount, linked_transaction_id
          FROM local_split_expenses
          WHERE group_id = ?`,
         [groupId]
     );
+    const extraLinksMap = await readExtraTxLinksMap();
 
     const splitRows = await db.getAllAsync<GroupSplitCalcRow>(
         `SELECT s.member_id, s.owed_amount
@@ -874,7 +1059,8 @@ export const calculateLocalGroupBalances = async (
         expenseRows,
         splitRows,
         settlements,
-        ignoreClosed
+        ignoreClosed,
+        extraLinksMap
     );
 };
 
@@ -909,13 +1095,13 @@ const computeAllLocalGroupsOverview = async (): Promise<LocalGroupsOverviewData>
     const groupIds = rawGroups.map((g) => g.id);
     const placeholders = groupIds.map(() => '?').join(',');
 
-    const [allMembers, allExpenses, allSplits, allSettlements] = await Promise.all([
+    const [allMembers, allExpenses, allSplits, allSettlements, extraLinksMap] = await Promise.all([
         db.getAllAsync<LocalSplitMember>(
             `SELECT * FROM local_split_members WHERE group_id IN (${placeholders})`,
             groupIds
         ),
         db.getAllAsync<GroupExpenseCalcRow>(
-            `SELECT group_id, paid_by_member_id, amount, linked_transaction_id
+            `SELECT id, group_id, paid_by_member_id, amount, linked_transaction_id
              FROM local_split_expenses WHERE group_id IN (${placeholders})`,
             groupIds
         ),
@@ -931,6 +1117,7 @@ const computeAllLocalGroupsOverview = async (): Promise<LocalGroupsOverviewData>
              FROM local_split_settlements WHERE group_id IN (${placeholders})`,
             groupIds
         ),
+        readExtraTxLinksMap(),
     ]);
 
     const membersByGroup = new Map<number, LocalSplitMember[]>();
@@ -954,7 +1141,7 @@ const computeAllLocalGroupsOverview = async (): Promise<LocalGroupsOverviewData>
         const splits = splitsByGroup.get(g.id) || [];
         const settlements = settlementsByGroup.get(g.id) || [];
 
-        const calc = computeGroupBalancesFromRows(members, g, expenses, splits, settlements, false);
+        const calc = computeGroupBalancesFromRows(members, g, expenses, splits, settlements, false, extraLinksMap);
         const isClosed = g.is_closed === 1;
 
         const enrichedGroup: LocalSplitGroup = {
@@ -1052,7 +1239,15 @@ export const getLocalGroupUnimportedYourShare = async (groupId: number): Promise
          FROM local_split_expense_splits s
          INNER JOIN local_split_expenses e ON s.expense_id = e.id
          INNER JOIN local_split_members m ON s.member_id = m.id
-         WHERE e.group_id = ? AND m.is_you = 1 AND e.linked_transaction_id IS NOT NULL AND e.linked_transaction_id > 0`,
+         WHERE e.group_id = ?
+           AND m.is_you = 1
+           AND e.linked_transaction_id IS NOT NULL
+           AND e.linked_transaction_id > 0
+           AND EXISTS (
+               SELECT 1 FROM transactions t
+               WHERE t.id = e.linked_transaction_id
+                 AND COALESCE(t.affects_balance, 1) != 0
+           )`,
         [groupId]
     );
 
@@ -1072,8 +1267,12 @@ export interface CloseGroupOptions {
     recordExpense: boolean;
     accountId?: number;
     accountName?: string;
+    /** Optional multi-account split allocation summing to the net bank outflow (or inflow). */
+    accountAllocations?: AccountAllocation[];
     categoryId?: number;
     importUnsettledIous: boolean;
+    /** Optional explicit memberId -> existing CleverCash IOU account ID map. */
+    iouAccountIdByMemberId?: Record<number, number | null>;
 }
 
 export interface CloseGroupResultBreakdown {
@@ -1090,6 +1289,7 @@ export interface CloseGroupResult {
     importedIousCount: number;
     iouDetails: { personName: string; amount: number; direction: 'THEY_OWE_YOU' | 'YOU_OWE_THEM' }[];
     breakdown?: CloseGroupResultBreakdown;
+    accountName?: string | null;
 }
 
 export const getGroupAlreadyLinkedExpenseOutflow = async (
@@ -1104,7 +1304,8 @@ export const getGroupAlreadyLinkedExpenseOutflow = async (
     const row = await db.getFirstAsync<{ total_outflow: number | null }>(
         `SELECT COALESCE(SUM(amount), 0) as total_outflow
          FROM transactions
-         WHERE id IN (${placeholders})`,
+         WHERE id IN (${placeholders})
+           AND COALESCE(affects_balance, 1) != 0`,
         [...linkedExpenseIds]
     );
     if (row && typeof row.total_outflow === 'number') {
@@ -1124,7 +1325,16 @@ export const getGroupAlreadyLinkedExpenseOutflow = async (
 export const closeLocalGroupAndExportToApp = async (
     options: CloseGroupOptions
 ): Promise<CloseGroupResult> => {
-    const { groupId, recordExpense, accountId, accountName, categoryId, importUnsettledIous } = options;
+    const {
+        groupId,
+        recordExpense,
+        accountId,
+        accountName,
+        accountAllocations,
+        categoryId,
+        importUnsettledIous,
+        iouAccountIdByMemberId,
+    } = options;
     const db = await openDatabase();
 
     const group = await db.getFirstAsync<LocalSplitGroup>(
@@ -1159,8 +1369,11 @@ export const closeLocalGroupAndExportToApp = async (
         ? await getGroupAlreadyLinkedExpenseOutflow(linkedExpenseIds, alreadyImportedShare)
         : alreadyImportedShare;
 
+    const hasExplicitAllocs = Boolean(accountAllocations && accountAllocations.length > 0);
+    const canExportBank = Boolean(recordExpense && (accountId || hasExplicitAllocs));
+
     const plan = computeCloseGroupAccountPlan({
-        recordExpense: Boolean(recordExpense && accountId),
+        recordExpense: canExportBank,
         importUnsettledIous,
         totalShare,
         alreadyImportedShare,
@@ -1173,69 +1386,221 @@ export const closeLocalGroupAndExportToApp = async (
         linkedSettlementInflow,
     });
 
-    let expenseTxId: number | null = null;
-    let firstBankSyncTxId: number | null = null;
-    let chosenAccName = accountName || null;
+    const targetBankMovement = Math.abs(plan.totalNetBankDeduction);
+    const fundingPool = canExportBank
+        ? normalizeAllocations(targetBankMovement, accountAllocations, accountId)
+        : [];
+    const primaryAccountId = fundingPool[0]?.accountId ?? accountId ?? null;
 
-    if (recordExpense && accountId && (plan.bankExpenseAmount > 0 || plan.lentBankOutflow > 0 || Math.abs(plan.reimbursementAdjustment) > 0.005)) {
-        if (!chosenAccName) {
-            const acc = await db.getFirstAsync<{ name: string }>(
-                `SELECT name FROM accounts WHERE id = ?`,
-                [accountId]
+    if (canExportBank && hasExplicitAllocs && targetBankMovement > 0.005) {
+        const allocSum = roundMoney(fundingPool.reduce((sum, a) => sum + a.amount, 0));
+        if (Math.abs(allocSum - targetBankMovement) > 0.01) {
+            throw new Error(
+                `Allocated account amounts (${allocSum.toFixed(2)}) must equal ${targetBankMovement.toFixed(2)}.`
             );
-            chosenAccName = acc?.name || 'Account';
         }
     }
 
-    // 3. Record one consolidated personal expense for your fair share if positive
-    if (recordExpense && accountId && plan.bankExpenseAmount > 0) {
-        expenseTxId = await addTransaction(
-            plan.bankExpenseAmount,
-            'EXPENSE',
-            accountId,
-            `CleverSplit: ${group.name}`,
-            categoryId || undefined,
-            `Consolidated personal share from ${group.name}`,
-            undefined,
-            new Date().toISOString()
-        );
+    let expenseTxId: number | null = null;
+    let firstBankSyncTxId: number | null = null;
+    let chosenAccName = accountName || null;
+    const accNameById = new Map<number, string>();
+
+    if (canExportBank && fundingPool.length > 0) {
+        if (fundingPool.length === 1 && accountName) {
+            accNameById.set(fundingPool[0].accountId, accountName);
+            chosenAccName = accountName;
+        } else {
+            for (const alloc of fundingPool) {
+                const acc = await db.getFirstAsync<{ name: string }>(
+                    `SELECT name FROM accounts WHERE id = ?`,
+                    [alloc.accountId]
+                );
+                if (acc?.name) accNameById.set(alloc.accountId, acc.name);
+            }
+            if (fundingPool.length > 1) {
+                const joined = fundingPool
+                    .map((a) => accNameById.get(a.accountId))
+                    .filter((n): n is string => Boolean(n))
+                    .join(', ');
+                if (joined) chosenAccName = joined;
+            } else if (!chosenAccName) {
+                chosenAccName = accNameById.get(fundingPool[0].accountId) || 'Account';
+            }
+        }
     }
 
-    // 4. Import unsettled peer balances involving You into CleverCash IOU accounts
-    //    When `THEY_OWE_YOU` is synced and `recordExpense` is active, fund the loan from `accountId`
-    //    unless already covered by an individual Full Bill expense import!
-    const iouDetails: { personName: string; amount: number; direction: 'THEY_OWE_YOU' | 'YOU_OWE_THEM' }[] = [];
-    let remainingIouBankBudget = plan.iouBankTransferBudget;
-    let actualLentFromBank = 0;
-
+    // Build ordered outflow slice map when net movement is an outflow
+    const isOutflowPool = plan.totalNetBankDeduction >= 0;
+    const plannedDebtBudgets = new Map<number, number>();
+    let budgetCursor = plan.iouBankTransferBudget;
     if (importUnsettledIous) {
         for (const debt of simplifiedDebts) {
             if (debt.toIsYou && !debt.fromIsYou && debt.amount > 0.01) {
-                let sourceAccForDebt: number | undefined = undefined;
-                if (recordExpense && accountId && remainingIouBankBudget >= debt.amount - 0.005) {
-                    sourceAccForDebt = accountId;
-                    remainingIouBankBudget = Math.max(0, roundMoney(remainingIouBankBudget - debt.amount));
-                    actualLentFromBank = roundMoney(actualLentFromBank + debt.amount);
+                if (canExportBank && fundingPool.length > 0 && budgetCursor >= debt.amount - 0.005) {
+                    plannedDebtBudgets.set(debt.fromMemberId, debt.amount);
+                    budgetCursor = Math.max(0, roundMoney(budgetCursor - debt.amount));
                 }
-                const syncRes = await syncGroupBalanceToLocalIou(
-                    debt.fromMemberName,
-                    debt.amount,
-                    'THEY_OWE_YOU',
-                    group.name,
-                    sourceAccForDebt
-                );
-                if (sourceAccForDebt && !firstBankSyncTxId && syncRes?.transactionId) {
-                    firstBankSyncTxId = syncRes.transactionId;
+            }
+        }
+    }
+
+    const outflowSlices: { key: string; amount: number }[] = [];
+    if (isOutflowPool && canExportBank && fundingPool.length > 0) {
+        if (plan.bankExpenseAmount > 0) {
+            outflowSlices.push({ key: 'expense', amount: plan.bankExpenseAmount });
+        }
+        for (const [memberId, amt] of plannedDebtBudgets.entries()) {
+            outflowSlices.push({ key: `iou:${memberId}`, amount: amt });
+        }
+        const plannedAdj = roundMoney(
+            plan.totalNetBankDeduction -
+            plan.bankExpenseAmount -
+            Array.from(plannedDebtBudgets.values()).reduce((s, v) => s + v, 0)
+        );
+        if (plannedAdj > 0.005) {
+            outflowSlices.push({ key: 'adjustment', amount: plannedAdj });
+        }
+    }
+    const allocatedOutflows =
+        isOutflowPool && fundingPool.length > 0
+            ? allocateSlicesAcrossAccounts(outflowSlices, fundingPool)
+            : new Map<string, AccountAllocation[]>();
+
+    // 3. Record personal expense(s) for your fair share if positive
+    if (canExportBank && primaryAccountId && plan.bankExpenseAmount > 0) {
+        const expSlices = isOutflowPool
+            ? (allocatedOutflows.get('expense') || [{ accountId: primaryAccountId, amount: plan.bankExpenseAmount }])
+            : [{ accountId: primaryAccountId, amount: plan.bankExpenseAmount }];
+        for (const slice of expSlices) {
+            const labelSuffix =
+                expSlices.length > 1 && accNameById.get(slice.accountId)
+                    ? ` (${accNameById.get(slice.accountId)})`
+                    : '';
+            const txId = await addTransaction(
+                slice.amount,
+                'EXPENSE',
+                slice.accountId,
+                `CleverSplit: ${group.name}${labelSuffix}`,
+                categoryId || undefined,
+                `Consolidated personal share from ${group.name}`,
+                undefined,
+                new Date().toISOString()
+            );
+            if (!expenseTxId) expenseTxId = txId;
+        }
+    }
+
+    // 4. Import unsettled peer balances involving You into CleverCash IOU accounts
+    //    When `THEY_OWE_YOU` is synced and `recordExpense` is active, fund the loan from the allocated account(s)
+    //    unless already covered by an individual Full Bill expense import!
+    const iouDetails: { personName: string; amount: number; direction: 'THEY_OWE_YOU' | 'YOU_OWE_THEM' }[] = [];
+    let actualLentFromBank = 0;
+
+    if (importUnsettledIous) {
+        const savedMemberLinks = await getLocalMemberIouLinks();
+        const resolveTargetIouId = (memberId: number): number | null => {
+            if (
+                iouAccountIdByMemberId &&
+                Object.prototype.hasOwnProperty.call(iouAccountIdByMemberId, memberId)
+            ) {
+                return iouAccountIdByMemberId[memberId] ?? null;
+            }
+            return savedMemberLinks[memberId] ?? null;
+        };
+
+        for (const debt of simplifiedDebts) {
+            if (debt.toIsYou && !debt.fromIsYou && debt.amount > 0.01) {
+                const budgetedAmt = plannedDebtBudgets.get(debt.fromMemberId);
+                const targetIouId = resolveTargetIouId(debt.fromMemberId);
+                let syncRes;
+                if (canExportBank && fundingPool.length > 0 && budgetedAmt) {
+                    actualLentFromBank = roundMoney(actualLentFromBank + debt.amount);
+                    const debtAllocs = isOutflowPool
+                        ? (allocatedOutflows.get(`iou:${debt.fromMemberId}`) || [])
+                        : (primaryAccountId ? [{ accountId: primaryAccountId, amount: debt.amount }] : []);
+                    if (debtAllocs.length > 1) {
+                        syncRes = await syncGroupBalanceToLocalIou(
+                            debt.fromMemberName,
+                            debt.amount,
+                            'THEY_OWE_YOU',
+                            group.name,
+                            null,
+                            debtAllocs,
+                            targetIouId
+                        );
+                    } else {
+                        syncRes = targetIouId
+                            ? await syncGroupBalanceToLocalIou(
+                                debt.fromMemberName,
+                                debt.amount,
+                                'THEY_OWE_YOU',
+                                group.name,
+                                debtAllocs[0]?.accountId ?? primaryAccountId ?? undefined,
+                                null,
+                                targetIouId
+                            )
+                            : await syncGroupBalanceToLocalIou(
+                                debt.fromMemberName,
+                                debt.amount,
+                                'THEY_OWE_YOU',
+                                group.name,
+                                debtAllocs[0]?.accountId ?? primaryAccountId ?? undefined
+                            );
+                    }
+                    if (!firstBankSyncTxId && syncRes?.transactionId) {
+                        firstBankSyncTxId = syncRes.transactionId;
+                    }
+                } else {
+                    syncRes = targetIouId
+                        ? await syncGroupBalanceToLocalIou(
+                            debt.fromMemberName,
+                            debt.amount,
+                            'THEY_OWE_YOU',
+                            group.name,
+                            undefined,
+                            null,
+                            targetIouId
+                        )
+                        : await syncGroupBalanceToLocalIou(
+                            debt.fromMemberName,
+                            debt.amount,
+                            'THEY_OWE_YOU',
+                            group.name,
+                            undefined
+                        );
+                }
+                if (syncRes?.accountId) {
+                    await setLocalMemberIouLink(debt.fromMemberId, syncRes.accountId);
                 }
                 iouDetails.push({
-                    personName: debt.fromMemberName,
+                    personName: syncRes?.accountName || debt.fromMemberName,
                     amount: debt.amount,
                     direction: 'THEY_OWE_YOU',
                 });
             } else if (debt.fromIsYou && !debt.toIsYou && debt.amount > 0.01) {
-                await syncGroupBalanceToLocalIou(debt.toMemberName, debt.amount, 'YOU_OWE_THEM', group.name);
+                const targetIouId = resolveTargetIouId(debt.toMemberId);
+                const syncRes = targetIouId
+                    ? await syncGroupBalanceToLocalIou(
+                        debt.toMemberName,
+                        debt.amount,
+                        'YOU_OWE_THEM',
+                        group.name,
+                        undefined,
+                        null,
+                        targetIouId
+                    )
+                    : await syncGroupBalanceToLocalIou(
+                        debt.toMemberName,
+                        debt.amount,
+                        'YOU_OWE_THEM',
+                        group.name
+                    );
+                if (syncRes?.accountId) {
+                    await setLocalMemberIouLink(debt.toMemberId, syncRes.accountId);
+                }
                 iouDetails.push({
-                    personName: debt.toMemberName,
+                    personName: syncRes?.accountName || debt.toMemberName,
                     amount: debt.amount,
                     direction: 'YOU_OWE_THEM',
                 });
@@ -1246,45 +1611,65 @@ export const closeLocalGroupAndExportToApp = async (
     // 5. Reconcile any unrecorded bill principal (e.g. mid-way settlements linked directly into bank
     //    before the group bill was deducted, or unlinked reimbursements after a Full Bill import)
     let actualAdjustment = 0;
-    if (recordExpense && accountId) {
+    if (canExportBank && primaryAccountId) {
         const expectedBankNetDelta = plan.totalNetBankDeduction;
         const appliedSoFar = roundMoney(plan.bankExpenseAmount + actualLentFromBank);
         const remainingAdjustment = roundMoney(expectedBankNetDelta - appliedSoFar);
 
         if (remainingAdjustment > 0.005) {
-            const adjId = await addTransaction(
-                remainingAdjustment,
-                'EXPENSE',
-                accountId,
-                `CleverSplit: ${group.name} (Group Bill Paid)`,
-                categoryId || undefined,
-                `Bill paid for reimbursed friends in ${group.name}`,
-                undefined,
-                new Date().toISOString()
-            );
-            if (!expenseTxId) expenseTxId = adjId;
+            const adjSlices =
+                isOutflowPool && (allocatedOutflows.get('adjustment')?.length ?? 0) > 0
+                    ? allocatedOutflows.get('adjustment')!
+                    : [{ accountId: primaryAccountId, amount: remainingAdjustment }];
+            for (const slice of adjSlices) {
+                const labelSuffix =
+                    adjSlices.length > 1 && accNameById.get(slice.accountId)
+                        ? ` - ${accNameById.get(slice.accountId)}`
+                        : '';
+                const adjId = await addTransaction(
+                    slice.amount,
+                    'EXPENSE',
+                    slice.accountId,
+                    `CleverSplit: ${group.name} (Group Bill Paid${labelSuffix})`,
+                    categoryId || undefined,
+                    `Bill paid for reimbursed friends in ${group.name}`,
+                    undefined,
+                    new Date().toISOString()
+                );
+                if (!expenseTxId) expenseTxId = adjId;
+            }
             actualAdjustment = remainingAdjustment;
         } else if (remainingAdjustment < -0.005) {
             const creditAmt = Math.abs(remainingAdjustment);
-            const adjId = await addTransaction(
-                creditAmt,
-                'INCOME',
-                accountId,
-                `CleverSplit: ${group.name} (Reimbursements)`,
-                categoryId || undefined,
-                `Friend repayments received in ${group.name}`,
-                undefined,
-                new Date().toISOString()
-            );
-            if (!expenseTxId) expenseTxId = adjId;
+            const creditSlices =
+                !isOutflowPool && fundingPool.length > 0 && Math.abs(creditAmt - targetBankMovement) <= 0.01
+                    ? fundingPool
+                    : [{ accountId: primaryAccountId, amount: creditAmt }];
+            for (const slice of creditSlices) {
+                const labelSuffix =
+                    creditSlices.length > 1 && accNameById.get(slice.accountId)
+                        ? ` - ${accNameById.get(slice.accountId)}`
+                        : '';
+                const adjId = await addTransaction(
+                    slice.amount,
+                    'INCOME',
+                    slice.accountId,
+                    `CleverSplit: ${group.name} (Reimbursements${labelSuffix})`,
+                    categoryId || undefined,
+                    `Friend repayments received in ${group.name}`,
+                    undefined,
+                    new Date().toISOString()
+                );
+                if (!expenseTxId) expenseTxId = adjId;
+            }
             actualAdjustment = remainingAdjustment;
         }
     }
 
-    const netBankDeducted = recordExpense && accountId
+    const netBankDeducted = canExportBank && primaryAccountId
         ? roundMoney(plan.bankExpenseAmount + actualLentFromBank + actualAdjustment)
         : 0;
-    const recordedTxId = recordExpense && accountId ? (expenseTxId ?? firstBankSyncTxId) : null;
+    const recordedTxId = canExportBank && primaryAccountId ? (expenseTxId ?? firstBankSyncTxId) : null;
     const recordedShare = recordedTxId ? netBankDeducted : 0;
     const recordedAccountName = recordedTxId ? chosenAccName : null;
 
@@ -1307,10 +1692,11 @@ export const closeLocalGroupAndExportToApp = async (
         expenseTxId: recordedTxId,
         importedIousCount: iouDetails.length,
         iouDetails,
+        ...(recordedTxId !== null ? { accountName: recordedAccountName } : {}),
     };
     if (recordedTxId !== null) {
         result.breakdown = {
-            bankExpenseAmount: recordExpense && accountId ? plan.bankExpenseAmount : 0,
+            bankExpenseAmount: canExportBank ? plan.bankExpenseAmount : 0,
             lentBankAmount: actualLentFromBank,
             reimbursementAdjustment: actualAdjustment,
             netBankDeducted,

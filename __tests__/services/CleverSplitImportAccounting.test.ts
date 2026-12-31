@@ -178,6 +178,7 @@ describe('syncGroupBalanceToLocalIou bank-funded transfers', () => {
                     account_id: 10,
                     to_account_id: 30,
                     amount: 500,
+                    notes: 'Synced from Group: Dinner',
                 },
             ]);
 
@@ -197,6 +198,7 @@ describe('syncGroupBalanceToLocalIou bank-funded transfers', () => {
                     account_id: 30,
                     to_account_id: 30,
                     amount: 500,
+                    notes: 'Synced from Group: Dinner',
                 },
             ]);
         mockDb.runAsync.mockResolvedValue({});

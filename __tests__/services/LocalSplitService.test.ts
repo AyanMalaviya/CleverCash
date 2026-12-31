@@ -21,8 +21,10 @@ jest.mock('../../src/database/services', () => ({
 }));
 
 import {
+    addLocalExpense,
     calculateLocalGroupBalances,
     closeLocalGroupAndExportToApp,
+    deleteLocalGroup,
     getLocalGroupExpenses,
     getLocalSplitDashboardData,
     recordLocalSettlement,
@@ -398,5 +400,73 @@ describe('LocalSplitService personal account opt-out & close behavior', () => {
         expect(overview.totalOwed).toBe(500);
         expect(overview.totalOwe).toBe(200);
         expect(overview.debts).toHaveLength(2);
+    });
+});
+
+describe('LocalSplitService balance integrity fixes', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockDb.withTransactionAsync.mockImplementation(async (cb: () => Promise<void>) => cb());
+    });
+
+    it('deleteLocalGroup cleans up linked personal transactions from both expenses and settlements', async () => {
+        mockDb.getAllAsync
+            // linked expense transactions
+            .mockResolvedValueOnce([{ linked_transaction_id: 101 }])
+            // linked settlement transactions
+            .mockResolvedValueOnce([{ linked_transaction_id: 202 }, { linked_transaction_id: 203 }]);
+        mockDb.runAsync.mockResolvedValue({ changes: 1 });
+
+        await deleteLocalGroup(42);
+
+        expect(mockDeleteTransaction).toHaveBeenCalledTimes(3);
+        expect(mockDeleteTransaction).toHaveBeenNthCalledWith(1, 101);
+        expect(mockDeleteTransaction).toHaveBeenNthCalledWith(2, 202);
+        expect(mockDeleteTransaction).toHaveBeenNthCalledWith(3, 203);
+    });
+
+    it('addLocalExpense validates personalAccountId exists before inserting the split expense', async () => {
+        mockDb.getFirstAsync
+            // group closed check
+            .mockResolvedValueOnce({ is_closed: 0 })
+            // account existence check -> missing!
+            .mockResolvedValueOnce(null);
+
+        await expect(
+            addLocalExpense({
+                groupId: 5,
+                title: 'Lunch',
+                amount: 400,
+                paidByMemberId: 1,
+                splitType: 'EQUAL',
+                splits: [
+                    { memberId: 1, amount: 200 },
+                    { memberId: 2, amount: 200 },
+                ],
+                linkPersonalTransaction: true,
+                personalAccountId: 999,
+                personalLinkMode: 'FULL_AMOUNT',
+            })
+        ).rejects.toThrow('Selected personal account could not be found.');
+
+        expect(mockDb.runAsync).not.toHaveBeenCalled();
+        expect(mockAddTransaction).not.toHaveBeenCalled();
+    });
+
+    it('recordLocalSettlement propagates addTransaction failures when linkPersonalAccountId is supplied', async () => {
+        mockDb.getFirstAsync
+            // payer
+            .mockResolvedValueOnce({ id: 1, group_id: 5, name: 'You', is_you: 1 })
+            // payee
+            .mockResolvedValueOnce({ id: 2, group_id: 5, name: 'Sam', is_you: 0 })
+            // group
+            .mockResolvedValueOnce({ name: 'Goa Trip' });
+        mockAddTransaction.mockRejectedValueOnce(new Error('DB write failed'));
+
+        await expect(
+            recordLocalSettlement(5, 1, 2, 500, 'UPI', 'Settled', 10)
+        ).rejects.toThrow('DB write failed');
+
+        expect(mockDb.runAsync).not.toHaveBeenCalled();
     });
 });
